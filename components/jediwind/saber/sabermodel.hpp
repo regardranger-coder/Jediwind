@@ -1,0 +1,51 @@
+#ifndef OPENMW_COMPONENTS_JEDIWIND_SABER_SABERMODEL_H
+#define OPENMW_COMPONENTS_JEDIWIND_SABER_SABERMODEL_H
+
+#include "saberdefinition.hpp"
+
+#include <components/jediwind/ghoul2/glmscene.hpp>
+
+#include <osg/Group>
+#include <osg/MatrixTransform>
+#include <osg/Vec4f>
+
+#include <string_view>
+#include <vector>
+
+namespace Jediwind::Saber
+{
+    /// Jedi Academy world units to Morrowind units (pelvis height 35.6 vs 76.4).
+    constexpr float sJediAcademyToMorrowind = 2.15f;
+
+    /// Node names in a saber model. Blades are built hidden (node mask 0): the
+    /// owner shows them while the saber is ignited and scales each blade's
+    /// extent node along its local Z (0 = retracted, 1 = full length).
+    inline constexpr std::string_view sSaberNodeName = "Jediwind Saber";
+    inline constexpr std::string_view sBladeNodeName = "Jediwind Blade";
+    inline constexpr std::string_view sBladeExtentNodeName = "Jediwind Blade Extent";
+
+    /// RGB(A) of a Jedi Academy colour name (red, orange, yellow, green, blue,
+    /// purple); anything else, "random" included, gives blue.
+    osg::Vec4f bladeColor(std::string_view name);
+
+    /// A blade along local +Z from the origin, `length` long: an opaque white
+    /// core and an additive coloured glow, both unlit.
+    osg::ref_ptr<osg::Node> buildBlade(float length, const osg::Vec4f& color);
+
+    /// Frame of a hilt's blade tag: local +Z along the blade, origin at the
+    /// emitter (hilt units).
+    osg::Matrixf bladeFrame(const Ghoul2::GlmTag& tag);
+
+    /// Saber in Morrowind weapon convention: the hilt's +Z (blade direction)
+    /// becomes +Y, the grip stays at the origin, and Jedi Academy units are
+    /// scaled to Morrowind units. One hidden blade per `*blade<n>` tag, up to
+    /// the definition's blade count. `colorOverride` replaces the
+    /// definition's colours when not empty.
+    osg::ref_ptr<osg::Group> buildSaberModel(const SaberDefinition& definition, const Ghoul2::GlmFile& hilt,
+        const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride);
+
+    /// The blade nodes of a saber model (or any subgraph), in blade order.
+    std::vector<osg::MatrixTransform*> findBlades(osg::Node& root);
+}
+
+#endif

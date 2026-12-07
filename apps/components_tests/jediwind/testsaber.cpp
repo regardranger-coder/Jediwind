@@ -1,0 +1,224 @@
+#include "fixtures.hpp"
+
+#include <components/jediwind/ghoul2/glmfile.hpp>
+#include <components/jediwind/saber/saberdefinition.hpp>
+#include <components/jediwind/saber/saberloader.hpp>
+#include <components/jediwind/saber/sabermodel.hpp>
+
+#include <osg/ComputeBoundsVisitor>
+#include <osg/Geometry>
+
+#include <gtest/gtest.h>
+
+namespace
+{
+    using namespace JediwindTest;
+    using namespace Jediwind::Saber;
+
+    constexpr std::string_view sSabers = R"(// header comment
+/*
+  block comment with { braces } and "quotes"
+*/
+single_1
+{
+	name		@MENUS_SINGLE_HILT1
+	saberType	SABER_SINGLE
+	saberModel	"models/weapons2/saber_1/saber_1.glm"
+	soundLoop	"sound/weapons/saber/saberhum4.wav"  // trailing comment
+	saberLength	40
+	saberColor	random
+}
+
+Dual_1 {
+	saberType SABER_STAFF
+	numBlades 2
+	saberLength 32
+	saberLength2 28
+	saberColor Green
+	saberColor2 red
+}
+)";
+
+    TEST(JediwindSaberDefinition, parsesBlocksCommentsAndQuotes)
+    {
+        std::vector<SaberParseIssue> issues;
+        const auto sabers = parseSaberDefinitions(sSabers, &issues);
+        EXPECT_TRUE(issues.empty()) << issues.front().mLine << ": " << issues.front().mMessage;
+        ASSERT_EQ(sabers.size(), 2u);
+        EXPECT_EQ(sabers[0].mName, "single_1");
+        EXPECT_EQ(sabers[0].model(), "models/weapons2/saber_1/saber_1.glm");
+        EXPECT_EQ(sabers[0].type(), "SABER_SINGLE");
+        EXPECT_EQ(sabers[0].soundLoop(), "sound/weapons/saber/saberhum4.wav");
+        EXPECT_EQ(sabers[0].get("name"), "@MENUS_SINGLE_HILT1");
+        EXPECT_EQ(sabers[0].bladeCount(), 1);
+        EXPECT_FLOAT_EQ(sabers[0].bladeLength(0), 40.f);
+        EXPECT_EQ(sabers[0].bladeColor(0), "random");
+
+        EXPECT_EQ(sabers[1].mName, "dual_1");
+        EXPECT_EQ(sabers[1].bladeCount(), 2);
+        EXPECT_FLOAT_EQ(sabers[1].bladeLength(0), 32.f);
+        EXPECT_FLOAT_EQ(sabers[1].bladeLength(1), 28.f);
+        EXPECT_EQ(sabers[1].bladeColor(0), "green");
+        EXPECT_EQ(sabers[1].bladeColor(1), "red");
+    }
+
+    TEST(JediwindSaberDefinition, defaultsAndBadInput)
+    {
+        std::vector<SaberParseIssue> issues;
+        const auto sabers = parseSaberDefinitions("a\n{\n numBlades 20\n saberLength x\n}\n}\nb { c d\n", &issues);
+        ASSERT_EQ(sabers.size(), 1u);
+        EXPECT_EQ(sabers[0].bladeCount(), 8); // clamped
+        EXPECT_FLOAT_EQ(sabers[0].bladeLength(3), 40.f); // unreadable length -> default
+        EXPECT_FALSE(sabers[0].getFloat("missing"));
+        EXPECT_EQ(issues.size(), 2u); // stray '}' and unclosed 'b'
+        EXPECT_TRUE(parseSaberDefinitions("").empty());
+    }
+
+    TEST(JediwindSaberLoader, modelPathsAndCandidates)
+    {
+        const auto plain = parseSaberModelPath("meshes/jediwind/sabers/single_1.jwsaber");
+        ASSERT_TRUE(plain);
+        EXPECT_EQ(plain->mSaber, "single_1");
+        EXPECT_EQ(plain->mColor, "");
+        const auto coloured = parseSaberModelPath("meshes/jediwind/sabers/dual_2.green.jwsaber");
+        ASSERT_TRUE(coloured);
+        EXPECT_EQ(coloured->mSaber, "dual_2");
+        EXPECT_EQ(coloured->mColor, "green");
+        EXPECT_FALSE(parseSaberModelPath("meshes/w/w_longsword.nif"));
+        EXPECT_FALSE(parseSaberModelPath("meshes/jediwind/sabers/a/b.jwsaber"));
+        EXPECT_FALSE(parseSaberModelPath("meshes/jediwind/sabers/.jwsaber"));
+
+        EXPECT_EQ(jediAcademyCandidates("sound/Weapons/saber/saberon.wav", { ".wav", ".mp3" }),
+            (std::vector<std::string>{
+                "jediacademy/sound/weapons/saber/saberon.wav", "jediacademy/sound/weapons/saber/saberon.mp3" }));
+        EXPECT_TRUE(jediAcademyCandidates("", { ".wav" }).empty());
+    }
+
+    /// Hilt along +Z with one blade tag at z = 5, as in retail hilts.
+    std::vector<char> hiltGlm()
+    {
+        std::vector<char> out;
+        put32(out, 0x4D474C32);
+        put32(out, 6);
+        putFixed(out, "hilt", 64);
+        putFixed(out, "*default", 64);
+        put32(out, 0);
+        put32(out, 1);
+        put32(out, 1); // one LOD
+        put32(out, 0); // ofsLODs
+        put32(out, 2); // surfaces
+        put32(out, 0); // first hierarchy entry
+        put32(out, 0); // end
+        const std::size_t table = out.size();
+        put32(out, 0);
+        put32(out, 0);
+        const char* names[2] = { "w_hilt", "*blade1" };
+        for (int s = 0; s < 2; ++s)
+        {
+            patch32(out, table + 4 * s, static_cast<std::uint32_t>(out.size() - table));
+            if (s == 0)
+                patch32(out, 156, static_cast<std::uint32_t>(out.size()));
+            putFixed(out, names[s], 64);
+            put32(out, s == 1 ? 1 : 0);
+            putFixed(out, s == 1 ? "[NoMaterial]" : "models/hilt.tga", 64);
+            put32(out, 0);
+            put32(out, static_cast<std::uint32_t>(s == 1 ? 0 : -1));
+            put32(out, s == 0 ? 1 : 0);
+            if (s == 0)
+                put32(out, 1);
+        }
+        patch32(out, 148, static_cast<std::uint32_t>(out.size()));
+        const std::size_t lod = out.size();
+        put32(out, 0);
+        const std::size_t offsets = out.size();
+        put32(out, 0);
+        put32(out, 0);
+        const std::vector<std::vector<osg::Vec3f>> positions{ { { 0, 0, -5 }, { 1, 0, -5 }, { 0, 1, 5 } },
+            { { 0, 0, 5 }, { 2, 0, 6 }, { 0, 0, 6 } } };
+        for (int s = 0; s < 2; ++s)
+        {
+            const std::size_t surface = out.size();
+            patch32(out, offsets + 4 * s, static_cast<std::uint32_t>(surface - offsets));
+            put32(out, 0);
+            put32(out, static_cast<std::uint32_t>(s));
+            put32(out, static_cast<std::uint32_t>(-static_cast<int>(surface)));
+            put32(out, 3);
+            put32(out, 0);
+            put32(out, 1);
+            put32(out, 40);
+            put32(out, 1);
+            put32(out, 0);
+            put32(out, 0);
+            for (int i : { 0, 1, 2 })
+                put32(out, static_cast<std::uint32_t>(i));
+            patch32(out, surface + 16, static_cast<std::uint32_t>(out.size() - surface));
+            for (const osg::Vec3f& p : positions[s])
+            {
+                putF(out, 0);
+                putF(out, 0);
+                putF(out, 1);
+                putF(out, p.x());
+                putF(out, p.y());
+                putF(out, p.z());
+                put32(out, 0x00300000);
+                put32(out, 0xff);
+            }
+            for (int i = 0; i < 3; ++i)
+            {
+                putF(out, 0);
+                putF(out, 0);
+            }
+            patch32(out, surface + 32, static_cast<std::uint32_t>(out.size() - surface));
+            put32(out, 0);
+            patch32(out, surface + 36, static_cast<std::uint32_t>(out.size() - surface));
+        }
+        patch32(out, lod, static_cast<std::uint32_t>(out.size() - lod));
+        patch32(out, 160, static_cast<std::uint32_t>(out.size()));
+        return out;
+    }
+
+    TEST(JediwindSaberModel, hiltPointsAlongMorrowindWeaponAxisWithHiddenBlades)
+    {
+        const auto bytes = hiltGlm();
+        const auto hilt
+            = Jediwind::Ghoul2::GlmFile::parse(Jediwind::BinaryView(bytes.data(), bytes.size()), "hilt.glm");
+        const auto definitions = parseSaberDefinitions("s { numBlades 2\n saberLength 40\n saberColor red }");
+        ASSERT_EQ(definitions.size(), 1u);
+        const auto model = buildSaberModel(definitions[0], hilt, {}, "");
+
+        // Only one *blade tag exists, so only one blade despite numBlades 2.
+        const auto blades = findBlades(*model);
+        ASSERT_EQ(blades.size(), 1u);
+        EXPECT_EQ(blades[0]->getNodeMask(), 0u);
+
+        // Hidden blades do not count towards bounds (or collision shapes).
+        osg::ComputeBoundsVisitor hidden;
+        model->accept(hidden);
+        EXPECT_NEAR(hidden.getBoundingBox().yMax(), 5.f * sJediAcademyToMorrowind, 1e-3f);
+        EXPECT_NEAR(hidden.getBoundingBox().yMin(), -5.f * sJediAcademyToMorrowind, 1e-3f);
+        // Hilt +Y (0..1 here) turns into Morrowind -Z.
+        EXPECT_NEAR(hidden.getBoundingBox().zMin(), -1.f * sJediAcademyToMorrowind, 1e-3f);
+        EXPECT_NEAR(hidden.getBoundingBox().zMax(), 0.f, 1e-3f);
+
+        // Lit: the blade runs from the emitter (hilt z = 5) 40 JA units along
+        // Morrowind +Y, plus its pointed tip.
+        blades[0]->setNodeMask(~0u);
+        osg::ComputeBoundsVisitor lit;
+        model->accept(lit);
+        EXPECT_GT(lit.getBoundingBox().yMax(), 45.f * sJediAcademyToMorrowind);
+        EXPECT_LT(lit.getBoundingBox().yMax(), 47.f * sJediAcademyToMorrowind);
+        EXPECT_LT(lit.getBoundingBox().xMax(), 2.f * sJediAcademyToMorrowind); // thin
+    }
+
+    TEST(JediwindSaberModel, bladeColoursAndFrame)
+    {
+        EXPECT_GT(bladeColor("RED").r(), 0.9f);
+        EXPECT_GT(bladeColor("green").g(), 0.9f);
+        EXPECT_EQ(bladeColor("random"), bladeColor("blue"));
+        EXPECT_EQ(bladeColor(""), bladeColor("blue"));
+
+        const osg::Matrixf frame = bladeFrame({ osg::Vec3f(1, 2, 3), osg::Vec3f(0, 0, -1) });
+        const osg::Vec3f tip = osg::Vec3f(0, 0, 10) * frame;
+        EXPECT_NEAR((tip - osg::Vec3f(1, 2, -7)).length(), 0.f, 1e-4f);
+    }
+}

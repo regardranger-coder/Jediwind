@@ -120,6 +120,23 @@ Triangles are three i32 indices. A vertex is 32 bytes: normal (3 f32), position 
 **Textures.** Hilt shader names end in `.tga` while the files ship as `.jpg` or `.png`, so `textureCandidates` tries the name as given, then each of `.tga`, `.jpg`, `.png`. Winding is decided against the stored normals (`trianglesAreClockwise`, majority vote), and the builder emits counter-clockwise triangles either way.
 
 Retail Kyle (`models/players/kyle/model.glm`): 53 bones, 4 LODs, 82 surfaces. Across all 18 hilts and 78 character models (448396 vertices), 127 vertices in 22 character models store an exact zero normal at an ordinary position; these are authoring leftovers, not a misreading, since every other normal is unit length.
+
+## Saber definitions (`ext_data/sabers/*.sab`)
+
+Plain text, read from the user's install. `//` line and `/* */` block comments; top-level blocks `name { ... }`; inside a block each line is a key followed by its value, which may be quoted. Keys are case-insensitive. Jediwind reads:
+
+| Key | Use |
+|---|---|
+| `saberType` | `SABER_SINGLE`, `SABER_STAFF`, ... (the item script uses the `dual_*` name prefix for staffs) |
+| `saberModel` | hilt GLM, engine-relative |
+| `soundOn`, `soundLoop`, `soundOff` | ignition, hum, extinguish; named `.wav` but some ship as `.mp3`, so both are tried |
+| `numBlades` | blades, default 1, at most 8; each is drawn from the hilt's `*blade<n>` tag |
+| `saberLength`, `saberLength<n>` | blade length in Jedi Academy units (default 40) |
+| `saberColor`, `saberColor<n>` | colour name; `random` gives blue for now |
+
+Retail examples: `single_1` uses `models/weapons2/saber_1/saber_1.glm`, `saberhum4`, length 40; `dual_1` is a `SABER_STAFF` with `numBlades 2`, length 32, hilt `saber_dual_1.glm`. Other keys are kept but unused.
+
+**Weapon axes.** Morrowind weapon meshes point along +Y with the grip at the origin (`w_longsword_silver.nif`: blade y 10 to 60, grip and pommel y −16 to 10; `w_spear_iron.nif`: y −62 to 44). Jedi Academy hilts point along +Z with the origin at the grip, so a hilt is turned −90° about X.
 ## animation.cfg
 
 Each line is `NAME firstFrame numFrames loopFrame fps`. `//` starts a comment. `loopFrame` is `-1` (no loop) or a frame relative to the start of the sequence (retail uses only `0`). A negative `fps` means the sequence plays in reverse. If a name appears twice, the later line wins and an issue is recorded.

@@ -696,7 +696,11 @@ namespace MWRender
         if (enchantedGlow)
             mGlowUpdater = SceneUtil::addEnchantedGlow(attached, mResourceSystem, *glowColor);
         if (weaponGrip)
+        {
             wrapJediwindGrip(attached);
+            mJediwindSaber.attach(*attached, model.value(), mPtr, *mResourceSystem->getSceneManager(),
+                *mResourceSystem->getVFS(), !mSoundsDisabled);
+        }
 
         return std::make_unique<PartHolder>(std::move(attached));
     }
@@ -759,6 +763,7 @@ namespace MWRender
 
         WeaponAnimation::configureControllers(mPtr.getRefData().getPosition().rot[0] + getBodyPitchRadians());
         updateJediwindGrip(timepassed);
+        mJediwindSaber.update(timepassed);
 
         return ret;
     }
@@ -768,6 +773,8 @@ namespace MWRender
         mPartPriorities[type] = 0;
         mPartslots[type] = -1;
 
+        if (type == ESM::PRT_Weapon)
+            mJediwindSaber.detach();
         mObjectParts[type].reset();
         if (mSounds[type] != nullptr && !mSoundsDisabled)
         {
@@ -1015,6 +1022,7 @@ namespace MWRender
         }
         else
         {
+            mJediwindSaber.extinguish();
             removeIndividualPart(ESM::PRT_Weapon);
             // If we remove/hide weapon from player, we should reset attack animation as well
             if (mPtr == MWMechanics::getPlayer())

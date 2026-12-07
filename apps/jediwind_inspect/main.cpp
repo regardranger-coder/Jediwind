@@ -18,6 +18,7 @@
 #include <components/jediwind/ghoul2/glmfile.hpp>
 #include <components/jediwind/installation.hpp>
 #include <components/misc/strings/algorithm.hpp>
+#include <components/nif/data.hpp>
 #include <components/nif/niffile.hpp>
 #include <components/nif/node.hpp>
 #include <components/vfs/bsaarchive.hpp>
@@ -221,6 +222,16 @@ namespace
         printVec(node->mTransform.mTranslation);
         std::cout << " world=";
         printVec(world.getTrans());
+        if (const auto* shape = dynamic_cast<const Nif::NiGeometry*>(node); shape && !shape->mData.empty())
+        {
+            osg::BoundingBox box;
+            for (const auto& v : shape->mData->mVertices)
+                box.expandBy(v);
+            std::cout << " verts=" << shape->mData->mVertices.size() << " bounds ";
+            printVec(box._min);
+            std::cout << "..";
+            printVec(box._max);
+        }
         std::cout << "\n";
         if (const auto* group = dynamic_cast<const Nif::NiNode*>(node))
             for (const auto& child : group->mChildren)

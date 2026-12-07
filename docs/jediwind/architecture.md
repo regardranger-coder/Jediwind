@@ -14,12 +14,17 @@ components/jediwind/
   ghoul2/glmscene           rigid GLM -> OSG geometry (textures, V flip, winding)
   ghoul2/animationconfig    animation.cfg parser
   ghoul2/playback           sequence sampling (loop/clamp/reverse) and per-actor SequencePlayer
+  saber/saberdefinition     .sab saber definition parser (hilt, sounds, blade count, length, colour)
+  saber/sabermodel          saber scene: hilt in Morrowind weapon axes, hidden blades (core + glow)
+  saber/saberloader         `.jwsaber` model paths, VFS lookup of definitions, hilts, textures, sounds
   retarget/retargeter       Skeleton, Profile (text format), Retargeter (immutable binding), Pose
   retarget/ghoul2source     GLA -> Skeleton, GlaSampler (per-actor scratch buffers)
   retarget/nifskeleton      NIF NiNode tree -> Skeleton
   retarget/scenedriver      AnimationLibrary, findSceneBones, SceneDriver (per-actor OSG update callback)
 components/vfs/pk3archive   VFS::Archive implementation over ZipFile
 apps/openmw/mwrender/jediwindanimation   shared library/retargeter cache, createDriver()
+apps/openmw/mwrender/jediwindsaber       per-actor lightsaber: ignition, hum, off-sound
+files/data/scripts/jediwind/sabers.lua   lightsaber item records (`I.Jediwind`)
 apps/jediwind_inspect       CLI diagnostics: GLA, GLM, cfg, NIF skeletons, VFS listing and hex dumps (console only)
 files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed to resources/vfs)
 ```
@@ -36,7 +41,9 @@ files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed
 | root `CMakeLists.txt` | `BUILD_JEDIWIND_INSPECT` |
 | `apps/components_tests/CMakeLists.txt` | Jediwind tests |
 | `apps/openmw/mwrender/animation.{hpp,cpp}` | per-actor driver, `playJediAcademy`/`stopJediAcademy`, update at the start of `runAnimation` |
-| `apps/openmw/mwrender/npcanimation.cpp` | records the actor's skeleton model for binding |
+| `apps/openmw/mwrender/npcanimation.{hpp,cpp}` | records the actor's skeleton model for binding; weapon grip transform; lightsaber attach, ignition update and extinguish on sheathe |
+| `components/resource/scenemanager.cpp` | loads `.jwsaber` model paths through `Jediwind::Saber::loadSaberModel` |
+| `files/data/builtin.omwscripts`, `files/data/CMakeLists.txt` | `scripts/jediwind/sabers.lua` |
 | `apps/openmw/mwlua/animationbindings.cpp`, `files/lua_api/openmw/animation.lua` | Lua API |
 | `apps/openmw/engine.cpp` | `JEDIWIND_AUTOSCREENSHOT` / `JEDIWIND_AUTOQUIT` diagnostics |
 | `components/sceneutil/skeleton.hpp` | `markBoneMatricesDirty()` so skinning sees poses written after the update traversal |
@@ -74,3 +81,11 @@ Lua / CharacterController ──selects JA sequence──▶ SequencePlayer (per
 ```
 
 The retargeter runs **after** Morrowind's own keyframe controllers. That way unmapped bones (tails, toes, Weapon Bone, Shield Bone, body-part attachment nodes) keep native animation, and equipment stays attached to the animated hands.
+
+## Lightsabers
+
+A lightsaber is an ordinary Morrowind weapon record whose model is a saber model path, `jediwind/sabers/<definition>[.<colour>].jwsaber`; the built-in script `scripts/jediwind/sabers.lua` creates such records (`I.Jediwind.saberRecord(definition, colour)`, `I.Jediwind.giveSaber(actor, definition, colour)`), a single saber as a one-handed long blade (medium style) and a `dual_*` staff as a spear (staff style). When the scene manager meets the `.jwsaber` extension it reads the named definition from the user's `ext_data/sabers/*.sab`, builds its hilt GLM with textures from the install, turns the hilt's blade axis (+Z) onto the Morrowind weapon axis (+Y), scales Jedi Academy units by 2.15, and adds one hidden blade per `*blade<n>` tag. Hidden blades take no part in bounds or collision shapes, so a dropped saber is just its hilt.
+
+`MWRender::JediwindSaber` shows the blades when the saber goes into the hand: they extend over 0.15 s with the definition's on-sound, the hum loops on the actor, and sheathing plays the off-sound. A part rebuild or camera switch while the hum is playing re-attaches without a second ignition; a saber removed and not re-attached by the next frame (unequipped) goes out.
+
+Rendering notes: blades are hidden while the scene manager runs its shader pass on a new model, so `JediwindSaber` runs `SceneManager::recreateShaders` on each blade when it attaches the saber (without it the blades render black). The glow uses `SceneUtil::AutoDepth` so that its depth test follows the renderer's reversed-Z setting.

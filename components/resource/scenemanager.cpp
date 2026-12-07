@@ -30,6 +30,8 @@
 
 #include <components/nif/niffile.hpp>
 
+#include <components/jediwind/saber/saberloader.hpp>
+
 #include <components/misc/algorithm.hpp>
 #include <components/misc/osguservalues.hpp>
 #include <components/misc/pathhelpers.hpp>
@@ -811,6 +813,10 @@ namespace Resource
             Log(Debug::Warning) << "Ignoring SpeedTree data file " << normalizedFilename;
             return new osg::Node();
         }
+        // Jediwind integration: lightsaber items name a Jedi Academy saber
+        // definition; the hilt is built from the user's install at load time.
+        else if (ext == Jediwind::Saber::sSaberModelExtension)
+            return Jediwind::Saber::loadSaberModel(normalizedFilename.value(), *vfs, *imageManager);
         else
             return loadNonNif(normalizedFilename, *vfs->get(normalizedFilename), imageManager);
     }

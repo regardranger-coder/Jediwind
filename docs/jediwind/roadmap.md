@@ -10,7 +10,7 @@
 | 6 | **In-world retargeting**: retargeter driving a live NPC skeleton | done (Dunmer and Argonian verified in-world) |
 | 6b | Combat selection from `CharacterController` for all melee weapons | done for NPCs (one-handed long blade in-world); other styles, player third/first person not yet seen in-world |
 | 7 | GLM mesh import, saber hilts first (rigid, `*default`) | decoder and OSG builder done (unit- and retail-tested: 18 hilts, 78 character models); skinned character meshes not started |
-| 8 | Lightsaber as a weapon type (blade, hum, glow, attach to Weapon Bone) | — |
+| 8 | Lightsaber as a weapon type (blade, hum, glow, attach to Weapon Bone) | lightsaber items, hilts and blades in world (single saber and staff); ignition and sounds not yet verified; hilt angle from the Jedi Academy hand tag not started |
 | 9 | Directional saber combat (stance + swing direction → JA attack sequences), combos | done for the player in world (medium style); NPC AI attacks and the other styles not yet watched with combos |
 | 10 | Blade collision and parry/deflect | — |
 | 11 | RPG integration (skills, fatigue cost, Force as a magicka-like resource) | — |
@@ -19,7 +19,7 @@
 
 ## Next objective
 
-1. Milestone 8 (lightsaber weapon type: blade, hilt angle per style).
+1. Milestone 8: aim the hilt from the Jedi Academy hand tag (fixes the staff stance orientation); confirm ignition timing and sounds.
 2. Look at the player in first person (`xbase_anim.1st.nif` binds and plays) and decide whether first person keeps Jedi Academy animation or stays native.
 
 Done in milestone 6b: `CharacterController` selection for every melee weapon (four saber styles by weapon type; stance, wind-up hold, chop/thrust/alternating slashes), the `[Jediwind]` settings (`melee weapons as sabers`, on by default, and `blend time`), a second twist reference for the arms, and level feet through the new `level` mapping (since replaced: feet now copy the source foot). Head tracking and spine yaw run before the driver writes, so they cannot fight the stance and needed no change.

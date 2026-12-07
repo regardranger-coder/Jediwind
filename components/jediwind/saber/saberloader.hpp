@@ -1,0 +1,70 @@
+#ifndef OPENMW_COMPONENTS_JEDIWIND_SABER_SABERLOADER_H
+#define OPENMW_COMPONENTS_JEDIWIND_SABER_SABERLOADER_H
+
+#include "saberdefinition.hpp"
+
+#include <osg/Node>
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace VFS
+{
+    class Manager;
+}
+
+namespace Resource
+{
+    class ImageManager;
+}
+
+namespace Jediwind::Saber
+{
+    /// Item models name a Jedi Academy saber definition instead of a mesh file:
+    ///
+    ///     meshes/jediwind/sabers/<saber>[.<colour>].jwsaber
+    ///
+    /// for example `jediwind/sabers/single_1.green.jwsaber` in a weapon record.
+    inline constexpr std::string_view sSaberModelExtension = "jwsaber";
+
+    struct SaberModelName
+    {
+        std::string mSaber; ///< definition name, lower case
+        std::string mColor; ///< empty: the definition's own colour
+    };
+
+    /// Splits a normalized saber model path; nullopt if it is not one.
+    std::optional<SaberModelName> parseSaberModelPath(std::string_view normalizedPath);
+
+    /// `path` (a Jedi Academy engine path such as "sound/weapons/saber/saberon.wav")
+    /// under `jediacademy/`, as given and then with each of `extensions` in
+    /// place of its own, normalized. Retail data often names one extension and
+    /// ships another.
+    std::vector<std::string> jediAcademyCandidates(std::string_view path, const std::vector<std::string_view>& extensions);
+
+    /// First candidate that exists in the VFS, or empty.
+    std::string findJediAcademyFile(
+        const VFS::Manager& vfs, std::string_view path, const std::vector<std::string_view>& extensions);
+
+    /// Sound files of a saber, resolved in the VFS (empty when missing).
+    struct SaberSounds
+    {
+        std::string mOn;
+        std::string mLoop;
+        std::string mOff;
+    };
+    SaberSounds findSaberSounds(const VFS::Manager& vfs, const SaberDefinition& definition);
+
+    /// The definition named `name` from jediacademy/ext_data/sabers/*.sab.
+    std::optional<SaberDefinition> findSaberDefinition(const VFS::Manager& vfs, std::string_view name);
+
+    /// Builds the scene of a `.jwsaber` model path (hilt from the user's Jedi
+    /// Academy install, hidden blades). Throws if the definition or hilt is
+    /// missing or malformed.
+    osg::ref_ptr<osg::Node> loadSaberModel(
+        std::string_view normalizedPath, const VFS::Manager& vfs, Resource::ImageManager& imageManager);
+}
+
+#endif

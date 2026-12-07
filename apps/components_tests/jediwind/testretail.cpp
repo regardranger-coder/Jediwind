@@ -12,9 +12,16 @@
 #include <components/jediwind/ghoul2/glmheader.hpp>
 #include <components/jediwind/ghoul2/playback.hpp>
 #include <components/jediwind/installation.hpp>
+#include <components/jediwind/saber/saberdefinition.hpp>
+#include <components/jediwind/saber/saberloader.hpp>
+#include <components/jediwind/saber/sabermodel.hpp>
+#include <components/resource/imagemanager.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/vfs/manager.hpp>
 #include <components/vfs/recursivedirectoryiterator.hpp>
+
+#include <osg/NodeVisitor>
+#include <osg/Texture2D>
 
 #include <gtest/gtest.h>
 
@@ -211,6 +218,108 @@ namespace
         }
         EXPECT_GT(characters, 50u);
         EXPECT_GT(sharedHumanoid, characters / 2); // most meshes live elsewhere than the GLA they use
+    }
+
+    // Every retail saber definition parses, and each one with a hilt loads end
+    // to end the way the engine loads a lightsaber item: hilt, textures from
+    // the install, one hidden blade per blade the definition asks for, and
+    // sounds that resolve (retail names .wav files that ship as .mp3).
+    TEST_F(JediwindRetail, everySaberDefinitionLoads)
+    {
+        using namespace Jediwind::Saber;
+        Resource::ImageManager images(sVfs.get(), 0.0);
+        std::size_t definitions = 0;
+        std::size_t loaded = 0;
+        std::size_t decodedTextures = 0;
+        std::size_t placeholders = 0;
+        std::size_t missingHilts = 0;
+        std::size_t textures = 0;
+        for (const auto& path : sVfs->getRecursiveDirectoryIterator("jediacademy/ext_data/sabers/"))
+        {
+            if (!Misc::StringUtils::ciEndsWith(path.value(), ".sab"))
+                continue;
+            const auto text = readFile(*sVfs, path.value());
+            std::vector<SaberParseIssue> issues;
+            const auto sabers = parseSaberDefinitions(std::string_view(text.data(), text.size()), &issues);
+            for (const auto& issue : issues)
+                ADD_FAILURE() << path.value() << ":" << issue.mLine << ": " << issue.mMessage;
+            for (const SaberDefinition& saber : sabers)
+            {
+                ++definitions;
+                // Retail quirks: "empty" is the no-weapon placeholder (length
+                // 0, hilt noweap.glm); SABER_SITH_SWORD draws no blade by
+                // design and its hilt has no *blade tag; "yoda" names a hilt
+                // that the retail archives do not contain.
+                if (saber.bladeLength(0) <= 0.f)
+                {
+                    ++placeholders;
+                    continue;
+                }
+                if (findJediAcademyFile(*sVfs, saber.model(), {}).empty())
+                {
+                    std::cout << saber.mName << ": hilt " << saber.model() << " is not in the install\n";
+                    ++missingHilts;
+                    continue;
+                }
+                const int expectedBlades = saber.type() == "SABER_SITH_SWORD" ? 0 : saber.bladeCount();
+                const std::string model = "meshes/jediwind/sabers/" + saber.mName + ".jwsaber";
+                osg::ref_ptr<osg::Node> node;
+                try
+                {
+                    node = loadSaberModel(model, *sVfs, images);
+                }
+                catch (const std::exception& e)
+                {
+                    ADD_FAILURE() << saber.mName << ": " << e.what();
+                    continue;
+                }
+                ++loaded;
+                const auto blades = findBlades(*node);
+                EXPECT_EQ(static_cast<int>(blades.size()), expectedBlades) << saber.mName;
+                for (const auto* blade : blades)
+                    EXPECT_EQ(blade->getNodeMask(), 0u) << saber.mName;
+
+                const SaberSounds sounds = findSaberSounds(*sVfs, saber);
+                if (!saber.soundLoop().empty())
+                    EXPECT_FALSE(sounds.mLoop.empty()) << saber.mName << " " << saber.soundLoop();
+                if (!saber.soundOn().empty())
+                    EXPECT_FALSE(sounds.mOn.empty()) << saber.mName << " " << saber.soundOn();
+
+                struct TextureCounter : osg::NodeVisitor
+                {
+                    TextureCounter(const osg::Image* warning)
+                        : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN)
+                        , mWarning(warning)
+                    {
+                    }
+                    void apply(osg::Drawable& drawable) override
+                    {
+                        const osg::StateSet* state = drawable.getStateSet();
+                        if (!state)
+                            return;
+                        const auto* texture = dynamic_cast<const osg::Texture2D*>(
+                            state->getTextureAttribute(0, osg::StateAttribute::TEXTURE));
+                        if (!texture)
+                            return;
+                        ++mTextures;
+                        if (texture->getImage() && texture->getImage() != mWarning)
+                            ++mDecoded;
+                    }
+                    const osg::Image* mWarning;
+                    std::size_t mTextures = 0;
+                    std::size_t mDecoded = 0;
+                } counter(images.getWarningImage());
+                node->accept(counter);
+                EXPECT_GT(counter.mTextures, 0u) << saber.mName;
+                textures += counter.mTextures;
+                decodedTextures += counter.mDecoded;
+            }
+        }
+        std::cout << definitions << " saber definitions, " << loaded << " loaded, " << placeholders << " placeholder, "
+                  << missingHilts << " with a missing hilt, " << textures << " hilt textures ("
+                  << decodedTextures << " decoded here)\n";
+        EXPECT_GE(loaded, 15u);
+        EXPECT_LE(missingHilts, 1u);
     }
 
     // Full geometry decode of every retail mesh: every surface of every LOD

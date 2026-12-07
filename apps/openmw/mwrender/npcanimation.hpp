@@ -3,6 +3,7 @@
 
 #include "actoranimation.hpp"
 #include "animation.hpp"
+#include "jediwindsaber.hpp"
 #include "weaponanimation.hpp"
 
 #include <components/vfs/pathutil.hpp>
@@ -88,6 +89,7 @@ namespace MWRender
         float mJediwindGripBlend = 0.f;
         void wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon);
         void updateJediwindGrip(float duration);
+        JediwindSaber mJediwindSaber;
 
         void updateNpcBase();
 
