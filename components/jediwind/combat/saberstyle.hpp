@@ -44,8 +44,8 @@ namespace Jediwind::Combat
     std::string swingSequence(SaberStyle style, SwingKind kind, unsigned slashIndex);
 
     /// True for sequences that hold the weapon by its middle, as a Jedi Academy
-    /// saber staff is held: the staff stance (`BOTH_SABERSTAFF_*`) and its attack
-    /// set (`BOTH_A7_*`).
+    /// saber staff is held: the staff stance (`BOTH_SABERSTAFF_*`) and the staff's start, attack,
+    /// return and transition sets (`BOTH_S7_*`, `BOTH_A7_*`, `BOTH_R7_*`, `BOTH_T7_*`).
     bool usesCenterGrip(std::string_view sequence);
 
     /// Translation that moves a weapon's midpoint onto its attachment point,

@@ -1,0 +1,113 @@
+#ifndef OPENMW_COMPONENTS_JEDIWIND_COMBAT_SABERCHAIN_H
+#define OPENMW_COMPONENTS_JEDIWIND_COMBAT_SABERCHAIN_H
+
+#include "saberstyle.hpp"
+
+#include <functional>
+#include <string>
+#include <string_view>
+
+namespace Jediwind::Combat
+{
+    /// Where the blade is, seen from the attacker (Jedi Academy names these
+    /// positions with two characters: "T_", "TR", "_R", "BR", "B_", "BL", "_L", "TL").
+    enum class Quadrant
+    {
+        Top,
+        TopRight,
+        Right,
+        BottomRight,
+        Bottom,
+        BottomLeft,
+        Left,
+        TopLeft,
+    };
+
+    /// The two-character token Jedi Academy sequence names use for a quadrant.
+    std::string_view quadrantToken(Quadrant quadrant);
+
+    /// One saber swing: the blade travels from one quadrant to another. Jedi
+    /// Academy has seven per style: top to bottom, the four diagonals and the
+    /// two horizontals (nothing starts at the bottom).
+    struct Swing
+    {
+        Quadrant mFrom = Quadrant::Top;
+        Quadrant mTo = Quadrant::Bottom;
+
+        bool operator==(const Swing&) const = default;
+    };
+
+    /// Chooses the swing from the attacker's movement input (actor frame:
+    /// `right` > 0 strafes right, `forward` > 0 moves forward; each -1..1).
+    /// Moving toward a side swings toward that side: forward is an overhead
+    /// chop, right a left-to-right slash, forward-right a top-left to
+    /// bottom-right diagonal, back-left a rising bottom-right to top-left one.
+    /// Straight back alternates the two rising diagonals by `slashIndex`.
+    /// Without movement the Morrowind attack type decides: chop is overhead,
+    /// thrust rises from the bottom right, slashes alternate left/right.
+    Swing swingForDirection(float right, float forward, SwingKind fallback, unsigned slashIndex);
+
+    /// Sequence names for a style (empty for SaberStyle::None).
+    std::string attackSequence(SaberStyle style, Swing swing); ///< BOTH_A<n>_<from>_<to>
+    std::string startSequence(SaberStyle style, Quadrant to); ///< ready pose -> swing start
+    std::string returnSequence(SaberStyle style, Quadrant from); ///< swing end -> ready pose
+    std::string transitionSequence(SaberStyle style, Quadrant from, Quadrant to); ///< BOTH_T<n>_<from>_<to>
+
+    /// How many swings can follow each other before the attacker must return
+    /// to the ready pose. Jediwind design values: fast and staff 5, medium 3,
+    /// strong 1 (every strong swing starts from the ready pose).
+    unsigned chainLimit(SaberStyle style);
+
+    /// One sequence the controller should play.
+    struct ChainStep
+    {
+        std::string mSequence; ///< empty: keep holding the current pose
+        bool mLoop = false; ///< loop (the stance) instead of holding the last frame
+    };
+
+    /// Combo state machine for one actor. It turns Morrowind's attack phases
+    /// (wind up, release, finish) into Jedi Academy start, attack, chain
+    /// transition and return sequences. A wind-up that arrives while a swing
+    /// is still finishing or returning chains into the next swing through a
+    /// transition, up to chainLimit() swings.
+    class SaberChain
+    {
+    public:
+        enum class Phase
+        {
+            Ready, ///< stance
+            WindingUp, ///< start or transition playing/held, waiting for release
+            Attacking, ///< swing playing/held
+            Returning, ///< return to the ready pose playing
+        };
+
+        /// `exists` says whether the animation library has a sequence; missing
+        /// transitions fall back to start sequences.
+        SaberChain(SaberStyle style, std::function<bool(std::string_view)> exists);
+
+        Phase getPhase() const { return mPhase; }
+        SaberStyle getStyle() const { return mStyle; }
+        /// Swings in the current chain (0 at the ready pose).
+        unsigned getChainLength() const { return mChainLength; }
+
+        /// Morrowind began winding up an attack that will become `next`.
+        ChainStep windUp(Swing next);
+        /// Morrowind released the attack: play the swing that was wound up.
+        ChainStep release();
+        /// The swing finished without a follow-up: return to the ready pose.
+        ChainStep finishSwing();
+        /// Back at the ready pose (or reset): loop the stance.
+        ChainStep ready();
+
+    private:
+        bool has(const std::string& sequence) const { return !sequence.empty() && mExists(sequence); }
+
+        SaberStyle mStyle;
+        std::function<bool(std::string_view)> mExists;
+        Phase mPhase = Phase::Ready;
+        Swing mSwing;
+        unsigned mChainLength = 0;
+    };
+}
+
+#endif

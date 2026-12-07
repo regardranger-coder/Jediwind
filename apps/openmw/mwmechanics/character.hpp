@@ -2,8 +2,10 @@
 #define GAME_MWMECHANICS_CHARACTER_HPP
 
 #include <deque>
+#include <optional>
 
 #include <components/esm3/loadweap.hpp>
+#include <components/jediwind/combat/saberchain.hpp>
 
 #include "../mwworld/ptr.hpp"
 
@@ -231,10 +233,12 @@ namespace MWMechanics
         // Jediwind: Jedi Academy saber animation driven by weapon/attack state.
         void updateJediwindCombat(float duration);
         std::string mJediwindSequence; ///< sequence this controller asked for ("" = none)
-        float mJediwindSpeed{ 0.f };
+        std::optional<Jediwind::Combat::SaberChain> mJediwindChain; ///< combo state for the current style
+        void playJediwindStep(const Jediwind::Combat::ChainStep& step);
         bool mJediwindUnsupported{ false }; ///< actor has no retargetable skeleton
         bool mJediwindSwingStarted{ false }; ///< the current attack's swing has been released
         unsigned mJediwindSlashCount{ 0 };
+        osg::Vec2f mJediwindMoveInput; ///< this frame's movement input (x right, y forward)
         float mJediwindInactiveTime{ 0.f }; ///< seconds the saber state has been inactive while still playing
 
         void updateMagicEffects() const;

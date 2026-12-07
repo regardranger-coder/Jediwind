@@ -1361,13 +1361,15 @@ namespace MWRender
         return true;
     }
 
-    bool Animation::playJediAcademy(std::string_view sequence, float speed, bool loop)
+    bool Animation::playJediAcademy(std::string_view sequence, float speed, bool loop, bool hold)
     {
         if (!ensureJediwindDriver())
             return false;
-        if (!mJediwindDriver->play(sequence, speed, loop))
+        if (!mJediwindDriver->play(sequence, speed, loop, hold))
             return false;
+        mJediwindDriver->setUpperBodyOnly(mJediwindUpperBodyOnly);
         mJediwindSequence = sequence;
+        mJediwindHold = hold;
         mJediwindSpeed = speed;
         mJediwindLoop = loop;
         return true;
@@ -1383,6 +1385,23 @@ namespace MWRender
     std::string_view Animation::getJediAcademySequence() const
     {
         return mJediwindDriver ? mJediwindDriver->getSequenceName() : std::string_view();
+    }
+
+    bool Animation::isJediAcademyFinished() const
+    {
+        return mJediwindDriver && mJediwindDriver->isSequenceFinished();
+    }
+
+    bool Animation::hasJediAcademySequence(std::string_view sequence)
+    {
+        return ensureJediwindDriver() && mJediwindDriver->hasSequence(sequence);
+    }
+
+    void Animation::setJediAcademyUpperBodyOnly(bool upperOnly)
+    {
+        mJediwindUpperBodyOnly = upperOnly;
+        if (mJediwindDriver)
+            mJediwindDriver->setUpperBodyOnly(upperOnly);
     }
 
     void Animation::updateJediwind(float duration)
@@ -1401,7 +1420,7 @@ namespace MWRender
         {
             // The skeleton was rebuilt: rebind and resume the same sequence.
             const std::string sequence = mJediwindSequence;
-            if (sequence.empty() || !playJediAcademy(sequence, mJediwindSpeed, mJediwindLoop))
+            if (sequence.empty() || !playJediAcademy(sequence, mJediwindSpeed, mJediwindLoop, mJediwindHold))
                 return;
         }
         mJediwindDriver->advance(duration);

@@ -1,0 +1,235 @@
+#include "saberchain.hpp"
+
+#include <cmath>
+#include <utility>
+
+namespace Jediwind::Combat
+{
+    namespace
+    {
+        // Jedi Academy numbers its saber sets; styles 1-3 share the ready pose
+        // of set 1, the staff has its own (set 7).
+        int setNumber(SaberStyle style)
+        {
+            switch (style)
+            {
+                case SaberStyle::Fast:
+                    return 1;
+                case SaberStyle::Medium:
+                    return 2;
+                case SaberStyle::Strong:
+                    return 3;
+                case SaberStyle::Staff:
+                    return 7;
+                case SaberStyle::None:
+                    break;
+            }
+            return 0;
+        }
+
+        int readyNumber(SaberStyle style)
+        {
+            return style == SaberStyle::Staff ? 7 : 1;
+        }
+
+        std::string prefix(char kind, int number)
+        {
+            std::string name = "BOTH_";
+            name += kind;
+            name += std::to_string(number);
+            name += '_';
+            return name;
+        }
+    }
+
+    std::string_view quadrantToken(Quadrant quadrant)
+    {
+        switch (quadrant)
+        {
+            case Quadrant::Top:
+                return "T_";
+            case Quadrant::TopRight:
+                return "TR";
+            case Quadrant::Right:
+                return "_R";
+            case Quadrant::BottomRight:
+                return "BR";
+            case Quadrant::Bottom:
+                return "B_";
+            case Quadrant::BottomLeft:
+                return "BL";
+            case Quadrant::Left:
+                return "_L";
+            case Quadrant::TopLeft:
+                return "TL";
+        }
+        return "T_";
+    }
+
+    Swing swingForDirection(float right, float forward, SwingKind fallback, unsigned slashIndex)
+    {
+        constexpr float deadZone = 0.3f;
+        const int x = right > deadZone ? 1 : (right < -deadZone ? -1 : 0);
+        const int y = forward > deadZone ? 1 : (forward < -deadZone ? -1 : 0);
+        using Q = Quadrant;
+        if (y > 0 && x == 0)
+            return { Q::Top, Q::Bottom };
+        if (y > 0 && x > 0)
+            return { Q::TopLeft, Q::BottomRight };
+        if (y > 0 && x < 0)
+            return { Q::TopRight, Q::BottomLeft };
+        if (y == 0 && x > 0)
+            return { Q::Left, Q::Right };
+        if (y == 0 && x < 0)
+            return { Q::Right, Q::Left };
+        if (y < 0 && x > 0)
+            return { Q::BottomLeft, Q::TopRight };
+        if (y < 0 && x < 0)
+            return { Q::BottomRight, Q::TopLeft };
+        if (y < 0)
+            return (slashIndex % 2) ? Swing{ Q::BottomLeft, Q::TopRight } : Swing{ Q::BottomRight, Q::TopLeft };
+        switch (fallback)
+        {
+            case SwingKind::Chop:
+                return { Q::Top, Q::Bottom };
+            case SwingKind::Thrust:
+                return { Q::BottomRight, Q::TopLeft };
+            case SwingKind::Slash:
+                break;
+        }
+        return (slashIndex % 2) ? Swing{ Q::Right, Q::Left } : Swing{ Q::Left, Q::Right };
+    }
+
+    std::string attackSequence(SaberStyle style, Swing swing)
+    {
+        const int set = setNumber(style);
+        if (set == 0)
+            return {};
+        std::string name = prefix('A', set);
+        name += quadrantToken(swing.mFrom);
+        name += '_';
+        name += quadrantToken(swing.mTo);
+        return name;
+    }
+
+    std::string startSequence(SaberStyle style, Quadrant to)
+    {
+        if (setNumber(style) == 0)
+            return {};
+        const int ready = readyNumber(style);
+        std::string name = prefix('S', ready);
+        name += 'S';
+        name += std::to_string(ready);
+        name += '_';
+        name += quadrantToken(to);
+        return name;
+    }
+
+    std::string returnSequence(SaberStyle style, Quadrant from)
+    {
+        const int set = setNumber(style);
+        if (set == 0)
+            return {};
+        std::string name = prefix('R', set);
+        name += quadrantToken(from);
+        name += "_S";
+        name += std::to_string(readyNumber(style));
+        return name;
+    }
+
+    std::string transitionSequence(SaberStyle style, Quadrant from, Quadrant to)
+    {
+        const int set = setNumber(style);
+        if (set == 0)
+            return {};
+        std::string name = prefix('T', set);
+        name += quadrantToken(from);
+        name += '_';
+        name += quadrantToken(to);
+        return name;
+    }
+
+    unsigned chainLimit(SaberStyle style)
+    {
+        switch (style)
+        {
+            case SaberStyle::Fast:
+            case SaberStyle::Staff:
+                return 5;
+            case SaberStyle::Medium:
+                return 3;
+            case SaberStyle::Strong:
+                return 1;
+            case SaberStyle::None:
+                break;
+        }
+        return 0;
+    }
+
+    SaberChain::SaberChain(SaberStyle style, std::function<bool(std::string_view)> exists)
+        : mStyle(style)
+        , mExists(std::move(exists))
+    {
+    }
+
+    ChainStep SaberChain::windUp(Swing next)
+    {
+        const bool afterSwing = mPhase == Phase::Attacking || mPhase == Phase::Returning;
+        const bool chaining = afterSwing && mChainLength > 0 && mChainLength < chainLimit(mStyle);
+        const Quadrant end = mSwing.mTo;
+        const bool wasAttacking = mPhase == Phase::Attacking;
+        mSwing = next;
+        mPhase = Phase::WindingUp;
+        if (chaining)
+        {
+            ++mChainLength;
+            // The blade already rests where the next swing starts.
+            if (wasAttacking && end == next.mFrom)
+                return {};
+            if (std::string t = transitionSequence(mStyle, end, next.mFrom); has(t))
+                return { std::move(t), false };
+            // Nothing leaves the bottom: an overhead chop ends there, so use
+            // the neighbouring bottom corners instead.
+            if (end == Quadrant::Bottom)
+                for (Quadrant corner : { Quadrant::BottomLeft, Quadrant::BottomRight })
+                {
+                    if (corner == next.mFrom)
+                        return {};
+                    if (std::string t = transitionSequence(mStyle, corner, next.mFrom); has(t))
+                        return { std::move(t), false };
+                }
+        }
+        else
+            mChainLength = 1;
+        if (std::string s = startSequence(mStyle, next.mFrom); has(s))
+            return { std::move(s), false };
+        return {};
+    }
+
+    ChainStep SaberChain::release()
+    {
+        if (mPhase == Phase::Ready)
+            mChainLength = 1;
+        mPhase = Phase::Attacking;
+        return { attackSequence(mStyle, mSwing), false };
+    }
+
+    ChainStep SaberChain::finishSwing()
+    {
+        if (mPhase != Phase::Attacking)
+            return ready();
+        if (std::string r = returnSequence(mStyle, mSwing.mTo); has(r))
+        {
+            mPhase = Phase::Returning;
+            return { std::move(r), false };
+        }
+        return ready();
+    }
+
+    ChainStep SaberChain::ready()
+    {
+        mPhase = Phase::Ready;
+        mChainLength = 0;
+        return { std::string(stanceSequence(mStyle)), true };
+    }
+}

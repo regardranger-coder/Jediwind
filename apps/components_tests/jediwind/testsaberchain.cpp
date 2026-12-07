@@ -1,0 +1,125 @@
+#include <components/jediwind/combat/saberchain.hpp>
+
+#include <gtest/gtest.h>
+
+#include <set>
+#include <string>
+
+namespace
+{
+    using namespace Jediwind::Combat;
+    using Q = Quadrant;
+
+    const std::set<std::string, std::less<>> sAll = {
+        "BOTH_SABERFAST_STANCE",
+        "BOTH_S1_S1_T_",
+        "BOTH_S1_S1__L",
+        "BOTH_A1_T__B_",
+        "BOTH_A1__L__R",
+        "BOTH_A1__R__L",
+        "BOTH_R1_B__S1",
+        "BOTH_R1__R_S1",
+        "BOTH_T1__R_T_",
+        "BOTH_T1_BL__L",
+    };
+
+    bool exists(std::string_view name)
+    {
+        return sAll.find(name) != sAll.end();
+    }
+
+    TEST(JediwindSaberChain, directionPicksSwingTowardMovement)
+    {
+        EXPECT_EQ(swingForDirection(0, 1, SwingKind::Slash, 0), (Swing{ Q::Top, Q::Bottom }));
+        EXPECT_EQ(swingForDirection(1, 0, SwingKind::Chop, 0), (Swing{ Q::Left, Q::Right }));
+        EXPECT_EQ(swingForDirection(-1, 0, SwingKind::Chop, 0), (Swing{ Q::Right, Q::Left }));
+        EXPECT_EQ(swingForDirection(0.7f, 0.7f, SwingKind::Chop, 0), (Swing{ Q::TopLeft, Q::BottomRight }));
+        EXPECT_EQ(swingForDirection(-0.7f, 0.7f, SwingKind::Chop, 0), (Swing{ Q::TopRight, Q::BottomLeft }));
+        EXPECT_EQ(swingForDirection(0.7f, -0.7f, SwingKind::Chop, 0), (Swing{ Q::BottomLeft, Q::TopRight }));
+        EXPECT_EQ(swingForDirection(-0.7f, -0.7f, SwingKind::Chop, 0), (Swing{ Q::BottomRight, Q::TopLeft }));
+        EXPECT_NE(swingForDirection(0, -1, SwingKind::Chop, 0), swingForDirection(0, -1, SwingKind::Chop, 1));
+        // Small input is ignored: the Morrowind attack type decides.
+        EXPECT_EQ(swingForDirection(0.1f, 0.2f, SwingKind::Chop, 0), (Swing{ Q::Top, Q::Bottom }));
+        EXPECT_EQ(swingForDirection(0, 0, SwingKind::Thrust, 0), (Swing{ Q::BottomRight, Q::TopLeft }));
+        EXPECT_EQ(swingForDirection(0, 0, SwingKind::Slash, 0), (Swing{ Q::Left, Q::Right }));
+        EXPECT_EQ(swingForDirection(0, 0, SwingKind::Slash, 1), (Swing{ Q::Right, Q::Left }));
+    }
+
+    TEST(JediwindSaberChain, sequenceNamesFollowJediAcademyScheme)
+    {
+        EXPECT_EQ(attackSequence(SaberStyle::Medium, { Q::TopLeft, Q::BottomRight }), "BOTH_A2_TL_BR");
+        EXPECT_EQ(attackSequence(SaberStyle::Fast, { Q::Top, Q::Bottom }), "BOTH_A1_T__B_");
+        EXPECT_EQ(attackSequence(SaberStyle::Staff, { Q::Left, Q::Right }), "BOTH_A7__L__R");
+        EXPECT_EQ(startSequence(SaberStyle::Strong, Q::Right), "BOTH_S1_S1__R");
+        EXPECT_EQ(startSequence(SaberStyle::Staff, Q::Top), "BOTH_S7_S7_T_");
+        EXPECT_EQ(returnSequence(SaberStyle::Strong, Q::Bottom), "BOTH_R3_B__S1");
+        EXPECT_EQ(returnSequence(SaberStyle::Staff, Q::TopLeft), "BOTH_R7_TL_S7");
+        EXPECT_EQ(transitionSequence(SaberStyle::Medium, Q::BottomRight, Q::Top), "BOTH_T2_BR_T_");
+        EXPECT_EQ(attackSequence(SaberStyle::None, {}), "");
+    }
+
+    TEST(JediwindSaberChain, singleAttackStartsSwingsAndReturns)
+    {
+        SaberChain chain(SaberStyle::Fast, exists);
+        EXPECT_EQ(chain.ready().mSequence, "BOTH_SABERFAST_STANCE");
+        EXPECT_TRUE(chain.ready().mLoop);
+        EXPECT_EQ(chain.windUp({ Q::Top, Q::Bottom }).mSequence, "BOTH_S1_S1_T_");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::WindingUp);
+        EXPECT_EQ(chain.release().mSequence, "BOTH_A1_T__B_");
+        EXPECT_EQ(chain.getChainLength(), 1u);
+        EXPECT_EQ(chain.finishSwing().mSequence, "BOTH_R1_B__S1");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Returning);
+        const ChainStep stance = chain.ready();
+        EXPECT_EQ(stance.mSequence, "BOTH_SABERFAST_STANCE");
+        EXPECT_TRUE(stance.mLoop);
+        EXPECT_EQ(chain.getChainLength(), 0u);
+    }
+
+    TEST(JediwindSaberChain, windUpDuringSwingChainsThroughTransition)
+    {
+        SaberChain chain(SaberStyle::Fast, exists);
+        chain.windUp({ Q::Left, Q::Right });
+        chain.release();
+        // Ends on the right; the next overhead chop starts at the top.
+        EXPECT_EQ(chain.windUp({ Q::Top, Q::Bottom }).mSequence, "BOTH_T1__R_T_");
+        EXPECT_EQ(chain.getChainLength(), 2u);
+        chain.release();
+        // Nothing leaves the bottom: the neighbouring bottom-left corner is used.
+        EXPECT_EQ(chain.windUp({ Q::Left, Q::Right }).mSequence, "BOTH_T1_BL__L");
+        chain.release();
+        // Ends on the right where the next right-to-left slash starts: no motion needed.
+        const ChainStep hold = chain.windUp({ Q::Right, Q::Left });
+        EXPECT_TRUE(hold.mSequence.empty());
+        EXPECT_EQ(chain.getChainLength(), 4u);
+    }
+
+    TEST(JediwindSaberChain, chainLimitForcesStartFromReadyPose)
+    {
+        SaberChain chain(SaberStyle::Strong, [](std::string_view) { return true; });
+        chain.windUp({ Q::Left, Q::Right });
+        chain.release();
+        EXPECT_EQ(chain.windUp({ Q::Top, Q::Bottom }).mSequence, "BOTH_S1_S1_T_");
+        EXPECT_EQ(chain.getChainLength(), 1u);
+
+        SaberChain fast(SaberStyle::Fast, [](std::string_view) { return true; });
+        for (unsigned i = 0; i < chainLimit(SaberStyle::Fast); ++i)
+        {
+            fast.windUp({ Q::Top, Q::Bottom });
+            fast.release();
+        }
+        EXPECT_EQ(fast.getChainLength(), chainLimit(SaberStyle::Fast));
+        EXPECT_EQ(fast.windUp({ Q::Left, Q::Right }).mSequence, "BOTH_S1_S1__L");
+        EXPECT_EQ(fast.getChainLength(), 1u);
+    }
+
+    TEST(JediwindSaberChain, missingSequencesFallBack)
+    {
+        SaberChain chain(SaberStyle::Fast, exists);
+        // No start for the top-left and no return from the bottom-right.
+        EXPECT_TRUE(chain.windUp({ Q::TopLeft, Q::BottomRight }).mSequence.empty());
+        EXPECT_EQ(chain.release().mSequence, "BOTH_A1_TL_BR");
+        const ChainStep back = chain.finishSwing();
+        EXPECT_EQ(back.mSequence, "BOTH_SABERFAST_STANCE");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Ready);
+    }
+}

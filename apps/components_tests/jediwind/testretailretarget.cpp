@@ -347,6 +347,79 @@ namespace
         checkNodes(Pose{ target.mBindLocal });
     }
 
+    // Combo steps hold their last frame instead of fading to native, and a
+    // swing while walking drives only the upper body: legs, pelvis and root
+    // keep their native pose.
+    TEST_F(JediwindRetailRetarget, sceneDriverHoldsLastFrameAndMasksLowerBody)
+    {
+        const Skeleton target = loadNifSkeleton("meshes/base_anim.nif");
+        auto library = std::make_shared<AnimationLibrary>();
+        library->mGla = sGla;
+        library->mConfig = std::make_shared<const Ghoul2::AnimationConfig>(*sConfig);
+        library->mSource = skeletonFromGla(*sGla);
+        const auto retargeter = std::make_shared<const Retargeter>(loadProfile("humanoid"), library->mSource, target);
+
+        osg::ref_ptr<osg::Group> root = new osg::Group;
+        std::vector<osg::ref_ptr<osg::MatrixTransform>> nodes;
+        for (std::size_t b = 0; b < target.mNames.size(); ++b)
+        {
+            osg::ref_ptr<osg::MatrixTransform> node = new osg::MatrixTransform(target.mBindLocal[b].toOsg());
+            node->setName(target.mNames[b]);
+            const int parent = target.mParents[b];
+            (parent < 0 ? root.get() : static_cast<osg::Group*>(nodes[parent].get()))->addChild(node);
+            nodes.push_back(node);
+        }
+        osg::ref_ptr<SceneDriver> driver = new SceneDriver(library, retargeter, findSceneBones(target, *root));
+        EXPECT_TRUE(driver->hasSequence("BOTH_A1_T__B_"));
+        EXPECT_FALSE(driver->hasSequence("NO_SUCH_SEQUENCE"));
+
+        const auto lower = [&](std::string_view name) { return driver->getLowerBodyMask()[*target.find(name)] != 0; };
+        EXPECT_TRUE(lower("Bip01 Pelvis"));
+        EXPECT_TRUE(lower("Bip01 R Thigh"));
+        EXPECT_TRUE(lower("Bip01 L Foot"));
+        EXPECT_FALSE(lower("Bip01 Spine"));
+        EXPECT_FALSE(lower("Bip01 R UpperArm"));
+        EXPECT_FALSE(lower("Bip01 Head"));
+
+        // Hold: the swing ends and keeps its last frame at full weight.
+        ASSERT_TRUE(driver->play("BOTH_A1_T__B_", 1.f, false, true));
+        for (int i = 0; i < 40; ++i)
+            driver->advance(0.05f);
+        EXPECT_TRUE(driver->isSequenceFinished());
+        EXPECT_TRUE(driver->isPlaying());
+        EXPECT_FLOAT_EQ(driver->getWeight(), 1.f);
+        EXPECT_EQ(driver->getSequenceName(), "BOTH_A1_T__B_");
+
+        // Without hold the same swing fades out.
+        ASSERT_TRUE(driver->play("BOTH_A1_T__B_"));
+        for (int i = 0; i < 40; ++i)
+            driver->advance(0.05f);
+        EXPECT_FALSE(driver->isActive());
+
+        // Upper body only: after the fade the legs keep the native pose, the
+        // arms follow Jedi Academy.
+        ASSERT_TRUE(driver->play("BOTH_A1_T__B_", 1.f, false, true));
+        driver->setUpperBodyOnly(true);
+        for (int i = 0; i < 10; ++i)
+            driver->advance(0.05f);
+        EXPECT_FLOAT_EQ(driver->getLowerBodyWeight(), 0.f);
+        const osg::Matrix nativeThigh(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 2, 3, 1);
+        const int thigh = *target.find("Bip01 R Thigh");
+        const int arm = *target.find("Bip01 R UpperArm");
+        nodes[thigh]->setMatrix(nativeThigh);
+        const osg::Matrix armBefore = nodes[arm]->getMatrix();
+        driver->applyToScene();
+        EXPECT_EQ(nodes[thigh]->getMatrix(), nativeThigh);
+        EXPECT_NE(nodes[arm]->getMatrix(), armBefore);
+
+        driver->setUpperBodyOnly(false);
+        for (int i = 0; i < 10; ++i)
+            driver->advance(0.05f);
+        EXPECT_FLOAT_EQ(driver->getLowerBodyWeight(), 1.f);
+        driver->applyToScene();
+        EXPECT_NE(nodes[thigh]->getMatrix(), nativeThigh);
+    }
+
     TEST_F(JediwindRetailRetarget, attachmentNodesStayParentedToAnimatedHands)
     {
         const Skeleton source = skeletonFromGla(*sGla);

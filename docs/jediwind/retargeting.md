@@ -86,14 +86,30 @@ Set `JEDIWIND_DEBUG_RETARGET=1` to print every chain above 1°.
 | Morrowind state | Jedi Academy sequence |
 |---|---|
 | weapon ready (`WeaponEquipped`) | the style's stance, looped |
-| wind-up | first frame of the coming swing, held |
-| release: chop | `_T__B_` (overhead) |
-| release: thrust | `_BR_TL` |
-| release: slash | `__L__R` and `__R__L`, alternating |
-| swing finished | back to the stance |
+| wind-up from the stance | start `S<r>_S<r>_<q>`: ready pose to where the swing begins, last frame held |
+| wind-up while a swing is finishing or returning | chain transition `T<n>_<end>_<q>` (none if the blade is already there), last frame held |
+| release | swing `A<n>_<from>_<to>`, last frame held |
+| swing finished, no new wind-up | return `R<n>_<end>_S<r>`, then the stance |
 
-In staff sequences (`BOTH_SABERSTAFF_*`, `BOTH_A7_*`) the weapon slides along its longest axis so the right hand holds its middle, as a Jedi Academy saber staff is held; Morrowind holds spears and staves near one end. `NpcAnimation` puts a `Jediwind Grip` transform between the weapon bone and every rigid weapon mesh, measures the mesh once when it is attached, and blends the shift in and out over the blend time. Other styles leave the grip at identity.
+`<n>` is the style's set (1 fast, 2 medium, 3 strong, 7 staff); `<r>` is the ready pose (1, or 7 for the staff); `<q>` is one of Jedi Academy's eight blade positions (`T_`, `TR`, `_R`, `BR`, `B_`, `BL`, `_L`, `TL`). Every sequence is held at its last frame until the next step starts, so the saber never drops to native animation between steps.
 
-Native animation stays in charge whenever the actor walks or runs, jumps, is hit or knocked down, dies, or sheathes the weapon. Short drops out of the saber state (AI actors flick through movement states for a frame or two) are bridged for 0.25 s, so the pose doesn't fade in and out. A sequence started by a Lua script is left alone. Without a Jedi Academy installation the first play fails and the actor stays native. Hit detection, damage and skills are still Morrowind's: only the animation changes. Swings play at Jedi Academy speed, independent of Morrowind's attack timing.
+**Swing direction.** The swing comes from the movement input at the start of the wind-up, as in Jedi Academy: moving toward a side swings toward that side.
+
+| Movement | Swing |
+|---|---|
+| forward | `T__B_` overhead chop |
+| forward-right / forward-left | `TL_BR` / `TR_BL` downward diagonal |
+| right / left | `_L__R` / `_R__L` horizontal slash |
+| back-right / back-left | `BL_TR` / `BR_TL` rising diagonal |
+| back | the two rising diagonals, alternating |
+| none | from Morrowind's attack type: chop `T__B_`, thrust `BR_TL`, slash `_L__R` / `_R__L` alternating |
+
+**Combos.** A wind-up that starts while the previous swing is still playing or returning chains into the next swing through a transition, without passing the ready pose. Nothing leaves the bottom position, so after an overhead chop the neighbouring bottom-left or bottom-right transition is used. Chains are limited by style (Jediwind design values, `chainLimit`): fast and staff 5, medium 3, strong 1 (every strong swing starts from the ready pose). The logic is the pure state machine `Jediwind::Combat::SaberChain` (`components/jediwind/combat/saberchain`). Retail test `JediwindRetail.saberChainSequencesExist` checks that every start, swing and return exists for all four styles, and that every swing-to-swing chain finds a transition.
+
+**Swinging while moving.** While the actor walks or runs, only the upper body swings: `SceneDriver::setUpperBodyOnly` fades the pelvis, legs and root motion (everything outside `Bip01 Spine` and its children, except the thighs, which a Biped skeleton hangs under the spine) back to the native walk over the blend time, using per-bone weights in `Retargeter::apply`. Retail test `sceneDriverHoldsLastFrameAndMasksLowerBody`.
+
+In staff sequences (`BOTH_SABERSTAFF_*` and the staff sets `BOTH_S7_*`, `BOTH_A7_*`, `BOTH_R7_*`, `BOTH_T7_*`) the weapon slides along its longest axis so the right hand holds its middle, as a Jedi Academy saber staff is held; Morrowind holds spears and staves near one end. `NpcAnimation` puts a `Jediwind Grip` transform between the weapon bone and every rigid weapon mesh, measures the mesh once when it is attached, and blends the shift in and out over the blend time. Other styles leave the grip at identity.
+
+Native animation stays in charge when the actor walks or runs with no swing in progress, jumps, is hit or knocked down, dies, or sheathes the weapon. Short drops out of the saber state (AI actors flick through movement states for a frame or two) are bridged for 0.25 s, so the pose doesn't fade in and out. A sequence started by a Lua script is left alone. Without a Jedi Academy installation the first play fails and the actor stays native. Hit detection, damage and skills are still Morrowind's: only the animation changes. Swings play at Jedi Academy speed, independent of Morrowind's attack timing.
 
 The player uses the same controller in third person. First person is not yet verified.

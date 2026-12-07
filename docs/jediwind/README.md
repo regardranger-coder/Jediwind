@@ -36,6 +36,7 @@ Status categories: **Implemented** (code exists), **Compiled**, **Unit-tested** 
 | Arm twist from two side lines (`aim ... side SA SB SC SD`) | Unit-tested, Retail-tested (no arm bone turns more than 60° per frame) |
 | Level feet (`level` mapping) | Unit-tested, Retail-tested (tilt < 0.1°) |
 | Player in third person | **In-world**: an iron longsword drawn by the player shows the medium stance (sword level at the waist) and overhead chops, in a static side view and the normal third-person camera |
+| Directional swings and combos (`SaberChain`: movement picks the swing; JA start, swing, chain transition and return sequences; chain limit per style; upper body only while moving) | Unit-tested, Retail-tested (every chain between any two swings finds a JA transition, all four styles); **In-world**: the player with an iron longsword, attacking every 0.6 s while moving forward, right, forward-left, left, back-right and standing, gets `T__B_`, `_L__R`, `TR_BL`, `_R__L`, `BL_TR` and a chop, chained through `T2_BL__L`, `T2__R_TR`, `T2__L_BL`, `T2_TR_T_`; the medium limit restarts from the ready pose after 3; legs keep the native walk while the arms swing |
 | Player in first person | Binds `xbase_anim.1st.nif` (27 bones, 0 unresolved) and plays; not yet looked at |
 | GLM mesh import (saber hilts) | Not started (header only) |
 | Lightsabers, directional combat, Force powers, acrobatics | Not started |

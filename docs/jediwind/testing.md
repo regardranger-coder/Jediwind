@@ -39,14 +39,15 @@ Retail tests run only when these variables are set; otherwise they are skipped:
 | `JediwindPk3Archive.*` | VFS namespace isolation, priority, install resolution, corrupt-archive skipping |
 | `JediwindGla.*`, `JediwindGlm.*` | synthetic GLA/GLM decode and malformed-file rejection |
 | `JediwindAnimationConfig.*` | parsing, validation, loop/clamp/reverse playback |
+| `JediwindSaberStyle.*`, `JediwindSaberChain.*` | weapon-type styles, swing direction from movement, JA sequence names, combo state machine, chain limits, fallbacks, staff grip |
 | `JediwindRetarget.*` | synthetic retargeting, including the joint-position regression and `side`/`orient` mappings |
-| `JediwindRetail.*` | retail PK3/GLA/cfg/GLM checks |
+| `JediwindRetail.*` | retail PK3/GLA/cfg/GLM checks, every saber-style and combo sequence exists |
 | `JediwindRetailRetarget.*` | retail JA animation on retail Morrowind skeletons, frame-to-frame smoothness, `SceneDriver` writes, no feedback drift, fade-out, skinning refresh, feet following the source foot, stick-figure SVGs of source and retarget (`writesStickFigures`, skipped unless `JEDIWIND_STICK_DIR` is set) |
 | `JediwindRetailRotation.*` | diagnostic only (prints, never fails): GLA bone rotations against joint motion |
 
 Last results (2026-12-07):
 
-- 70 Jediwind tests: 69 pass with retail data and `writesStickFigures` is skipped (it runs only with `JEDIWIND_STICK_DIR`), after the GLA decoder fix and the staff grip (2026-12-07). Full runs after the fix are below.
+- 78 Jediwind tests: 77 pass with retail data and `writesStickFigures` is skipped (it runs only with `JEDIWIND_STICK_DIR`), after directional swings and combos (2026-12-07). Full runs after the fix are below.
 - Full runs: components-tests 1461/1462, where the one failure is pre-existing upstream (`DetourNavigatorAsyncNavMeshUpdaterTest.should_stop_writing_to_db_when_size_limit_is_reached`, which also fails on the unmodified 0.51.0 baseline); openmw-tests 490/490.
 
 ## Runtime smoke test (isolated)

@@ -109,8 +109,11 @@ namespace Jediwind::Retarget
         /// `pose` must hold the target's current native pose; mapped bones are
         /// overwritten, unmapped bones (tails, toes, attachment nodes, body
         /// part nodes) keep their native transform. `weight` blends between
-        /// the native pose (0) and the retargeted pose (1).
-        void apply(std::span<const Matrix3x4> sourceModel, Pose& pose, float weight = 1.f) const;
+        /// the native pose (0) and the retargeted pose (1). `boneWeights`, if
+        /// not empty, holds one extra factor per target bone (masks: 0 keeps a
+        /// bone native, for example the legs while the upper body swings).
+        void apply(std::span<const Matrix3x4> sourceModel, Pose& pose, float weight = 1.f,
+            std::span<const float> boneWeights = {}) const;
 
         /// Target bones that this binding drives (for masking/diagnostics).
         std::vector<int> drivenBones() const;

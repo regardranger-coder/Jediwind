@@ -96,7 +96,10 @@ namespace Jediwind::Combat
 {
     bool usesCenterGrip(std::string_view sequence)
     {
-        return sequence.starts_with("BOTH_A7_") || sequence.starts_with("BOTH_SABERSTAFF_");
+        for (std::string_view staff : { "BOTH_A7_", "BOTH_S7_", "BOTH_R7_", "BOTH_T7_", "BOTH_SABERSTAFF_" })
+            if (sequence.starts_with(staff))
+                return true;
+        return false;
     }
 
     osg::Vec3f centerGripOffset(const osg::BoundingBox& bounds)

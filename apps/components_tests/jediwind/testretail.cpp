@@ -4,6 +4,7 @@
 
 #include "fixtures.hpp"
 
+#include <components/jediwind/combat/saberchain.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
@@ -104,6 +105,44 @@ namespace
                 {
                     const std::string name = swingSequence(style, kind, slash);
                     EXPECT_NE(config.find(name), nullptr) << name;
+                }
+        }
+    }
+
+    // Every start, attack and return the combo chain can ask for exists, and
+    // every chain from any swing into any other finds a transition (or needs
+    // none): no chained swing falls back to a start from the ready pose.
+    TEST_F(JediwindRetail, saberChainSequencesExist)
+    {
+        using namespace Jediwind::Combat;
+        using Q = Quadrant;
+        const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
+        const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
+        const auto exists = [&](std::string_view name) { return config.find(name) != nullptr; };
+        const Swing swings[] = { { Q::Top, Q::Bottom }, { Q::TopLeft, Q::BottomRight }, { Q::TopRight, Q::BottomLeft },
+            { Q::BottomLeft, Q::TopRight }, { Q::BottomRight, Q::TopLeft }, { Q::Left, Q::Right },
+            { Q::Right, Q::Left } };
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+        {
+            for (const Swing& swing : swings)
+            {
+                EXPECT_TRUE(exists(attackSequence(style, swing))) << attackSequence(style, swing);
+                EXPECT_TRUE(exists(startSequence(style, swing.mFrom))) << startSequence(style, swing.mFrom);
+                EXPECT_TRUE(exists(returnSequence(style, swing.mTo))) << returnSequence(style, swing.mTo);
+            }
+            if (chainLimit(style) < 2)
+                continue;
+            for (const Swing& first : swings)
+                for (const Swing& second : swings)
+                {
+                    SaberChain chain(style, exists);
+                    chain.windUp(first);
+                    chain.release();
+                    const ChainStep step = chain.windUp(second);
+                    EXPECT_EQ(chain.getChainLength(), 2u);
+                    EXPECT_TRUE(step.mSequence.empty() || step.mSequence.starts_with("BOTH_T"))
+                        << attackSequence(style, first) << " -> " << attackSequence(style, second) << ": "
+                        << step.mSequence;
                 }
         }
     }

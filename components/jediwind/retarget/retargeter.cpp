@@ -348,8 +348,11 @@ namespace Jediwind::Retarget
         }
     }
 
-    void Retargeter::apply(std::span<const Matrix3x4> sourceModel, Pose& pose, float weight) const
+    void Retargeter::apply(
+        std::span<const Matrix3x4> sourceModel, Pose& pose, float weight, std::span<const float> boneWeights) const
     {
+        if (!boneWeights.empty() && boneWeights.size() != mTarget.mNames.size())
+            throw std::runtime_error("retarget bone weights do not match the target skeleton");
         if (pose.mLocal.size() != mTarget.mNames.size())
             throw std::runtime_error("retarget pose size does not match the target skeleton");
         if (sourceModel.size() != mSource.mNames.size())
@@ -361,6 +364,7 @@ namespace Jediwind::Retarget
             const int parent = mTarget.mParents[b];
             const Matrix3x4 parentModel = parent < 0 ? Matrix3x4{} : model[parent];
             Matrix3x4 local = pose.mLocal[b];
+            const float boneWeight = boneWeights.empty() ? weight : weight * boneWeights[b];
 
             if (const int k = mBindingOfTarget[b]; k >= 0)
             {
@@ -411,14 +415,14 @@ namespace Jediwind::Retarget
                 desired.at(0, 3) = local.at(0, 3);
                 desired.at(1, 3) = local.at(1, 3);
                 desired.at(2, 3) = local.at(2, 3);
-                local = blendRigid(local, desired, weight);
+                local = blendRigid(local, desired, boneWeight);
             }
 
             if (b == mTargetRoot)
             {
                 osg::Vec3f motion = transformVector(mBasis,
                     sourceModel[mSourceRoot].translation() - mSource.mBindModel[mSourceRoot].translation());
-                motion *= mRootScale * weight;
+                motion *= mRootScale * boneWeight;
                 if (mRootTranslation == RootTranslation::Vertical)
                     motion = osg::Vec3f(0, 0, motion.z());
                 const osg::Vec3f localMotion = transformVector(rotationOnly(parentModel).inverse(), motion);

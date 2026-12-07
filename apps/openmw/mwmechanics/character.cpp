@@ -2009,6 +2009,9 @@ namespace MWMechanics
             bool isrunning = cls.getCreatureStats(mPtr).getStance(MWMechanics::CreatureStats::Stance_Run) && !flying;
             CreatureStats& stats = cls.getCreatureStats(mPtr);
             Movement& movementSettings = cls.getMovementSettings(mPtr);
+            // Jediwind: the swing direction comes from this frame's movement input,
+            // which is cleared below once it has been turned into movement.
+            mJediwindMoveInput = osg::Vec2f(movementSettings.mPosition[0], movementSettings.mPosition[1]);
 
             // Force Jump Logic
 
@@ -3090,13 +3093,32 @@ namespace MWMechanics
         }
     }
 
+    void CharacterController::playJediwindStep(const Jediwind::Combat::ChainStep& step)
+    {
+        if (step.mSequence.empty())
+            return; // keep holding the current pose
+        // One-shots (starts, swings, transitions, returns) hold their last
+        // frame so the saber never fades to native between steps.
+        if (!mAnimation->playJediAcademy(step.mSequence, 1.f, step.mLoop, !step.mLoop))
+        {
+            mJediwindUnsupported = true;
+            mJediwindSequence.clear();
+            return;
+        }
+        mJediwindSequence = step.mSequence;
+    }
+
     void CharacterController::updateJediwindCombat(float duration)
     {
         // Jediwind: melee weapons are animated as lightsabers. The weapon type picks a
-        // Jedi Academy saber style (Jediwind::Combat::styleForWeaponType); a ready
-        // weapon plays that style's stance and each attack plays a swing chosen from
-        // the Morrowind attack type. Everything else (moving, jumping, hit reactions,
-        // death, ranged weapons, hand-to-hand, spells) stays native.
+        // Jedi Academy saber style (Jediwind::Combat::styleForWeaponType). A ready
+        // weapon plays that style's stance; each Morrowind attack becomes a Jedi
+        // Academy start (wind-up), swing (release) and return, with the swing chosen
+        // from the movement input. A wind-up that arrives while the previous swing is
+        // still finishing chains into the next swing (Jediwind::Combat::SaberChain).
+        // While walking or running only the upper body swings; jumping, hit
+        // reactions, death, ranged weapons, hand-to-hand and spells stay native.
+        using namespace Jediwind::Combat;
         if (mJediwindUnsupported)
             return;
         const std::string_view current = mAnimation->getJediAcademySequence();
@@ -3104,107 +3126,95 @@ namespace MWMechanics
         if (!owned && !current.empty())
             return; // started by a Lua script: not ours to manage
 
-        std::string desired;
-        float speed = 1.f;
-        bool loop = false;
         const bool standing = mMovementState == CharState_None || mMovementState == CharState_TurnLeft
             || mMovementState == CharState_TurnRight;
-        const Jediwind::Combat::SaberStyle style = Settings::jediwind().mMeleeAsSabers
-            ? Jediwind::Combat::styleForWeaponType(mWeaponType)
-            : Jediwind::Combat::SaberStyle::None;
-        const std::string_view stance = Jediwind::Combat::stanceSequence(style);
-        const bool active = style != Jediwind::Combat::SaberStyle::None
-            && !isDead() && !isKnockedDown() && !isKnockedOut() && mHitState == CharState_None
-            && mJumpState == JumpState_None && standing;
-        if (active)
-        {
-            const auto swing = [&] {
-                return Jediwind::Combat::swingSequence(
-                    style, Jediwind::Combat::swingKindFromAttackType(mAttackType), mJediwindSlashCount);
-            };
-            switch (mUpperBodyState)
-            {
-                case UpperBodyState::WeaponEquipped:
-                    if (mJediwindSwingStarted)
-                    {
-                        mJediwindSwingStarted = false;
-                        ++mJediwindSlashCount;
-                    }
-                    desired = stance;
-                    loop = true;
-                    break;
-                case UpperBodyState::AttackWindUp:
-                    // An attack can follow the previous one without passing
-                    // through WeaponEquipped: close the previous swing here too.
-                    if (mJediwindSwingStarted)
-                    {
-                        mJediwindSwingStarted = false;
-                        ++mJediwindSlashCount;
-                    }
-                    // Hold the first frame of the coming swing while winding up.
-                    desired = swing();
-                    speed = 0.f;
-                    break;
-                case UpperBodyState::AttackRelease:
-                case UpperBodyState::AttackEnd:
-                    if (!mJediwindSwingStarted)
-                    {
-                        mJediwindSwingStarted = true;
-                        desired = swing();
-                    }
-                    else if (!current.empty() && current != stance)
-                        desired = std::string(current); // let the swing finish
-                    else
-                    {
-                        desired = stance;
-                        loop = true;
-                    }
-                    break;
-                default:
-                    break;
-            }
-        }
-        if (desired.empty())
+        const SaberStyle style
+            = Settings::jediwind().mMeleeAsSabers ? styleForWeaponType(mWeaponType) : SaberStyle::None;
+        if (!mJediwindChain || mJediwindChain->getStyle() != style)
+            mJediwindChain.emplace(
+                style, [this](std::string_view name) { return mAnimation->hasJediAcademySequence(name); });
+        SaberChain& chain = *mJediwindChain;
+        const SaberChain::Phase phase = chain.getPhase();
+
+        const bool attacking = mUpperBodyState == UpperBodyState::AttackWindUp
+            || mUpperBodyState == UpperBodyState::AttackRelease || mUpperBodyState == UpperBodyState::AttackEnd;
+        const bool inSwing = phase != SaberChain::Phase::Ready;
+        const bool active = style != SaberStyle::None && !isDead() && !isKnockedDown() && !isKnockedOut()
+            && mHitState == CharState_None && mJumpState == JumpState_None
+            && (standing || attacking || (inSwing && mUpperBodyState == UpperBodyState::WeaponEquipped));
+
+        if (!active)
         {
             // AI actors flick through movement and attack states for a frame or
             // two; stopping on each would fade the saber pose in and out.
             constexpr float gracePeriod = 0.25f;
             mJediwindInactiveTime += duration;
             const bool bridging = owned && mJediwindInactiveTime < gracePeriod && !isDead() && !isKnockedDown()
-                && !isKnockedOut() && mHitState == CharState_None;
-            if (!bridging || stance.empty())
+                && !isKnockedOut() && mHitState == CharState_None && style != SaberStyle::None;
+            if (!bridging)
             {
                 mJediwindSwingStarted = false;
+                chain.ready(); // reset the combo; nothing is played
                 if (owned)
                 {
                     mAnimation->stopJediAcademy();
                     mJediwindSequence.clear();
                 }
-                return;
             }
-            if (!current.empty())
-                return; // keep whatever is playing
-            // A swing ended inside the grace period: hold the stance rather than
-            // letting the finished one-shot fade back to native.
-            desired = stance;
-            loop = true;
-        }
-        else
-            mJediwindInactiveTime = 0.f;
-        // Restart only on a change; a one-shot that ended reports no sequence.
-        const bool releaseStart = mJediwindSequence == desired && mJediwindSpeed == 0.f && speed > 0.f;
-        if (desired == mJediwindSequence && current == desired && !releaseStart)
             return;
-        if (desired == mJediwindSequence && current.empty() && !loop && !releaseStart)
-            return; // the swing finished; wait for the next state
-        if (!mAnimation->playJediAcademy(desired, speed, loop))
+        }
+        mJediwindInactiveTime = 0.f;
+        mAnimation->setJediAcademyUpperBodyOnly(!standing);
+
+        // The current step ended (one-shots hold their last frame), or nothing of
+        // ours is playing any more.
+        const bool finished = !owned || current.empty() || mAnimation->isJediAcademyFinished();
+        switch (mUpperBodyState)
         {
-            mJediwindUnsupported = true;
-            mJediwindSequence.clear();
-            return;
+            case UpperBodyState::WeaponEquipped:
+                mJediwindSwingStarted = false;
+                if (phase == SaberChain::Phase::Attacking && finished)
+                    playJediwindStep(chain.finishSwing());
+                else if (phase == SaberChain::Phase::WindingUp)
+                    playJediwindStep(chain.ready()); // the wind-up was abandoned
+                else if (phase == SaberChain::Phase::Returning && finished)
+                    playJediwindStep(chain.ready());
+                else if (phase == SaberChain::Phase::Ready && (!owned || current.empty()))
+                    playJediwindStep(chain.ready());
+                break;
+            case UpperBodyState::AttackWindUp:
+                if (phase != SaberChain::Phase::WindingUp)
+                {
+                    mJediwindSwingStarted = false;
+                    const Swing swing = swingForDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y(),
+                        swingKindFromAttackType(mAttackType), mJediwindSlashCount++);
+                    // From the stance a missing start keeps the stance until release.
+                    playJediwindStep(chain.windUp(swing));
+                    if (mJediwindSequence.empty())
+                        playJediwindStep({ std::string(stanceSequence(style)), true });
+                }
+                break;
+            case UpperBodyState::AttackRelease:
+            case UpperBodyState::AttackEnd:
+                if (!mJediwindSwingStarted)
+                {
+                    mJediwindSwingStarted = true;
+                    if (phase == SaberChain::Phase::Ready)
+                    {
+                        // Released without a wind-up we saw: pick the swing now.
+                        chain.windUp(swingForDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y(),
+                            swingKindFromAttackType(mAttackType), mJediwindSlashCount++));
+                    }
+                    playJediwindStep(chain.release());
+                }
+                else if (phase == SaberChain::Phase::Attacking && finished)
+                    playJediwindStep(chain.finishSwing());
+                else if (phase == SaberChain::Phase::Returning && finished)
+                    playJediwindStep(chain.ready());
+                break;
+            default:
+                break;
         }
-        mJediwindSequence = desired;
-        mJediwindSpeed = speed;
     }
 
     void CharacterController::updateHeadTracking(float duration)

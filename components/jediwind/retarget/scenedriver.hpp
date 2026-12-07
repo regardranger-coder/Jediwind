@@ -44,8 +44,9 @@ namespace Jediwind::Retarget
 
         /// Starts a sequence from animation.cfg. `loop` forces looping even
         /// when the sequence does not loop by itself. Returns false when the
-        /// sequence does not exist.
-        bool play(std::string_view sequence, float speed = 1.f, bool loop = false);
+        /// sequence does not exist. A one-shot sequence fades back to native
+        /// animation when it ends, unless `hold` keeps its last frame.
+        bool play(std::string_view sequence, float speed = 1.f, bool loop = false, bool hold = false);
         /// Fades back to the native animation.
         void stop();
         /// Advances playback and the blend weight by `seconds` of game time.
@@ -54,8 +55,21 @@ namespace Jediwind::Retarget
         /// True while the driver still affects the pose (playing or fading out).
         bool isActive() const { return mWeight > 0.f || mTargetWeight > 0.f; }
         bool isPlaying() const { return mTargetWeight > 0.f; }
+        /// A one-shot sequence reached its end (and holds its last frame if
+        /// it was played with `hold`).
+        bool isSequenceFinished() const { return mSequence && mPlayer.isFinished(); }
+        /// The animation library has this sequence.
+        bool hasSequence(std::string_view sequence) const { return mLibrary->mConfig->find(sequence) != nullptr; }
         std::string_view getSequenceName() const;
         float getWeight() const { return mWeight; }
+
+        /// Drive only the upper body (`Bip01 Spine` and its children except the thighs); the
+        /// legs, pelvis and root motion fade back to the native animation over
+        /// the fade time. Used for swings while the actor walks or runs.
+        void setUpperBodyOnly(bool upperOnly) { mLowerBodyTarget = upperOnly ? 0.f : 1.f; }
+        float getLowerBodyWeight() const { return mLowerBodyWeight; }
+        /// Target bones outside the upper body (1 = lower body).
+        const std::vector<char>& getLowerBodyMask() const { return mLowerBody; }
         /// Scene node bound to a target bone (diagnostics); nullptr if unresolved.
         const osg::MatrixTransform* boundNode(std::string_view name) const
         {
@@ -99,6 +113,11 @@ namespace Jediwind::Retarget
         float mWeight = 0.f;
         float mTargetWeight = 0.f;
         float mFadeSeconds = 0.2f;
+        bool mHold = false;
+        std::vector<char> mLowerBody; ///< Indexed by target bone.
+        std::vector<float> mBoneWeights; ///< Scratch for masked applies.
+        float mLowerBodyWeight = 1.f;
+        float mLowerBodyTarget = 1.f;
     };
 }
 

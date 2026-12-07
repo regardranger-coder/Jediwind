@@ -75,12 +75,34 @@ namespace Jediwind::Retarget
         , mLastWritten(mNodes.size())
         , mHasWritten(mNodes.size(), 0)
     {
-        if (mNodes.size() != mRetargeter->getTarget().mNames.size())
+        const Skeleton& target = mRetargeter->getTarget();
+        if (mNodes.size() != target.mNames.size())
             throw std::runtime_error("scene driver node list does not match the target skeleton");
+
+        // Upper body: Bip01 Spine and everything below it in the hierarchy,
+        // except the legs (a Biped skeleton hangs the thighs under the spine).
+        // Without a spine bone nothing is masked.
+        mLowerBody.assign(target.mNames.size(), 0);
+        if (const auto spine = target.find("Bip01 Spine"))
+        {
+            const auto leftThigh = target.find("Bip01 L Thigh");
+            const auto rightThigh = target.find("Bip01 R Thigh");
+            std::vector<char> upper(target.mNames.size(), 0);
+            for (int b : target.topologicalOrder())
+            {
+                const int parent = target.mParents[b];
+                const bool thigh = (leftThigh && b == *leftThigh) || (rightThigh && b == *rightThigh);
+                upper[b] = !thigh && (b == *spine || (parent >= 0 && upper[parent]));
+            }
+            for (std::size_t b = 0; b < upper.size(); ++b)
+                mLowerBody[b] = !upper[b];
+        }
+        mBoneWeights.assign(target.mNames.size(), 1.f);
     }
 
-    bool SceneDriver::play(std::string_view sequence, float speed, bool loop)
+    bool SceneDriver::play(std::string_view sequence, float speed, bool loop, bool hold)
     {
+        mHold = hold;
         const Ghoul2::AnimationSequence* found = mLibrary->mConfig->find(sequence);
         if (!found)
             return false;
@@ -103,11 +125,16 @@ namespace Jediwind::Retarget
         if (!mSequence)
             return;
         mPlayer.advance(seconds);
-        // A one-shot sequence that reached its end fades back to native.
-        if (mPlayer.isFinished())
+        // A one-shot sequence that reached its end fades back to native,
+        // unless it was asked to hold its last frame.
+        if (mPlayer.isFinished() && !mHold)
             mTargetWeight = 0.f;
 
         const float step = mFadeSeconds > 0.f ? seconds / mFadeSeconds : 1.f;
+        if (mLowerBodyWeight < mLowerBodyTarget)
+            mLowerBodyWeight = std::min(mLowerBodyTarget, mLowerBodyWeight + step);
+        else
+            mLowerBodyWeight = std::max(mLowerBodyTarget, mLowerBodyWeight - step);
         if (mWeight < mTargetWeight)
             mWeight = std::min(mTargetWeight, mWeight + step);
         else
@@ -150,13 +177,30 @@ namespace Jediwind::Retarget
         }
 
         const auto source = mSampler.sample(*mLibrary->mGla, mPlayer.current());
-        mRetargeter->apply(source, mPose, mWeight);
+        const bool masked = mLowerBodyWeight < 1.f;
+        if (masked)
+        {
+            for (std::size_t b = 0; b < mBoneWeights.size(); ++b)
+                mBoneWeights[b] = mLowerBody[b] ? mLowerBodyWeight : 1.f;
+            mRetargeter->apply(source, mPose, mWeight, mBoneWeights);
+        }
+        else
+            mRetargeter->apply(source, mPose, mWeight);
 
         for (int b : mDriven)
         {
             osg::MatrixTransform* node = mNodes[b];
             if (!node)
                 continue;
+            if (masked && mLowerBody[b] && mLowerBodyWeight <= 0.f)
+            {
+                // Fully native (the legs while walking): leave the node to its
+                // own controllers, restoring bind if nothing else wrote it.
+                if (mHasWritten[b] && readLocal(*node).mValues == mLastWritten[b].mValues)
+                    writeLocal(*node, target.mBindLocal[b]);
+                mHasWritten[b] = 0;
+                continue;
+            }
             writeLocal(*node, mPose.mLocal[b]);
             mLastWritten[b] = readLocal(*node);
             mHasWritten[b] = 1;

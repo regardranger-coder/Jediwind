@@ -263,6 +263,8 @@ namespace MWRender
         std::string mJediwindSequence;
         float mJediwindSpeed = 1.f;
         bool mJediwindLoop = false;
+        bool mJediwindHold = false;
+        bool mJediwindUpperBodyOnly = false;
         bool mJediwindDebugChecked = false;
         float mJediwindDebugTimer = 0.f;
         bool ensureJediwindDriver();
@@ -463,11 +465,19 @@ namespace MWRender
         /// Jediwind: plays a Jedi Academy animation.cfg sequence retargeted onto
         /// this actor's own skeleton, blended over the native animation.
         /// Returns false if the actor or the sequence is not supported.
-        bool playJediAcademy(std::string_view sequence, float speed = 1.f, bool loop = false);
+        /// `hold` keeps the last frame of a one-shot sequence instead of
+        /// fading back to native animation when it ends.
+        bool playJediAcademy(std::string_view sequence, float speed = 1.f, bool loop = false, bool hold = false);
         /// Jediwind: fades the Jedi Academy animation out.
         void stopJediAcademy();
         /// Jediwind: currently playing Jedi Academy sequence, or empty.
         std::string_view getJediAcademySequence() const;
+        /// Jediwind: the current one-shot sequence reached its end.
+        bool isJediAcademyFinished() const;
+        /// Jediwind: the actor can play this sequence.
+        bool hasJediAcademySequence(std::string_view sequence);
+        /// Jediwind: drive only the upper body; legs fade back to native.
+        void setJediAcademyUpperBodyOnly(bool upperOnly);
 
         void setLoopingEnabled(std::string_view groupname, bool enabled);
 

@@ -52,6 +52,9 @@ namespace
         EXPECT_TRUE(usesCenterGrip(stanceSequence(SaberStyle::Staff)));
         EXPECT_TRUE(usesCenterGrip(swingSequence(SaberStyle::Staff, SwingKind::Thrust, 0)));
         EXPECT_TRUE(usesCenterGrip(swingSequence(SaberStyle::Staff, SwingKind::Slash, 1)));
+        for (const char* staffStep : { "BOTH_S7_S7_TL", "BOTH_R7_BR_S7", "BOTH_T7__L_TR" })
+            EXPECT_TRUE(usesCenterGrip(staffStep)) << staffStep;
+        EXPECT_FALSE(usesCenterGrip("BOTH_S1_S1_TL"));
         EXPECT_FALSE(usesCenterGrip(stanceSequence(SaberStyle::Strong)));
         EXPECT_FALSE(usesCenterGrip(swingSequence(SaberStyle::Medium, SwingKind::Chop, 0)));
         EXPECT_FALSE(usesCenterGrip(""));
