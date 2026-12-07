@@ -2507,6 +2507,8 @@ namespace MWMechanics
 
         mSkipAnim = false;
 
+        updateJediwindCombat(duration);
+
         mAnimation->enableHeadAnimation(cls.isActor() && !cls.getCreatureStats(mPtr).isDead());
     }
 
@@ -3085,6 +3087,112 @@ namespace MWMechanics
             default:
                 return 0.0f;
         }
+    }
+
+    void CharacterController::updateJediwindCombat(float duration)
+    {
+        // Jediwind placeholder for lightsaber combat: a one-handed long blade held
+        // ready plays the Jedi Academy fast-style stance, and each attack plays a
+        // swing chosen from the Morrowind attack type. Everything else (moving,
+        // jumping, hit reactions, death, other weapons) stays native.
+        if (mJediwindUnsupported)
+            return;
+        const std::string_view current = mAnimation->getJediAcademySequence();
+        const bool owned = !mJediwindSequence.empty();
+        if (!owned && !current.empty())
+            return; // started by a Lua script: not ours to manage
+
+        std::string desired;
+        float speed = 1.f;
+        bool loop = false;
+        const bool standing = mMovementState == CharState_None || mMovementState == CharState_TurnLeft
+            || mMovementState == CharState_TurnRight;
+        const bool active = Settings::jediwind().mLongBladesAsSabers && mWeaponType == ESM::Weapon::LongBladeOneHand
+            && !isDead() && !isKnockedDown() && !isKnockedOut() && mHitState == CharState_None
+            && mJumpState == JumpState_None && standing;
+        if (active)
+        {
+            const auto swing = [&] {
+                if (mAttackType == "chop")
+                    return "BOTH_A1_T__B_";
+                if (mAttackType == "thrust")
+                    return "BOTH_A1_BR_TL";
+                return (mJediwindSlashCount % 2) ? "BOTH_A1__R__L" : "BOTH_A1__L__R";
+            };
+            switch (mUpperBodyState)
+            {
+                case UpperBodyState::WeaponEquipped:
+                    if (mJediwindSwingStarted)
+                    {
+                        mJediwindSwingStarted = false;
+                        ++mJediwindSlashCount;
+                    }
+                    desired = "BOTH_SABERFAST_STANCE";
+                    loop = true;
+                    break;
+                case UpperBodyState::AttackWindUp:
+                    // An attack can follow the previous one without passing
+                    // through WeaponEquipped: close the previous swing here too.
+                    if (mJediwindSwingStarted)
+                    {
+                        mJediwindSwingStarted = false;
+                        ++mJediwindSlashCount;
+                    }
+                    // Hold the first frame of the coming swing while winding up.
+                    desired = swing();
+                    speed = 0.f;
+                    break;
+                case UpperBodyState::AttackRelease:
+                case UpperBodyState::AttackEnd:
+                    if (!mJediwindSwingStarted)
+                    {
+                        mJediwindSwingStarted = true;
+                        desired = swing();
+                    }
+                    else if (!current.empty() && current != "BOTH_SABERFAST_STANCE")
+                        desired = std::string(current); // let the swing finish
+                    else
+                    {
+                        desired = "BOTH_SABERFAST_STANCE";
+                        loop = true;
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (desired.empty())
+        {
+            // AI actors flick through movement and attack states for a frame or
+            // two; stopping on each would fade the saber pose in and out.
+            constexpr float gracePeriod = 0.25f;
+            mJediwindInactiveTime += duration;
+            if (owned && mJediwindInactiveTime < gracePeriod && !isDead() && !isKnockedDown()
+                && !isKnockedOut() && mHitState == CharState_None)
+                return;
+            mJediwindSwingStarted = false;
+            if (owned)
+            {
+                mAnimation->stopJediAcademy();
+                mJediwindSequence.clear();
+            }
+            return;
+        }
+        mJediwindInactiveTime = 0.f;
+        // Restart only on a change; a one-shot that ended reports no sequence.
+        const bool releaseStart = mJediwindSequence == desired && mJediwindSpeed == 0.f && speed > 0.f;
+        if (desired == mJediwindSequence && current == desired && !releaseStart)
+            return;
+        if (desired == mJediwindSequence && current.empty() && !loop && !releaseStart)
+            return; // the swing finished; wait for the next state
+        if (!mAnimation->playJediAcademy(desired, speed, loop))
+        {
+            mJediwindUnsupported = true;
+            mJediwindSequence.clear();
+            return;
+        }
+        mJediwindSequence = desired;
+        mJediwindSpeed = speed;
     }
 
     void CharacterController::updateHeadTracking(float duration)

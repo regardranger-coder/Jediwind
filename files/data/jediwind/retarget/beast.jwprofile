@@ -14,6 +14,8 @@
 #   orient SOURCE TARGET FA FB SA SB
 #       rotation change of the source frame (forward FA -> FB, side SA -> SB)
 #       applied to the target bind pose (keeps the target shape)
+#   level SOURCE TARGET SA SB
+#       like orient with world up as forward: only the heading of SA -> SB
 #   delta SOURCE TARGET   source bone *rotation* change (not used: retail GLA
 #       rotations do not follow the joints, see docs/jediwind/formats.md)
 #

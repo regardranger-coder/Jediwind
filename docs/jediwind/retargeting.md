@@ -8,7 +8,7 @@ Retail GLA bone *rotations* do not follow the joints they carry (see [formats.md
 
 - **Basis change.** Source coordinates are rotated about +Z (`basis-rotation-z 180`), so JA "forward" becomes Morrowind "forward".
 - **Aim mapping.** The target bone is turned so that the direction to its child joint matches the source direction (source joint → source aim joint). Twist around the bone comes from a source **joint line** (`side A B`): the hip line for the pelvis and legs, the shoulder line for the chest, the eye line for the neck, the knuckle line (`d4_j1 → d2_j1`) for arms, hands and fingers. A rest-pose offset is computed once from the two bind poses, so differing rest poses (A-pose vs T-pose, different finger rests) cancel out.
-- **Orient mapping.** A frame is built from two source joint lines (forward `FA → FB`, side `SA → SB`). Its rotation change since bind is applied to the target's own bind orientation. Used where target shapes differ too much to aim: the head (cranium → eyebrow, eye line), feet (Jedi Academy has no toe joint; feet follow the pelvis frame) and beast thighs.
+- **Orient mapping.** A frame is built from two source joint lines (forward `FA → FB`, side `SA → SB`). Its rotation change since bind is applied to the target's own bind orientation. Used where target shapes differ too much to aim: the head (cranium → eyebrow, eye line), and beast thighs.
 - **Delta mapping.** Applies the source bone *rotation* change. Kept for custom sources whose rotations are reliable; not used by the built-in profiles.
 - **Limb-length compensation.** Target bones keep their native local translations, so arm and leg lengths stay racial.
 - **Root motion.** `none`, `vertical` (default: crouches, jump arcs and rolls scaled by target/source pelvis height; horizontal motion is dropped so it can't fight OpenMW's movement and collision) or `full`. The built-in profiles put it on `Bip01 Pelvis`, leaving `Bip01` to OpenMW (movement accumulation, root yaw).
@@ -34,8 +34,11 @@ basis-rotation-z DEGREES
 root SOURCE_ROOT "Target Root" "Target Height Reference" none|vertical|full
 aim SOURCE "Target" SOURCE_AIM_CHILD "Target Aim Child" [side SA SB]
 orient SOURCE "Target" FA FB SA SB
+level SOURCE "Target" SA SB
 delta SOURCE "Target"
 ```
+
+`level` is `orient` with world up as the forward line: only the heading of the side line `SA → SB` is transferred, so the bone keeps its bind tilt. The humanoid feet use it with the hip line (Jedi Academy has no toe joint), which keeps them flat on the ground; retail test `JediwindRetailRetarget.humanoidFeetStayLevel` measures the worst tilt over the stance and attacks (under 0.1°).
 
 Names containing spaces are double-quoted. A malformed line, an unknown directive or a missing `profile` line throws `FormatError` with the line number. Two mappings onto the same target bone are rejected when the profile is bound. The built-in profiles live in `files/data/jediwind/retarget/` and are installed to `resources/vfs/jediwind/retarget/`. Mods can add or override profiles through the VFS.
 
@@ -47,7 +50,7 @@ Names containing spaces are double-quoted. A malformed line, an unknown directiv
 2. the driver samples the current Jedi Academy frame, retargets it onto the native local pose and writes the driven bones (a node still holding the driver's last write is read as bind, so poses never feed back);
 3. it marks the skeleton's bone matrices dirty. Skinned meshes (bodies, shirts, pants) compute the frame's bone matrices *during* that traversal, before the write. Without this, skinned parts draw the native pose while rigid parts (heads, hands, armour) draw the new one, and heads appear to sink into the collar. Regression test: `JediwindRetailRetarget.sceneDriverRefreshesSkinningMatricesAfterWriting`.
 
-The driver fades in and out over 0.2 s. A one-shot sequence fades back to native animation when it ends. The animation library and the bound retargeters are loaded once per VFS and shared.
+The driver fades in and out over `[Jediwind] blend time` seconds (default 0.2). A one-shot sequence fades back to native animation when it ends. The animation library and the bound retargeters are loaded once per VFS and shared.
 
 Lua (`openmw.animation`, self scripts):
 
@@ -71,4 +74,20 @@ The largest rotation any driven bone makes between consecutive frames over those
 
 Set `JEDIWIND_DEBUG_RETARGET=1` to print every chain above 1°.
 
-Known limitation: feet follow the pelvis frame, so they tilt when the pelvis leans (about 15° in `BOTH_SABERFAST_STANCE`) instead of staying flat on the ground.
+
+## Combat selection (milestone 6b)
+
+`CharacterController::updateJediwindCombat` chooses the Jedi Academy sequence from Morrowind's own combat state. It is a placeholder until lightsabers exist as a weapon type: with `[Jediwind] long blades as sabers = true`, an actor holding a one-handed long blade is treated as holding a saber.
+
+| Morrowind state | Jedi Academy sequence |
+|---|---|
+| weapon ready (`WeaponEquipped`) | `BOTH_SABERFAST_STANCE`, looped |
+| wind-up | first frame of the coming swing, held |
+| release: chop | `BOTH_A1_T__B_` (overhead) |
+| release: thrust | `BOTH_A1_BR_TL` |
+| release: slash | `BOTH_A1__L__R` and `BOTH_A1__R__L`, alternating |
+| swing finished | back to the stance |
+
+Native animation stays in charge whenever the actor walks or runs, jumps, is hit or knocked down, dies, holds another weapon or sheathes the weapon. Short drops out of the saber state (AI actors flick through movement states for a frame or two) are bridged for 0.25 s, so the pose doesn't fade in and out. A sequence started by a Lua script is left alone. Hit detection, damage and skills are still Morrowind's: only the animation changes.
+
+The player uses the same controller in third person. First person is not yet verified.

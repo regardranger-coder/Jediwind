@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+
 namespace
 {
     using namespace Jediwind::Retarget;
@@ -337,5 +339,42 @@ namespace
         s.mParents = { 1, 0 };
         s.mBindLocal = { Matrix3x4{}, Matrix3x4{} };
         EXPECT_THROW(s.computeModelSpace(), std::runtime_error);
+    }
+}
+
+namespace
+{
+    // "level" keeps a bone upright: only the heading of the side line is
+    // transferred, its tilt is ignored (feet stay flat when the hips roll).
+    TEST(JediwindRetarget, levelTransfersOnlyHeadingOfSideLine)
+    {
+        Skeleton source;
+        source.mNames = { "root", "rhip", "lhip" };
+        source.mParents = { -1, 0, 0 };
+        source.mBindLocal = { Matrix3x4{}, translation(-1, 0, 0), translation(1, 0, 0) };
+        source.computeModelSpace();
+
+        Skeleton target;
+        target.mNames = { "Root", "Foot" };
+        target.mParents = { -1, 0 };
+        target.mBindLocal = { Matrix3x4{}, translation(0, 0, 5) * rotation({ 0, 1, 0 }, { 0, 1, 1 }) };
+        target.computeModelSpace();
+
+        const Profile profile = Profile::parse("profile p\nbasis-rotation-z 180\nlevel root \"Foot\" rhip lhip\n");
+        ASSERT_EQ(profile.mBones.size(), 1u);
+        const Retargeter r(profile, source, target);
+        ASSERT_TRUE(r.getUnresolved().empty());
+
+        // Hip line rolled 30 degrees (left hip up) and turned 90 degrees.
+        std::vector<Matrix3x4> animated = source.mBindModel;
+        const float c = std::cos(osg::DegreesToRadians(30.f)), s = std::sin(osg::DegreesToRadians(30.f));
+        animated[1] = translation(0, -c, -s);
+        animated[2] = translation(0, c, s);
+        Pose pose{ target.mBindLocal };
+        r.apply(animated, pose);
+        const Matrix3x4 change = rotationOnly(pose.mLocal[1]) * rotationOnly(target.mBindLocal[1]).inverse();
+        // Pure rotation about Z by 90 degrees: up stays up.
+        expectNear(change.transformPoint({ 0, 0, 1 }), { 0, 0, 1 });
+        expectNear(change.transformPoint({ 1, 0, 0 }), { 0, 1, 0 });
     }
 }

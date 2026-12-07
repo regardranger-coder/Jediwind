@@ -12,6 +12,8 @@
 #   orient SOURCE TARGET FA FB SA SB
 #       rotation change of the source frame (forward FA -> FB, side SA -> SB)
 #       applied to the target bind pose (keeps the target shape)
+#   level SOURCE TARGET SA SB
+#       like orient with world up as forward: only the heading of SA -> SB
 #   delta SOURCE TARGET   source bone *rotation* change (not used: retail GLA
 #       rotations do not follow the joints, see docs/jediwind/formats.md)
 #
@@ -53,7 +55,7 @@ aim rfemurYZ "Bip01 R Thigh" rtibia "Bip01 R Calf" side rfemurYZ lfemurYZ
 aim rtibia   "Bip01 R Calf"  rtalus "Bip01 R Foot" side rfemurYZ lfemurYZ
 aim lfemurYZ "Bip01 L Thigh" ltibia "Bip01 L Calf" side rfemurYZ lfemurYZ
 aim ltibia   "Bip01 L Calf"  ltalus "Bip01 L Foot" side rfemurYZ lfemurYZ
-# Jedi Academy has no toe joint: feet follow the pelvis frame (up + hip line),
-# so they stay level and point where the hips point.
-orient rtalus "Bip01 R Foot" pelvis lower_lumbar rfemurYZ lfemurYZ
-orient ltalus "Bip01 L Foot" pelvis lower_lumbar rfemurYZ lfemurYZ
+# Jedi Academy has no toe joint: feet stay level (world up) and turn with the
+# hip line, so they point where the hips point.
+level rtalus "Bip01 R Foot" rfemurYZ lfemurYZ
+level ltalus "Bip01 L Foot" rfemurYZ lfemurYZ

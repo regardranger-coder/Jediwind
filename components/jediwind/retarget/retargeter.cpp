@@ -187,6 +187,8 @@ namespace Jediwind::Retarget
                 profile.mBones.push_back({ t[1], t[2], MappingMode::Delta, {}, {} });
             else if (t[0] == "orient" && t.size() == 7)
                 profile.mBones.push_back({ t[1], t[2], MappingMode::Orient, t[4], {}, t[5], t[6], t[3] });
+            else if (t[0] == "level" && t.size() == 5) // orient with world up as the forward line
+                profile.mBones.push_back({ t[1], t[2], MappingMode::Orient, {}, {}, t[3], t[4], {} });
             else
                 fail("unrecognised directive '" + t[0] + "' with " + std::to_string(t.size() - 1) + " arguments");
         }
@@ -275,14 +277,18 @@ namespace Jediwind::Retarget
             }
             else if (mapping.mMode == MappingMode::Orient)
             {
-                const auto from = mSource.find(mapping.mForwardFrom);
-                const auto to = mSource.find(mapping.mSourceAim);
+                // "level" mappings have no forward joints: world up is used instead,
+                // so only the heading of the side line is transferred.
+                const bool level = mapping.mForwardFrom.empty() && mapping.mSourceAim.empty();
+                const auto from = level ? std::optional<int>(-1) : mSource.find(mapping.mForwardFrom);
+                const auto to = level ? std::optional<int>(-1) : mSource.find(mapping.mSourceAim);
                 if (!from || !to || !sideBind)
                 {
                     unresolved("orient " + mapping.mForwardFrom + " -> " + mapping.mSourceAim);
                     continue;
                 }
-                const osg::Vec3f forwardBind = sourceDirection(mSource.mBindModel, *from, *to);
+                const osg::Vec3f forwardBind
+                    = level ? osg::Vec3f(0, 0, 1) : sourceDirection(mSource.mBindModel, *from, *to);
                 if (forwardBind.length2() < 1e-8f)
                 {
                     unresolved("has a zero-length forward reference");
@@ -354,8 +360,9 @@ namespace Jediwind::Retarget
                 }
                 else if (binding.mMode == MappingMode::Orient)
                 {
-                    const osg::Vec3f forwardNow
-                        = sourceDirection(sourceModel, binding.mForwardFrom, binding.mSourceAim);
+                    const osg::Vec3f forwardNow = binding.mForwardFrom < 0
+                        ? osg::Vec3f(0, 0, 1)
+                        : sourceDirection(sourceModel, binding.mForwardFrom, binding.mSourceAim);
                     const osg::Vec3f sideNow = sourceDirection(sourceModel, binding.mSideA, binding.mSideB);
                     if (forwardNow.length2() > 1e-8f)
                         targetModelRotation = frameFromAim(forwardNow, sideNow) * binding.mOffset;

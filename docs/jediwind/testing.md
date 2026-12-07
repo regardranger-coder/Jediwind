@@ -45,8 +45,8 @@ Retail tests run only when these variables are set; otherwise they are skipped:
 
 Last results (2026-12-07):
 
-- All 59 Jediwind tests pass with retail data.
-- Full components-tests and openmw-tests runs were not repeated for this milestone. Last full run: components-tests 1446/1447, where the one failure is pre-existing upstream (`DetourNavigatorAsyncNavMeshUpdaterTest.should_stop_writing_to_db_when_size_limit_is_reached`, which also fails on the unmodified 0.51.0 baseline); openmw-tests 490/490.
+- All 61 Jediwind tests pass with retail data (milestone 6b).
+- Full runs: components-tests 1455/1456, where the one failure is pre-existing upstream (`DetourNavigatorAsyncNavMeshUpdaterTest.should_stop_writing_to_db_when_size_limit_is_reached`, which also fails on the unmodified 0.51.0 baseline); openmw-tests 490/490.
 
 ## Runtime smoke test (isolated)
 
@@ -87,3 +87,11 @@ The harness is outside the repository, in `J:\smoke`:
 ```
 
 Expected log lines: `Jediwind: bound profile 'humanoid' to meshes/xbase_anim.nif (27 driven bones, 0 unresolved)` (`'beast'`, `xbase_animkna.nif`, 23 bones for the Argonian) and `jwtest: playJediAcademy ... -> true`. Verified 2026-12-07: the Dunmer and the Argonian hold the stance, with the face, helmet, armour and clothes aligned.
+
+Combat mode (milestone 6b): pass `-Weapon "'iron longsword'"` and an empty `-Seq`. The console script then leaves AI on. The global script puts the weapon in the NPC's inventory, and the NPC script equips it, starts a Combat package against the player (`tgm` keeps the player alive) and logs every Jedi Academy sequence change with its time. The smoke `settings.cfg` sets `[Jediwind] long blades as sabers = true`.
+
+```powershell
+& J:\smoke\run-scene.ps1 -Start Balmora -Target 'redoran guard male' -Seq '' -Tag combat -ViewYaw 1.5708 -Distance 300 -Height 90 -Weapon "'iron longsword'" -Shots '5,5.6,6.2' -Quit '14'
+```
+
+Verified 2026-12-07: the guard cycles stance → `BOTH_A1_T__B_` / `BOTH_A1_BR_TL` / `BOTH_A1__L__R` / `BOTH_A1__R__L` → stance. The first run showed 10–150 ms gaps with no sequence; the grace period that bridges them is unit-built but not yet re-run in-world.

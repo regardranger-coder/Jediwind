@@ -57,7 +57,7 @@ Archive reads are lazy. Only the central directory is read at mount time; each f
 
 ## In-world data flow
 
-Implemented as `SceneDriver`; selection is through Lua for now, and `CharacterController` is next.
+Implemented as `SceneDriver`. Sequences are selected by `CharacterController::updateJediwindCombat` (combat state, see retargeting.md) or by Lua.
 
 ```
 Lua / CharacterController ──selects JA sequence──▶ SequencePlayer (per actor)

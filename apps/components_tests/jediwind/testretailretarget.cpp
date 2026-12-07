@@ -397,3 +397,39 @@ namespace
                 EXPECT_NEAR(spine->mMatrixInSkeletonSpace(r, c), live(r, c), 1e-3) << r << "," << c;
     }
 }
+
+namespace
+{
+    // Jedi Academy has no toe joint; humanoid feet use "level" so they stay
+    // flat (rotation about vertical only) whatever the pelvis does.
+    TEST_F(JediwindRetailRetarget, humanoidFeetStayLevel)
+    {
+        const Skeleton source = skeletonFromGla(*sGla);
+        const Skeleton target = loadNifSkeleton("meshes/xbase_anim.nif");
+        const Retargeter retargeter(loadProfile("humanoid"), source, target);
+        GlaSampler sampler;
+        double worst = 0;
+        for (const char* name : { "BOTH_SABERFAST_STANCE", "BOTH_A1_T__B_", "BOTH_RUN1", "BOTH_ROLL_F" })
+        {
+            const auto* sequence = sConfig->find(name);
+            ASSERT_NE(sequence, nullptr) << name;
+            for (int frame = 0; frame < sequence->mFrameCount; ++frame)
+            {
+                Pose pose{ target.mBindLocal };
+                retargeter.apply(sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, frame)), pose);
+                std::vector<Matrix3x4> model(target.mNames.size());
+                for (int b : target.topologicalOrder())
+                    model[b] = target.mParents[b] < 0 ? pose.mLocal[b] : model[target.mParents[b]] * pose.mLocal[b];
+                for (const char* foot : { "Bip01 R Foot", "Bip01 L Foot" })
+                {
+                    const int b = *target.find(foot);
+                    const Matrix3x4 change
+                        = rotationOnly(model[b]) * rotationOnly(target.mBindModel[b]).inverse();
+                    worst = std::max(worst, angleDegrees(change.transformPoint({ 0, 0, 1 }), { 0, 0, 1 }));
+                }
+            }
+        }
+        RecordProperty("worst foot tilt", std::to_string(worst));
+        EXPECT_LT(worst, 0.1);
+    }
+}

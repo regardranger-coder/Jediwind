@@ -10,6 +10,7 @@
 #include "categories/gui.hpp"
 #include "categories/hud.hpp"
 #include "categories/input.hpp"
+#include "categories/jediwind.hpp"
 #include "categories/lua.hpp"
 #include "categories/map.hpp"
 #include "categories/models.hpp"
@@ -49,6 +50,7 @@ namespace Settings
         GeneralCategory mGeneral{ mIndex };
         ShadersCategory mShaders{ mIndex };
         InputCategory mInput{ mIndex };
+        JediwindCategory mJediwind{ mIndex };
         SavesCategory mSaves{ mIndex };
         SoundCategory mSound{ mIndex };
         VideoCategory mVideo{ mIndex };
@@ -147,6 +149,11 @@ namespace Settings
     inline InputCategory& input()
     {
         return values().mInput;
+    }
+
+    inline JediwindCategory& jediwind()
+    {
+        return values().mJediwind;
     }
 
     inline SavesCategory& saves()

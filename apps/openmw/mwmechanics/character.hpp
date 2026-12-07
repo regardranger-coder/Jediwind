@@ -228,6 +228,15 @@ namespace MWMechanics
 
         void updateHeadTracking(float duration);
 
+        // Jediwind: Jedi Academy saber animation driven by weapon/attack state.
+        void updateJediwindCombat(float duration);
+        std::string mJediwindSequence; ///< sequence this controller asked for ("" = none)
+        float mJediwindSpeed{ 0.f };
+        bool mJediwindUnsupported{ false }; ///< actor has no retargetable skeleton
+        bool mJediwindSwingStarted{ false }; ///< the current attack's swing has been released
+        unsigned mJediwindSlashCount{ 0 };
+        float mJediwindInactiveTime{ 0.f }; ///< seconds the saber state has been inactive while still playing
+
         void updateMagicEffects() const;
 
         void playDeath(float startpoint, CharacterState death);
