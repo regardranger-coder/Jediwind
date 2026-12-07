@@ -46,4 +46,27 @@ namespace
         EXPECT_EQ(swingSequence(SaberStyle::Staff, SwingKind::Slash, 2), "BOTH_A7__L__R");
         EXPECT_EQ(stanceSequence(SaberStyle::Medium), "BOTH_STAND2");
     }
+
+    TEST(JediwindSaberStyle, onlyStaffSequencesUseCenterGrip)
+    {
+        EXPECT_TRUE(usesCenterGrip(stanceSequence(SaberStyle::Staff)));
+        EXPECT_TRUE(usesCenterGrip(swingSequence(SaberStyle::Staff, SwingKind::Thrust, 0)));
+        EXPECT_TRUE(usesCenterGrip(swingSequence(SaberStyle::Staff, SwingKind::Slash, 1)));
+        EXPECT_FALSE(usesCenterGrip(stanceSequence(SaberStyle::Strong)));
+        EXPECT_FALSE(usesCenterGrip(swingSequence(SaberStyle::Medium, SwingKind::Chop, 0)));
+        EXPECT_FALSE(usesCenterGrip(""));
+    }
+
+    TEST(JediwindSaberStyle, centerGripMovesMidpointOntoHandAlongLongestAxis)
+    {
+        // A spear held near its butt: shaft from -20 to 130 along y, thin across.
+        const osg::BoundingBox spear(-2.f, -20.f, -3.f, 4.f, 130.f, 1.f);
+        const osg::Vec3f offset = centerGripOffset(spear);
+        EXPECT_FLOAT_EQ(offset.x(), 0.f);
+        EXPECT_FLOAT_EQ(offset.y(), -55.f);
+        EXPECT_FLOAT_EQ(offset.z(), 0.f);
+        EXPECT_FLOAT_EQ(spear.center().y() + offset.y(), 0.f);
+
+        EXPECT_EQ(centerGripOffset(osg::BoundingBox()), osg::Vec3f());
+    }
 }

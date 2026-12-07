@@ -91,3 +91,25 @@ namespace Jediwind::Combat
         return name;
     }
 }
+
+namespace Jediwind::Combat
+{
+    bool usesCenterGrip(std::string_view sequence)
+    {
+        return sequence.starts_with("BOTH_A7_") || sequence.starts_with("BOTH_SABERSTAFF_");
+    }
+
+    osg::Vec3f centerGripOffset(const osg::BoundingBox& bounds)
+    {
+        if (!bounds.valid())
+            return osg::Vec3f();
+        const osg::Vec3f extent = bounds._max - bounds._min;
+        int axis = 0;
+        for (int i = 1; i < 3; ++i)
+            if (extent[i] > extent[axis])
+                axis = i;
+        osg::Vec3f offset;
+        offset[axis] = -bounds.center()[axis];
+        return offset;
+    }
+}

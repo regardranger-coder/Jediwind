@@ -19,8 +19,7 @@
 
 ## Next objective
 
-1. Fit the weapon grip to the style: a spear held as a JA staff should be gripped near its middle.
-2. Look at the player in first person (`xbase_anim.1st.nif` binds and plays) and decide whether first person keeps Jedi Academy animation or stays native.
-3. Milestone 8 (lightsaber weapon type) and 9 (directional combat: movement picks the swing direction, as in Jedi Academy).
+1. Look at the player in first person (`xbase_anim.1st.nif` binds and plays) and decide whether first person keeps Jedi Academy animation or stays native.
+2. Milestone 8 (lightsaber weapon type) and 9 (directional combat: movement picks the swing direction, as in Jedi Academy).
 
 Done in milestone 6b: `CharacterController` selection for every melee weapon (four saber styles by weapon type; stance, wind-up hold, chop/thrust/alternating slashes), the `[Jediwind]` settings (`melee weapons as sabers`, on by default, and `blend time`), a second twist reference for the arms, and level feet through the new `level` mapping (since replaced: feet now copy the source foot). Head tracking and spine yaw run before the driver writes, so they cannot fight the stance and needed no change.

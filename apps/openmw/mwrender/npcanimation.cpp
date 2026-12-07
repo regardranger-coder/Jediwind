@@ -1,5 +1,6 @@
 #include "npcanimation.hpp"
 
+#include <osg/ComputeBoundsVisitor>
 #include <osg/Depth>
 #include <osg/MatrixTransform>
 #include <osg/UserDataContainer>
@@ -8,6 +9,7 @@
 #include <osgUtil/RenderBin>
 
 #include <components/debug/debuglog.hpp>
+#include <components/jediwind/combat/saberstyle.hpp>
 
 #include <components/misc/rng.hpp>
 
@@ -688,13 +690,51 @@ namespace MWRender
     }
 
     PartHolderPtr NpcAnimation::insertBoundedPart(VFS::Path::NormalizedView model, std::string_view bonename,
-        std::string_view bonefilter, bool enchantedGlow, osg::Vec4f* glowColor, bool isLight)
+        std::string_view bonefilter, bool enchantedGlow, osg::Vec4f* glowColor, bool isLight, bool weaponGrip)
     {
         osg::ref_ptr<osg::Node> attached = attach(model, bonename, bonefilter, isLight);
         if (enchantedGlow)
             mGlowUpdater = SceneUtil::addEnchantedGlow(attached, mResourceSystem, *glowColor);
+        if (weaponGrip)
+            wrapJediwindGrip(attached);
 
         return std::make_unique<PartHolder>(std::move(attached));
+    }
+
+    void NpcAnimation::wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon)
+    {
+        // Rigid weapons only: a skinned part hangs under the object root and is
+        // posed by the skeleton, so a transform above it would have no effect.
+        if (weapon->getNumParents() != 1 || weapon->getParent(0) == mObjectRoot.get())
+            return;
+        osg::ComputeBoundsVisitor bounds;
+        weapon->accept(bounds);
+        osg::ref_ptr<osg::MatrixTransform> grip = new osg::MatrixTransform;
+        grip->setName("Jediwind Grip");
+        grip->setDataVariance(osg::Object::DYNAMIC);
+        weapon->getParent(0)->replaceChild(weapon, grip);
+        grip->addChild(weapon);
+        mJediwindGrip = grip;
+        mJediwindGripOffset = Jediwind::Combat::centerGripOffset(bounds.getBoundingBox());
+        mJediwindGripBlend = 0.f;
+        weapon = grip;
+    }
+
+    void NpcAnimation::updateJediwindGrip(float duration)
+    {
+        osg::ref_ptr<osg::MatrixTransform> grip;
+        if (!mJediwindGrip.lock(grip))
+            return;
+        const float target = Jediwind::Combat::usesCenterGrip(getJediAcademySequence()) ? 1.f : 0.f;
+        const float blendTime = Settings::jediwind().mBlendTime;
+        const float step = blendTime > 0.f ? duration / blendTime : 1.f;
+        const float previous = mJediwindGripBlend;
+        if (mJediwindGripBlend < target)
+            mJediwindGripBlend = std::min(target, mJediwindGripBlend + step);
+        else
+            mJediwindGripBlend = std::max(target, mJediwindGripBlend - step);
+        if (mJediwindGripBlend != previous)
+            grip->setMatrix(osg::Matrix::translate(mJediwindGripOffset * mJediwindGripBlend));
     }
 
     osg::Vec3f NpcAnimation::runAnimation(float timepassed)
@@ -718,6 +758,7 @@ namespace MWRender
         }
 
         WeaponAnimation::configureControllers(mPtr.getRefData().getPosition().rot[0] + getBodyPitchRadians());
+        updateJediwindGrip(timepassed);
 
         return ret;
     }
@@ -793,7 +834,8 @@ namespace MWRender
             // PRT_Hair seems to be the only type that breaks consistency and uses a filter that's different from the
             // attachment bone
             const std::string_view bonefilter = (type == ESM::PRT_Hair) ? std::string_view{ "hair" } : bonename;
-            mObjectParts[type] = insertBoundedPart(mesh, bonename, bonefilter, enchantedGlow, glowColor, isLight);
+            mObjectParts[type] = insertBoundedPart(
+                mesh, bonename, bonefilter, enchantedGlow, glowColor, isLight, type == ESM::PRT_Weapon);
         }
         catch (std::exception& e)
         {

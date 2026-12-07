@@ -4,6 +4,9 @@
 #include <string>
 #include <string_view>
 
+#include <osg/BoundingBox>
+#include <osg/Vec3f>
+
 namespace Jediwind::Combat
 {
     /// Jedi Academy saber style used to animate a Morrowind melee weapon.
@@ -39,6 +42,18 @@ namespace Jediwind::Combat
     /// slashes alternate left-to-right and right-to-left by \a slashIndex.
     /// Empty for None.
     std::string swingSequence(SaberStyle style, SwingKind kind, unsigned slashIndex);
+
+    /// True for sequences that hold the weapon by its middle, as a Jedi Academy
+    /// saber staff is held: the staff stance (`BOTH_SABERSTAFF_*`) and its attack
+    /// set (`BOTH_A7_*`).
+    bool usesCenterGrip(std::string_view sequence);
+
+    /// Translation that moves a weapon's midpoint onto its attachment point,
+    /// along the longest axis of  bounds (the weapon's bounds in the frame of
+    /// the attachment node). Morrowind holds spears and staves near one end;
+    /// shifting by this offset puts the hand at the middle. Zero for an invalid
+    /// box.
+    osg::Vec3f centerGripOffset(const osg::BoundingBox& bounds);
 }
 
 #endif

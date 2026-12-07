@@ -92,6 +92,8 @@ Set `JEDIWIND_DEBUG_RETARGET=1` to print every chain above 1°.
 | release: slash | `__L__R` and `__R__L`, alternating |
 | swing finished | back to the stance |
 
+In staff sequences (`BOTH_SABERSTAFF_*`, `BOTH_A7_*`) the weapon slides along its longest axis so the right hand holds its middle, as a Jedi Academy saber staff is held; Morrowind holds spears and staves near one end. `NpcAnimation` puts a `Jediwind Grip` transform between the weapon bone and every rigid weapon mesh, measures the mesh once when it is attached, and blends the shift in and out over the blend time. Other styles leave the grip at identity.
+
 Native animation stays in charge whenever the actor walks or runs, jumps, is hit or knocked down, dies, or sheathes the weapon. Short drops out of the saber state (AI actors flick through movement states for a frame or two) are bridged for 0.25 s, so the pose doesn't fade in and out. A sequence started by a Lua script is left alone. Without a Jedi Academy installation the first play fails and the actor stays native. Hit detection, damage and skills are still Morrowind's: only the animation changes. Swings play at Jedi Academy speed, independent of Morrowind's attack timing.
 
 The player uses the same controller in third person. First person is not yet verified.

@@ -80,12 +80,22 @@ namespace MWRender
         bool mAccurateAiming;
         float mAimingFactor;
 
+        // Jediwind: a transform between the weapon bone and the weapon mesh. In
+        // Jedi Academy staff sequences it slides the weapon so that the hand holds
+        // its middle; otherwise it is identity.
+        osg::observer_ptr<osg::MatrixTransform> mJediwindGrip;
+        osg::Vec3f mJediwindGripOffset;
+        float mJediwindGripBlend = 0.f;
+        void wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon);
+        void updateJediwindGrip(float duration);
+
         void updateNpcBase();
 
         NpcType getNpcType() const;
 
         PartHolderPtr insertBoundedPart(VFS::Path::NormalizedView model, std::string_view bonename,
-            std::string_view bonefilter, bool enchantedGlow, osg::Vec4f* glowColor, bool isLight);
+            std::string_view bonefilter, bool enchantedGlow, osg::Vec4f* glowColor, bool isLight,
+            bool weaponGrip = false);
 
         void removeIndividualPart(ESM::PartReferenceType type);
         void reserveIndividualPart(ESM::PartReferenceType type, int group, int priority);

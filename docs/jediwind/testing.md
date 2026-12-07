@@ -46,7 +46,7 @@ Retail tests run only when these variables are set; otherwise they are skipped:
 
 Last results (2026-12-07):
 
-- All 68 Jediwind tests pass with retail data after the GLA decoder fix (2026-12-07). Full runs after the fix are below.
+- 70 Jediwind tests: 69 pass with retail data and `writesStickFigures` is skipped (it runs only with `JEDIWIND_STICK_DIR`), after the GLA decoder fix and the staff grip (2026-12-07). Full runs after the fix are below.
 - Full runs: components-tests 1461/1462, where the one failure is pre-existing upstream (`DetourNavigatorAsyncNavMeshUpdaterTest.should_stop_writing_to_db_when_size_limit_is_reached`, which also fails on the unmodified 0.51.0 baseline); openmw-tests 490/490.
 
 ## Runtime smoke test (isolated)
