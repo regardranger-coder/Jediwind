@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <unordered_set>
 
 #include <components/misc/strings/algorithm.hpp>
@@ -143,6 +144,21 @@ namespace Jediwind::Ghoul2
             }
         }
 
+        // Parents-first order (parents may have higher indices than children).
+        {
+            std::vector<char> placed(boneCount, 0);
+            while (gla->mOrder.size() < boneCount)
+                for (std::size_t i = 0; i < boneCount; ++i)
+                {
+                    const int parent = gla->mBones[i].mParent;
+                    if (!placed[i] && (parent < 0 || placed[parent]))
+                    {
+                        placed[i] = 1;
+                        gla->mOrder.push_back(static_cast<int>(i));
+                    }
+                }
+        }
+
         // Frame table: one 24-bit pool index per (frame, bone).
         const std::size_t indexCount = checkedMul(frameCount, boneCount, where(src, "frame table"));
         const std::size_t frameBytes = checkedMul(indexCount, 3, where(src, "frame table"));
@@ -202,9 +218,16 @@ namespace Jediwind::Ghoul2
 
     void GlaFile::toModelSpace(std::span<const BoneTransform> skin, std::span<Matrix3x4> out) const
     {
-        const std::size_t count = std::min({ skin.size(), out.size(), mBones.size() });
-        for (std::size_t bone = 0; bone < count; ++bone)
-            out[bone] = skin[bone].toMatrix() * mBones[bone].mBasePose;
+        if (skin.size() < mBones.size() || out.size() < mBones.size())
+            throw std::runtime_error("GLA model-space conversion needs one transform per bone");
+        // Compose the stored transforms down the hierarchy, then apply the bind pose.
+        for (int bone : mOrder)
+        {
+            const int parent = mBones[bone].mParent;
+            out[bone] = parent < 0 ? skin[bone].toMatrix() : out[parent] * skin[bone].toMatrix();
+        }
+        for (std::size_t bone = 0; bone < mBones.size(); ++bone)
+            out[bone] = out[bone] * mBones[bone].mBasePose;
     }
 
     void GlaFile::toLocalSpace(std::span<const Matrix3x4> model, std::span<Matrix3x4> out) const

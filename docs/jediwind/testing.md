@@ -31,6 +31,7 @@ Retail tests run only when these variables are set; otherwise they are skipped:
 |---|---|
 | `JEDIWIND_JA_BASE` | Jedi Academy root, `GameData` or `GameData/base` |
 | `JEDIWIND_MW_DATA` | Morrowind `Data Files` directory (containing `Morrowind.bsa`) |
+| `JEDIWIND_STICK_DIR` | optional: folder where `writesStickFigures` writes `stick-<SEQUENCE>.svg` (Jedi Academy source on top, Morrowind retarget below, front and side views) |
 
 | Suite | Kind |
 |---|---|
@@ -40,13 +41,13 @@ Retail tests run only when these variables are set; otherwise they are skipped:
 | `JediwindAnimationConfig.*` | parsing, validation, loop/clamp/reverse playback |
 | `JediwindRetarget.*` | synthetic retargeting, including the joint-position regression and `side`/`orient` mappings |
 | `JediwindRetail.*` | retail PK3/GLA/cfg/GLM checks |
-| `JediwindRetailRetarget.*` | retail JA animation on retail Morrowind skeletons, frame-to-frame smoothness, `SceneDriver` writes, no feedback drift, fade-out, skinning refresh |
+| `JediwindRetailRetarget.*` | retail JA animation on retail Morrowind skeletons, frame-to-frame smoothness, `SceneDriver` writes, no feedback drift, fade-out, skinning refresh, feet following the source foot, stick-figure SVGs of source and retarget (`writesStickFigures`, skipped unless `JEDIWIND_STICK_DIR` is set) |
 | `JediwindRetailRotation.*` | diagnostic only (prints, never fails): GLA bone rotations against joint motion |
 
 Last results (2026-12-07):
 
-- All 66 Jediwind tests pass with retail data.
-- Full runs: components-tests 1460/1461, where the one failure is pre-existing upstream (`DetourNavigatorAsyncNavMeshUpdaterTest.should_stop_writing_to_db_when_size_limit_is_reached`, which also fails on the unmodified 0.51.0 baseline); openmw-tests 490/490.
+- All 68 Jediwind tests pass with retail data after the GLA decoder fix (2026-12-07). Full runs after the fix are below.
+- Full runs: components-tests 1461/1462, where the one failure is pre-existing upstream (`DetourNavigatorAsyncNavMeshUpdaterTest.should_stop_writing_to_db_when_size_limit_is_reached`, which also fails on the unmodified 0.51.0 baseline); openmw-tests 490/490.
 
 ## Runtime smoke test (isolated)
 

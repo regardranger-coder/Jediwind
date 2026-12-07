@@ -25,10 +25,10 @@ Status categories: **Implemented** (code exists), **Compiled**, **Unit-tested** 
 | `VFS::Pk3Archive` in the `jediacademy/` namespace, deterministic priority | Integration-tested, Retail-tested |
 | Steam / manual JA install detection | Unit-tested; Retail-tested via explicit path |
 | `jedi-academy` / `jedi-academy-autodetect` options in `openmw` | **In-world**: client mounts all 4 retail PK3s and starts a new game |
-| GLA (`_humanoid.gla`) decoder | Unit-tested, Retail-tested (53 bones, 21376 frames) |
+| GLA (`_humanoid.gla`) decoder | Unit-tested, Retail-tested (53 bones, 21376 frames). **Fixed 2026-12-07**: stored transforms are parent-relative; the old reading gave a near-static A-pose (see formats.md). **In-world** after the fix: the player with an iron longsword shows a crouched two-handed `BOTH_STAND2` and a full overhead `BOTH_A2_T__B_` chop |
 | GLM header + GLM→GLA resolution | Unit-tested, Retail-tested |
 | `animation.cfg` parser and playback (loop, clamp, reverse) | Unit-tested, Retail-tested (1417 sequences) |
-| Retargeter (position-based aim/orient, rest-pose correction, limb-length compensation, root motion, masks, blending) | Unit-tested, Retail-tested on male, female and beast skeletons (worst limb error 0.04°) |
+| Retargeter (aim from joint positions, twist from bone rotation, orient, delta feet, rest-pose correction, limb-length compensation, root motion, masks, blending) | Unit-tested, Retail-tested on male, female and beast skeletons (limb error under 1°, no bone turns more than 20° beyond its source); stick-figure renders of source and retarget match |
 | In-world playback on NPC skeletons (`SceneDriver`, Lua `playJediAcademy`) | **In-world**: an armoured Dunmer guard and an Argonian hold `BOTH_SABERFAST_STANCE`, with armour, clothes and head following; the Argonian's tail and digitigrade legs stay native |
 | JA attack in-world (`BOTH_A1_T__B_`) | **In-world**, plays and loops; swing quality not yet reviewed |
 | Selection from `CharacterController` (ready weapon → stance, attack type → swing), `[Jediwind]` settings, 0.25 s grace period | **In-world**: stance and swings alternate cleanly; drop-outs fell from several per run (10–200 ms) to one 20 ms blip in two 13 s runs |

@@ -30,33 +30,33 @@ root pelvis "Bip01 Pelvis" "Bip01 Pelvis" vertical
 
 aim pelvis        "Bip01 Pelvis"  lower_lumbar "Bip01 Spine"  side rfemurYZ lfemurYZ
 aim lower_lumbar  "Bip01 Spine"   upper_lumbar "Bip01 Spine1" side rfemurYZ lfemurYZ
-aim upper_lumbar  "Bip01 Spine1"  thoracic     "Bip01 Spine2" side rhumerus lhumerus
-aim thoracic      "Bip01 Spine2"  cervical     "Bip01 Neck"   side rhumerus lhumerus
+aim upper_lumbar  "Bip01 Spine1"  thoracic     "Bip01 Spine2"
+aim thoracic      "Bip01 Spine2"  cervical     "Bip01 Neck"
 aim cervical      "Bip01 Neck"    cranium      "Bip01 Head"   side reye leye
 orient cranium    "Bip01 Head"    cranium ceyebrow reye leye
 
 # Clavicles point along the shoulder line, so their twist comes from the spine.
 aim rclavical "Bip01 R Clavicle" rhumerus "Bip01 R UpperArm" side lower_lumbar thoracic
-aim rhumerus  "Bip01 R UpperArm" rradius  "Bip01 R Forearm"  side r_d4_j1 r_d2_j1 rhumerus lhumerus
-aim rradius   "Bip01 R Forearm"  rhand    "Bip01 R Hand"     side r_d4_j1 r_d2_j1 rhumerus lhumerus
-aim rhand     "Bip01 R Hand"     r_d2_j1  "Bip01 R Finger1"  side r_d4_j1 r_d2_j1
-aim r_d1_j1   "Bip01 R Finger0"  r_d1_j2  "Bip01 R Finger01" side r_d4_j1 r_d2_j1
-aim r_d2_j1   "Bip01 R Finger1"  r_d2_j2  "Bip01 R Finger11" side r_d4_j1 r_d2_j1
-aim r_d4_j1   "Bip01 R Finger2"  r_d4_j2  "Bip01 R Finger21" side r_d4_j1 r_d2_j1
+aim rhumerus  "Bip01 R UpperArm" rradius  "Bip01 R Forearm"
+aim rradius   "Bip01 R Forearm"  rhand    "Bip01 R Hand"
+aim rhand     "Bip01 R Hand"     r_d2_j1  "Bip01 R Finger1"
+aim r_d1_j1   "Bip01 R Finger0"  r_d1_j2  "Bip01 R Finger01"
+aim r_d2_j1   "Bip01 R Finger1"  r_d2_j2  "Bip01 R Finger11"
+aim r_d4_j1   "Bip01 R Finger2"  r_d4_j2  "Bip01 R Finger21"
 
 aim lclavical "Bip01 L Clavicle" lhumerus "Bip01 L UpperArm" side lower_lumbar thoracic
-aim lhumerus  "Bip01 L UpperArm" lradius  "Bip01 L Forearm"  side l_d4_j1 l_d2_j1 rhumerus lhumerus
-aim lradius   "Bip01 L Forearm"  lhand    "Bip01 L Hand"     side l_d4_j1 l_d2_j1 rhumerus lhumerus
-aim lhand     "Bip01 L Hand"     l_d2_j1  "Bip01 L Finger1"  side l_d4_j1 l_d2_j1
-aim l_d1_j1   "Bip01 L Finger0"  l_d1_j2  "Bip01 L Finger01" side l_d4_j1 l_d2_j1
-aim l_d2_j1   "Bip01 L Finger1"  l_d2_j2  "Bip01 L Finger11" side l_d4_j1 l_d2_j1
-aim l_d4_j1   "Bip01 L Finger2"  l_d4_j2  "Bip01 L Finger21" side l_d4_j1 l_d2_j1
+aim lhumerus  "Bip01 L UpperArm" lradius  "Bip01 L Forearm"
+aim lradius   "Bip01 L Forearm"  lhand    "Bip01 L Hand"
+aim lhand     "Bip01 L Hand"     l_d2_j1  "Bip01 L Finger1"
+aim l_d1_j1   "Bip01 L Finger0"  l_d1_j2  "Bip01 L Finger01"
+aim l_d2_j1   "Bip01 L Finger1"  l_d2_j2  "Bip01 L Finger11"
+aim l_d4_j1   "Bip01 L Finger2"  l_d4_j2  "Bip01 L Finger21"
 
-aim rfemurYZ "Bip01 R Thigh" rtibia "Bip01 R Calf" side rfemurYZ lfemurYZ
-aim rtibia   "Bip01 R Calf"  rtalus "Bip01 R Foot" side rfemurYZ lfemurYZ
-aim lfemurYZ "Bip01 L Thigh" ltibia "Bip01 L Calf" side rfemurYZ lfemurYZ
-aim ltibia   "Bip01 L Calf"  ltalus "Bip01 L Foot" side rfemurYZ lfemurYZ
-# Jedi Academy has no toe joint: feet stay level (world up) and turn with the
-# hip line, so they point where the hips point.
-level rtalus "Bip01 R Foot" rfemurYZ lfemurYZ
-level ltalus "Bip01 L Foot" rfemurYZ lfemurYZ
+aim rfemurYZ "Bip01 R Thigh" rtibia "Bip01 R Calf"
+aim rtibia   "Bip01 R Calf"  rtalus "Bip01 R Foot"
+aim lfemurYZ "Bip01 L Thigh" ltibia "Bip01 L Calf"
+aim ltibia   "Bip01 L Calf"  ltalus "Bip01 L Foot"
+# Jedi Academy has no toe joint to aim at, so feet copy the source foot's own
+# rotation change (rising onto the toes, tumbling in rolls).
+delta rtalus "Bip01 R Foot"
+delta ltalus "Bip01 L Foot"

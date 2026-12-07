@@ -8,7 +8,7 @@
 | 4 | `animation.cfg` + playback | done |
 | 5 | Retargeting library + race profiles | done (retail-tested) |
 | 6 | **In-world retargeting**: retargeter driving a live NPC skeleton | done (Dunmer and Argonian verified in-world) |
-| 6b | Combat selection from `CharacterController` for all melee weapons, level feet | done for NPCs (one-handed long blade in-world); other styles, player third/first person not yet seen in-world |
+| 6b | Combat selection from `CharacterController` for all melee weapons | done for NPCs (one-handed long blade in-world); other styles, player third/first person not yet seen in-world |
 | 7 | GLM mesh import, saber hilts first (rigid, `*default`) | header only |
 | 8 | Lightsaber as a weapon type (blade, hum, glow, attach to Weapon Bone) | — |
 | 9 | Directional saber combat (stance + swing direction → JA attack sequences) | — |
@@ -23,4 +23,4 @@
 2. Look at the player in first person (`xbase_anim.1st.nif` binds and plays) and decide whether first person keeps Jedi Academy animation or stays native.
 3. Milestone 8 (lightsaber weapon type) and 9 (directional combat: movement picks the swing direction, as in Jedi Academy).
 
-Done in milestone 6b: `CharacterController` selection for every melee weapon (four saber styles by weapon type; stance, wind-up hold, chop/thrust/alternating slashes), the `[Jediwind]` settings (`melee weapons as sabers`, on by default, and `blend time`), a second twist reference for the arms, and level feet through the new `level` mapping. Head tracking and spine yaw run before the driver writes, so they cannot fight the stance and needed no change.
+Done in milestone 6b: `CharacterController` selection for every melee weapon (four saber styles by weapon type; stance, wind-up hold, chop/thrust/alternating slashes), the `[Jediwind]` settings (`melee weapons as sabers`, on by default, and `blend time`), a second twist reference for the arms, and level feet through the new `level` mapping (since replaced: feet now copy the source foot). Head tracking and spine yaw run before the driver writes, so they cannot fight the stance and needed no change.

@@ -39,9 +39,12 @@ namespace
         b.mBones = { { "model_root", -1, { 0, 0, 0 } }, { "jaw", 2, { 0, -1, 60 } }, { "face", 0, { 0, 0, 59 } } };
         const BoneTransform identity;
         b.mFrames.push_back({ identity, identity, identity });
-        // Frame 1: whole body rotated 90 degrees about Z and moved +10 on X.
+        // Stored transforms are relative to the parent's (composed down the hierarchy).
+        // Frame 1: whole body rotated 90 degrees about Z and moved +10 on X (root only).
         const BoneTransform turned = rotationAbout({ 0, 0, 1 }, osg::PI_2, { 10, 0, 0 });
-        b.mFrames.push_back({ turned, turned, turned });
+        b.mFrames.push_back({ turned, identity, identity });
+        // Frame 2: only the face turns; the jaw (its child) stores no change of its own.
+        b.mFrames.push_back({ identity, identity, rotationAbout({ 0, 0, 1 }, osg::PI_2, { 0, 0, 0 }) });
         return b;
     }
 
@@ -56,7 +59,7 @@ namespace
     {
         const auto gla = parse(makeSkeleton().build());
         ASSERT_EQ(gla->getBoneCount(), 3u);
-        EXPECT_EQ(gla->getFrameCount(), 2u);
+        EXPECT_EQ(gla->getFrameCount(), 3u);
         EXPECT_EQ(gla->getInternalName(), "models/test/skeleton");
         EXPECT_FLOAT_EQ(gla->getScale(), 0.64f);
         EXPECT_EQ(gla->getBones()[1].mParent, 2);
@@ -85,6 +88,19 @@ namespace
         gla->toModelSpace(skin, model);
         // Bind position (0,-1,60) rotated 90 deg about Z -> (1,0,60), then +10 X.
         expectNear(model[1].translation(), { 11, 0, 60 }, 0.05f);
+    }
+
+    // Retail regression: read as absolute, retail limbs barely moved (a run cycle
+    // swung the thigh 0.3 deg); a child must inherit its parent's motion.
+    TEST(JediwindGla, childInheritsParentTransform)
+    {
+        const auto gla = parse(makeSkeleton().build());
+        std::vector<BoneTransform> skin(3);
+        std::vector<Matrix3x4> model(3);
+        gla->sampleSkin(2, 2, 0.f, skin);
+        gla->toModelSpace(skin, model);
+        expectNear(model[1].translation(), { 1, 0, 60 }, 0.05f);
+        expectNear(model[0].translation(), { 0, 0, 0 }, 0.05f);
     }
 
     TEST(JediwindGla, localSpaceIsParentRelative)

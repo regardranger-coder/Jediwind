@@ -11,6 +11,7 @@
 #include <components/jediwind/retarget/ghoul2source.hpp>
 #include <components/jediwind/retarget/nifskeleton.hpp>
 #include <components/jediwind/retarget/scenedriver.hpp>
+#include <components/misc/strings/lower.hpp>
 #include <components/nif/niffile.hpp>
 #include <components/nif/node.hpp>
 #include <components/sceneutil/skeleton.hpp>
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <sstream>
@@ -217,56 +219,65 @@ namespace
         }
     }
 
-    // Position-based twist references must not flip between frames: the
-    // largest per-frame rotation of any driven bone stays in a plausible range.
+    // Twist must not flip between frames: no driven bone may turn much further
+    // in one frame than the Jedi Academy bone driving it (fast swings are real:
+    // the staff spin BOTH_A7__L__R turns the source upper arm 121 deg in a frame).
     TEST_F(JediwindRetailRetarget, drivenBonesRotateSmoothlyBetweenFrames)
     {
         const Skeleton source = skeletonFromGla(*sGla);
-        for (const auto& [nif, profile] : { std::pair{ "meshes/base_anim.nif", "humanoid" },
+        const auto turn = [](const Matrix3x4& now, const Matrix3x4& before) {
+            double angle = 0;
+            osg::Vec3d axis;
+            (rotationOnly(now) * rotationOnly(before).inverse()).toOsg().getRotate().getRotate(angle, axis);
+            return osg::RadiansToDegrees(std::min(angle, 2 * osg::PI - angle));
+        };
+        for (const auto& [nif, profileName] : { std::pair{ "meshes/base_anim.nif", "humanoid" },
                  std::pair{ "meshes/base_animkna.nif", "beast" } })
         {
             const Skeleton target = loadNifSkeleton(nif);
-            const Retargeter retargeter(loadProfile(profile), source, target);
+            const Profile profile = loadProfile(profileName);
+            const Retargeter retargeter(profile, source, target);
+            std::vector<std::pair<int, int>> pairs; // (source, target)
+            for (const auto& mapping : profile.mBones)
+                if (const auto s = source.find(mapping.mSource), t = target.find(mapping.mTarget); s && t)
+                    pairs.emplace_back(*s, *t);
             GlaSampler sampler;
-            double worst = 0; // the rotation closest to (or furthest over) its limit
-            double worstLimit = 60.0;
+            double worstExcess = 0;
+            double worstTurn = 0;
             std::string worstWhere;
-            // Strong-style swings move faster than the 60 deg flip guard: in
-            // BOTH_A3__R__L the source left hand itself turns 89 deg between
-            // frames 4 and 5 (measured on joint positions) as it takes the hilt.
-            const auto limitFor = [](const std::string& name) { return name.starts_with("BOTH_A3_") ? 95.0 : 60.0; };
             for (const auto& name : sSequences)
             {
                 const auto* sequence = sConfig->find(name);
-                std::vector<Matrix3x4> previous;
+                std::vector<Matrix3x4> previous, previousSource;
                 for (int frame = 0; frame < sequence->mFrameCount; ++frame)
                 {
+                    const auto sample = sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, frame));
+                    std::vector<Matrix3x4> sourceModel(sample.begin(), sample.end());
                     Pose pose{ target.mBindLocal };
-                    retargeter.apply(sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, frame)), pose);
+                    retargeter.apply(sourceModel, pose);
                     std::vector<Matrix3x4> model(target.mNames.size());
                     for (int b : target.topologicalOrder())
                         model[b] = target.mParents[b] < 0 ? pose.mLocal[b] : model[target.mParents[b]] * pose.mLocal[b];
                     if (!previous.empty())
-                        for (int b : retargeter.drivenBones())
+                        for (const auto& [s, t] : pairs)
                         {
-                            double angle = 0;
-                            osg::Vec3d axis;
-                            const Matrix3x4 change = rotationOnly(model[b]) * rotationOnly(previous[b]).inverse();
-                            change.toOsg().getRotate().getRotate(angle, axis);
-                            angle = osg::RadiansToDegrees(std::min(angle, 2 * osg::PI - angle));
-                            if (angle - limitFor(name) > worst - worstLimit)
+                            const double targetTurn = turn(model[t], previous[t]);
+                            const double excess = targetTurn - turn(sourceModel[s], previousSource[s]);
+                            worstTurn = std::max(worstTurn, targetTurn);
+                            if (excess > worstExcess)
                             {
-                                worst = angle;
-                                worstLimit = limitFor(name);
-                                worstWhere = name + " frame " + std::to_string(frame) + " " + target.mNames[b];
+                                worstExcess = excess;
+                                worstWhere = name + " frame " + std::to_string(frame) + " " + target.mNames[t];
                             }
                         }
                     previous = std::move(model);
+                    previousSource = std::move(sourceModel);
                 }
             }
-            RecordProperty(std::string(nif) + " worst per-frame rotation", std::to_string(worst));
-            std::cout << "  " << nif << ": worst per-frame rotation " << worst << " deg (limit " << worstLimit << ") at " << worstWhere << "\n";
-            EXPECT_LT(worst, worstLimit) << nif << " " << worstWhere;
+            RecordProperty(std::string(nif) + " worst excess over source", std::to_string(worstExcess));
+            std::cout << "  " << nif << ": largest per-frame turn " << worstTurn << " deg; worst excess over the source bone "
+                      << worstExcess << " deg at " << worstWhere << "\n";
+            EXPECT_LT(worstExcess, 20.0) << nif << " " << worstWhere;
         }
     }
 
@@ -410,9 +421,10 @@ namespace
 
 namespace
 {
-    // Jedi Academy has no toe joint; humanoid feet use "level" so they stay
-    // flat (rotation about vertical only) whatever the pelvis does.
-    TEST_F(JediwindRetailRetarget, humanoidFeetStayLevel)
+    // Jedi Academy has no toe joint to aim at; humanoid feet copy the source
+    // foot's rotation change (needs the parent-relative GLA reading: read as
+    // absolute, the decoded feet hardly moved).
+    TEST_F(JediwindRetailRetarget, humanoidFeetFollowSourceFoot)
     {
         const Skeleton source = skeletonFromGla(*sGla);
         const Skeleton target = loadNifSkeleton("meshes/xbase_anim.nif");
@@ -431,18 +443,143 @@ namespace
                 std::vector<Matrix3x4> model(target.mNames.size());
                 for (int b : target.topologicalOrder())
                     model[b] = target.mParents[b] < 0 ? pose.mLocal[b] : model[target.mParents[b]] * pose.mLocal[b];
-                for (const char* foot : { "Bip01 R Foot", "Bip01 L Foot" })
+                const auto sourceModel = sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, frame));
+                for (const auto& [foot, talus] : { std::pair{ "Bip01 R Foot", "rtalus" }, std::pair{ "Bip01 L Foot", "ltalus" } })
                 {
                     const int b = *target.find(foot);
-                    const Matrix3x4 change
+                    const int s = *source.find(talus);
+                    const Matrix3x4 targetChange
                         = rotationOnly(model[b]) * rotationOnly(target.mBindModel[b]).inverse();
-                    worst = std::max(worst, angleDegrees(change.transformPoint({ 0, 0, 1 }), { 0, 0, 1 }));
+                    const Matrix3x4 sourceChange
+                        = rotationOnly(sourceModel[s]) * rotationOnly(source.mBindModel[s]).inverse();
+                    // Source and target face opposite ways (basis: 180 deg about Z).
+                    osg::Quat basis;
+                    basis.makeRotate(osg::PI, osg::Vec3d(0, 0, 1));
+                    for (const osg::Vec3f axis : { osg::Vec3f(1, 0, 0), osg::Vec3f(0, 1, 0), osg::Vec3f(0, 0, 1) })
+                        worst = std::max(worst,
+                            angleDegrees(targetChange.transformPoint(axis),
+                                basis * sourceChange.transformPoint(basis.inverse() * axis)));
                 }
             }
         }
-        RecordProperty("worst foot tilt", std::to_string(worst));
-        EXPECT_LT(worst, 0.1);
+        RecordProperty("worst foot difference from source", std::to_string(worst));
+        EXPECT_LT(worst, 0.5);
     }
 }
 
 
+
+namespace
+{
+    // Visual check of the decoded Jedi Academy motion, independent of Morrowind:
+    // writes one SVG per sequence with stick figures of the JA source skeleton
+    // (top row) and the retargeted Morrowind skeleton (bottom row), each frame
+    // drawn from the front and from the side. Only runs when
+    // JEDIWIND_STICK_DIR names an output directory.
+    std::string stickSide(const std::string& name)
+    {
+        const std::string n = Misc::StringUtils::lowerCase(name);
+        if (n.find("bip01 r ") != std::string::npos)
+            return "#d22";
+        if (n.find("bip01 l ") != std::string::npos)
+            return "#22d";
+        if (n.rfind("lower_", 0) == 0)
+            return "#222";
+        if (n[0] == 'r' && n != "root")
+            return "#d22";
+        if (n[0] == 'l')
+            return "#22d";
+        return "#222";
+    }
+
+    void drawFigure(std::ostream& out, const Skeleton& skeleton, const std::vector<osg::Vec3f>& joints, float x0,
+        float y0, float scale, float centreX, float centreY, float floorZ)
+    {
+        for (int view = 0; view < 2; ++view)
+        {
+            const float panelX = x0 + view * 150.f + 75.f;
+            out << "<rect x='" << x0 + view * 150.f + 2 << "' y='" << y0 + 2
+                << "' width='146' height='256' fill='none' stroke='#ccc'/>\n";
+            for (std::size_t b = 0; b < joints.size(); ++b)
+            {
+                const int p = skeleton.mParents[b];
+                if (p < 0)
+                    continue;
+                const auto project = [&](const osg::Vec3f& v) {
+                    // view 0: front (x across), view 1: side (forward = +y to the right)
+                    const float across = view == 0 ? -(v.x() - centreX) : (v.y() - centreY);
+                    return osg::Vec2f(panelX + across * scale, y0 + 250.f - (v.z() - floorZ) * scale);
+                };
+                const osg::Vec2f a = project(joints[p]);
+                const osg::Vec2f c = project(joints[b]);
+                out << "<line x1='" << a.x() << "' y1='" << a.y() << "' x2='" << c.x() << "' y2='" << c.y()
+                    << "' stroke='" << stickSide(skeleton.mNames[b]) << "' stroke-width='2'/>\n";
+            }
+        }
+    }
+
+    TEST_F(JediwindRetailRetarget, writesStickFigures)
+    {
+        const char* dir = std::getenv("JEDIWIND_STICK_DIR");
+        if (!dir || !*dir)
+            GTEST_SKIP() << "JEDIWIND_STICK_DIR not set";
+        const Skeleton source = skeletonFromGla(*sGla);
+        const Skeleton target = loadNifSkeleton("meshes/xbase_anim.nif");
+        const Retargeter retargeter(loadProfile("humanoid"), source, target);
+        osg::Quat basis;
+        basis.makeRotate(osg::PI, osg::Vec3d(0, 0, 1)); // JA faces -Y, Morrowind +Y
+        const auto height = [](const std::vector<Matrix3x4>& model) {
+            float lo = 1e9f, hi = -1e9f;
+            for (const auto& m : model)
+            {
+                lo = std::min(lo, m.translation().z());
+                hi = std::max(hi, m.translation().z());
+            }
+            return std::pair{ lo, hi - lo };
+        };
+        const auto [sourceFloor, sourceHeight] = height(source.mBindModel);
+        const auto [targetFloor, targetHeight] = height(target.mBindModel);
+        const int pelvisSource = *source.find("pelvis");
+        const int pelvisTarget = *target.find("Bip01 Pelvis");
+        GlaSampler sampler;
+        constexpr int columns = 8;
+        for (const char* name : { "BOTH_RUN1", "BOTH_WALK1", "BOTH_SABERFAST_STANCE", "BOTH_STAND2", "BOTH_A1_T__B_",
+                 "BOTH_A2__L__R", "BOTH_A3__R__L", "BOTH_A7_BR_TL", "BOTH_FORCEJUMP1" })
+        {
+            const auto* sequence = sConfig->find(name);
+            ASSERT_NE(sequence, nullptr) << name;
+            std::ofstream out(std::string(dir) + "/stick-" + name + ".svg");
+            out << "<svg xmlns='http://www.w3.org/2000/svg' width='" << columns * 300 << "' height='560'>\n"
+                << "<rect width='100%' height='100%' fill='white'/>\n"
+                << "<text x='6' y='16' font-family='Arial' font-size='14'>" << name << " (" << sequence->mFrameCount
+                << " frames): top = Jedi Academy source, bottom = Morrowind; each frame front | side; red = right, blue = left</text>\n";
+            for (int column = 0; column < columns; ++column)
+            {
+                const float position
+                    = sequence->mFrameCount <= 1 ? 0.f : column * (sequence->mFrameCount - 1) / float(columns - 1);
+                const auto sourceModel = sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, position));
+                std::vector<osg::Vec3f> sourceJoints(sourceModel.size());
+                for (std::size_t b = 0; b < sourceModel.size(); ++b)
+                    sourceJoints[b] = basis * sourceModel[b].translation();
+                const osg::Vec3f sourcePelvis = sourceJoints[pelvisSource];
+                drawFigure(out, source, sourceJoints, column * 300.f, 24.f, 220.f / sourceHeight, sourcePelvis.x(),
+                    sourcePelvis.y(), sourceFloor); // rotation about Z keeps heights
+
+                Pose pose{ target.mBindLocal };
+                retargeter.apply(sourceModel, pose);
+                std::vector<Matrix3x4> model(target.mNames.size());
+                for (int b : target.topologicalOrder())
+                    model[b] = target.mParents[b] < 0 ? pose.mLocal[b] : model[target.mParents[b]] * pose.mLocal[b];
+                std::vector<osg::Vec3f> targetJoints(model.size());
+                for (std::size_t b = 0; b < model.size(); ++b)
+                    targetJoints[b] = model[b].translation();
+                const osg::Vec3f targetPelvis = targetJoints[pelvisTarget];
+                drawFigure(out, target, targetJoints, column * 300.f, 290.f, 220.f / targetHeight, targetPelvis.x(),
+                    targetPelvis.y(), targetFloor);
+                out << "<text x='" << column * 300 + 6 << "' y='" << 286 << "' font-family='Arial' font-size='11'>frame "
+                    << position << "</text>\n";
+            }
+            out << "</svg>\n";
+        }
+    }
+}

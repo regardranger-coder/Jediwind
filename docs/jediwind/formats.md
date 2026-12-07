@@ -35,28 +35,23 @@ Retail: `GameData/base/assets0.pk3` … `assets3.pk3` all open, and every entry 
 
 16383 is the divisor that minimises the mean quaternion-norm error over the whole retail pool. The decoder renormalises after decoding.
 
-**Composition:** with `C` the decoded 3×4 transform, the bone's model-space transform is `C · BasePose`. Verification: over all 21376 frames, the distance between joints that the hierarchy says are rigidly connected (spine segments, for example) varies by a median of 0.0096 units (p99 0.068). Every other convention tried gave 6–30.
+**Composition:** the stored transforms are **parent-relative**. With `T_b` the decoded 3×4 transform of bone `b` and `C` its accumulated transform, the decoder walks the hierarchy parents first:
 
-### Continuity finding (important)
+```
+C_root = T_root
+C_b    = C_parent(b) · T_b
+model_b = C_b · BasePose_b
+```
 
-In `_humanoid.gla` the **rotation** of a bone does not carry its child joint. If you place the child at `parentModel · (childBind relative to parentBind)`, it lands a median 5.9 units away from where the file puts it, under every composition convention tried. The **positions** of the joints, however, are exact and consistent.
+`BasePose_b` is the bone's bind pose from the bone table. `GlaFile::toModelSpace` does this; the unit test `JediwindGla.childInheritsParentTransform` checks that a turn on the root carries its children.
 
-So retargeting takes limb directions from source *joint positions*. The regression test is `JediwindRetarget.aimFollowsSourceJointPositionsNotBoneRotation`.
+### Earlier misreading (corrected)
 
-### Rotation finding
+Until 2026-12-07 the decoder used `model_b = T_b · BasePose_b`, i.e. it treated each stored transform as absolute. Under that reading joint *positions* still lined up with the hierarchy, but the skeleton barely moved: the `BOTH_RUN1` thigh swung 0.3° instead of 85°, which showed in game as a near-static A-pose with only the hands flicking. It also made bone rotations look unrelated to joint motion, which this page used to report as the "continuity" and "rotation" findings, and the retargeting profiles were built to avoid bone rotations because of it.
 
-The decoded bone rotations do not describe the motion of the joints either. The diagnostic `JediwindRetailRotation.boneRotationConventionAgainstJointPositions` rotates each bone's bind direction to its child joint by the bone's rotation change, under four conventions. It then compares the result with the real joint direction over `BOTH_SABERFAST_STANCE`, `BOTH_A1_T__B_` and `BOTH_RUN1`:
+With parent-relative composition both findings disappear: a bone's decoded rotation change matches the turn of the line to its child joint (in `BOTH_A7_BR_TL`, rotation 121.2° against an aim change of 121.1°), and a stick-figure render of the decoded motion (`JediwindRetailRetarget.writesStickFigures`, see [testing.md](testing.md)) shows a real run cycle and real saber swings.
 
-| Bone (joint line) | Median error, best convention |
-|---|---|
-| `rhumerus` (→ `rradius`) | 22° |
-| `rradius` (→ `rhand`) | 71° |
-| `rtibia` (→ `rtalus`) | 55° |
-| `rfemurYZ` (→ `rtibia`) | 20° |
-| `cranium` (→ `ceyebrow`) | 5° |
-| `face` (eye line) | 0° (eyes are rigid children of `face`) |
-
-So the built-in profiles use joint positions only: aim directions plus joint lines for twist (`side`) and whole frames (`orient`). See [retargeting.md](retargeting.md).
+The diagnostic `JediwindRetailRotation.boneRotationConventionAgainstJointPositions` still prints the per-bone comparison. The regression test `JediwindRetarget.aimFollowsSourceJointPositionsNotBoneRotation` remains valid for what it checks (aim direction comes from joint positions); see [retargeting.md](retargeting.md) for how twist is now taken.
 
 The hierarchy is also not anatomical: the hand and fingers are children of `rradius`; eyes, eyebrows and lips are children of `face`, itself a child of `cranium`; there are twist bones (`rhumerusX`, `rradiusX`, `lfemurX`); and `ltail`/`rtail` hang off the femurs.
 

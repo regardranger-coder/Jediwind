@@ -4,12 +4,12 @@ The Jedi Academy `_humanoid` skeleton (53 bones, faces −Y, pelvis height ≈ 3
 
 ## Model
 
-Retail GLA bone *rotations* do not follow the joints they carry (see [formats.md](formats.md), "Rotation finding"). The built-in profiles therefore use only source **joint positions**:
+Directions come from source **joint positions**; twist about each bone and whole-bone turns come from source **bone rotations**, which the decoder reads correctly since the parent-relative fix (see [formats.md](formats.md), "Composition"):
 
 - **Basis change.** Source coordinates are rotated about +Z (`basis-rotation-z 180`), so JA "forward" becomes Morrowind "forward".
-- **Aim mapping.** The target bone is turned so that the direction to its child joint matches the source direction (source joint → source aim joint). Twist around the bone comes from a source **joint line** (`side A B`): the hip line for the pelvis and legs, the shoulder line for the chest, the eye line for the neck, the knuckle line (`d4_j1 → d2_j1`) for arms, hands and fingers. A rest-pose offset is computed once from the two bind poses, so differing rest poses (A-pose vs T-pose, different finger rests) cancel out.
+- **Aim mapping.** The target bone is turned so that the direction to its child joint matches the source direction (source joint → source aim joint). Without `side`, twist around the bone follows the source bone's own rotation change: arms, hands, fingers, the upper spine (`upper_lumbar`, `thoracic`) and the legs. With `side A B`, twist comes from a source joint line instead: the hip line for the pelvis and `lower_lumbar`, `lower_lumbar → thoracic` for the clavicles. A rest-pose offset is computed once from the two bind poses, so differing rest poses (A-pose vs T-pose, different finger rests) cancel out.
 - **Orient mapping.** A frame is built from two source joint lines (forward `FA → FB`, side `SA → SB`). Its rotation change since bind is applied to the target's own bind orientation. Used where target shapes differ too much to aim: the head (cranium → eyebrow, eye line), and beast thighs.
-- **Delta mapping.** Applies the source bone *rotation* change. Kept for custom sources whose rotations are reliable; not used by the built-in profiles.
+- **Delta mapping.** Applies the source bone's rotation change to the target's bind orientation. The humanoid feet use it: Jedi Academy has no toe joint to aim at, so the foot copies the source talus (rising onto the toes, tumbling in rolls). Retail test `JediwindRetailRetarget.humanoidFeetFollowSourceFoot` (under 0.5° on each axis).
 - **Limb-length compensation.** Target bones keep their native local translations, so arm and leg lengths stay racial.
 - **Root motion.** `none`, `vertical` (default: crouches, jump arcs and rolls scaled by target/source pelvis height; horizontal motion is dropped so it can't fight OpenMW's movement and collision) or `full`. The built-in profiles put it on `Bip01 Pelvis`, leaving `Bip01` to OpenMW (movement accumulation, root yaw).
 - **Missing bones.** Profile entries whose bones are missing on either side are reported by `getUnresolved()` and skipped. Unmapped target bones keep their native transform.
@@ -20,7 +20,7 @@ Retail GLA bone *rotations* do not follow the joints they carry (see [formats.md
 
 | Skeleton | Profile | Behaviour |
 |---|---|---|
-| `xbase_anim.nif`, `xbase_anim_female.nif` (all humanoid races) | `humanoid` | spine, arms, fingers and legs aimed; head and feet oriented |
+| `xbase_anim.nif`, `xbase_anim_female.nif` (all humanoid races) | `humanoid` | spine, arms, fingers and legs aimed; head oriented; feet copy the source foot |
 | `xbase_animkna.nif` (Argonian, Khajiit) | `beast` | upper body as humanoid; thighs oriented only; digitigrade calves, feet, toes and tail stay native |
 
 The profile is chosen by the skeleton: one with a `Bip01 Tail` bone gets `beast`. Beast races are **not** forced into human proportions. The retail test asserts that Calf, Foot, Toe0 and Tail..Tail3 are bit-identical to the native pose under `BOTH_RUN1`.
@@ -38,9 +38,9 @@ level SOURCE "Target" SA SB
 delta SOURCE "Target"
 ```
 
-With a second side line `SC → SD`, an `aim` blends the two twist results, each weighted by sin² of its angle to the bone. A line that turns parallel to the bone (an ill-conditioned twist) then hands over to the other one instead of spinning the bone. The arms use the hand's knuckle line plus the shoulder line: Jedi Academy rolls the free hand fast while the nearly straight arm stays still, and in `BOTH_A2__L__R` the knuckle line comes within 17° of parallel to the upper arm, which spun it 84° in one frame (unit test `secondSideReferenceTakesOverWhenFirstIsParallel`).
+With a second side line `SC → SD`, an `aim` blends the two twist results, each weighted by sin² of its angle to the bone, so a line that turns parallel to the bone hands over to the other one instead of spinning it (unit test `secondSideReferenceTakesOverWhenFirstIsParallel`). The built-in profiles no longer need it: under the corrected decoder the bones that used joint-line twist (arms, hands, fingers) take twist from their own rotation instead.
 
-`level` is `orient` with world up as the forward line: only the heading of the side line `SA → SB` is transferred, so the bone keeps its bind tilt. The humanoid feet use it with the hip line (Jedi Academy has no toe joint), which keeps them flat on the ground; retail test `JediwindRetailRetarget.humanoidFeetStayLevel` measures the worst tilt over the stance and attacks (under 0.1°).
+`level` is `orient` with world up as the forward line: only the heading of the side line `SA → SB` is transferred, so the bone keeps its bind tilt. It is kept for custom profiles; the built-in ones don't use it.
 
 Names containing spaces are double-quoted. A malformed line, an unknown directive or a missing `profile` line throws `FormatError` with the line number. Two mappings onto the same target bone are rejected when the profile is bound. The built-in profiles live in `files/data/jediwind/retarget/` and are installed to `resources/vfs/jediwind/retarget/`. Mods can add or override profiles through the VFS.
 
@@ -64,15 +64,9 @@ anim.getJediAcademySequence(actor)  -- -> name or nil
 
 ## Accuracy (retail)
 
-The angle between source and target limb directions is measured on every frame of `BOTH_STAND1, WALK1, RUN1, SABERFAST_STANCE, A1_T__B_, A2_T__B_, ROLL_F, FORCEJUMP1`:
+The angle between source and target limb directions is measured on every frame of `BOTH_STAND1, WALK1, RUN1, SABERFAST_STANCE, A1_T__B_, A2_T__B_, ROLL_F, FORCEJUMP1` for the male, female and beast skeletons. The test fails above 1°.
 
-| Target | Worst angle |
-|---|---|
-| male humanoid (spine, arms, legs) | 0.040° |
-| female humanoid | 0.040° |
-| beast upper body | 0.034° |
-
-The largest rotation any driven bone makes between consecutive frames over those sequences is 51.9° (a finger in `BOTH_A2_T__B_`). The test fails above 60°, which catches twist flips. Strong-style swings (`BOTH_A3_*`) get 95°: in `BOTH_A3__R__L` the source left hand itself turns 89° between frames 4 and 5 as it takes the hilt, and the retargeted fingers follow it (90.9°).
+Smoothness is measured against the source: for every driven bone and every consecutive frame pair, the test compares how far the target bone turns with how far its source bone turns, over those sequences plus the medium, strong and staff stances and swings. Real fast motion (in a staff spin a source bone turns about 121° in one frame) is allowed; the test fails if a target bone turns more than 20° beyond its source, which catches twist flips. Worst excess as of 2026-12-07: 4.2° on the humanoid (right clavicle, `BOTH_ROLL_F`), 11.4° on the beast (left thigh, `BOTH_A7_BR_TL`).
 
 Set `JEDIWIND_DEBUG_RETARGET=1` to print every chain above 1°.
 

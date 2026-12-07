@@ -76,7 +76,10 @@ namespace Jediwind::Ghoul2
         /// frames frameA and frameB (both must be < getFrameCount()).
         void sampleSkin(std::size_t frameA, std::size_t frameB, float t, std::span<BoneTransform> out) const;
 
-        /// Model-space bone frames (C * BasePose) from skinning transforms.
+        /// Model-space bone frames from the stored transforms. Each stored transform
+        /// is relative to its parent's: C_b = C_parent * T_b, model_b = C_b * BasePose_b
+        /// (retail check: a run cycle swings the thigh 85 deg with rigid limbs; read
+        /// as absolute, limbs barely moved, see docs/jediwind/formats.md).
         void toModelSpace(std::span<const BoneTransform> skin, std::span<Matrix3x4> out) const;
 
         /// Parent-relative bone frames from model-space frames.
@@ -91,6 +94,7 @@ namespace Jediwind::Ghoul2
         std::size_t mFrameCount = 0;
         std::vector<GlaBone> mBones;
         std::vector<std::uint32_t> mFrameIndices; ///< frame * boneCount + bone -> pool index
+        std::vector<int> mOrder; ///< bones ordered so that parents come before children
         std::vector<BoneTransform> mPool;
         GlaDecodeStats mStats;
     };
