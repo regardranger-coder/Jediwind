@@ -145,6 +145,10 @@ add_component_dir (jediwind/retarget
     retargeter ghoul2source nifskeleton scenedriver
     )
 
+add_component_dir (jediwind/combat
+    saberstyle
+    )
+
 add_component_dir (resource
     scenemanager keyframemanager imagemanager animblendrulesmanager bulletshapemanager bulletshape niffilemanager objectcache multiobjectcache resourcesystem
     resourcemanager stats animation foreachbulletobject errormarker selectionmarker cachestats bgsmfilemanager

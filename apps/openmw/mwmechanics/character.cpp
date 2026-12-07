@@ -30,6 +30,7 @@
 #include <components/misc/strings/conversion.hpp>
 
 #include <components/settings/values.hpp>
+#include <components/jediwind/combat/saberstyle.hpp>
 
 #include <components/sceneutil/positionattitudetransform.hpp>
 
@@ -3091,10 +3092,11 @@ namespace MWMechanics
 
     void CharacterController::updateJediwindCombat(float duration)
     {
-        // Jediwind placeholder for lightsaber combat: a one-handed long blade held
-        // ready plays the Jedi Academy fast-style stance, and each attack plays a
-        // swing chosen from the Morrowind attack type. Everything else (moving,
-        // jumping, hit reactions, death, other weapons) stays native.
+        // Jediwind: melee weapons are animated as lightsabers. The weapon type picks a
+        // Jedi Academy saber style (Jediwind::Combat::styleForWeaponType); a ready
+        // weapon plays that style's stance and each attack plays a swing chosen from
+        // the Morrowind attack type. Everything else (moving, jumping, hit reactions,
+        // death, ranged weapons, hand-to-hand, spells) stays native.
         if (mJediwindUnsupported)
             return;
         const std::string_view current = mAnimation->getJediAcademySequence();
@@ -3107,17 +3109,18 @@ namespace MWMechanics
         bool loop = false;
         const bool standing = mMovementState == CharState_None || mMovementState == CharState_TurnLeft
             || mMovementState == CharState_TurnRight;
-        const bool active = Settings::jediwind().mLongBladesAsSabers && mWeaponType == ESM::Weapon::LongBladeOneHand
+        const Jediwind::Combat::SaberStyle style = Settings::jediwind().mMeleeAsSabers
+            ? Jediwind::Combat::styleForWeaponType(mWeaponType)
+            : Jediwind::Combat::SaberStyle::None;
+        const std::string_view stance = Jediwind::Combat::stanceSequence(style);
+        const bool active = style != Jediwind::Combat::SaberStyle::None
             && !isDead() && !isKnockedDown() && !isKnockedOut() && mHitState == CharState_None
             && mJumpState == JumpState_None && standing;
         if (active)
         {
             const auto swing = [&] {
-                if (mAttackType == "chop")
-                    return "BOTH_A1_T__B_";
-                if (mAttackType == "thrust")
-                    return "BOTH_A1_BR_TL";
-                return (mJediwindSlashCount % 2) ? "BOTH_A1__R__L" : "BOTH_A1__L__R";
+                return Jediwind::Combat::swingSequence(
+                    style, Jediwind::Combat::swingKindFromAttackType(mAttackType), mJediwindSlashCount);
             };
             switch (mUpperBodyState)
             {
@@ -3127,7 +3130,7 @@ namespace MWMechanics
                         mJediwindSwingStarted = false;
                         ++mJediwindSlashCount;
                     }
-                    desired = "BOTH_SABERFAST_STANCE";
+                    desired = stance;
                     loop = true;
                     break;
                 case UpperBodyState::AttackWindUp:
@@ -3149,11 +3152,11 @@ namespace MWMechanics
                         mJediwindSwingStarted = true;
                         desired = swing();
                     }
-                    else if (!current.empty() && current != "BOTH_SABERFAST_STANCE")
+                    else if (!current.empty() && current != stance)
                         desired = std::string(current); // let the swing finish
                     else
                     {
-                        desired = "BOTH_SABERFAST_STANCE";
+                        desired = stance;
                         loop = true;
                     }
                     break;

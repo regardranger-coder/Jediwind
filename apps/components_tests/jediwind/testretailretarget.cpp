@@ -21,6 +21,7 @@
 
 #include <osgUtil/UpdateVisitor>
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -151,7 +152,10 @@ namespace
         }
 
         static inline const std::vector<std::string> sSequences = { "BOTH_STAND1", "BOTH_WALK1", "BOTH_RUN1",
-            "BOTH_SABERFAST_STANCE", "BOTH_A1_T__B_", "BOTH_A2_T__B_", "BOTH_ROLL_F", "BOTH_FORCEJUMP1" };
+            "BOTH_SABERFAST_STANCE", "BOTH_A1_T__B_", "BOTH_A2_T__B_", "BOTH_ROLL_F", "BOTH_FORCEJUMP1",
+            // the other melee saber styles (stances and a swing each)
+            "BOTH_STAND2", "BOTH_SABERSLOW_STANCE", "BOTH_SABERSTAFF_STANCE", "BOTH_A2__L__R", "BOTH_A3_T__B_",
+            "BOTH_A3__R__L", "BOTH_A7__L__R", "BOTH_A7_BR_TL" };
 
         static inline const std::vector<Chain> sUpperBody = { { "lower_lumbar", "upper_lumbar", "Bip01 Spine",
                                                                   "Bip01 Spine1" },
@@ -224,8 +228,13 @@ namespace
             const Skeleton target = loadNifSkeleton(nif);
             const Retargeter retargeter(loadProfile(profile), source, target);
             GlaSampler sampler;
-            double worst = 0;
+            double worst = 0; // the rotation closest to (or furthest over) its limit
+            double worstLimit = 60.0;
             std::string worstWhere;
+            // Strong-style swings move faster than the 60 deg flip guard: in
+            // BOTH_A3__R__L the source left hand itself turns 89 deg between
+            // frames 4 and 5 (measured on joint positions) as it takes the hilt.
+            const auto limitFor = [](const std::string& name) { return name.starts_with("BOTH_A3_") ? 95.0 : 60.0; };
             for (const auto& name : sSequences)
             {
                 const auto* sequence = sConfig->find(name);
@@ -245,9 +254,10 @@ namespace
                             const Matrix3x4 change = rotationOnly(model[b]) * rotationOnly(previous[b]).inverse();
                             change.toOsg().getRotate().getRotate(angle, axis);
                             angle = osg::RadiansToDegrees(std::min(angle, 2 * osg::PI - angle));
-                            if (angle > worst)
+                            if (angle - limitFor(name) > worst - worstLimit)
                             {
                                 worst = angle;
+                                worstLimit = limitFor(name);
                                 worstWhere = name + " frame " + std::to_string(frame) + " " + target.mNames[b];
                             }
                         }
@@ -255,8 +265,8 @@ namespace
                 }
             }
             RecordProperty(std::string(nif) + " worst per-frame rotation", std::to_string(worst));
-            std::cout << "  " << nif << ": worst per-frame rotation " << worst << " deg at " << worstWhere << "\n";
-            EXPECT_LT(worst, 60.0) << nif << " " << worstWhere;
+            std::cout << "  " << nif << ": worst per-frame rotation " << worst << " deg (limit " << worstLimit << ") at " << worstWhere << "\n";
+            EXPECT_LT(worst, worstLimit) << nif << " " << worstWhere;
         }
     }
 
@@ -409,7 +419,8 @@ namespace
         const Retargeter retargeter(loadProfile("humanoid"), source, target);
         GlaSampler sampler;
         double worst = 0;
-        for (const char* name : { "BOTH_SABERFAST_STANCE", "BOTH_A1_T__B_", "BOTH_RUN1", "BOTH_ROLL_F" })
+        for (const char* name : { "BOTH_SABERFAST_STANCE", "BOTH_A1_T__B_", "BOTH_RUN1", "BOTH_ROLL_F", "BOTH_STAND2",
+                 "BOTH_SABERSLOW_STANCE", "BOTH_SABERSTAFF_STANCE", "BOTH_A3_T__B_", "BOTH_A7__L__R" })
         {
             const auto* sequence = sConfig->find(name);
             ASSERT_NE(sequence, nullptr) << name;
@@ -433,3 +444,5 @@ namespace
         EXPECT_LT(worst, 0.1);
     }
 }
+
+

@@ -4,6 +4,7 @@
 
 #include "fixtures.hpp"
 
+#include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
 #include <components/jediwind/ghoul2/glmheader.hpp>
@@ -87,6 +88,24 @@ namespace
         for (const auto& s : config.getSequences())
             reversed += s.reversed();
         EXPECT_EQ(reversed, 141u);
+    }
+
+    // Every sequence the melee-as-saber mapping can ask for exists in the retail file.
+    TEST_F(JediwindRetail, saberStyleSequencesExist)
+    {
+        using namespace Jediwind::Combat;
+        const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
+        const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+        {
+            EXPECT_NE(config.find(stanceSequence(style)), nullptr) << stanceSequence(style);
+            for (SwingKind kind : { SwingKind::Chop, SwingKind::Thrust, SwingKind::Slash })
+                for (unsigned slash : { 0u, 1u })
+                {
+                    const std::string name = swingSequence(style, kind, slash);
+                    EXPECT_NE(config.find(name), nullptr) << name;
+                }
+        }
     }
 
     // The decisive check for the transform convention: rigid limb segments

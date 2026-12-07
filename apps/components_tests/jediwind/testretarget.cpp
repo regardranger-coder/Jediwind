@@ -377,4 +377,48 @@ namespace
         expectNear(change.transformPoint({ 0, 0, 1 }), { 0, 0, 1 });
         expectNear(change.transformPoint({ 1, 0, 0 }), { 0, 1, 0 });
     }
+
+    // Upper arms take their twist from the hand's knuckle line and the shoulder
+    // line together. A knuckle line that turns parallel to the arm must not
+    // spin the bone; two well-conditioned lines share the twist equally.
+    TEST(JediwindRetarget, secondSideReferenceTakesOverWhenFirstIsParallel)
+    {
+        Skeleton source;
+        source.mNames = { "root", "a", "b", "k1", "k2", "s1", "s2" };
+        source.mParents = { -1, 0, 0, 0, 0, 0, 0 };
+        source.mBindLocal = { Matrix3x4{}, translation(0, 0, 0), translation(0, 0, -1), translation(0, 0, -1),
+            translation(1, 0, -1), translation(0, -1, 0), translation(0, 1, 0) };
+        source.computeModelSpace();
+
+        Skeleton target;
+        target.mNames = { "Root", "Arm", "Hand" };
+        target.mParents = { -1, 0, 1 };
+        target.mBindLocal = { Matrix3x4{}, Matrix3x4{}, translation(0, 0, -2) };
+        target.computeModelSpace();
+
+        const Profile profile = Profile::parse("profile p\naim a \"Arm\" b \"Hand\" side k1 k2 s1 s2\n");
+        ASSERT_EQ(profile.mBones.size(), 1u);
+        EXPECT_EQ(profile.mBones[0].mSideA2, "s1");
+        EXPECT_EQ(profile.mBones[0].mSideB2, "s2");
+        const Retargeter r(profile, source, target);
+        ASSERT_TRUE(r.getUnresolved().empty());
+
+        const auto armChange = [&](const std::vector<Matrix3x4>& animated) {
+            Pose pose{ target.mBindLocal };
+            r.apply(animated, pose);
+            return rotationOnly(pose.mLocal[1]) * rotationOnly(target.mBindLocal[1]).inverse();
+        };
+
+        // Knuckle line parallel to the arm: the shoulder line alone decides, so no twist.
+        std::vector<Matrix3x4> parallel = source.mBindModel;
+        parallel[4] = translation(0, 0, -2);
+        expectNear(armChange(parallel).transformPoint({ 1, 0, 0 }), { 1, 0, 0 });
+        expectNear(armChange(parallel).transformPoint({ 0, 0, 1 }), { 0, 0, 1 });
+
+        // Knuckle line turned 90 degrees about the arm, shoulder line still: half of it.
+        std::vector<Matrix3x4> turned = source.mBindModel;
+        turned[4] = translation(0, 1, -1);
+        const float h = std::sqrt(0.5f);
+        expectNear(armChange(turned).transformPoint({ 1, 0, 0 }), { h, h, 0 });
+    }
 }

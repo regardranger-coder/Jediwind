@@ -96,6 +96,7 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testretarget.cpp
     jediwind/testretailretarget.cpp
     jediwind/testretailrotation.cpp
+    jediwind/testsaberstyle.cpp
 
     sceneutil/osgacontroller.cpp
 

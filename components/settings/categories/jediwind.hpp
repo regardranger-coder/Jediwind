@@ -10,9 +10,9 @@ namespace Settings
     {
         using WithIndex::WithIndex;
 
-        /// Placeholder until lightsabers exist as a weapon type: actors holding a
-        /// one-handed long blade use Jedi Academy saber animation (stance and swings).
-        SettingValue<bool> mLongBladesAsSabers{ mIndex, "Jediwind", "long blades as sabers" };
+        /// Melee weapons use Jedi Academy saber animation (stance and swings) in place
+        /// of Morrowind's attack animation, with a saber style per weapon type.
+        SettingValue<bool> mMeleeAsSabers{ mIndex, "Jediwind", "melee weapons as sabers" };
         /// Fade time between native and Jedi Academy animation, in seconds.
         SettingValue<float> mBlendTime{ mIndex, "Jediwind", "blend time", makeClampSanitizerFloat(0.f, 2.f) };
     };

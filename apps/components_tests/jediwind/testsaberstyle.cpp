@@ -1,0 +1,49 @@
+#include <components/esm3/loadweap.hpp>
+#include <components/jediwind/combat/saberstyle.hpp>
+
+#include <gtest/gtest.h>
+
+namespace
+{
+    using namespace Jediwind::Combat;
+
+    TEST(JediwindSaberStyle, everyMeleeWeaponTypeHasAStyle)
+    {
+        EXPECT_EQ(styleForWeaponType(ESM::Weapon::ShortBladeOneHand), SaberStyle::Fast);
+        EXPECT_EQ(styleForWeaponType(ESM::Weapon::LongBladeOneHand), SaberStyle::Medium);
+        EXPECT_EQ(styleForWeaponType(ESM::Weapon::BluntOneHand), SaberStyle::Medium);
+        EXPECT_EQ(styleForWeaponType(ESM::Weapon::AxeOneHand), SaberStyle::Medium);
+        EXPECT_EQ(styleForWeaponType(ESM::Weapon::LongBladeTwoHand), SaberStyle::Strong);
+        EXPECT_EQ(styleForWeaponType(ESM::Weapon::BluntTwoClose), SaberStyle::Strong);
+        EXPECT_EQ(styleForWeaponType(ESM::Weapon::AxeTwoHand), SaberStyle::Strong);
+        EXPECT_EQ(styleForWeaponType(ESM::Weapon::BluntTwoWide), SaberStyle::Staff);
+        EXPECT_EQ(styleForWeaponType(ESM::Weapon::SpearTwoWide), SaberStyle::Staff);
+    }
+
+    TEST(JediwindSaberStyle, nonMeleeStaysNative)
+    {
+        for (int type : { int(ESM::Weapon::PickProbe), int(ESM::Weapon::HandToHand), int(ESM::Weapon::Spell),
+                 int(ESM::Weapon::None), int(ESM::Weapon::MarksmanBow), int(ESM::Weapon::MarksmanCrossbow),
+                 int(ESM::Weapon::MarksmanThrown), int(ESM::Weapon::Arrow), int(ESM::Weapon::Bolt) })
+        {
+            EXPECT_EQ(styleForWeaponType(type), SaberStyle::None) << type;
+            EXPECT_TRUE(stanceSequence(styleForWeaponType(type)).empty());
+            EXPECT_TRUE(swingSequence(styleForWeaponType(type), SwingKind::Chop, 0).empty());
+        }
+    }
+
+    TEST(JediwindSaberStyle, swingsFollowAttackTypeAndAlternateSlashes)
+    {
+        EXPECT_EQ(swingKindFromAttackType("chop"), SwingKind::Chop);
+        EXPECT_EQ(swingKindFromAttackType("thrust"), SwingKind::Thrust);
+        EXPECT_EQ(swingKindFromAttackType("slash"), SwingKind::Slash);
+        EXPECT_EQ(swingKindFromAttackType(""), SwingKind::Slash);
+
+        EXPECT_EQ(swingSequence(SaberStyle::Fast, SwingKind::Chop, 0), "BOTH_A1_T__B_");
+        EXPECT_EQ(swingSequence(SaberStyle::Medium, SwingKind::Thrust, 0), "BOTH_A2_BR_TL");
+        EXPECT_EQ(swingSequence(SaberStyle::Strong, SwingKind::Slash, 0), "BOTH_A3__L__R");
+        EXPECT_EQ(swingSequence(SaberStyle::Strong, SwingKind::Slash, 1), "BOTH_A3__R__L");
+        EXPECT_EQ(swingSequence(SaberStyle::Staff, SwingKind::Slash, 2), "BOTH_A7__L__R");
+        EXPECT_EQ(stanceSequence(SaberStyle::Medium), "BOTH_STAND2");
+    }
+}

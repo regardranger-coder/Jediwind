@@ -59,6 +59,11 @@ namespace Jediwind::Retarget
         std::string mSideA;
         std::string mSideB;
         std::string mForwardFrom; ///< Orient: forward start joint.
+        /// Aim only, optional: a second twist reference. Each reference is weighted by
+        /// how far it is from parallel to the aim, so a nearly parallel line (an
+        /// ill-conditioned twist) hands over to the other one instead of spinning the bone.
+        std::string mSideA2;
+        std::string mSideB2;
     };
 
     enum class RootTranslation
@@ -126,6 +131,9 @@ namespace Jediwind::Retarget
             int mForwardFrom = -1; ///< Orient: forward = mForwardFrom -> mSourceAim.
             int mSideA = -1;
             int mSideB = -1;
+            int mSideA2 = -1; ///< Aim: second twist reference (-1 = none).
+            int mSideB2 = -1;
+            Matrix3x4 mOffset2; ///< Aim: mOffset for the second twist reference.
             osg::Vec3f mTwistReference; ///< Aim without side: secondary axis of the source bind frame (target coords).
         };
 

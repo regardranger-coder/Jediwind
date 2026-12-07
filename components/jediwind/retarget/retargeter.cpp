@@ -183,6 +183,9 @@ namespace Jediwind::Retarget
                 profile.mBones.push_back({ t[1], t[2], MappingMode::Aim, t[3], t[4] });
             else if (t[0] == "aim" && t.size() == 8 && t[5] == "side")
                 profile.mBones.push_back({ t[1], t[2], MappingMode::Aim, t[3], t[4], t[6], t[7] });
+            else if (t[0] == "aim" && t.size() == 10 && t[5] == "side") // two twist references
+                profile.mBones.push_back(
+                    { t[1], t[2], MappingMode::Aim, t[3], t[4], t[6], t[7], {}, t[8], t[9] });
             else if (t[0] == "delta" && t.size() == 3)
                 profile.mBones.push_back({ t[1], t[2], MappingMode::Delta, {}, {} });
             else if (t[0] == "orient" && t.size() == 7)
@@ -274,6 +277,25 @@ namespace Jediwind::Retarget
                 binding.mOffset = frameFromAim(targetAim, reference).inverse() * targetBindRotation;
                 binding.mSourceAim = *sa;
                 binding.mTwistReference = osg::Vec3f(sourceFrame.at(0, 1), sourceFrame.at(1, 1), sourceFrame.at(2, 1));
+                if (!mapping.mSideA2.empty())
+                {
+                    const auto a2 = mSource.find(mapping.mSideA2);
+                    const auto b2 = mSource.find(mapping.mSideB2);
+                    if (!a2 || !b2 || !sideBind)
+                    {
+                        unresolved("side " + mapping.mSideA2 + " -> " + mapping.mSideB2);
+                        continue;
+                    }
+                    const osg::Vec3f side2Bind = sourceDirection(mSource.mBindModel, *a2, *b2);
+                    if (side2Bind.length2() < 1e-8f)
+                    {
+                        unresolved("has a zero-length second side reference");
+                        continue;
+                    }
+                    binding.mSideA2 = *a2;
+                    binding.mSideB2 = *b2;
+                    binding.mOffset2 = frameFromAim(targetAim, side2Bind).inverse() * targetBindRotation;
+                }
             }
             else if (mapping.mMode == MappingMode::Orient)
             {
@@ -356,7 +378,23 @@ namespace Jediwind::Retarget
                         ? sourceDirection(sourceModel, binding.mSideA, binding.mSideB)
                         : transformVector(rotationDelta(), binding.mTwistReference);
                     if (aim.length2() > 1e-8f)
+                    {
                         targetModelRotation = frameFromAim(aim, twist) * binding.mOffset;
+                        if (binding.mSideA2 >= 0)
+                        {
+                            // sin^2 of each reference's angle to the aim: 0 when parallel.
+                            const auto conditioning = [&](const osg::Vec3f& side) {
+                                const float denominator = aim.length2() * side.length2();
+                                return denominator > 1e-12f ? (aim ^ side).length2() / denominator : 0.f;
+                            };
+                            const osg::Vec3f side2 = sourceDirection(sourceModel, binding.mSideA2, binding.mSideB2);
+                            const float w1 = conditioning(twist);
+                            const float w2 = conditioning(side2);
+                            const Matrix3x4 second = frameFromAim(aim, side2) * binding.mOffset2;
+                            targetModelRotation
+                                = blendRigid(targetModelRotation, second, w1 + w2 > 1e-6f ? w2 / (w1 + w2) : 0.5f);
+                        }
+                    }
                 }
                 else if (binding.mMode == MappingMode::Orient)
                 {

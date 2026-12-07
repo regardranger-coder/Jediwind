@@ -8,9 +8,10 @@
 #   - thighs receive only the rotation *change* of the source thigh frame
 #     (orient), preserving the beast bind angle;
 #   - calves, feet, toes and tail keep native Morrowind animation.
-#   aim SOURCE TARGET SOURCE_AIM TARGET_AIM [side SA SB]
+#   aim SOURCE TARGET SOURCE_AIM TARGET_AIM [side SA SB [SC SD]]
 #       bone direction follows SOURCE -> SOURCE_AIM after rest-pose alignment;
-#       twist about it follows the source joint line SA -> SB
+#       twist about it follows the source joint line SA -> SB; with SC -> SD
+#       too, each line counts by how far it is from parallel to the bone
 #   orient SOURCE TARGET FA FB SA SB
 #       rotation change of the source frame (forward FA -> FB, side SA -> SB)
 #       applied to the target bind pose (keeps the target shape)
@@ -38,16 +39,16 @@ orient cranium    "Bip01 Head"    cranium ceyebrow reye leye
 
 # Clavicles point along the shoulder line, so their twist comes from the spine.
 aim rclavical "Bip01 R Clavicle" rhumerus "Bip01 R UpperArm" side lower_lumbar thoracic
-aim rhumerus  "Bip01 R UpperArm" rradius  "Bip01 R Forearm"  side r_d4_j1 r_d2_j1
-aim rradius   "Bip01 R Forearm"  rhand    "Bip01 R Hand"     side r_d4_j1 r_d2_j1
+aim rhumerus  "Bip01 R UpperArm" rradius  "Bip01 R Forearm"  side r_d4_j1 r_d2_j1 rhumerus lhumerus
+aim rradius   "Bip01 R Forearm"  rhand    "Bip01 R Hand"     side r_d4_j1 r_d2_j1 rhumerus lhumerus
 aim rhand     "Bip01 R Hand"     r_d2_j1  "Bip01 R Finger1"  side r_d4_j1 r_d2_j1
 aim r_d1_j1   "Bip01 R Finger0"  r_d1_j2  "Bip01 R Finger01" side r_d4_j1 r_d2_j1
 aim r_d2_j1   "Bip01 R Finger1"  r_d2_j2  "Bip01 R Finger11" side r_d4_j1 r_d2_j1
 aim r_d4_j1   "Bip01 R Finger2"  r_d4_j2  "Bip01 R Finger21" side r_d4_j1 r_d2_j1
 
 aim lclavical "Bip01 L Clavicle" lhumerus "Bip01 L UpperArm" side lower_lumbar thoracic
-aim lhumerus  "Bip01 L UpperArm" lradius  "Bip01 L Forearm"  side l_d4_j1 l_d2_j1
-aim lradius   "Bip01 L Forearm"  lhand    "Bip01 L Hand"     side l_d4_j1 l_d2_j1
+aim lhumerus  "Bip01 L UpperArm" lradius  "Bip01 L Forearm"  side l_d4_j1 l_d2_j1 rhumerus lhumerus
+aim lradius   "Bip01 L Forearm"  lhand    "Bip01 L Hand"     side l_d4_j1 l_d2_j1 rhumerus lhumerus
 aim lhand     "Bip01 L Hand"     l_d2_j1  "Bip01 L Finger1"  side l_d4_j1 l_d2_j1
 aim l_d1_j1   "Bip01 L Finger0"  l_d1_j2  "Bip01 L Finger01" side l_d4_j1 l_d2_j1
 aim l_d2_j1   "Bip01 L Finger1"  l_d2_j2  "Bip01 L Finger11" side l_d4_j1 l_d2_j1

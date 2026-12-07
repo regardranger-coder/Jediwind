@@ -32,11 +32,13 @@ The profile is chosen by the skeleton: one with a `Bip01 Tail` bone gets `beast`
 profile NAME
 basis-rotation-z DEGREES
 root SOURCE_ROOT "Target Root" "Target Height Reference" none|vertical|full
-aim SOURCE "Target" SOURCE_AIM_CHILD "Target Aim Child" [side SA SB]
+aim SOURCE "Target" SOURCE_AIM_CHILD "Target Aim Child" [side SA SB [SC SD]]
 orient SOURCE "Target" FA FB SA SB
 level SOURCE "Target" SA SB
 delta SOURCE "Target"
 ```
+
+With a second side line `SC → SD`, an `aim` blends the two twist results, each weighted by sin² of its angle to the bone. A line that turns parallel to the bone (an ill-conditioned twist) then hands over to the other one instead of spinning the bone. The arms use the hand's knuckle line plus the shoulder line: Jedi Academy rolls the free hand fast while the nearly straight arm stays still, and in `BOTH_A2__L__R` the knuckle line comes within 17° of parallel to the upper arm, which spun it 84° in one frame (unit test `secondSideReferenceTakesOverWhenFirstIsParallel`).
 
 `level` is `orient` with world up as the forward line: only the heading of the side line `SA → SB` is transferred, so the bone keeps its bind tilt. The humanoid feet use it with the hip line (Jedi Academy has no toe joint), which keeps them flat on the ground; retail test `JediwindRetailRetarget.humanoidFeetStayLevel` measures the worst tilt over the stance and attacks (under 0.1°).
 
@@ -70,24 +72,32 @@ The angle between source and target limb directions is measured on every frame o
 | female humanoid | 0.040° |
 | beast upper body | 0.034° |
 
-The largest rotation any driven bone makes between consecutive frames over those sequences is 51.9° (a finger in `BOTH_A2_T__B_`). The test fails above 60°, which catches twist flips.
+The largest rotation any driven bone makes between consecutive frames over those sequences is 51.9° (a finger in `BOTH_A2_T__B_`). The test fails above 60°, which catches twist flips. Strong-style swings (`BOTH_A3_*`) get 95°: in `BOTH_A3__R__L` the source left hand itself turns 89° between frames 4 and 5 as it takes the hilt, and the retargeted fingers follow it (90.9°).
 
 Set `JEDIWIND_DEBUG_RETARGET=1` to print every chain above 1°.
 
 
-## Combat selection (milestone 6b)
+## Combat selection
 
-`CharacterController::updateJediwindCombat` chooses the Jedi Academy sequence from Morrowind's own combat state. It is a placeholder until lightsabers exist as a weapon type: with `[Jediwind] long blades as sabers = true`, an actor holding a one-handed long blade is treated as holding a saber.
+`CharacterController::updateJediwindCombat` chooses the Jedi Academy sequence from Morrowind's own combat state. With `[Jediwind] melee weapons as sabers = true` (the default), every melee weapon is animated as a lightsaber, in place of Morrowind's attack animation. The saber style comes from the weapon type (`components/jediwind/combat/saberstyle`):
+
+| Morrowind weapon type | Saber style | Stance | Attack set |
+|---|---|---|---|
+| short blade | fast | `BOTH_SABERFAST_STANCE` | `BOTH_A1_*` |
+| long blade, blunt or axe, one-handed | medium | `BOTH_STAND2` | `BOTH_A2_*` |
+| long blade, blunt (close) or axe, two-handed | strong | `BOTH_SABERSLOW_STANCE` | `BOTH_A3_*` |
+| staff (blunt two-handed wide), spear | staff | `BOTH_SABERSTAFF_STANCE` | `BOTH_A7_*` |
+| hand-to-hand, bows, crossbows, thrown, spells | — | native | native |
 
 | Morrowind state | Jedi Academy sequence |
 |---|---|
-| weapon ready (`WeaponEquipped`) | `BOTH_SABERFAST_STANCE`, looped |
+| weapon ready (`WeaponEquipped`) | the style's stance, looped |
 | wind-up | first frame of the coming swing, held |
-| release: chop | `BOTH_A1_T__B_` (overhead) |
-| release: thrust | `BOTH_A1_BR_TL` |
-| release: slash | `BOTH_A1__L__R` and `BOTH_A1__R__L`, alternating |
+| release: chop | `_T__B_` (overhead) |
+| release: thrust | `_BR_TL` |
+| release: slash | `__L__R` and `__R__L`, alternating |
 | swing finished | back to the stance |
 
-Native animation stays in charge whenever the actor walks or runs, jumps, is hit or knocked down, dies, holds another weapon or sheathes the weapon. Short drops out of the saber state (AI actors flick through movement states for a frame or two) are bridged for 0.25 s, so the pose doesn't fade in and out. A sequence started by a Lua script is left alone. Hit detection, damage and skills are still Morrowind's: only the animation changes.
+Native animation stays in charge whenever the actor walks or runs, jumps, is hit or knocked down, dies, or sheathes the weapon. Short drops out of the saber state (AI actors flick through movement states for a frame or two) are bridged for 0.25 s, so the pose doesn't fade in and out. A sequence started by a Lua script is left alone. Without a Jedi Academy installation the first play fails and the actor stays native. Hit detection, damage and skills are still Morrowind's: only the animation changes. Swings play at Jedi Academy speed, independent of Morrowind's attack timing.
 
 The player uses the same controller in third person. First person is not yet verified.
