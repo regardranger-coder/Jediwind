@@ -6,3 +6,4 @@
 - The ZIP reader is written from the public PKWARE APPNOTE structure; inflate uses zlib, which OpenMW already links.
 - Jedi Academy and Morrowind assets are proprietary. They are never committed, extracted or redistributed. Tests read them from the user's installation through environment variables and skip when those are absent. No installation path is hardcoded: paths come from settings, Steam detection (registry plus `libraryfolders.vdf`) or the environment.
 - No DRM is bypassed. Only unencrypted retail data files are read, through the documented archive format.
+- `jediwind-inspect` (`ls`, `dump`, `glm` and the other commands) prints to the console only and writes no files, so studying a retail file never produces a copy of it.

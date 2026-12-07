@@ -8,6 +8,7 @@
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
+#include <components/jediwind/ghoul2/glmfile.hpp>
 #include <components/jediwind/ghoul2/glmheader.hpp>
 #include <components/jediwind/ghoul2/playback.hpp>
 #include <components/jediwind/installation.hpp>
@@ -210,6 +211,72 @@ namespace
         }
         EXPECT_GT(characters, 50u);
         EXPECT_GT(sharedHumanoid, characters / 2); // most meshes live elsewhere than the GLA they use
+    }
+
+    // Full geometry decode of every retail mesh: every surface of every LOD
+    // passes the structural checks, normals are unit length (apart from a few
+    // exact zeros in character models), triangle indices
+    // are in range (checked by the parser) and texture coordinates stay near
+    // 0..1. Hilts additionally have a *blade1 tag along their long (z) axis.
+    TEST_F(JediwindRetail, glmGeometryDecodesForAllHiltsAndCharacters)
+    {
+        using Jediwind::Ghoul2::GlmFile;
+        std::size_t hilts = 0;
+        std::size_t characters = 0;
+        std::size_t vertices = 0;
+        std::size_t zeroNormals = 0;
+        for (const auto& path : sVfs->getRecursiveDirectoryIterator("jediacademy/models/"))
+        {
+            const std::string& name = path.value();
+            if (!Misc::StringUtils::ciEndsWith(name, ".glm"))
+                continue;
+            const bool hilt = name.find("/weapons2/saber") != std::string::npos;
+            const bool character = Misc::StringUtils::ciEndsWith(name, "/model.glm");
+            if (!hilt && !character)
+                continue;
+            const auto bytes = readFile(*sVfs, name);
+            const GlmFile glm = GlmFile::parse(Jediwind::BinaryView(bytes.data(), bytes.size()), name);
+            ASSERT_EQ(glm.getLods().size(), static_cast<std::size_t>(glm.getHeader().mLodCount)) << name;
+            float worstNormal = 0.f;
+            float worstTexCoord = 0.f;
+            for (const auto& lod : glm.getLods())
+                for (std::size_t s = 0; s < lod.mSurfaces.size(); ++s)
+                {
+                    if (glm.getSurfaceInfo()[s].mFlags != 0)
+                        continue; // tags and other special surfaces carry no real normals
+                    for (const auto& v : lod.mSurfaces[s].mVertices)
+                    {
+                        // A few retail character vertices store an exact zero
+                        // normal (authoring leftovers at ordinary positions);
+                        // every other normal must be unit length.
+                        if (v.mNormal == osg::Vec3f())
+                            ++zeroNormals;
+                        else
+                            worstNormal = std::max(worstNormal, std::abs(v.mNormal.length() - 1.f));
+                        for (float c : { v.mTexCoord.x(), v.mTexCoord.y() })
+                            worstTexCoord = std::max(worstTexCoord, std::max(-c, c - 1.f));
+                        ++vertices;
+                    }
+                }
+            EXPECT_LT(worstNormal, 0.01f) << name;
+            EXPECT_LT(worstTexCoord, 2.f) << name; // tiling allowed, garbage not
+            if (hilt)
+            {
+                ++hilts;
+                const int blade = glm.findSurface("*blade1");
+                ASSERT_GE(blade, 0) << name;
+                const auto tag = glm.getTag(blade);
+                EXPECT_NEAR(std::abs(tag.mAxis.z()), 1.f, 0.01f) << name;
+            }
+            else
+                ++characters;
+        }
+        EXPECT_GE(hilts, 15u);
+        EXPECT_GT(characters, 50u);
+        EXPECT_GT(vertices, 100000u);
+        EXPECT_LT(zeroNormals * 1000, vertices) << zeroNormals << " zero normals"; // under 0.1%
+        std::cout << hilts << " hilts, " << characters << " character models, " << vertices << " vertices, "
+                  << zeroNormals << " zero normals\n";
     }
 
     TEST_F(JediwindRetail, saberHiltsUseTheDefaultSkeletonSentinel)

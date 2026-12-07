@@ -5,6 +5,9 @@
 //   gla  <vfs path>              skeleton, decode statistics, rigid-segment check
 //   cfg  <vfs path> [substring]  animation.cfg sequences
 //   nif  <vfs path>              Morrowind NIF node hierarchy with bind transforms
+//   glm  <vfs path>              Ghoul2 mesh: surfaces, LOD0 geometry statistics, tags
+//   ls   <substring>             VFS paths containing the substring
+//   dump <vfs path> [offset] [n] n bytes (default 256) as hex, u32/i32 and f32 words
 //
 // Paths are VFS paths, e.g. jediacademy/models/players/_humanoid/_humanoid.gla
 // or meshes/base_anim.nif. Nothing is written anywhere.
@@ -12,6 +15,7 @@
 #include <components/files/conversion.hpp>
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
+#include <components/jediwind/ghoul2/glmfile.hpp>
 #include <components/jediwind/installation.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/nif/niffile.hpp>
@@ -19,10 +23,13 @@
 #include <components/vfs/bsaarchive.hpp>
 #include <components/vfs/filesystemarchive.hpp>
 #include <components/vfs/manager.hpp>
+#include <components/vfs/recursivedirectoryiterator.hpp>
 
+#include <osg/BoundingBox>
 #include <osg/Matrixf>
 
 #include <algorithm>
+#include <cstring>
 #include <cstdio>
 #include <iomanip>
 #include <iostream>
@@ -104,6 +111,109 @@ namespace
         return 0;
     }
 
+    int inspectGlm(const VFS::Manager& vfs, const std::string& path)
+    {
+        using namespace Jediwind::Ghoul2;
+        const auto bytes = readAll(vfs, path);
+        const GlmFile glm = GlmFile::parse(Jediwind::BinaryView(bytes.data(), bytes.size()), path);
+        const auto& header = glm.getHeader();
+        std::cout << "GLM " << path << "\n  name: " << header.mName << "\n  anim: " << header.mAnimName
+                  << "\n  bones: " << header.mBoneCount << " LODs: " << glm.getLods().size()
+                  << " surfaces: " << glm.getSurfaceInfo().size() << "\n";
+        for (std::size_t s = 0; s < glm.getSurfaceInfo().size(); ++s)
+        {
+            const auto& info = glm.getSurfaceInfo()[s];
+            const auto& geometry = glm.getLods().front().mSurfaces[s];
+            osg::BoundingBox box;
+            float worstNormal = 0.f;
+            osg::Vec2f uvMin(1e9f, 1e9f), uvMax(-1e9f, -1e9f);
+            for (const auto& v : geometry.mVertices)
+            {
+                box.expandBy(v.mPosition);
+                worstNormal = std::max(worstNormal, std::abs(v.mNormal.length() - 1.f));
+                uvMin = osg::Vec2f(std::min(uvMin.x(), v.mTexCoord.x()), std::min(uvMin.y(), v.mTexCoord.y()));
+                uvMax = osg::Vec2f(std::max(uvMax.x(), v.mTexCoord.x()), std::max(uvMax.y(), v.mTexCoord.y()));
+            }
+            std::cout << "  " << s << " " << info.mName << " flags=" << info.mFlags << " parent=" << info.mParent
+                      << " shader=" << info.mShader << "\n    LOD0 verts=" << geometry.mVertices.size()
+                      << " tris=" << geometry.mTriangles.size() << " bones=" << geometry.mBoneReferences.size()
+                      << " |n|-1 max=" << worstNormal;
+            if (!geometry.mVertices.empty())
+            {
+                std::cout << " bounds ";
+                printVec(box._min);
+                std::cout << "..";
+                printVec(box._max);
+                std::cout << " uv (" << uvMin.x() << "," << uvMin.y() << ")..(" << uvMax.x() << "," << uvMax.y() << ")";
+            }
+            std::cout << "\n";
+            if (info.isTag())
+            {
+                for (const auto& v : geometry.mVertices)
+                {
+                    std::cout << "    tag vertex ";
+                    printVec(v.mPosition);
+                    std::cout << "\n";
+                }
+                for (const auto& t : geometry.mTriangles)
+                    std::cout << "    tag triangle " << t[0] << " " << t[1] << " " << t[2] << "\n";
+            }
+        }
+        return 0;
+    }
+
+    int listPaths(const VFS::Manager& vfs, const std::string& filter)
+    {
+        std::size_t count = 0;
+        for (const auto& path : vfs.getRecursiveDirectoryIterator())
+            if (Misc::StringUtils::ciFind(path.value(), filter) != std::string::npos)
+            {
+                std::cout << path.value() << "\n";
+                ++count;
+            }
+        std::cout << count << " paths\n";
+        return 0;
+    }
+
+    // Raw view for format work: 16 bytes per line as hex, the same bytes as four
+    // little-endian 32-bit words (integer/float) and printable ASCII. Prints to
+    // the console only; nothing is written to disk.
+    int dumpBytes(const VFS::Manager& vfs, const std::string& path, std::size_t offset, std::size_t count)
+    {
+        const auto bytes = readAll(vfs, path);
+        std::cout << path << ": " << bytes.size() << " bytes\n";
+        const std::size_t end = std::min(bytes.size(), offset + count);
+        for (std::size_t line = offset; line < end; line += 16)
+        {
+            std::cout << std::setw(8) << std::setfill('0') << std::hex << line << std::dec << std::setfill(' ') << "  ";
+            for (std::size_t k = 0; k < 16; ++k)
+                if (line + k < end)
+                    std::cout << std::setw(2) << std::setfill('0') << std::hex
+                              << static_cast<unsigned>(static_cast<unsigned char>(bytes[line + k])) << std::dec
+                              << std::setfill(' ') << " ";
+                else
+                    std::cout << "   ";
+            std::cout << " |";
+            for (std::size_t w = 0; w + 4 <= 16 && line + w + 4 <= end; w += 4)
+            {
+                std::uint32_t u;
+                float f;
+                std::memcpy(&u, bytes.data() + line + w, 4);
+                std::memcpy(&f, bytes.data() + line + w, 4);
+                std::cout << " " << static_cast<std::int32_t>(u) << "/" << std::setprecision(4) << std::defaultfloat
+                          << f;
+            }
+            std::cout << " |";
+            for (std::size_t k = 0; k < 16 && line + k < end; ++k)
+            {
+                const char c = bytes[line + k];
+                std::cout << (c >= 32 && c < 127 ? c : '.');
+            }
+            std::cout << "\n";
+        }
+        return 0;
+    }
+
     void printNifNode(const Nif::NiAVObject* node, const osg::Matrixf& parentWorld, int depth)
     {
         const osg::Matrixf world = node->mTransform.toMatrix() * parentWorld;
@@ -158,7 +268,7 @@ int main(int argc, char** argv)
     if (i + 1 >= args.size())
     {
         std::cerr << "usage: jediwind-inspect [--data DIR]... [--bsa FILE]... [--jedi-academy DIR] "
-                     "(gla|cfg|nif) VFS_PATH [FILTER]\n";
+                     "(gla|cfg|nif|glm|ls|dump) VFS_PATH [FILTER|OFFSET [COUNT]]\n";
         return 2;
     }
 
@@ -186,6 +296,13 @@ int main(int argc, char** argv)
             return inspectCfg(vfs, path, filter);
         if (command == "nif")
             return inspectNif(vfs, path);
+        if (command == "glm")
+            return inspectGlm(vfs, path);
+        if (command == "ls")
+            return listPaths(vfs, path);
+        if (command == "dump")
+            return dumpBytes(vfs, path, filter.empty() ? 0 : std::stoul(filter, nullptr, 0),
+                i + 3 < args.size() ? std::stoul(args[i + 3], nullptr, 0) : 256);
         std::cerr << "unknown command " << command << "\n";
         return 2;
     }

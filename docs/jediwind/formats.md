@@ -68,15 +68,58 @@ Retail `_humanoid.gla`: 53 bones, 21376 frames, 599570 pool entries.
 | 136 | animIndex |
 | 140 | numBones |
 | 144 | numLODs |
-| 148 | (offset field, not read yet; presumed LOD table offset, unverified) |
+| 148 | ofsLODs: absolute offset of the first LOD (see GLM geometry) |
 | 152 | numSurfaces |
-| 156 | (offset field, not read yet; presumed surface hierarchy offset, unverified) |
+| 156 | absolute offset of the first surface hierarchy entry |
 | 160 | ofsEnd |
 
 The header is 164 bytes.
 
 **GLA resolution.** `animName` is an engine-relative path without an extension, for example `models/players/_humanoid/_humanoid`. It often points into a *different* directory from the GLM, so it must not be resolved relative to the GLM. `resolveGlaReference` prefixes `jediacademy/`, appends `.gla` and normalises the result. A name that starts with `*` (retail saber hilts use `*default`) or is empty means "no skeleton": rigid model.
 
+
+## GLM geometry (version 6)
+
+Established against the user's retail files with `jediwind-inspect dump` and `glm` (console output only), on the saber hilts (`models/weapons2/saber*/*.glm`) and character models (`models/players/*/model.glm`). Every value below is confirmed by structural checks over all of those files (`JediwindRetail.glmGeometryDecodesForAllHiltsAndCharacters`): every offset lands inside the file and in order, every triangle index is in range, the normals of drawable surfaces are unit length (apart from the exact zeros noted below), and texture coordinates stay inside a small range.
+
+Header fields that were unread before: **148** is the absolute offset of the first LOD, and **156** is the absolute offset of the first hierarchy entry.
+
+**Surface hierarchy.** At 164 is a table of `numSurfaces` i32 offsets, relative to the start of that table. Each entry:
+
+| Offset | Field |
+|---|---|
+| 0 | name[64] |
+| 64 | flags (bit 0 = tag; character models also use bit 1 on some surfaces) |
+| 68 | shader[64], a texture path or `[NoMaterial]` |
+| 132 | shader index (runtime slot, ignored) |
+| 136 | parent surface, -1 for the root |
+| 140 | numChildren |
+| 144 | children, i32 each |
+
+**LODs.** Each LOD starts with an i32 end offset relative to the LOD start, so the next LOD starts at `lod + end`. A table of `numSurfaces` i32 surface offsets follows, relative to the start of that table (`lod + 4`). Surfaces are stored in hierarchy order.
+
+**Surface** (40-byte header; offsets relative to the surface start):
+
+| Offset | Field |
+|---|---|
+| 0 | ident |
+| 4 | index of this surface |
+| 8 | offset back to the file header (negative) |
+| 12 | numVerts |
+| 16 | ofsVerts |
+| 20 | numTriangles |
+| 24 | ofsTriangles (40 in every retail file: triangles follow the header) |
+| 28 | numBoneReferences |
+| 32 | ofsBoneReferences (i32 each) |
+| 36 | ofsEnd |
+
+Triangles are three i32 indices. A vertex is 32 bytes: normal (3 f32), position (3 f32), a packed u32 of bone slots (`0x00300000` in every hilt vertex, not decoded yet), and four u8 weights (255 = full). After all vertices come `numVerts` texture coordinates (2 f32), with v counting down from the top of the image, so the scene builder uses `1 - v`.
+
+**Tags.** A tag surface (flag bit 0, shader `[NoMaterial]`) is one triangle that marks a point and frame. On hilts `*blade1` (and `*blade2` on double-bladed hilts) sits at the emitter end: from the first vertex, the third is 1 unit along the blade and the second is 2 units sideways and 1 along. `GlmFile::getTag` returns the first vertex as the origin and first → third as the blade direction. Hilts lie along Z: `saber_1` spans z −5.97 to 5.55, and `saber_dual_1` spans ±14.6 with `*blade1` pointing +Z from z 10.57 and `*blade2` pointing −Z.
+
+**Textures.** Hilt shader names end in `.tga` while the files ship as `.jpg` or `.png`, so `textureCandidates` tries the name as given, then each of `.tga`, `.jpg`, `.png`. Winding is decided against the stored normals (`trianglesAreClockwise`, majority vote), and the builder emits counter-clockwise triangles either way.
+
+Retail Kyle (`models/players/kyle/model.glm`): 53 bones, 4 LODs, 82 surfaces. Across all 18 hilts and 78 character models (448396 vertices), 127 vertices in 22 character models store an exact zero normal at an ordinary position; these are authoring leftovers, not a misreading, since every other normal is unit length.
 ## animation.cfg
 
 Each line is `NAME firstFrame numFrames loopFrame fps`. `//` starts a comment. `loopFrame` is `-1` (no loop) or a frame relative to the start of the sequence (retail uses only `0`). A negative `fps` means the sequence plays in reverse. If a name appears twice, the later line wins and an issue is recorded.

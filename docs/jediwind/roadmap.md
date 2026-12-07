@@ -9,7 +9,7 @@
 | 5 | Retargeting library + race profiles | done (retail-tested) |
 | 6 | **In-world retargeting**: retargeter driving a live NPC skeleton | done (Dunmer and Argonian verified in-world) |
 | 6b | Combat selection from `CharacterController` for all melee weapons | done for NPCs (one-handed long blade in-world); other styles, player third/first person not yet seen in-world |
-| 7 | GLM mesh import, saber hilts first (rigid, `*default`) | header only |
+| 7 | GLM mesh import, saber hilts first (rigid, `*default`) | decoder and OSG builder done (unit- and retail-tested: 18 hilts, 78 character models); skinned character meshes not started |
 | 8 | Lightsaber as a weapon type (blade, hum, glow, attach to Weapon Bone) | — |
 | 9 | Directional saber combat (stance + swing direction → JA attack sequences), combos | done for the player in world (medium style); NPC AI attacks and the other styles not yet watched with combos |
 | 10 | Blade collision and parry/deflect | — |

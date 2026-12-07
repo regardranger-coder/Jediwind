@@ -98,6 +98,7 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testretailrotation.cpp
     jediwind/testsaberstyle.cpp
     jediwind/testsaberchain.cpp
+    jediwind/testglmfile.cpp
 
     sceneutil/osgacontroller.cpp
 

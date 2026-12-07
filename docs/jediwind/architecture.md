@@ -10,6 +10,8 @@ components/jediwind/
   ghoul2/transform          Matrix3x4 (Ghoul2 3x4 convention) <-> OSG conversion, BoneTransform
   ghoul2/glafile            GLA skeleton + compressed animation pool decoder (immutable, shareable)
   ghoul2/glmheader          GLM header parse, GLM->GLA reference resolution
+  ghoul2/glmfile            GLM surface hierarchy, LOD geometry and tags (immutable)
+  ghoul2/glmscene           rigid GLM -> OSG geometry (textures, V flip, winding)
   ghoul2/animationconfig    animation.cfg parser
   ghoul2/playback           sequence sampling (loop/clamp/reverse) and per-actor SequencePlayer
   retarget/retargeter       Skeleton, Profile (text format), Retargeter (immutable binding), Pose
@@ -18,7 +20,7 @@ components/jediwind/
   retarget/scenedriver      AnimationLibrary, findSceneBones, SceneDriver (per-actor OSG update callback)
 components/vfs/pk3archive   VFS::Archive implementation over ZipFile
 apps/openmw/mwrender/jediwindanimation   shared library/retargeter cache, createDriver()
-apps/jediwind_inspect       CLI diagnostics for GLA / cfg / NIF skeletons
+apps/jediwind_inspect       CLI diagnostics: GLA, GLM, cfg, NIF skeletons, VFS listing and hex dumps (console only)
 files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed to resources/vfs)
 ```
 

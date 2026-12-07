@@ -37,18 +37,18 @@ Retail tests run only when these variables are set; otherwise they are skipped:
 |---|---|
 | `JediwindZipFile.*` | synthetic ZIPs, including truncated, overlapping, CRC-bad, ZIP64, encrypted and oversized ones |
 | `JediwindPk3Archive.*` | VFS namespace isolation, priority, install resolution, corrupt-archive skipping |
-| `JediwindGla.*`, `JediwindGlm.*` | synthetic GLA/GLM decode and malformed-file rejection |
+| `JediwindGla.*`, `JediwindGlm.*`, `JediwindGlmFile.*`, `JediwindGlmScene.*` | synthetic GLA/GLM decode (header, hierarchy, geometry, tags) and malformed-file rejection; GLM to OSG geometry (tags skipped, texture names, V flip, winding) |
 | `JediwindAnimationConfig.*` | parsing, validation, loop/clamp/reverse playback |
 | `JediwindSaberStyle.*`, `JediwindSaberChain.*` | weapon-type styles, swing direction from movement, JA sequence names, combo state machine, chain limits, fallbacks, staff grip |
 | `JediwindRetarget.*` | synthetic retargeting, including the joint-position regression and `side`/`orient` mappings |
-| `JediwindRetail.*` | retail PK3/GLA/cfg/GLM checks, every saber-style and combo sequence exists |
+| `JediwindRetail.*` | retail PK3/GLA/cfg/GLM checks (geometry of every hilt and character model, hilt blade tags), every saber-style and combo sequence exists |
 | `JediwindRetailRetarget.*` | retail JA animation on retail Morrowind skeletons, frame-to-frame smoothness, `SceneDriver` writes, no feedback drift, fade-out, skinning refresh, feet following the source foot, stick-figure SVGs of source and retarget (`writesStickFigures`, skipped unless `JEDIWIND_STICK_DIR` is set) |
 | `JediwindRetailRotation.*` | diagnostic only (prints, never fails): GLA bone rotations against joint motion |
 
 Last results (2026-12-07):
 
-- 78 Jediwind tests: 77 pass with retail data and `writesStickFigures` is skipped (it runs only with `JEDIWIND_STICK_DIR`), after directional swings and combos (2026-12-07). Full runs after the fix are below.
-- Full runs: components-tests 1461/1462, where the one failure is pre-existing upstream (`DetourNavigatorAsyncNavMeshUpdaterTest.should_stop_writing_to_db_when_size_limit_is_reached`, which also fails on the unmodified 0.51.0 baseline); openmw-tests 490/490.
+- 85 Jediwind tests: 84 pass with retail data and `writesStickFigures` is skipped (it runs only with `JEDIWIND_STICK_DIR`), after GLM geometry import (2026-12-07).
+- Full runs: components-tests 1478 pass and 1 fails, where the one failure is pre-existing upstream (`DetourNavigatorAsyncNavMeshUpdaterTest.should_stop_writing_to_db_when_size_limit_is_reached`, which also fails on the unmodified 0.51.0 baseline); openmw-tests 490/490.
 
 ## Runtime smoke test (isolated)
 
