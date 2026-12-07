@@ -1,0 +1,53 @@
+#ifndef OPENMW_COMPONENTS_JEDIWIND_GHOUL2_PLAYBACK_H
+#define OPENMW_COMPONENTS_JEDIWIND_GHOUL2_PLAYBACK_H
+
+#include "animationconfig.hpp"
+
+#include <cstddef>
+
+namespace Jediwind::Ghoul2
+{
+    /// Two absolute library frames and a blend factor between them.
+    struct FrameSample
+    {
+        std::size_t mFrameA = 0;
+        std::size_t mFrameB = 0;
+        float mBlend = 0.f;
+    };
+
+    /// Maps a position measured in frames from the start of a sequence
+    /// (0 <= position, fractional allowed) to absolute library frames,
+    /// honouring looping and reverse playback. Returns the clamped/wrapped
+    /// position through `wrapped` when non-null.
+    FrameSample sampleSequence(const AnimationSequence& sequence, double position, double* wrapped = nullptr);
+
+    /// Mutable per-actor playback cursor. It references immutable sequence
+    /// data and owns nothing shared, so any number of actors can play the
+    /// same library independently.
+    class SequencePlayer
+    {
+    public:
+        SequencePlayer() = default;
+        explicit SequencePlayer(const AnimationSequence& sequence, float speed = 1.f)
+            : mSequence(&sequence)
+            , mSpeed(speed)
+        {
+        }
+
+        /// Advances by `seconds` of game time.
+        void advance(float seconds);
+
+        FrameSample current() const;
+        bool isFinished() const;
+        double getPosition() const { return mPosition; }
+        const AnimationSequence* getSequence() const { return mSequence; }
+        void setSpeed(float speed) { mSpeed = speed; }
+
+    private:
+        const AnimationSequence* mSequence = nullptr;
+        float mSpeed = 1.f;
+        double mPosition = 0; ///< Frames since start, already wrapped/clamped.
+    };
+}
+
+#endif

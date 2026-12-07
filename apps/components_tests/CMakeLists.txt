@@ -88,6 +88,12 @@ file(GLOB UNITTEST_SRC_FILES
 
     vfs/testpathutil.cpp
 
+    jediwind/testzipfile.cpp
+    jediwind/testpk3archive.cpp
+    jediwind/testglafile.cpp
+    jediwind/testanimationconfig.cpp
+    jediwind/testretail.cpp
+
     sceneutil/osgacontroller.cpp
 
     bsa/testbsafile.cpp

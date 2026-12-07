@@ -1,0 +1,173 @@
+// Retail validation. These tests read the user's own Jedi Academy installation
+// and are skipped unless JEDIWIND_JA_BASE names its "GameData/base" directory
+// (or the installation root). No retail data is stored in the repository.
+
+#include "fixtures.hpp"
+
+#include <components/jediwind/ghoul2/animationconfig.hpp>
+#include <components/jediwind/ghoul2/glafile.hpp>
+#include <components/jediwind/ghoul2/glmheader.hpp>
+#include <components/jediwind/ghoul2/playback.hpp>
+#include <components/jediwind/installation.hpp>
+#include <components/misc/strings/algorithm.hpp>
+#include <components/vfs/manager.hpp>
+#include <components/vfs/recursivedirectoryiterator.hpp>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <iterator>
+
+namespace
+{
+    using namespace Jediwind::Ghoul2;
+
+    std::vector<char> readFile(const VFS::Manager& vfs, std::string_view path)
+    {
+        auto stream = vfs.get(VFS::Path::Normalized(path));
+        return std::vector<char>(std::istreambuf_iterator<char>(*stream), {});
+    }
+
+    class JediwindRetail : public ::testing::Test
+    {
+    protected:
+        static void SetUpTestSuite()
+        {
+            const auto configured = JediwindTest::retailBaseDirectory();
+            const auto base = Jediwind::resolveBaseDirectory(configured);
+            if (!base)
+                return;
+            sVfs = std::make_unique<VFS::Manager>();
+            Jediwind::registerJediAcademyArchives(*sVfs, *base);
+            sVfs->buildIndex();
+            const auto bytes = readFile(*sVfs, sHumanoidGla);
+            sHumanoid = GlaFile::parse(Jediwind::BinaryView(bytes.data(), bytes.size()), std::string(sHumanoidGla));
+        }
+
+        static void TearDownTestSuite()
+        {
+            sHumanoid.reset();
+            sVfs.reset();
+        }
+
+        void SetUp() override
+        {
+            if (!sVfs)
+                GTEST_SKIP() << "JEDIWIND_JA_BASE is not set to a Jedi Academy installation";
+        }
+
+        static constexpr std::string_view sHumanoidGla = "jediacademy/models/players/_humanoid/_humanoid.gla";
+        static inline std::unique_ptr<VFS::Manager> sVfs;
+        static inline std::shared_ptr<const GlaFile> sHumanoid;
+    };
+
+    TEST_F(JediwindRetail, humanoidSkeletonDecodes)
+    {
+        EXPECT_EQ(sHumanoid->getBoneCount(), 53u);
+        EXPECT_EQ(sHumanoid->getFrameCount(), 21376u);
+        EXPECT_EQ(sHumanoid->getStats().mPoolEntries, 599570u);
+        EXPECT_LT(sHumanoid->getStats().mMaxBasePoseInverseError, 1e-4);
+        EXPECT_LT(sHumanoid->getStats().mMaxQuaternionNormError, 5e-3);
+        for (const char* bone : { "model_root", "pelvis", "Motion", "lower_lumbar", "thoracic", "cranium", "rhumerus",
+                 "rradius", "rhand", "rhang_tag_bone", "lhang_tag_bone", "lfemurYZ", "ltibia", "ltalus" })
+            EXPECT_TRUE(sHumanoid->findBone(bone)) << bone;
+    }
+
+    TEST_F(JediwindRetail, animationConfigMatchesLibrary)
+    {
+        const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
+        const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
+        EXPECT_EQ(config.getSequences().size(), 1417u); // as stated in the file's header comment
+        EXPECT_TRUE(config.getIssues().empty());
+        EXPECT_TRUE(config.validateAgainst(sHumanoid->getFrameCount()).empty());
+        for (const char* name : { "BOTH_STAND1", "BOTH_WALK1", "BOTH_RUN1", "BOTH_SABERFAST_STANCE",
+                 "BOTH_A1_T__B_", "BOTH_ROLL_F", "BOTH_FORCEJUMP1" })
+            EXPECT_NE(config.find(name), nullptr) << name;
+        std::size_t reversed = 0;
+        for (const auto& s : config.getSequences())
+            reversed += s.reversed();
+        EXPECT_EQ(reversed, 141u);
+    }
+
+    // The decisive check for the transform convention: rigid limb segments
+    // must keep their length in every frame if (and only if) the decoded
+    // transform is applied as  model = C * BasePose.
+    TEST_F(JediwindRetail, rigidSegmentsKeepTheirLengthOverAllFrames)
+    {
+        const auto& bones = sHumanoid->getBones();
+        std::vector<std::pair<int, int>> segments;
+        for (const char* child : { "upper_lumbar", "thoracic", "cervical", "cranium", "ltibia", "ltalus", "rtibia",
+                 "rtalus", "lfemurX", "rfemurX" })
+        {
+            const int c = *sHumanoid->findBone(child);
+            segments.emplace_back(bones[c].mParent, c);
+        }
+
+        std::vector<BoneTransform> skin(bones.size());
+        std::vector<Matrix3x4> model(bones.size());
+        std::vector<double> errors;
+        for (std::size_t frame = 0; frame < sHumanoid->getFrameCount(); ++frame)
+        {
+            sHumanoid->sampleSkin(frame, frame, 0.f, skin);
+            sHumanoid->toModelSpace(skin, model);
+            for (const auto& [p, c] : segments)
+            {
+                const float bind = (bones[c].mBasePose.translation() - bones[p].mBasePose.translation()).length();
+                const float now = (model[c].translation() - model[p].translation()).length();
+                errors.push_back(std::abs(now - bind));
+            }
+        }
+        std::sort(errors.begin(), errors.end());
+        const double median = errors[errors.size() / 2];
+        const double p99 = errors[errors.size() * 99 / 100];
+        const double worst = errors.back();
+        RecordProperty("median", std::to_string(median));
+        RecordProperty("p99", std::to_string(p99));
+        RecordProperty("max", std::to_string(worst));
+        // Segment lengths are 5-14 units; wrong conventions give errors of 6-30 units.
+        EXPECT_LT(median, 0.05);
+        EXPECT_LT(p99, 0.25);
+        EXPECT_LT(worst, 3.0);
+    }
+
+    TEST_F(JediwindRetail, characterMeshesResolveSharedSkeletonsFromHeaders)
+    {
+        std::size_t characters = 0;
+        std::size_t sharedHumanoid = 0;
+        for (const auto& path : sVfs->getRecursiveDirectoryIterator("jediacademy/models/players/"))
+        {
+            if (!Misc::StringUtils::ciEndsWith(path.value(), "/model.glm"))
+                continue;
+            const auto bytes = readFile(*sVfs, path.value());
+            const auto header = GlmHeader::parse(Jediwind::BinaryView(bytes.data(), bytes.size()), path.value());
+            const auto gla = resolveGlaReference(header.mAnimName, "jediacademy/");
+            ASSERT_TRUE(gla) << path.value();
+            EXPECT_TRUE(sVfs->exists(VFS::Path::Normalized(*gla))) << path.value() << " -> " << *gla;
+            ++characters;
+            if (*gla == sHumanoidGla)
+            {
+                ++sharedHumanoid;
+                EXPECT_EQ(header.mBoneCount, 53) << path.value();
+            }
+        }
+        EXPECT_GT(characters, 50u);
+        EXPECT_GT(sharedHumanoid, characters / 2); // most meshes live elsewhere than the GLA they use
+    }
+
+    TEST_F(JediwindRetail, saberHiltsUseTheDefaultSkeletonSentinel)
+    {
+        std::size_t hilts = 0;
+        for (const auto& path : sVfs->getRecursiveDirectoryIterator("jediacademy/models/weapons2/"))
+        {
+            if (!Misc::StringUtils::ciEndsWith(path.value(), ".glm")
+                || path.value().find("/saber") == std::string_view::npos)
+                continue;
+            const auto bytes = readFile(*sVfs, path.value());
+            const auto header = GlmHeader::parse(Jediwind::BinaryView(bytes.data(), bytes.size()), path.value());
+            EXPECT_EQ(header.mAnimName, "*default") << path.value();
+            EXPECT_FALSE(resolveGlaReference(header.mAnimName, "jediacademy/"));
+            ++hilts;
+        }
+        EXPECT_GE(hilts, 15u);
+    }
+}

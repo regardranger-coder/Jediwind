@@ -124,7 +124,20 @@ add_component_dir (bullethelpers
     )
 
 add_component_dir (vfs
-    manager archive bsaarchive filesystemarchive pathutil registerarchives
+    manager archive bsaarchive filesystemarchive pathutil registerarchives pk3archive
+    )
+
+# Jediwind: foreign (Jedi Academy) asset access, independent of gameplay code.
+add_component_dir (jediwind
+    binaryview installation
+    )
+
+add_component_dir (jediwind/pk3
+    zipfile
+    )
+
+add_component_dir (jediwind/ghoul2
+    transform glafile glmheader animationconfig playback
     )
 
 add_component_dir (resource
