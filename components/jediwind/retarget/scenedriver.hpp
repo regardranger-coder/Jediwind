@@ -56,6 +56,22 @@ namespace Jediwind::Retarget
         bool isPlaying() const { return mTargetWeight > 0.f; }
         std::string_view getSequenceName() const;
         float getWeight() const { return mWeight; }
+        /// Scene node bound to a target bone (diagnostics); nullptr if unresolved.
+        const osg::MatrixTransform* boundNode(std::string_view name) const
+        {
+            const auto index = mRetargeter->getTarget().find(name);
+            return index ? mNodes[*index] : nullptr;
+        }
+        /// Diagnostics: does the bound node still hold the driver's last write?
+        /// (false = something changed it after the driver ran, or nothing written).
+        bool boundNodeHoldsLastWrite(std::string_view name) const
+        {
+            const auto index = mRetargeter->getTarget().find(name);
+            if (!index || !mNodes[*index] || !mHasWritten[*index])
+                return false;
+            return Matrix3x4::fromOsg(osg::Matrixf(mNodes[*index]->getMatrix())).mValues
+                == mLastWritten[*index].mValues;
+        }
         void setFadeSeconds(float seconds) { mFadeSeconds = seconds; }
 
         /// Writes the current retargeted pose into the scene nodes. Called by

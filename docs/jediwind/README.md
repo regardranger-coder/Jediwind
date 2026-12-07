@@ -35,7 +35,8 @@ Status categories: **Implemented** (code exists), **Compiled**, **Unit-tested** 
 | All melee weapons as sabers (fast / medium / strong / staff style by weapon type) | **In-world**: a Redoran guard fights with an iron dagger (fast), iron longsword (medium), iron claymore (strong) and iron spear (staff), cycling stance → swings → stance with the right style each time; Retail-tested (every mapped sequence exists). Spears are gripped at their end, not the middle as a JA staff is |
 | Arm twist from two side lines (`aim ... side SA SB SC SD`) | Unit-tested, Retail-tested (no arm bone turns more than 60° per frame) |
 | Level feet (`level` mapping) | Unit-tested, Retail-tested (tilt < 0.1°) |
-| Player in third person, first person | Not verified |
+| Player in third person | **In-world**: an iron longsword drawn by the player shows the medium stance (sword level at the waist) and overhead chops, in a static side view and the normal third-person camera |
+| Player in first person | Binds `xbase_anim.1st.nif` (27 bones, 0 unresolved) and plays; not yet looked at |
 | GLM mesh import (saber hilts) | Not started (header only) |
 | Lightsabers, directional combat, Force powers, acrobatics | Not started |
 

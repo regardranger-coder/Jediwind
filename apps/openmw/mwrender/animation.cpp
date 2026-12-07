@@ -1407,6 +1407,28 @@ namespace MWRender
         mJediwindDriver->advance(duration);
         if (!mJediwindDriver->isPlaying())
             mJediwindSequence.clear();
+
+        // Diagnostic: once a second, report whether the driver writes the bones
+        // that are actually on screen.
+        static const bool debugDriver = [] {
+            const char* value = std::getenv("JEDIWIND_DEBUG_DRIVER");
+            return value && *value;
+        }();
+        mJediwindDebugTimer += duration;
+        if (debugDriver && mJediwindDebugTimer >= 1.f)
+        {
+            mJediwindDebugTimer = 0.f;
+            const osg::Node* active = getNode("Bip01 R Hand");
+            const osg::MatrixTransform* bound = mJediwindDriver->boundNode("Bip01 R Hand");
+            Log(Debug::Info) << "Jediwind debug: " << mPtr.getCellRef().getRefId().toDebugString() << " root "
+                             << mObjectRoot.get() << " driverRoot " << mJediwindDriverRoot.get() << " sequence '"
+                             << getJediAcademySequence() << "' weight " << mJediwindDriver->getWeight()
+                             << " weaponsShown " << getWeaponsShown() << " handActive " << active << " handBound "
+                             << bound << " boundParents " << (bound ? bound->getNumParents() : 0u)
+                             << " handHoldsLastWrite " << mJediwindDriver->boundNodeHoldsLastWrite("Bip01 R Hand")
+                             << " upperArmHoldsLastWrite "
+                             << mJediwindDriver->boundNodeHoldsLastWrite("Bip01 R UpperArm");
+        }
     }
 
     osg::Vec3f Animation::runAnimation(float duration)

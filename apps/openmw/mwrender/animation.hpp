@@ -264,6 +264,7 @@ namespace MWRender
         float mJediwindSpeed = 1.f;
         bool mJediwindLoop = false;
         bool mJediwindDebugChecked = false;
+        float mJediwindDebugTimer = 0.f;
         bool ensureJediwindDriver();
         void updateJediwind(float duration);
 

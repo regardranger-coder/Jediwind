@@ -76,6 +76,7 @@ The engine reads three diagnostic environment variables:
 | `JEDIWIND_DEBUG_SEQUENCE=NAME` | every supported actor loops that JA sequence |
 | `JEDIWIND_AUTOSCREENSHOT=7,7.5` | screenshots N seconds after the game starts running |
 | `JEDIWIND_AUTOQUIT=8` | quits N seconds after the game starts running |
+| `JEDIWIND_DEBUG_DRIVER=1` | once a second per driven actor: sequence, weight, whether weapons are shown, whether the driver is bound to the on-screen hand node, and whether the hand and upper arm still hold its last write (nothing overwrote them) |
 
 The harness is outside the repository, in `J:\smoke`:
 - `mod/jwtest.omwscripts` is added to the smoke `openmw.cfg` with `data="J:\smoke\mod"` and `content=jwtest.omwscripts`. Its player script holds a static camera in front of the target actor; its NPC script calls `playJediAcademy` on the target and can stop it after a delay.
@@ -95,3 +96,11 @@ Combat mode (milestone 6b): pass `-Weapon "'iron longsword'"` and an empty `-Seq
 ```
 
 Verified 2026-12-07 with `iron dagger`, `iron longsword`, `iron claymore` and `iron spear`: each plays its style (`BOTH_SABERFAST_STANCE` + `BOTH_A1_*`, `BOTH_STAND2` + `BOTH_A2_*`, `BOTH_SABERSLOW_STANCE` + `BOTH_A3_*`, `BOTH_SABERSTAFF_STANCE` + `BOTH_A7_*`). The first runs showed gaps with no sequence when a swing ended during the grace period; the controller now holds the stance there, leaving one 20 ms blip in two 13 s runs.
+
+Player mode: `-Target player` places nobody; the player script arms the player, draws the weapon 0.5 s later (drawing in the same frame as equipping skips the draw animation, so the weapon is never shown, also in plain OpenMW), attacks on a timer, and switches cameras: static side view to 9 s, third person to 11.5 s, first person after. It logs the stance and the active native animation groups once a second.
+
+```powershell
+& J:\smoke\run-scene.ps1 -Start Balmora -Target player -Seq '' -Tag player -ViewYaw 1.5708 -Distance 260 -Height 90 -Weapon "'iron longsword'" -Shots '4,7.5,10' -Quit '12'
+```
+
+Verified 2026-12-07: `BOTH_STAND2` and `BOTH_A2_T__B_` alternate on the player with the sword shown; the driver is bound to the on-screen hand and nothing overwrites its pose. First person not yet captured.
