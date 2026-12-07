@@ -1,0 +1,50 @@
+# Jediwind
+
+Jediwind is a gameplay overhaul built on OpenMW 0.51.0. Morrowind's characters, races, armour and RPG systems stay; on top of them come Jedi Academy combat animation (retargeted onto Morrowind skeletons), lightsabers, directional combat, acrobatics and Force powers. It is **not** a Star Wars total conversion. It also does not load BSP maps, embed a second engine, or use the OpenJK renderer.
+
+The player supplies their own Jedi Academy installation. Its PK3 archives are read in place at runtime; nothing is extracted, copied or redistributed.
+
+| Document | Contents |
+|---|---|
+| [architecture.md](architecture.md) | Module layout, data flow, threading, what lives where |
+| [formats.md](formats.md) | PK3, GLA, GLM header, `animation.cfg`: verified layouts and the retail measurements that confirm them |
+| [retargeting.md](retargeting.md) | Retargeting model, profile file format, race handling |
+| [testing.md](testing.md) | Building, test suites, retail-data tests, runtime smoke test |
+| [provenance.md](provenance.md) | Licensing and clean-room provenance |
+| [roadmap.md](roadmap.md) | Milestones and the next objective |
+
+## Status
+
+Status categories: **Implemented** (code exists), **Compiled**, **Unit-tested** (synthetic data), **Integration-tested** (several modules together), **Retail-tested** (against the user's real Jedi Academy / Morrowind data), **In-world** (observed inside the running game), **Blocked**.
+
+| Feature | Status |
+|---|---|
+| Reproducible Windows x64 build (`jediwind/tools/build-windows.ps1`) | Compiled, 0 warnings in Jediwind code |
+| Bounds-checked binary reader | Unit-tested |
+| ZIP/PK3 reader (stored + deflate, CRC32, malformed-archive rejection) | Unit-tested, Retail-tested |
+| `VFS::Pk3Archive` in the `jediacademy/` namespace, deterministic priority | Integration-tested, Retail-tested |
+| Steam / manual JA install detection | Unit-tested; Retail-tested via explicit path |
+| `jedi-academy` / `jedi-academy-autodetect` options in `openmw` | **In-world**: client mounts all 4 retail PK3s and starts a new game |
+| GLA (`_humanoid.gla`) decoder | Unit-tested, Retail-tested (53 bones, 21376 frames) |
+| GLM header + GLM→GLA resolution | Unit-tested, Retail-tested |
+| `animation.cfg` parser and playback (loop, clamp, reverse) | Unit-tested, Retail-tested (1417 sequences) |
+| Retargeter (aim/delta, rest-pose correction, limb-length compensation, root motion, masks, blending) | Unit-tested, Retail-tested on male, female and beast skeletons (worst limb error 0.04°) |
+| Retargeting inside `CharacterController` / `NpcAnimation` | **Not started**: next objective |
+| GLM mesh import (saber hilts) | Not started (header only) |
+| Lightsabers, directional combat, Force powers, acrobatics | Not started |
+
+## Quick start
+
+```powershell
+& J:\jw\jediwind\tools\build-windows.ps1 -Deps J:\deps\vcpkg -Build J:\b
+```
+
+To enable Jedi Academy data in the client, add this to `openmw.cfg`:
+
+```
+jedi-academy="C:\Program Files (x86)\Steam\steamapps\common\Jedi Academy"
+```
+
+Or leave it out: `jedi-academy-autodetect` (on by default) finds a Steam install (app 6020). The log then shows one `Mounted Jedi Academy archive ... under 'jediacademy/'` line per PK3.
+
+Diagnostics: `jediwind-inspect --jedi-academy <dir> gla models/players/_humanoid/_humanoid.gla`, plus `cfg ...` and `nif ...` (with `--data`/`--bsa`).

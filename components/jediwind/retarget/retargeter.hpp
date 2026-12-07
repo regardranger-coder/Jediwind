@@ -69,7 +69,7 @@ namespace Jediwind::Retarget
         RootTranslation mRootTranslation = RootTranslation::Vertical;
         std::vector<BoneMapping> mBones;
 
-        /// Parses the profile text format (see resources/vfs/jediwind/retarget/README).
+        /// Parses the profile text format (see docs/jediwind/retargeting.md).
         static Profile parse(std::string_view text);
     };
 
