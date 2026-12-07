@@ -3170,18 +3170,27 @@ namespace MWMechanics
             // two; stopping on each would fade the saber pose in and out.
             constexpr float gracePeriod = 0.25f;
             mJediwindInactiveTime += duration;
-            if (owned && mJediwindInactiveTime < gracePeriod && !isDead() && !isKnockedDown()
-                && !isKnockedOut() && mHitState == CharState_None)
-                return;
-            mJediwindSwingStarted = false;
-            if (owned)
+            const bool bridging = owned && mJediwindInactiveTime < gracePeriod && !isDead() && !isKnockedDown()
+                && !isKnockedOut() && mHitState == CharState_None;
+            if (!bridging || stance.empty())
             {
-                mAnimation->stopJediAcademy();
-                mJediwindSequence.clear();
+                mJediwindSwingStarted = false;
+                if (owned)
+                {
+                    mAnimation->stopJediAcademy();
+                    mJediwindSequence.clear();
+                }
+                return;
             }
-            return;
+            if (!current.empty())
+                return; // keep whatever is playing
+            // A swing ended inside the grace period: hold the stance rather than
+            // letting the finished one-shot fade back to native.
+            desired = stance;
+            loop = true;
         }
-        mJediwindInactiveTime = 0.f;
+        else
+            mJediwindInactiveTime = 0.f;
         // Restart only on a change; a one-shot that ended reports no sequence.
         const bool releaseStart = mJediwindSequence == desired && mJediwindSpeed == 0.f && speed > 0.f;
         if (desired == mJediwindSequence && current == desired && !releaseStart)

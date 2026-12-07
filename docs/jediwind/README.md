@@ -31,8 +31,8 @@ Status categories: **Implemented** (code exists), **Compiled**, **Unit-tested** 
 | Retargeter (position-based aim/orient, rest-pose correction, limb-length compensation, root motion, masks, blending) | Unit-tested, Retail-tested on male, female and beast skeletons (worst limb error 0.04°) |
 | In-world playback on NPC skeletons (`SceneDriver`, Lua `playJediAcademy`) | **In-world**: an armoured Dunmer guard and an Argonian hold `BOTH_SABERFAST_STANCE`, with armour, clothes and head following; the Argonian's tail and digitigrade legs stay native |
 | JA attack in-world (`BOTH_A1_T__B_`) | **In-world**, plays and loops; swing quality not yet reviewed |
-| Selection from `CharacterController` (ready weapon → stance, attack type → swing), `[Jediwind]` settings | **In-world** for one-handed long blades: a Redoran guard in combat with an iron longsword cycles stance → chop / thrust / slashes → stance; the fix for brief drop-outs is unit-built but not yet seen in-world |
-| All melee weapons as sabers (fast / medium / strong / staff style by weapon type) | Unit-tested, Retail-tested (every mapped sequence exists); not yet seen in-world |
+| Selection from `CharacterController` (ready weapon → stance, attack type → swing), `[Jediwind]` settings, 0.25 s grace period | **In-world**: stance and swings alternate cleanly; drop-outs fell from several per run (10–200 ms) to one 20 ms blip in two 13 s runs |
+| All melee weapons as sabers (fast / medium / strong / staff style by weapon type) | **In-world**: a Redoran guard fights with an iron dagger (fast), iron longsword (medium), iron claymore (strong) and iron spear (staff), cycling stance → swings → stance with the right style each time; Retail-tested (every mapped sequence exists). Spears are gripped at their end, not the middle as a JA staff is |
 | Arm twist from two side lines (`aim ... side SA SB SC SD`) | Unit-tested, Retail-tested (no arm bone turns more than 60° per frame) |
 | Level feet (`level` mapping) | Unit-tested, Retail-tested (tilt < 0.1°) |
 | Player in third person, first person | Not verified |

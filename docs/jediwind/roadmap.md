@@ -19,7 +19,7 @@
 
 ## Next objective
 
-1. Check in-world that the 0.25 s grace period removes the brief drop-outs seen in the 6b combat run, and look at the medium, strong and staff styles.
+1. Fit the weapon grip to the style: a spear held as a JA staff should be gripped near its middle.
 2. Verify the player in third person; decide first person (the `xbase_anim.1st.nif` skeleton already binds with 0 unresolved bones).
 3. Milestone 8 (lightsaber weapon type) and 9 (directional combat: movement picks the swing direction, as in Jedi Academy).
 

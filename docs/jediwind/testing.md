@@ -88,10 +88,10 @@ The harness is outside the repository, in `J:\smoke`:
 
 Expected log lines: `Jediwind: bound profile 'humanoid' to meshes/xbase_anim.nif (27 driven bones, 0 unresolved)` (`'beast'`, `xbase_animkna.nif`, 23 bones for the Argonian) and `jwtest: playJediAcademy ... -> true`. Verified 2026-12-07: the Dunmer and the Argonian hold the stance, with the face, helmet, armour and clothes aligned.
 
-Combat mode (milestone 6b): pass `-Weapon "'iron longsword'"` and an empty `-Seq`. The console script then leaves AI on. The global script puts the weapon in the NPC's inventory, and the NPC script equips it, starts a Combat package against the player (`tgm` keeps the player alive) and logs every Jedi Academy sequence change with its time. The smoke `settings.cfg` sets `[Jediwind] melee weapons as sabers = true`.
+Combat mode (milestone 6b): pass `-Weapon "'iron longsword'"` and an empty `-Seq`. The console script then leaves AI on. The global script removes the NPC's own weapons (otherwise combat AI switches back to the one it rates higher) and puts the test weapon in its inventory, and the NPC script equips it, starts a Combat package against the player (`tgm` keeps the player alive) and logs every Jedi Academy sequence change with its time and the weapon held. The smoke `settings.cfg` sets `[Jediwind] melee weapons as sabers = true`.
 
 ```powershell
 & J:\smoke\run-scene.ps1 -Start Balmora -Target 'redoran guard male' -Seq '' -Tag combat -ViewYaw 1.5708 -Distance 300 -Height 90 -Weapon "'iron longsword'" -Shots '5,5.6,6.2' -Quit '14'
 ```
 
-Verified 2026-12-07: the guard cycles stance → `BOTH_A1_T__B_` / `BOTH_A1_BR_TL` / `BOTH_A1__L__R` / `BOTH_A1__R__L` → stance. The first run showed 10–150 ms gaps with no sequence; the grace period that bridges them is unit-built but not yet re-run in-world.
+Verified 2026-12-07 with `iron dagger`, `iron longsword`, `iron claymore` and `iron spear`: each plays its style (`BOTH_SABERFAST_STANCE` + `BOTH_A1_*`, `BOTH_STAND2` + `BOTH_A2_*`, `BOTH_SABERSLOW_STANCE` + `BOTH_A3_*`, `BOTH_SABERSTAFF_STANCE` + `BOTH_A7_*`). The first runs showed gaps with no sequence when a swing ended during the grace period; the controller now holds the stance there, leaving one 20 ms blip in two 13 s runs.
