@@ -147,6 +147,8 @@ namespace OMW
         std::unique_ptr<ToUTF8::Utf8Encoder> mEncoder;
         Files::PathContainer mDataDirs;
         std::vector<std::string> mArchives;
+        std::filesystem::path mJediAcademyPath;
+        bool mJediAcademyAutodetect = true;
         std::filesystem::path mResDir;
         osg::ref_ptr<osgViewer::Viewer> mViewer;
         osg::ref_ptr<osgViewer::ScreenCaptureHandler> mScreenCaptureHandler;
@@ -209,6 +211,9 @@ namespace OMW
 
         /// Add BSA archive
         void addArchive(const std::string& archive);
+
+        /// Jediwind: Jedi Academy installation to mount (may be empty).
+        void setJediAcademy(const std::filesystem::path& path, bool autodetect);
 
         /// Set resource dir
         void setResourceDir(const std::filesystem::path& parResDir);

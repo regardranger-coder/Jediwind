@@ -35,6 +35,13 @@ namespace OpenMW
             bpo::value<StringsVector>()->default_value(StringsVector(), "fallback-archive")->multitoken()->composing(),
             "set fallback BSA archives (later archives have higher priority)");
 
+        addOption("jedi-academy", bpo::value<Files::MaybeQuotedPath>()->default_value(Files::MaybeQuotedPath(), ""),
+            "Jediwind: Jedi Academy installation (root, GameData or GameData/base). Its PK3 archives are mounted "
+            "read-only under 'jediacademy/'. Leave empty to auto-detect a Steam installation");
+
+        addOption("jedi-academy-autodetect", bpo::value<bool>()->implicit_value(true)->default_value(true),
+            "Jediwind: look for a Steam installation of Jedi Academy when jedi-academy is not set");
+
         addOption("start", bpo::value<std::string>()->default_value(""), "set initial cell");
 
         addOption("content", bpo::value<StringsVector>()->default_value(StringsVector(), "")->multitoken()->composing(),

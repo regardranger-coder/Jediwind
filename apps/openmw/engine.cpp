@@ -17,6 +17,7 @@
 #include <components/misc/rng.hpp>
 #include <components/misc/strings/format.hpp>
 
+#include <components/jediwind/installation.hpp>
 #include <components/vfs/manager.hpp>
 #include <components/vfs/registerarchives.hpp>
 
@@ -456,6 +457,12 @@ void OMW::Engine::addArchive(const std::string& archive)
     mArchives.push_back(archive);
 }
 
+void OMW::Engine::setJediAcademy(const std::filesystem::path& path, bool autodetect)
+{
+    mJediAcademyPath = path;
+    mJediAcademyAutodetect = autodetect;
+}
+
 // Set resource dir
 void OMW::Engine::setResourceDir(const std::filesystem::path& parResDir)
 {
@@ -735,6 +742,23 @@ void OMW::Engine::prepareEngine()
     createWindow();
 
     mVFS = std::make_unique<VFS::Manager>();
+
+    // Jediwind: Jedi Academy PK3s are registered first so every Morrowind
+    // archive and data directory has higher priority. They live under the
+    // private "jediacademy/" prefix and are entirely optional.
+    {
+        std::optional<std::filesystem::path> jaBase = Jediwind::resolveBaseDirectory(mJediAcademyPath);
+        if (!jaBase && !mJediAcademyPath.empty())
+            Log(Debug::Warning) << "jedi-academy=" << mJediAcademyPath
+                                << " does not contain Jedi Academy PK3 archives; continuing without them";
+        if (!jaBase && mJediAcademyPath.empty() && mJediAcademyAutodetect)
+            if (const auto detected = Jediwind::detectSteamInstallation())
+                jaBase = Jediwind::resolveBaseDirectory(*detected);
+        if (jaBase)
+            Jediwind::registerJediAcademyArchives(*mVFS, *jaBase);
+        else
+            Log(Debug::Info) << "Jedi Academy assets not found; Jediwind features that need them are disabled";
+    }
 
     VFS::registerArchives(mVFS.get(), mFileCollections, mArchives, true, &mEncoder.get()->getStatelessEncoder());
 

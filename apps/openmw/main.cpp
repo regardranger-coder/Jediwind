@@ -96,6 +96,10 @@ bool parseOptions(int argc, char** argv, OMW::Engine& engine, Files::Configurati
                                             // due to implementation bugs.
     engine.setDataDirs(dataDirs);
 
+    // Jediwind: optional Jedi Academy asset source
+    engine.setJediAcademy(variables["jedi-academy"].as<Files::MaybeQuotedPath>().u8string(),
+        variables["jedi-academy-autodetect"].as<bool>());
+
     // fallback archives
     StringsVector archives = variables["fallback-archive"].as<StringsVector>();
     for (StringsVector::const_iterator it = archives.begin(); it != archives.end(); ++it)
