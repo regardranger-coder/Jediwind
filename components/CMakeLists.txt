@@ -140,6 +140,10 @@ add_component_dir (jediwind/ghoul2
     transform glafile glmheader animationconfig playback
     )
 
+add_component_dir (jediwind/retarget
+    retargeter ghoul2source nifskeleton
+    )
+
 add_component_dir (resource
     scenemanager keyframemanager imagemanager animblendrulesmanager bulletshapemanager bulletshape niffilemanager objectcache multiobjectcache resourcesystem
     resourcemanager stats animation foreachbulletobject errormarker selectionmarker cachestats bgsmfilemanager

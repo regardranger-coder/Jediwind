@@ -1,0 +1,40 @@
+# Jediwind retarget profile: Jedi Academy _humanoid.gla -> Morrowind beast
+# skeleton (meshes/base_animkna.nif: Argonian, Khajiit).
+#
+# The beast skeleton has digitigrade legs (calf angled forward, foot back),
+# toe bones and a four-segment tail. Forcing those onto Jedi Academy's
+# plantigrade leg directions would give beast races human proportions, so:
+#   - spine, head, arms and hands follow the source like the humanoid profile;
+#   - thighs receive only the source's rotation *change* (delta), preserving
+#     the beast bind angle;
+#   - calves, feet, toes and tail keep native Morrowind animation.
+
+profile beast
+basis-rotation-z 180
+root pelvis "Bip01" "Bip01 Pelvis" vertical
+
+aim pelvis        "Bip01 Pelvis"  lower_lumbar "Bip01 Spine"
+aim lower_lumbar  "Bip01 Spine"   upper_lumbar "Bip01 Spine1"
+aim upper_lumbar  "Bip01 Spine1"  thoracic     "Bip01 Spine2"
+aim thoracic      "Bip01 Spine2"  cervical     "Bip01 Neck"
+aim cervical      "Bip01 Neck"    cranium      "Bip01 Head"
+delta cranium     "Bip01 Head"
+
+aim rclavical "Bip01 R Clavicle" rhumerus "Bip01 R UpperArm"
+aim rhumerus  "Bip01 R UpperArm" rradius  "Bip01 R Forearm"
+aim rradius   "Bip01 R Forearm"  rhand    "Bip01 R Hand"
+aim rhand     "Bip01 R Hand"     r_d2_j1  "Bip01 R Finger1"
+aim r_d1_j1   "Bip01 R Finger0"  r_d1_j2  "Bip01 R Finger01"
+aim r_d2_j1   "Bip01 R Finger1"  r_d2_j2  "Bip01 R Finger11"
+aim r_d4_j1   "Bip01 R Finger2"  r_d4_j2  "Bip01 R Finger21"
+
+aim lclavical "Bip01 L Clavicle" lhumerus "Bip01 L UpperArm"
+aim lhumerus  "Bip01 L UpperArm" lradius  "Bip01 L Forearm"
+aim lradius   "Bip01 L Forearm"  lhand    "Bip01 L Hand"
+aim lhand     "Bip01 L Hand"     l_d2_j1  "Bip01 L Finger1"
+aim l_d1_j1   "Bip01 L Finger0"  l_d1_j2  "Bip01 L Finger01"
+aim l_d2_j1   "Bip01 L Finger1"  l_d2_j2  "Bip01 L Finger11"
+aim l_d4_j1   "Bip01 L Finger2"  l_d4_j2  "Bip01 L Finger21"
+
+delta rfemurYZ "Bip01 R Thigh"
+delta lfemurYZ "Bip01 L Thigh"

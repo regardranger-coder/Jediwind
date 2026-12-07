@@ -3,6 +3,9 @@ if (NOT DEFINED OPENMW_RESOURCES_ROOT)
 endif()
 
 set(BUILTIN_DATA_FILES
+    jediwind/retarget/humanoid.jwprofile
+    jediwind/retarget/beast.jwprofile
+
     textures/omw_map_color_palette.dds
     textures/omw_menu_scroll_down.dds
     textures/omw_menu_scroll_up.dds

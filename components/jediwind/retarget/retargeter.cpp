@@ -1,0 +1,339 @@
+#include "retargeter.hpp"
+
+#include <components/jediwind/binaryview.hpp>
+#include <components/misc/strings/algorithm.hpp>
+
+#include <cmath>
+#include <stdexcept>
+
+namespace Jediwind::Retarget
+{
+    namespace
+    {
+        osg::Quat toQuat(const Matrix3x4& m)
+        {
+            return rotationOnly(m).toOsg().getRotate();
+        }
+
+        osg::Vec3f transformVector(const Matrix3x4& m, const osg::Vec3f& v)
+        {
+            return rotationOnly(m).transformPoint(v);
+        }
+
+        Matrix3x4 basisFromDegrees(float degrees)
+        {
+            osg::Quat q;
+            q.makeRotate(osg::DegreesToRadians(static_cast<double>(degrees)), osg::Vec3d(0, 0, 1));
+            return Matrix3x4::fromRotationTranslation(q, {});
+        }
+
+        /// Whitespace-separated tokens; "double quoted" tokens may contain spaces.
+        std::vector<std::string> tokenize(std::string_view line)
+        {
+            std::vector<std::string> tokens;
+            std::size_t i = 0;
+            while (i < line.size())
+            {
+                while (i < line.size() && (line[i] == ' ' || line[i] == '\t' || line[i] == '\r'))
+                    ++i;
+                if (i >= line.size())
+                    break;
+                std::string token;
+                while (i < line.size() && line[i] != ' ' && line[i] != '\t' && line[i] != '\r')
+                {
+                    if (line[i] == '"')
+                    {
+                        for (++i; i < line.size() && line[i] != '"'; ++i)
+                            token += line[i];
+                        if (i >= line.size())
+                            throw FormatError("unterminated quote in retarget profile");
+                        ++i;
+                    }
+                    else
+                        token += line[i++];
+                }
+                tokens.push_back(std::move(token));
+            }
+            return tokens;
+        }
+    }
+
+    Matrix3x4 rotationOnly(const Matrix3x4& m)
+    {
+        Matrix3x4 r = m;
+        r.at(0, 3) = r.at(1, 3) = r.at(2, 3) = 0.f;
+        return r;
+    }
+
+    Matrix3x4 frameFromAim(const osg::Vec3f& aim, const osg::Vec3f& reference)
+    {
+        osg::Vec3f x = aim;
+        x.normalize();
+        osg::Vec3f ref = reference;
+        if (std::abs(x * ref) > 0.9f * ref.length())
+            ref = std::abs(x.z()) < 0.9f ? osg::Vec3f(0, 0, 1) : osg::Vec3f(1, 0, 0);
+        osg::Vec3f z = x ^ ref;
+        z.normalize();
+        const osg::Vec3f y = z ^ x;
+        Matrix3x4 m;
+        for (int i = 0; i < 3; ++i)
+        {
+            m.at(i, 0) = x[i];
+            m.at(i, 1) = y[i];
+            m.at(i, 2) = z[i];
+            m.at(i, 3) = 0.f;
+        }
+        return m;
+    }
+
+    Matrix3x4 blendRigid(const Matrix3x4& a, const Matrix3x4& b, float t)
+    {
+        if (t >= 1.f)
+            return b;
+        if (t <= 0.f)
+            return a;
+        Ghoul2::BoneTransform ta{ toQuat(a), a.translation() };
+        Ghoul2::BoneTransform tb{ toQuat(b), b.translation() };
+        return Ghoul2::BoneTransform::interpolate(ta, tb, t).toMatrix();
+    }
+
+    std::optional<int> Skeleton::find(std::string_view name) const
+    {
+        for (std::size_t i = 0; i < mNames.size(); ++i)
+            if (Misc::StringUtils::ciEqual(mNames[i], name))
+                return static_cast<int>(i);
+        return std::nullopt;
+    }
+
+    std::vector<int> Skeleton::topologicalOrder() const
+    {
+        const std::size_t count = mNames.size();
+        std::vector<int> order;
+        std::vector<char> state(count, 0); // 0 new, 1 visiting, 2 done
+        order.reserve(count);
+        for (std::size_t start = 0; start < count; ++start)
+        {
+            std::vector<int> chain;
+            for (int b = static_cast<int>(start); b != -1 && state[b] != 2; b = mParents[b])
+            {
+                if (b < -1 || b >= static_cast<int>(count) || state[b] == 1)
+                    throw std::runtime_error("retarget skeleton has an invalid or cyclic hierarchy");
+                state[b] = 1;
+                chain.push_back(b);
+            }
+            for (auto it = chain.rbegin(); it != chain.rend(); ++it)
+            {
+                state[*it] = 2;
+                order.push_back(*it);
+            }
+        }
+        return order;
+    }
+
+    void Skeleton::computeModelSpace()
+    {
+        if (mParents.size() != mNames.size() || mBindLocal.size() != mNames.size())
+            throw std::runtime_error("retarget skeleton arrays have mismatched sizes");
+        mBindModel.assign(mNames.size(), Matrix3x4{});
+        for (int b : topologicalOrder())
+            mBindModel[b] = mParents[b] < 0 ? mBindLocal[b] : mBindModel[mParents[b]] * mBindLocal[b];
+    }
+
+    Profile Profile::parse(std::string_view text)
+    {
+        Profile profile;
+        int lineNumber = 0;
+        std::size_t pos = 0;
+        while (pos <= text.size())
+        {
+            std::size_t end = text.find('\n', pos);
+            if (end == std::string_view::npos)
+                end = text.size();
+            std::string_view line = text.substr(pos, end - pos);
+            pos = end + 1;
+            ++lineNumber;
+            if (const auto hash = line.find('#'); hash != std::string_view::npos)
+                line = line.substr(0, hash);
+            const auto t = tokenize(line);
+            if (t.empty())
+                continue;
+            const auto fail = [&](const std::string& why) {
+                throw FormatError("retarget profile line " + std::to_string(lineNumber) + ": " + why);
+            };
+
+            if (t[0] == "profile" && t.size() == 2)
+                profile.mName = t[1];
+            else if (t[0] == "basis-rotation-z" && t.size() == 2)
+                profile.mBasisRotationZDegrees = std::stof(t[1]);
+            else if (t[0] == "root" && t.size() == 5)
+            {
+                profile.mSourceRoot = t[1];
+                profile.mTargetRoot = t[2];
+                profile.mTargetRootReference = t[3];
+                if (t[4] == "none")
+                    profile.mRootTranslation = RootTranslation::None;
+                else if (t[4] == "vertical")
+                    profile.mRootTranslation = RootTranslation::Vertical;
+                else if (t[4] == "full")
+                    profile.mRootTranslation = RootTranslation::Full;
+                else
+                    fail("root translation must be none, vertical or full");
+            }
+            else if (t[0] == "aim" && t.size() == 5)
+                profile.mBones.push_back({ t[1], t[2], MappingMode::Aim, t[3], t[4] });
+            else if (t[0] == "delta" && t.size() == 3)
+                profile.mBones.push_back({ t[1], t[2], MappingMode::Delta, {}, {} });
+            else
+                fail("unrecognised directive '" + t[0] + "' with " + std::to_string(t.size() - 1) + " arguments");
+        }
+        if (profile.mName.empty())
+            throw FormatError("retarget profile has no 'profile' line");
+        return profile;
+    }
+
+    Retargeter::Retargeter(const Profile& profile, const Skeleton& source, const Skeleton& target)
+        : mBasis(basisFromDegrees(profile.mBasisRotationZDegrees))
+        , mBasisInverse(mBasis.inverse())
+        , mSource(source)
+        , mTarget(target)
+        , mOrder(target.topologicalOrder())
+        , mBindingOfTarget(target.mNames.size(), -1)
+        , mRootTranslation(profile.mRootTranslation)
+    {
+        const osg::Vec3f forward(0, 1, 0); // shared secondary axis for frame alignment (target coordinates)
+
+        for (const auto& mapping : profile.mBones)
+        {
+            const auto s = mSource.find(mapping.mSource);
+            const auto t = mTarget.find(mapping.mTarget);
+            if (!s || !t)
+            {
+                mUnresolved.push_back(mapping.mSource + " -> " + mapping.mTarget);
+                continue;
+            }
+            if (mBindingOfTarget[*t] != -1)
+                throw std::runtime_error("retarget profile '" + profile.mName + "' maps target bone '"
+                    + mapping.mTarget + "' twice");
+
+            const Matrix3x4 targetBindRotation = rotationOnly(mTarget.mBindModel[*t]);
+            Binding binding{ *s, *t, mapping.mMode, targetBindRotation };
+            if (mapping.mMode == MappingMode::Aim)
+            {
+                const auto sa = mSource.find(mapping.mSourceAim);
+                const auto ta = mTarget.find(mapping.mTargetAim);
+                if (!sa || !ta)
+                {
+                    mUnresolved.push_back(mapping.mSource + " aim " + mapping.mSourceAim + " / " + mapping.mTargetAim);
+                    continue;
+                }
+                const osg::Vec3f sourceAim = transformVector(mBasis,
+                    mSource.mBindModel[*sa].translation() - mSource.mBindModel[*s].translation());
+                const osg::Vec3f targetAim
+                    = mTarget.mBindModel[*ta].translation() - mTarget.mBindModel[*t].translation();
+                if (sourceAim.length2() < 1e-8f || targetAim.length2() < 1e-8f)
+                {
+                    mUnresolved.push_back(mapping.mSource + " has a zero-length aim");
+                    continue;
+                }
+                // Rest-pose alignment. The target frame follows a source frame whose
+                // X axis points at the source child joint and whose secondary axis
+                // twists with the source bone:  R_t = F_s(now) * F_t,bind^-1 * R_t,bind.
+                // Joint *positions* drive direction because retail GLA rotations do
+                // not carry child joints (see docs/jediwind/formats.md, "continuity").
+                const Matrix3x4 sourceFrame = frameFromAim(sourceAim, forward);
+                binding.mOffset = frameFromAim(targetAim, forward).inverse() * targetBindRotation;
+                binding.mSourceAim = *sa;
+                binding.mTwistReference = osg::Vec3f(sourceFrame.at(0, 1), sourceFrame.at(1, 1), sourceFrame.at(2, 1));
+            }
+            mBindingOfTarget[*t] = static_cast<int>(mBindings.size());
+            mBindings.push_back(binding);
+        }
+
+        if (profile.mSourceRoot.empty())
+            mRootTranslation = RootTranslation::None; // profile declares no root line
+        if (mRootTranslation != RootTranslation::None)
+        {
+            const auto s = mSource.find(profile.mSourceRoot);
+            const auto t = mTarget.find(profile.mTargetRoot);
+            const auto ref = mTarget.find(profile.mTargetRootReference);
+            if (s && t && ref && std::abs(mSource.mBindModel[*s].translation().z()) > 1e-3f)
+            {
+                mSourceRoot = *s;
+                mTargetRoot = *t;
+                // Limb-length compensation for root motion: scale by relative hip height.
+                mRootScale = mTarget.mBindModel[*ref].translation().z() / mSource.mBindModel[*s].translation().z();
+            }
+            else
+            {
+                mUnresolved.push_back("root " + profile.mSourceRoot + " -> " + profile.mTargetRoot);
+                mRootTranslation = RootTranslation::None;
+            }
+        }
+    }
+
+    void Retargeter::apply(std::span<const Matrix3x4> sourceModel, Pose& pose, float weight) const
+    {
+        if (pose.mLocal.size() != mTarget.mNames.size())
+            throw std::runtime_error("retarget pose size does not match the target skeleton");
+        if (sourceModel.size() != mSource.mNames.size())
+            throw std::runtime_error("retarget source sample does not match the source skeleton");
+
+        std::vector<Matrix3x4> model(mTarget.mNames.size());
+        for (int b : mOrder)
+        {
+            const int parent = mTarget.mParents[b];
+            const Matrix3x4 parentModel = parent < 0 ? Matrix3x4{} : model[parent];
+            Matrix3x4 local = pose.mLocal[b];
+
+            if (const int k = mBindingOfTarget[b]; k >= 0)
+            {
+                const Binding& binding = mBindings[k];
+                const Matrix3x4 delta = rotationOnly(sourceModel[binding.mSource])
+                    * rotationOnly(mSource.mBindModel[binding.mSource]).inverse();
+                const Matrix3x4 deltaTarget = mBasis * delta * mBasisInverse;
+                Matrix3x4 targetModelRotation;
+                if (binding.mMode == MappingMode::Aim)
+                {
+                    const osg::Vec3f aim = transformVector(mBasis,
+                        sourceModel[binding.mSourceAim].translation() - sourceModel[binding.mSource].translation());
+                    const osg::Vec3f twist = transformVector(deltaTarget, binding.mTwistReference);
+                    targetModelRotation = aim.length2() > 1e-8f ? frameFromAim(aim, twist) * binding.mOffset
+                                                                : deltaTarget * binding.mOffset;
+                }
+                else
+                    targetModelRotation = deltaTarget * binding.mOffset;
+                Matrix3x4 desired = rotationOnly(parentModel).inverse() * targetModelRotation;
+                desired.at(0, 3) = local.at(0, 3);
+                desired.at(1, 3) = local.at(1, 3);
+                desired.at(2, 3) = local.at(2, 3);
+                local = blendRigid(local, desired, weight);
+            }
+
+            if (b == mTargetRoot)
+            {
+                osg::Vec3f motion = transformVector(mBasis,
+                    sourceModel[mSourceRoot].translation() - mSource.mBindModel[mSourceRoot].translation());
+                motion *= mRootScale * weight;
+                if (mRootTranslation == RootTranslation::Vertical)
+                    motion = osg::Vec3f(0, 0, motion.z());
+                const osg::Vec3f localMotion = transformVector(rotationOnly(parentModel).inverse(), motion);
+                local.at(0, 3) += localMotion.x();
+                local.at(1, 3) += localMotion.y();
+                local.at(2, 3) += localMotion.z();
+            }
+
+            pose.mLocal[b] = local;
+            model[b] = parentModel * local;
+        }
+    }
+
+    std::vector<int> Retargeter::drivenBones() const
+    {
+        std::vector<int> result;
+        for (const auto& binding : mBindings)
+            result.push_back(binding.mTarget);
+        if (mTargetRoot >= 0)
+            result.push_back(mTargetRoot);
+        return result;
+    }
+}

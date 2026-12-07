@@ -93,6 +93,8 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testglafile.cpp
     jediwind/testanimationconfig.cpp
     jediwind/testretail.cpp
+    jediwind/testretarget.cpp
+    jediwind/testretailretarget.cpp
 
     sceneutil/osgacontroller.cpp
 
@@ -135,7 +137,8 @@ file(DOWNLOAD
 
 target_compile_definitions(components-tests
     PRIVATE OPENMW_DATA_DIR=u8"${CMAKE_CURRENT_BINARY_DIR}/data"
-            OPENMW_PROJECT_SOURCE_DIR=u8"${PROJECT_SOURCE_DIR}")
+            OPENMW_PROJECT_SOURCE_DIR=u8"${PROJECT_SOURCE_DIR}"
+            JEDIWIND_PROFILE_DIR="${PROJECT_SOURCE_DIR}/files/data/jediwind/retarget")
 
 if (MSVC AND PRECOMPILE_HEADERS_WITH_MSVC)
     target_precompile_headers(components-tests PRIVATE

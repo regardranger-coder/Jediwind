@@ -1,0 +1,139 @@
+#ifndef OPENMW_COMPONENTS_JEDIWIND_RETARGET_RETARGETER_H
+#define OPENMW_COMPONENTS_JEDIWIND_RETARGET_RETARGETER_H
+
+#include <components/jediwind/ghoul2/transform.hpp>
+
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace Jediwind::Retarget
+{
+    using Ghoul2::Matrix3x4;
+
+    /// A skeleton reduced to what retargeting needs: names, hierarchy and the
+    /// bind pose. Built from a Ghoul2 GLA (source) or a Morrowind NIF/OSG
+    /// skeleton (target); never replaces either.
+    struct Skeleton
+    {
+        std::vector<std::string> mNames;
+        std::vector<int> mParents; ///< -1 for roots.
+        std::vector<Matrix3x4> mBindLocal; ///< Parent-relative bind transforms.
+        std::vector<Matrix3x4> mBindModel; ///< Model-space bind transforms (derived).
+
+        std::optional<int> find(std::string_view name) const;
+        /// Fills mBindModel from mBindLocal; throws on cycles or bad parents.
+        void computeModelSpace();
+        /// Bones ordered so that parents precede children.
+        std::vector<int> topologicalOrder() const;
+    };
+
+    enum class MappingMode
+    {
+        /// Target bone frame follows the source bone frame after rest-pose
+        /// alignment (bone directions match the source pose).
+        Aim,
+        /// Source rotation *change* since its bind pose is applied to the
+        /// target's own bind pose. Preserves non-human proportions (beast legs).
+        Delta,
+    };
+
+    struct BoneMapping
+    {
+        std::string mSource;
+        std::string mTarget;
+        MappingMode mMode = MappingMode::Aim;
+        std::string mSourceAim; ///< Child joint defining the source bone direction (Aim mode).
+        std::string mTargetAim; ///< Child joint defining the target bone direction (Aim mode).
+    };
+
+    enum class RootTranslation
+    {
+        None, ///< Keep the target's own root placement.
+        Vertical, ///< Copy height changes only (crouch, jump arcs); no horizontal root motion.
+        Full, ///< Copy all root motion (scripted use only; can fight collision).
+    };
+
+    /// Data-driven description of how one source skeleton drives one family of
+    /// target skeletons (e.g. "humanoid", "beast"). Loaded from text so mod
+    /// authors can add profiles for custom races.
+    struct Profile
+    {
+        std::string mName;
+        float mBasisRotationZDegrees = 0; ///< Source -> target axis change (rotation about +Z).
+        std::string mSourceRoot;
+        std::string mTargetRoot; ///< Node receiving root translation (e.g. "Bip01").
+        std::string mTargetRootReference; ///< Joint whose height scales root motion (e.g. "Bip01 Pelvis").
+        RootTranslation mRootTranslation = RootTranslation::Vertical;
+        std::vector<BoneMapping> mBones;
+
+        /// Parses the profile text format (see resources/vfs/jediwind/retarget/README).
+        static Profile parse(std::string_view text);
+    };
+
+    /// A target pose: parent-relative transform for every target bone.
+    struct Pose
+    {
+        std::vector<Matrix3x4> mLocal;
+    };
+
+    /// Immutable binding of one profile to one concrete source and target
+    /// skeleton. Thread-safe to share between actors; all per-frame state is
+    /// passed in by the caller.
+    class Retargeter
+    {
+    public:
+        Retargeter(const Profile& profile, const Skeleton& source, const Skeleton& target);
+
+        /// Source animation for one instant, as model-space transforms of
+        /// every source bone (same indexing as the source skeleton).
+        /// `pose` must hold the target's current native pose; mapped bones are
+        /// overwritten, unmapped bones (tails, toes, attachment nodes, body
+        /// part nodes) keep their native transform. `weight` blends between
+        /// the native pose (0) and the retargeted pose (1).
+        void apply(std::span<const Matrix3x4> sourceModel, Pose& pose, float weight = 1.f) const;
+
+        /// Target bones that this binding drives (for masking/diagnostics).
+        std::vector<int> drivenBones() const;
+        /// Profile entries whose bones are missing from either skeleton.
+        const std::vector<std::string>& getUnresolved() const { return mUnresolved; }
+        const Skeleton& getTarget() const { return mTarget; }
+
+    private:
+        struct Binding
+        {
+            int mSource;
+            int mTarget;
+            MappingMode mMode;
+            /// Delta: R_target_model = Delta' * mOffset.
+            /// Aim:   R_target_model = F(now) * mOffset, F built from the source joint direction.
+            Matrix3x4 mOffset;
+            int mSourceAim = -1;
+            osg::Vec3f mTwistReference; ///< Aim: secondary axis of the source bind frame (target coords).
+        };
+
+        Matrix3x4 mBasis; ///< Rotation-only, source -> target coordinates.
+        Matrix3x4 mBasisInverse;
+        Skeleton mSource;
+        Skeleton mTarget;
+        std::vector<int> mOrder;
+        std::vector<int> mBindingOfTarget; ///< target bone -> index into mBindings or -1
+        std::vector<Binding> mBindings;
+        int mSourceRoot = -1;
+        int mTargetRoot = -1;
+        float mRootScale = 1.f;
+        RootTranslation mRootTranslation = RootTranslation::None;
+        std::vector<std::string> mUnresolved;
+    };
+
+    /// Rotation part of an affine transform (translation dropped).
+    Matrix3x4 rotationOnly(const Matrix3x4& m);
+    /// Orthonormal frame whose X axis is `aim` and whose plane contains `reference`.
+    Matrix3x4 frameFromAim(const osg::Vec3f& aim, const osg::Vec3f& reference);
+    /// Blends two rigid transforms (slerp rotation, lerp translation).
+    Matrix3x4 blendRigid(const Matrix3x4& a, const Matrix3x4& b, float t);
+}
+
+#endif
