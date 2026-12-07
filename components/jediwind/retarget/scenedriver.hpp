@@ -10,8 +10,11 @@
 
 #include <osg/Callback>
 #include <osg/MatrixTransform>
+#include <osg/Quat>
+#include <osg/observer_ptr>
 
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,6 +28,21 @@ namespace Jediwind::Retarget
         std::shared_ptr<const Ghoul2::AnimationConfig> mConfig;
         Skeleton mSource; ///< Bind skeleton of mGla.
     };
+
+    /// Name of the transform a weapon hangs from, below the target's
+    /// `Weapon Bone`; the driver rotates it so that the weapon follows the
+    /// Jedi Academy blade.
+    inline constexpr std::string_view sWeaponAimNodeName = "Jediwind Aim";
+    /// Jedi Academy bone whose +Z is the saber blade in the right hand
+    /// (docs/jediwind/formats.md, "Hand tags").
+    inline constexpr std::string_view sSourceSaberBone = "rhang_tag_bone";
+    inline constexpr std::string_view sTargetWeaponBone = "Weapon Bone";
+
+    /// Rotation, in the frame of a bone whose model-space transform is
+    /// `weaponBoneModel`, that turns the Morrowind weapon axis (+Y) onto
+    /// `bladeDirection` (target model space). Shortest arc: the weapon keeps
+    /// its roll about its own axis as far as possible.
+    osg::Quat weaponAimRotation(const Matrix3x4& weaponBoneModel, const osg::Vec3f& bladeDirection);
 
     /// Finds, for every bone of `skeleton`, the scene node with the same name
     /// (case-insensitive) below `root`. Bones without a node map to nullptr.
@@ -118,6 +136,14 @@ namespace Jediwind::Retarget
         std::vector<float> mBoneWeights; ///< Scratch for masked applies.
         float mLowerBodyWeight = 1.f;
         float mLowerBodyTarget = 1.f;
+
+        int mSourceSaberBone = -1;
+        int mTargetWeaponBone = -1;
+        osg::observer_ptr<osg::MatrixTransform> mWeaponAim;
+        bool mWeaponAimWritten = false;
+        void aimWeapon(std::span<const Matrix3x4> source);
+        void resetWeaponAim();
+        osg::MatrixTransform* findWeaponAim();
     };
 }
 

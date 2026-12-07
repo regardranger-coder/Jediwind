@@ -10,6 +10,7 @@
 
 #include <components/debug/debuglog.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
+#include <components/jediwind/retarget/scenedriver.hpp>
 
 #include <components/misc/rng.hpp>
 
@@ -716,12 +717,18 @@ namespace MWRender
         osg::ref_ptr<osg::MatrixTransform> grip = new osg::MatrixTransform;
         grip->setName("Jediwind Grip");
         grip->setDataVariance(osg::Object::DYNAMIC);
-        weapon->getParent(0)->replaceChild(weapon, grip);
+        // Weapon Bone -> Jediwind Aim (rotation, written by the scene driver so
+        // the weapon follows the Jedi Academy blade) -> Jediwind Grip -> weapon.
+        osg::ref_ptr<osg::MatrixTransform> aim = new osg::MatrixTransform;
+        aim->setName(std::string(Jediwind::Retarget::sWeaponAimNodeName));
+        aim->setDataVariance(osg::Object::DYNAMIC);
+        weapon->getParent(0)->replaceChild(weapon, aim);
+        aim->addChild(grip);
         grip->addChild(weapon);
         mJediwindGrip = grip;
         mJediwindGripOffset = Jediwind::Combat::centerGripOffset(bounds.getBoundingBox());
         mJediwindGripBlend = 0.f;
-        weapon = grip;
+        weapon = aim; // the part holder removes this outermost node with the part
     }
 
     void NpcAnimation::updateJediwindGrip(float duration)

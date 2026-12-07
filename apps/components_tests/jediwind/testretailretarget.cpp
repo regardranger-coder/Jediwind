@@ -20,6 +20,7 @@
 
 #include <gtest/gtest.h>
 
+#include <osg/Transform>
 #include <osgUtil/UpdateVisitor>
 
 #include <algorithm>
@@ -347,6 +348,87 @@ namespace
         checkNodes(Pose{ target.mBindLocal });
     }
 
+
+    // The driver turns the weapon (hung below "Weapon Bone" through the aim
+    // node) so that its +Y follows the Jedi Academy blade: +Z of
+    // rhang_tag_bone, converted to Morrowind axes. In the strong stance Jedi
+    // Academy holds the blade straight up. Fading out restores identity.
+    TEST_F(JediwindRetailRetarget, sceneDriverAimsWeaponAlongJediAcademyBlade)
+    {
+        const Skeleton target = loadNifSkeleton("meshes/base_anim.nif");
+        auto library = std::make_shared<AnimationLibrary>();
+        library->mGla = sGla;
+        library->mConfig = std::make_shared<const Ghoul2::AnimationConfig>(*sConfig);
+        library->mSource = skeletonFromGla(*sGla);
+        const auto retargeter = std::make_shared<const Retargeter>(loadProfile("humanoid"), library->mSource, target);
+        const auto weaponBone = target.find(sTargetWeaponBone);
+        ASSERT_TRUE(weaponBone);
+        const auto saberBone = library->mSource.find(sSourceSaberBone);
+        ASSERT_TRUE(saberBone);
+
+        osg::ref_ptr<osg::Group> root = new osg::Group;
+        std::vector<osg::ref_ptr<osg::MatrixTransform>> nodes;
+        for (std::size_t b = 0; b < target.mNames.size(); ++b)
+        {
+            osg::ref_ptr<osg::MatrixTransform> node = new osg::MatrixTransform(target.mBindLocal[b].toOsg());
+            node->setName(target.mNames[b]);
+            const int parent = target.mParents[b];
+            (parent < 0 ? root.get() : static_cast<osg::Group*>(nodes[parent].get()))->addChild(node);
+            nodes.push_back(node);
+        }
+        osg::ref_ptr<osg::MatrixTransform> aim = new osg::MatrixTransform;
+        aim->setName(std::string(sWeaponAimNodeName));
+        nodes[*weaponBone]->addChild(aim);
+
+        const auto weaponAxis = [&] {
+            const osg::Matrix toRoot = osg::computeLocalToWorld(aim->getParentalNodePaths(root.get())[0]);
+            osg::Vec3f axis = osg::Matrix::transform3x3(osg::Vec3f(0, 1, 0), toRoot);
+            axis.normalize();
+            return axis;
+        };
+
+        osg::ref_ptr<SceneDriver> driver = new SceneDriver(library, retargeter, findSceneBones(target, *root));
+        for (const char* name : { "BOTH_SABERSLOW_STANCE", "BOTH_SABERSTAFF_STANCE", "BOTH_STAND2" })
+        {
+            ASSERT_TRUE(driver->play(name, 1.f, true)) << name;
+            driver->advance(1.f);
+            driver->applyToScene();
+
+            Ghoul2::AnimationSequence looping = *sConfig->find(name);
+            looping.mLoopFrame = std::max(looping.mLoopFrame, 0);
+            Ghoul2::SequencePlayer player(looping);
+            player.advance(1.f);
+            GlaSampler sampler;
+            const Matrix3x4 saber = sampler.sample(*sGla, player.current())[*saberBone];
+            osg::Vec3f blade
+                = retargeter->toTargetDirection(saber.transformPoint(osg::Vec3f(0, 0, 1)) - saber.translation());
+            blade.normalize();
+            EXPECT_LT(angleDegrees(weaponAxis(), blade), 0.5) << name;
+            if (std::string_view(name) == "BOTH_SABERSLOW_STANCE")
+                EXPECT_GT(weaponAxis().z(), 0.99f) << "strong stance holds the blade upright";
+        }
+
+        driver->stop();
+        driver->advance(1.f);
+        driver->applyToScene();
+        EXPECT_TRUE(aim->getMatrix().isIdentity());
+    }
+
+    TEST(JediwindWeaponAim, turnsWeaponAxisOntoBladeInBoneFrame)
+    {
+        // Weapon bone turned 90 degrees about Z: its local +Y is model -X.
+        const Matrix3x4 bone = Matrix3x4::fromOsg(osg::Matrixf::rotate(osg::PI_2f, osg::Vec3f(0, 0, 1))
+            * osg::Matrixf::translate(osg::Vec3f(5, 6, 7)));
+        for (const osg::Vec3f blade : { osg::Vec3f(0, 0, 1), osg::Vec3f(1, 0, 0), osg::Vec3f(-1, 0, 0),
+                 osg::Vec3f(0.f, 0.6f, -0.8f) })
+        {
+            const osg::Quat q = weaponAimRotation(bone, blade * 3.f); // length does not matter
+            const osg::Vec3f local = q * osg::Vec3f(0, 1, 0);
+            const osg::Vec3f model = bone.transformPoint(local) - bone.translation();
+            EXPECT_LT(angleDegrees(model, blade), 0.01) << blade.x() << " " << blade.y() << " " << blade.z();
+        }
+        EXPECT_TRUE(weaponAimRotation(bone, osg::Vec3f()).zeroRotation());
+    }
     // Combo steps hold their last frame instead of fading to native, and a
     // swing while walking drives only the upper body: legs, pelvis and root
     // keep their native pose.

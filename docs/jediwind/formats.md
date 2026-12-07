@@ -121,6 +121,12 @@ Triangles are three i32 indices. A vertex is 32 bytes: normal (3 f32), position 
 
 Retail Kyle (`models/players/kyle/model.glm`): 53 bones, 4 LODs, 82 surfaces. Across all 18 hilts and 78 character models (448396 vertices), 127 vertices in 22 character models store an exact zero normal at an ordinary position; these are authoring leftovers, not a misreading, since every other normal is unit length.
 
+
+## Hand tags (`*r_hand`, `*l_hand`)
+
+Character models carry a tag surface per hand. In every model checked (Kyle, `jedi_hf`, Reborn, Stormtrooper) the `*r_hand` tag is weighted to one GLA bone, `rhang_tag_bone` (`*l_hand`: `lhang_tag_bone`), 0.64 units from its bind position, and has the same frame. In that bone's own axes the tag triangle's edges are a = (−0.65, 1.42, 0), b = (−1.42, −0.65, 0) and normal n = (0, 0, 1.56) (lengths include the GLA's 0.64 scale).
+
+Which axis is the blade was decided by `jediwind-inspect handaxes` (console only) against named swings, whose names say where the blade is. Only n fits all of them: `BOTH_A2_T__B_` starts with the blade back over the head and ends forward and down, `BL_TR` runs from low left to high right, `TL_BR` from high left to low right, `_L__R` and `_R__L` cross sides as named, the medium stance points forward and up, the strong stance straight up (up 1.00), and the staff stance across the body (left 0.96). So **the blade is +Z of `rhang_tag_bone`**, and the animation alone (no character model) gives it.
 ## Saber definitions (`ext_data/sabers/*.sab`)
 
 Plain text, read from the user's install. `//` line and `/* */` block comments; top-level blocks `name { ... }`; inside a block each line is a key followed by its value, which may be quoted. Keys are case-insensitive. Jediwind reads:

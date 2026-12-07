@@ -79,6 +79,11 @@ namespace Jediwind::Retarget
         if (mNodes.size() != target.mNames.size())
             throw std::runtime_error("scene driver node list does not match the target skeleton");
 
+        if (const auto bone = mLibrary->mSource.find(sSourceSaberBone))
+            mSourceSaberBone = *bone;
+        if (const auto bone = target.find(sTargetWeaponBone))
+            mTargetWeaponBone = *bone;
+
         // Upper body: Bip01 Spine and everything below it in the hierarchy,
         // except the legs (a Biped skeleton hangs the thighs under the spine).
         // Without a spine bone nothing is masked.
@@ -163,6 +168,7 @@ namespace Jediwind::Retarget
                     writeLocal(*mNodes[b], target.mBindLocal[b]);
                 mHasWritten[b] = 0;
             }
+            resetWeaponAim();
             return;
         }
         for (std::size_t b = 0; b < mNodes.size(); ++b)
@@ -205,6 +211,7 @@ namespace Jediwind::Retarget
             mLastWritten[b] = readLocal(*node);
             mHasWritten[b] = 1;
         }
+        aimWeapon(source);
     }
 
     void SceneDriver::operator()(osg::Node* node, osg::NodeVisitor* nv)
@@ -216,5 +223,79 @@ namespace Jediwind::Retarget
         if (mSequence)
             if (auto* skeleton = dynamic_cast<SceneUtil::Skeleton*>(node))
                 skeleton->markBoneMatricesDirty();
+    }
+}
+
+namespace Jediwind::Retarget
+{
+    osg::Quat weaponAimRotation(const Matrix3x4& weaponBoneModel, const osg::Vec3f& bladeDirection)
+    {
+        const Matrix3x4 inverse = rotationOnly(weaponBoneModel).inverse();
+        osg::Vec3f local = inverse.transformPoint(bladeDirection) - inverse.translation();
+        if (local.normalize() == 0.f)
+            return {};
+        osg::Quat rotation;
+        rotation.makeRotate(osg::Vec3f(0, 1, 0), local);
+        return rotation;
+    }
+
+    osg::MatrixTransform* SceneDriver::findWeaponAim()
+    {
+        osg::ref_ptr<osg::MatrixTransform> cached;
+        if (mWeaponAim.lock(cached))
+            return cached.get();
+        if (mTargetWeaponBone < 0 || !mNodes[mTargetWeaponBone])
+            return nullptr;
+        // The aim node sits directly below the weapon bone, or below a
+        // translation-only offset node (SceneUtil::attach, "BoneOffset").
+        std::vector<osg::Group*> level{ mNodes[mTargetWeaponBone] };
+        for (int depth = 0; depth < 2 && !level.empty(); ++depth)
+        {
+            std::vector<osg::Group*> next;
+            for (osg::Group* group : level)
+                for (unsigned i = 0; i < group->getNumChildren(); ++i)
+                {
+                    osg::Node* child = group->getChild(i);
+                    if (child->getName() == sWeaponAimNodeName)
+                        if (auto* aim = dynamic_cast<osg::MatrixTransform*>(child))
+                        {
+                            mWeaponAim = aim;
+                            return aim;
+                        }
+                    if (osg::Group* childGroup = child->asGroup())
+                        next.push_back(childGroup);
+                }
+            level = std::move(next);
+        }
+        return nullptr;
+    }
+
+    void SceneDriver::aimWeapon(std::span<const Matrix3x4> source)
+    {
+        if (mSourceSaberBone < 0 || mTargetWeaponBone < 0)
+            return;
+        osg::MatrixTransform* aim = findWeaponAim();
+        if (!aim)
+            return;
+        const Skeleton& target = mRetargeter->getTarget();
+        Matrix3x4 weaponBone = mPose.mLocal[mTargetWeaponBone];
+        for (int parent = target.mParents[mTargetWeaponBone]; parent >= 0; parent = target.mParents[parent])
+            weaponBone = mPose.mLocal[parent] * weaponBone;
+        const Matrix3x4& saber = source[mSourceSaberBone];
+        const osg::Vec3f blade
+            = mRetargeter->toTargetDirection(saber.transformPoint(osg::Vec3f(0, 0, 1)) - saber.translation());
+        osg::Quat rotation;
+        rotation.slerp(mWeight, osg::Quat(), weaponAimRotation(weaponBone, blade));
+        aim->setMatrix(osg::Matrix::rotate(rotation));
+        mWeaponAimWritten = true;
+    }
+
+    void SceneDriver::resetWeaponAim()
+    {
+        if (!mWeaponAimWritten)
+            return;
+        if (osg::MatrixTransform* aim = findWeaponAim())
+            aim->setMatrix(osg::Matrix::identity());
+        mWeaponAimWritten = false;
     }
 }

@@ -6,6 +6,7 @@
 //   cfg  <vfs path> [substring]  animation.cfg sequences
 //   nif  <vfs path>              Morrowind NIF node hierarchy with bind transforms
 //   glm  <vfs path>              Ghoul2 mesh: surfaces, LOD0 geometry statistics, tags
+//   handaxes <glm> [tag]         which hand-tag axis is the saber blade (default *r_hand)
 //   ls   <substring>             VFS paths containing the substring
 //   dump <vfs path> [offset] [n] n bytes (default 256) as hex, u32/i32 and f32 words
 //
@@ -16,6 +17,7 @@
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
 #include <components/jediwind/ghoul2/glmfile.hpp>
+#include <components/jediwind/ghoul2/playback.hpp>
 #include <components/jediwind/installation.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/nif/data.hpp>
@@ -252,6 +254,85 @@ namespace
     }
 }
 
+namespace
+{
+    // Which axis of a character's hand tag is the saber blade. The tag triangle
+    // gives an orthonormal frame (a = first->second vertex, b = first->third
+    // made orthogonal to a, n = a x b). For each signed axis the blade
+    // direction is printed at the first and last frame of swings whose names
+    // say where the blade is (T_ top, B_ bottom, _L left, _R right), in
+    // character terms (JA characters face -Y, +X is their left).
+    int inspectHandAxes(const VFS::Manager& vfs, const std::string& path, const std::string& tagName)
+    {
+        using namespace Jediwind::Ghoul2;
+        const auto glmBytes = readAll(vfs, path);
+        const GlmFile glm = GlmFile::parse(Jediwind::BinaryView(glmBytes.data(), glmBytes.size()), path);
+        const std::string glaPath = "jediacademy/models/players/_humanoid/_humanoid.gla";
+        const auto glaBytes = readAll(vfs, glaPath);
+        const auto gla = GlaFile::parse(Jediwind::BinaryView(glaBytes.data(), glaBytes.size()), glaPath);
+        const auto cfgText = readAll(vfs, "jediacademy/models/players/_humanoid/animation.cfg");
+        const auto config = AnimationConfig::parse(std::string_view(cfgText.data(), cfgText.size()));
+
+        const int tag = glm.findSurface(tagName);
+        if (tag < 0)
+            throw std::runtime_error("no surface " + tagName);
+        const auto& surface = glm.getLods()[0].mSurfaces[tag];
+        for (int ref : surface.mBoneReferences)
+            std::cout << tagName << " bone reference " << ref << " = " << gla->getBones().at(ref).mName << "\n";
+        if (surface.mBoneReferences.size() != 1)
+            throw std::runtime_error("expected a tag weighted to one bone");
+        const int hand = surface.mBoneReferences[0];
+
+        const osg::Vec3f v0 = surface.mVertices[0].mPosition;
+        osg::Vec3f a = surface.mVertices[1].mPosition - v0;
+        a.normalize();
+        osg::Vec3f b = surface.mVertices[2].mPosition - v0;
+        b -= a * (a * b);
+        b.normalize();
+        const osg::Vec3f n = a ^ b;
+        const Matrix3x4& base = gla->getBones()[hand].mBasePose;
+        std::cout << "tag origin to bone bind position: " << (v0 - base.translation()).length() << "\n";
+        {
+            const Matrix3x4 inverse = base.inverse();
+            for (const auto& [label, axis] : { std::pair{ "a", a }, std::pair{ "b", b }, std::pair{ "n", n } })
+            {
+                const osg::Vec3f local = inverse.transformPoint(axis) - inverse.translation();
+                std::cout << "  " << label << " in bone space: " << local.x() << " " << local.y() << " " << local.z()
+                          << "\n";
+            }
+        }
+
+        auto rotate = [](const Matrix3x4& m, const osg::Vec3f& v) { return m.transformPoint(v) - m.translation(); };
+        const Matrix3x4 baseInverse = base.inverse();
+        const std::pair<const char*, osg::Vec3f> candidates[]
+            = { { "+a", a }, { "-a", -a }, { "+b", b }, { "-b", -b }, { "+n", n }, { "-n", -n } };
+        std::vector<BoneTransform> skin(gla->getBones().size());
+        std::vector<Matrix3x4> model(gla->getBones().size());
+        std::cout << std::fixed << std::setprecision(2);
+        for (const char* name : { "BOTH_STAND2", "BOTH_A2_T__B_", "BOTH_A2__L__R", "BOTH_A2__R__L", "BOTH_A2_BL_TR",
+                 "BOTH_A2_TL_BR", "BOTH_SABERSTAFF_STANCE", "BOTH_SABERFAST_STANCE", "BOTH_SABERSLOW_STANCE" })
+        {
+            const AnimationSequence* sequence = config.find(name);
+            if (!sequence)
+                continue;
+            for (int frame : { 0, sequence->mFrameCount - 1 })
+            {
+                const FrameSample sample = sampleSequence(*sequence, frame);
+                gla->sampleSkin(sample.mFrameA, sample.mFrameB, sample.mBlend, skin);
+                gla->toModelSpace(skin, model);
+                std::cout << name << (frame == 0 ? " first" : " last") << "\n";
+                for (const auto& [label, axis] : candidates)
+                {
+                    const osg::Vec3f d = rotate(model[hand], rotate(baseInverse, axis));
+                    std::cout << "    " << label << "  fwd " << std::setw(5) << -d.y() << "  left " << std::setw(5)
+                              << d.x() << "  up " << std::setw(5) << d.z() << "\n";
+                }
+            }
+        }
+        return 0;
+    }
+}
+
 int main(int argc, char** argv)
 {
     std::vector<std::string> args(argv + 1, argv + argc);
@@ -279,7 +360,7 @@ int main(int argc, char** argv)
     if (i + 1 >= args.size())
     {
         std::cerr << "usage: jediwind-inspect [--data DIR]... [--bsa FILE]... [--jedi-academy DIR] "
-                     "(gla|cfg|nif|glm|ls|dump) VFS_PATH [FILTER|OFFSET [COUNT]]\n";
+                     "(gla|cfg|nif|glm|handaxes|ls|dump) VFS_PATH [FILTER|OFFSET [COUNT]]\n";
         return 2;
     }
 
@@ -309,6 +390,8 @@ int main(int argc, char** argv)
             return inspectNif(vfs, path);
         if (command == "glm")
             return inspectGlm(vfs, path);
+        if (command == "handaxes")
+            return inspectHandAxes(vfs, path, filter.empty() ? std::string("*r_hand") : filter);
         if (command == "ls")
             return listPaths(vfs, path);
         if (command == "dump")

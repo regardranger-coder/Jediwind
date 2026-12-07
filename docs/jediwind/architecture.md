@@ -24,6 +24,7 @@ components/jediwind/
 components/vfs/pk3archive   VFS::Archive implementation over ZipFile
 apps/openmw/mwrender/jediwindanimation   shared library/retargeter cache, createDriver()
 apps/openmw/mwrender/jediwindsaber       per-actor lightsaber: ignition, hum, off-sound
+                                         (weapon aim: SceneDriver rotates `Jediwind Aim` below `Weapon Bone`)
 files/data/scripts/jediwind/sabers.lua   lightsaber item records (`I.Jediwind`)
 apps/jediwind_inspect       CLI diagnostics: GLA, GLM, cfg, NIF skeletons, VFS listing and hex dumps (console only)
 files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed to resources/vfs)
@@ -41,7 +42,7 @@ files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed
 | root `CMakeLists.txt` | `BUILD_JEDIWIND_INSPECT` |
 | `apps/components_tests/CMakeLists.txt` | Jediwind tests |
 | `apps/openmw/mwrender/animation.{hpp,cpp}` | per-actor driver, `playJediAcademy`/`stopJediAcademy`, update at the start of `runAnimation` |
-| `apps/openmw/mwrender/npcanimation.{hpp,cpp}` | records the actor's skeleton model for binding; weapon grip transform; lightsaber attach, ignition update and extinguish on sheathe |
+| `apps/openmw/mwrender/npcanimation.{hpp,cpp}` | records the actor's skeleton model for binding; weapon aim and grip transforms; lightsaber attach, ignition update and extinguish on sheathe |
 | `components/resource/scenemanager.cpp` | loads `.jwsaber` model paths through `Jediwind::Saber::loadSaberModel` |
 | `files/data/builtin.omwscripts`, `files/data/CMakeLists.txt` | `scripts/jediwind/sabers.lua` |
 | `apps/openmw/mwlua/animationbindings.cpp`, `files/lua_api/openmw/animation.lua` | Lua API |

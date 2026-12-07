@@ -441,6 +441,11 @@ namespace Jediwind::Retarget
         return transformVector(mBasis, sourceModel[b].translation() - sourceModel[a].translation());
     }
 
+    osg::Vec3f Retargeter::toTargetDirection(const osg::Vec3f& sourceDirection) const
+    {
+        return transformVector(mBasis, sourceDirection);
+    }
+
     std::vector<int> Retargeter::drivenBones() const
     {
         std::vector<int> result;

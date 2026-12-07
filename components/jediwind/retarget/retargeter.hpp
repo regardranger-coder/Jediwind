@@ -120,6 +120,8 @@ namespace Jediwind::Retarget
         /// Profile entries whose bones are missing from either skeleton.
         const std::vector<std::string>& getUnresolved() const { return mUnresolved; }
         const Skeleton& getTarget() const { return mTarget; }
+        /// A source (model-space) direction in target model coordinates.
+        osg::Vec3f toTargetDirection(const osg::Vec3f& sourceDirection) const;
 
     private:
         struct Binding
