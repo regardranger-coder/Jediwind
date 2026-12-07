@@ -201,13 +201,13 @@ Dual_1 {
         EXPECT_NEAR(hidden.getBoundingBox().zMax(), 0.f, 1e-3f);
 
         // Lit: the blade runs from the emitter (hilt z = 5) 40 JA units along
-        // Morrowind +Y, plus its pointed tip.
+        // Morrowind +Y; the soft glow reaches 2 units past the tip and 3 to each side.
         blades[0]->setNodeMask(~0u);
         osg::ComputeBoundsVisitor lit;
         model->accept(lit);
         EXPECT_GT(lit.getBoundingBox().yMax(), 45.f * sJediAcademyToMorrowind);
-        EXPECT_LT(lit.getBoundingBox().yMax(), 47.f * sJediAcademyToMorrowind);
-        EXPECT_LT(lit.getBoundingBox().xMax(), 2.f * sJediAcademyToMorrowind); // thin
+        EXPECT_LT(lit.getBoundingBox().yMax(), 48.f * sJediAcademyToMorrowind);
+        EXPECT_LT(lit.getBoundingBox().xMax(), 3.5f * sJediAcademyToMorrowind); // thin
     }
 
     TEST(JediwindSaberModel, bladeColoursAndFrame)

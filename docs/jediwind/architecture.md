@@ -90,3 +90,7 @@ A lightsaber is an ordinary Morrowind weapon record whose model is a saber model
 `MWRender::JediwindSaber` shows the blades when the saber goes into the hand: they extend over 0.15 s with the definition's on-sound, the hum loops on the actor, and sheathing plays the off-sound. A part rebuild or camera switch while the hum is playing re-attaches without a second ignition; a saber removed and not re-attached by the next frame (unequipped) goes out.
 
 Rendering notes: blades are hidden while the scene manager runs its shader pass on a new model, so `JediwindSaber` runs `SceneManager::recreateShaders` on each blade when it attaches the saber (without it the blades render black). The glow uses `SceneUtil::AutoDepth` so that its depth test follows the renderer's reversed-Z setting.
+
+Each blade is a thin white core tube plus a soft glow: three quads crossed at 60 degrees along the blade, 3 JA units to each side and reaching 2 units past the tip, drawn additively in the blade colour through a small generated texture (a Gaussian falloff across the width, fading in at the emitter and out past the tip). The texture is made in code, so no Jedi Academy effect image is read or copied. The glow is soft from every side except straight down the blade.
+
+With `OPENMW_DEBUG_LEVEL=VERBOSE` the saber logs its ignition, the time until the blades are fully extended, each sound it plays or could not play, and going out, so ignition can be checked from the log.

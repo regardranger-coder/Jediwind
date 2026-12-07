@@ -7,8 +7,8 @@
 -- remembered in the save.
 --
 -- From the Lua console (`luag`):
---     I.Jediwind.giveSaber(player, 'single_1', 'green')
---     I.Jediwind.giveSaber(player, 'dual_1', 'red')    -- double-bladed staff
+--     I.Jediwind.giveSaber(world.players[1], 'single_1', 'green')
+--     I.Jediwind.giveSaber(world.players[1], 'dual_1', 'red')    -- double-bladed staff
 
 local types = require('openmw.types')
 local world = require('openmw.world')

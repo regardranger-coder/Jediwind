@@ -57,6 +57,7 @@ namespace MWRender
         bool mSoundsEnabled = false;
         bool mDetached = false;
         float mExtent = 0.f;
+        float mIgnitionElapsed = 0.f;
     };
 }
 

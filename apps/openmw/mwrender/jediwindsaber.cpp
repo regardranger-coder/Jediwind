@@ -1,11 +1,13 @@
 #include "jediwindsaber.hpp"
 
+#include <components/debug/debuglog.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
 #include <components/resource/scenemanager.hpp>
 #include <components/vfs/pathutil.hpp>
 
 #include "../mwbase/environment.hpp"
 #include "../mwbase/soundmanager.hpp"
+#include "../mwworld/cellref.hpp"
 
 #include <algorithm>
 
@@ -13,11 +15,20 @@ namespace MWRender
 {
     namespace
     {
+        std::string describe(const MWWorld::Ptr& actor)
+        {
+            return actor.isEmpty() ? std::string("?") : actor.getCellRef().getRefId().toDebugString();
+        }
+
         void play(const MWWorld::Ptr& actor, const std::string& file, MWSound::PlayMode mode)
         {
-            if (!file.empty())
-                MWBase::Environment::get().getSoundManager()->playSound3D(
-                    actor, VFS::Path::Normalized(file), 1.f, 1.f, MWSound::Type::Sfx, mode);
+            if (file.empty())
+                return;
+            const bool playing = MWBase::Environment::get().getSoundManager()->playSound3D(
+                                     actor, VFS::Path::Normalized(file), 1.f, 1.f, MWSound::Type::Sfx, mode)
+                != nullptr;
+            Log(Debug::Verbose) << "Jediwind: saber of " << describe(actor) << (playing ? " plays " : " could not play ")
+                                << file;
         }
     }
 
@@ -68,6 +79,8 @@ namespace MWRender
             return;
         }
         setExtent(0.f);
+        mIgnitionElapsed = 0.f;
+        Log(Debug::Verbose) << "Jediwind: saber of " << describe(mActor) << " ignites (" << mBlades.size() << " blades)";
         play(mActor, mSounds.mOn, MWSound::PlayMode::Normal);
         play(mActor, mSounds.mLoop, MWSound::PlayMode::Loop);
         mHumming = mSounds.mLoop;
@@ -77,6 +90,7 @@ namespace MWRender
     {
         if (mSoundsEnabled && !mHumming.empty() && !mActor.isEmpty())
         {
+            Log(Debug::Verbose) << "Jediwind: saber of " << describe(mActor) << " goes out";
             MWBase::Environment::get().getSoundManager()->stopSound3D(mActor, VFS::Path::Normalized(mHumming));
             play(mActor, mSounds.mOff, MWSound::PlayMode::Normal);
         }
@@ -101,7 +115,11 @@ namespace MWRender
         }
         if (mBlades.empty() || mExtent >= 1.f)
             return;
+        mIgnitionElapsed += duration;
         setExtent(std::min(1.f, mExtent + duration / sIgnitionTime));
+        if (mExtent >= 1.f)
+            Log(Debug::Verbose) << "Jediwind: saber of " << describe(mActor) << " fully extended after "
+                                << mIgnitionElapsed << " s";
     }
 
     void JediwindSaber::setExtent(float extent)

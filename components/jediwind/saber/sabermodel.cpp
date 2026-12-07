@@ -6,9 +6,12 @@
 #include <osg/BlendFunc>
 #include <osg/Depth>
 #include <osg/Geometry>
+#include <osg/Image>
+#include <osg/Texture2D>
 #include <osg/Material>
 #include <osg/NodeVisitor>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -17,6 +20,8 @@ namespace Jediwind::Saber
     namespace
     {
         constexpr int sSegments = 12;
+        constexpr float sGlowHalfWidth = 3.f; // JA units on each side of the axis
+        constexpr float sGlowBeyondTip = 2.f;
 
         /// Open tube along +Z with a pointed cap at the far end.
         osg::ref_ptr<osg::Geometry> makeTube(float radius, float length, float tipLength)
@@ -48,6 +53,66 @@ namespace Jediwind::Saber
             geometry->setNormalArray(normals, osg::Array::BIND_PER_VERTEX);
             geometry->addPrimitiveSet(triangles);
             return geometry;
+        }
+
+        /// Three quads crossed at 60 degrees along +Z, `halfWidth` wide on each
+        /// side of the axis: soft from every side but straight along the blade.
+        /// U runs across a quad, V from the base (0) to the far end (1).
+        osg::ref_ptr<osg::Geometry> makeGlowQuads(float halfWidth, float length)
+        {
+            osg::ref_ptr<osg::Vec3Array> vertices = new osg::Vec3Array;
+            osg::ref_ptr<osg::Vec3Array> normals = new osg::Vec3Array;
+            osg::ref_ptr<osg::Vec2Array> texCoords = new osg::Vec2Array;
+            for (int k = 0; k < 3; ++k)
+            {
+                const float a = osg::PIf * static_cast<float>(k) / 3.f;
+                const osg::Vec3f side(std::cos(a) * halfWidth, std::sin(a) * halfWidth, 0.f);
+                const osg::Vec3f normal(-std::sin(a), std::cos(a), 0.f);
+                const osg::Vec3f top(0, 0, length);
+                for (const auto& [position, uv] : { std::pair{ -side, osg::Vec2f(0, 0) }, std::pair{ side, osg::Vec2f(1, 0) },
+                         std::pair{ side + top, osg::Vec2f(1, 1) }, std::pair{ -side + top, osg::Vec2f(0, 1) } })
+                {
+                    vertices->push_back(position);
+                    normals->push_back(normal);
+                    texCoords->push_back(uv);
+                }
+            }
+            osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry;
+            geometry->setVertexArray(vertices);
+            geometry->setNormalArray(normals, osg::Array::BIND_PER_VERTEX);
+            geometry->setTexCoordArray(0, texCoords, osg::Array::BIND_PER_VERTEX);
+            geometry->addPrimitiveSet(new osg::DrawArrays(GL_QUADS, 0, static_cast<GLsizei>(vertices->size())));
+            return geometry;
+        }
+
+        /// White with a soft alpha falloff: Gaussian across U, fading in over the
+        /// first 3% of V (the emitter) and out over the last 12% (past the tip).
+        osg::ref_ptr<osg::Texture2D> glowTexture()
+        {
+            static const osg::ref_ptr<osg::Texture2D> texture = [] {
+                constexpr int width = 32;
+                constexpr int height = 64;
+                osg::ref_ptr<osg::Image> image = new osg::Image;
+                image->allocateImage(width, height, 1, GL_RGBA, GL_UNSIGNED_BYTE);
+                for (int y = 0; y < height; ++y)
+                {
+                    const float v = (static_cast<float>(y) + 0.5f) / height;
+                    const float along = std::min({ 1.f, v / 0.03f, (1.f - v) / 0.12f });
+                    for (int x = 0; x < width; ++x)
+                    {
+                        const float u = ((static_cast<float>(x) + 0.5f) / width) * 2.f - 1.f;
+                        const float across = std::exp(-u * u * 6.f);
+                        unsigned char* pixel = image->data(x, y);
+                        pixel[0] = pixel[1] = pixel[2] = 255;
+                        pixel[3] = static_cast<unsigned char>(std::lround(255.f * across * along));
+                    }
+                }
+                osg::ref_ptr<osg::Texture2D> result = new osg::Texture2D(image);
+                result->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);
+                result->setWrap(osg::Texture::WRAP_T, osg::Texture::CLAMP_TO_EDGE);
+                return result;
+            }();
+            return texture;
         }
 
         osg::ref_ptr<osg::Material> emissive(const osg::Vec4f& color)
@@ -105,13 +170,15 @@ namespace Jediwind::Saber
         core->getOrCreateStateSet()->setAttributeAndModes(emissive(osg::Vec4f(1.f, 1.f, 1.f, 1.f)));
         blade->addChild(core);
 
-        osg::ref_ptr<osg::Geometry> glow = makeTube(1.3f, length, 1.2f);
+        osg::ref_ptr<osg::Geometry> glow = makeGlowQuads(sGlowHalfWidth, length + sGlowBeyondTip);
         glow->setName("Jediwind Blade Glow");
         osg::StateSet* glowState = glow->getOrCreateStateSet();
-        glowState->setAttributeAndModes(emissive(osg::Vec4f(color.r(), color.g(), color.b(), 0.55f)));
+        glowState->setAttributeAndModes(emissive(osg::Vec4f(color.r(), color.g(), color.b(), 1.f)));
+        glowState->setTextureAttributeAndModes(0, glowTexture());
         glowState->setAttributeAndModes(new osg::BlendFunc(GL_SRC_ALPHA, GL_ONE));
         // AutoDepth follows the renderer's reversed-Z setting; a plain osg::Depth would fail every test there.
         glowState->setAttributeAndModes(new SceneUtil::AutoDepth(osg::Depth::LEQUAL, 0.0, 1.0, false));
+        glowState->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
         glowState->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
         blade->addChild(glow);
         return blade;
