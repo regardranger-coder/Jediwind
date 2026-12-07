@@ -37,6 +37,7 @@ option(BUILD_ESSIMPORTER        "Build ESS (Morrowind save game) importer" ON)
 option(BUILD_BSATOOL            "Build BSA extractor" ON)
 option(BUILD_ESMTOOL            "Build ESM inspector" ON)
 option(BUILD_NIFTEST            "Build nif file tester" ON)
+option(BUILD_JEDIWIND_INSPECT   "Build Jediwind asset inspection tool" ON)
 option(BUILD_DOCS               "Build documentation." OFF )
 option(BUILD_WITH_CODE_COVERAGE "Enable code coverage with gconv" OFF)
 option(BUILD_COMPONENTS_TESTS   "Build components library tests" OFF)
@@ -712,6 +713,10 @@ endif()
 
 if (BUILD_NIFTEST)
     add_subdirectory(apps/niftest)
+endif()
+
+if (BUILD_JEDIWIND_INSPECT)
+    add_subdirectory(apps/jediwind_inspect)
 endif()
 
 if (BUILD_COMPONENTS_TESTS)
