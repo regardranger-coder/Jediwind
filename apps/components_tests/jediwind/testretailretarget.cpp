@@ -10,15 +10,20 @@
 #include <components/jediwind/installation.hpp>
 #include <components/jediwind/retarget/ghoul2source.hpp>
 #include <components/jediwind/retarget/nifskeleton.hpp>
+#include <components/jediwind/retarget/scenedriver.hpp>
 #include <components/nif/niffile.hpp>
 #include <components/nif/node.hpp>
+#include <components/sceneutil/skeleton.hpp>
 #include <components/vfs/bsaarchive.hpp>
 #include <components/vfs/manager.hpp>
 
 #include <gtest/gtest.h>
 
+#include <osgUtil/UpdateVisitor>
+
 #include <cmath>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <sstream>
 
@@ -208,6 +213,119 @@ namespace
         }
     }
 
+    // Position-based twist references must not flip between frames: the
+    // largest per-frame rotation of any driven bone stays in a plausible range.
+    TEST_F(JediwindRetailRetarget, drivenBonesRotateSmoothlyBetweenFrames)
+    {
+        const Skeleton source = skeletonFromGla(*sGla);
+        for (const auto& [nif, profile] : { std::pair{ "meshes/base_anim.nif", "humanoid" },
+                 std::pair{ "meshes/base_animkna.nif", "beast" } })
+        {
+            const Skeleton target = loadNifSkeleton(nif);
+            const Retargeter retargeter(loadProfile(profile), source, target);
+            GlaSampler sampler;
+            double worst = 0;
+            std::string worstWhere;
+            for (const auto& name : sSequences)
+            {
+                const auto* sequence = sConfig->find(name);
+                std::vector<Matrix3x4> previous;
+                for (int frame = 0; frame < sequence->mFrameCount; ++frame)
+                {
+                    Pose pose{ target.mBindLocal };
+                    retargeter.apply(sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, frame)), pose);
+                    std::vector<Matrix3x4> model(target.mNames.size());
+                    for (int b : target.topologicalOrder())
+                        model[b] = target.mParents[b] < 0 ? pose.mLocal[b] : model[target.mParents[b]] * pose.mLocal[b];
+                    if (!previous.empty())
+                        for (int b : retargeter.drivenBones())
+                        {
+                            double angle = 0;
+                            osg::Vec3d axis;
+                            const Matrix3x4 change = rotationOnly(model[b]) * rotationOnly(previous[b]).inverse();
+                            change.toOsg().getRotate().getRotate(angle, axis);
+                            angle = osg::RadiansToDegrees(std::min(angle, 2 * osg::PI - angle));
+                            if (angle > worst)
+                            {
+                                worst = angle;
+                                worstWhere = name + " frame " + std::to_string(frame) + " " + target.mNames[b];
+                            }
+                        }
+                    previous = std::move(model);
+                }
+            }
+            RecordProperty(std::string(nif) + " worst per-frame rotation", std::to_string(worst));
+            std::cout << "  " << nif << ": worst per-frame rotation " << worst << " deg at " << worstWhere << "\n";
+            EXPECT_LT(worst, 60.0) << nif << " " << worstWhere;
+        }
+    }
+
+    // The per-actor scene driver writes exactly the retargeted pose into an
+    // OSG node tree, does not drift when nothing resets the nodes, and
+    // restores the bind pose after fading out.
+    TEST_F(JediwindRetailRetarget, sceneDriverWritesRetargetedPoseIntoNodes)
+    {
+        const Skeleton target = loadNifSkeleton("meshes/base_anim.nif");
+        auto library = std::make_shared<AnimationLibrary>();
+        library->mGla = sGla;
+        library->mConfig = std::make_shared<const Ghoul2::AnimationConfig>(*sConfig);
+        library->mSource = skeletonFromGla(*sGla);
+        const auto retargeter = std::make_shared<const Retargeter>(loadProfile("humanoid"), library->mSource, target);
+
+        osg::ref_ptr<osg::Group> root = new osg::Group;
+        std::vector<osg::ref_ptr<osg::MatrixTransform>> nodes;
+        for (std::size_t b = 0; b < target.mNames.size(); ++b)
+        {
+            osg::ref_ptr<osg::MatrixTransform> node = new osg::MatrixTransform(target.mBindLocal[b].toOsg());
+            node->setName(target.mNames[b]);
+            const int parent = target.mParents[b];
+            (parent < 0 ? root.get() : static_cast<osg::Group*>(nodes[parent].get()))->addChild(node);
+            nodes.push_back(node);
+        }
+
+        const auto found = findSceneBones(target, *root);
+        for (std::size_t b = 0; b < found.size(); ++b)
+            ASSERT_EQ(found[b], nodes[b].get()) << target.mNames[b];
+
+        osg::ref_ptr<SceneDriver> driver = new SceneDriver(library, retargeter, found);
+        EXPECT_FALSE(driver->play("NO_SUCH_SEQUENCE"));
+        ASSERT_TRUE(driver->play("both_saberfast_stance", 1.f, true)); // case-insensitive
+        driver->advance(1.f);
+        EXPECT_FLOAT_EQ(driver->getWeight(), 1.f);
+        EXPECT_EQ(driver->getSequenceName(), "BOTH_SABERFAST_STANCE");
+        driver->applyToScene();
+
+        Ghoul2::AnimationSequence looping = *sConfig->find("BOTH_SABERFAST_STANCE");
+        looping.mLoopFrame = std::max(looping.mLoopFrame, 0);
+        Ghoul2::SequencePlayer player(looping);
+        player.advance(1.f);
+        GlaSampler sampler;
+        Pose expected{ target.mBindLocal };
+        retargeter->apply(sampler.sample(*sGla, player.current()), expected);
+
+        const auto checkNodes = [&](const Pose& pose) {
+            for (int b : retargeter->drivenBones())
+            {
+                const Matrix3x4 actual = Matrix3x4::fromOsg(osg::Matrixf(nodes[b]->getMatrix()));
+                for (std::size_t i = 0; i < 12; ++i)
+                    EXPECT_NEAR(actual.mValues[i], pose.mLocal[b].mValues[i], 1e-4f) << target.mNames[b];
+            }
+        };
+        checkNodes(expected);
+
+        // No native controller resets these nodes: applying again must not
+        // feed the previous output back in (root height would accumulate).
+        driver->applyToScene();
+        driver->applyToScene();
+        checkNodes(expected);
+
+        driver->stop();
+        driver->advance(1.f);
+        EXPECT_FALSE(driver->isActive());
+        driver->applyToScene();
+        checkNodes(Pose{ target.mBindLocal });
+    }
+
     TEST_F(JediwindRetailRetarget, attachmentNodesStayParentedToAnimatedHands)
     {
         const Skeleton source = skeletonFromGla(*sGla);
@@ -226,5 +344,56 @@ namespace
             for (std::size_t i = 0; i < 12; ++i)
                 EXPECT_FLOAT_EQ(pose.mLocal[b].mValues[i], target.mBindLocal[b].mValues[i]) << node;
         }
+    }
+}
+
+
+namespace
+{
+    // Skinned meshes request this frame's bone matrices during the update
+    // traversal, before the driver (an update callback on the skeleton root)
+    // writes its pose. The driver must invalidate them, or skinned bodies and
+    // clothes draw the native pose while rigid parts (heads) draw the new one.
+    TEST_F(JediwindRetailRetarget, sceneDriverRefreshesSkinningMatricesAfterWriting)
+    {
+        const Skeleton target = loadNifSkeleton("meshes/base_anim.nif");
+        auto library = std::make_shared<AnimationLibrary>();
+        library->mGla = sGla;
+        library->mConfig = std::make_shared<const Ghoul2::AnimationConfig>(*sConfig);
+        library->mSource = skeletonFromGla(*sGla);
+        const auto retargeter = std::make_shared<const Retargeter>(loadProfile("humanoid"), library->mSource, target);
+
+        osg::ref_ptr<SceneUtil::Skeleton> root = new SceneUtil::Skeleton;
+        std::vector<osg::ref_ptr<osg::MatrixTransform>> nodes;
+        for (std::size_t b = 0; b < target.mNames.size(); ++b)
+        {
+            osg::ref_ptr<osg::MatrixTransform> node = new osg::MatrixTransform(target.mBindLocal[b].toOsg());
+            node->setName(target.mNames[b]);
+            const int parent = target.mParents[b];
+            (parent < 0 ? static_cast<osg::Group*>(root.get()) : static_cast<osg::Group*>(nodes[parent].get()))
+                ->addChild(node);
+            nodes.push_back(node);
+        }
+        SceneUtil::Bone* spine = root->getBone("Bip01 Spine2");
+        ASSERT_NE(spine, nullptr);
+
+        osg::ref_ptr<SceneDriver> driver = new SceneDriver(library, retargeter, findSceneBones(target, *root));
+        root->addUpdateCallback(driver);
+        ASSERT_TRUE(driver->play("BOTH_SABERFAST_STANCE", 1.f, true));
+        driver->advance(1.f);
+
+        constexpr unsigned frame = 7;
+        root->updateBoneMatrices(frame); // what a skinned mesh does mid-traversal
+        const osg::Matrixf before = spine->mMatrixInSkeletonSpace;
+        osgUtil::UpdateVisitor update;
+        update.setTraversalNumber(frame);
+        root->accept(update);
+        root->updateBoneMatrices(frame); // what the cull pass does in the same frame
+
+        const osg::Matrix live = osg::computeLocalToWorld(nodes[*target.find("Bip01 Spine2")]->getParentalNodePaths(root.get()).at(0));
+        EXPECT_NE(before, spine->mMatrixInSkeletonSpace) << "the stance must move the upper spine";
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                EXPECT_NEAR(spine->mMatrixInSkeletonSpace(r, c), live(r, c), 1e-3) << r << "," << c;
     }
 }

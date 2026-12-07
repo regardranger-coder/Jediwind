@@ -15,7 +15,9 @@ components/jediwind/
   retarget/retargeter       Skeleton, Profile (text format), Retargeter (immutable binding), Pose
   retarget/ghoul2source     GLA -> Skeleton, GlaSampler (per-actor scratch buffers)
   retarget/nifskeleton      NIF NiNode tree -> Skeleton
+  retarget/scenedriver      AnimationLibrary, findSceneBones, SceneDriver (per-actor OSG update callback)
 components/vfs/pk3archive   VFS::Archive implementation over ZipFile
+apps/openmw/mwrender/jediwindanimation   shared library/retargeter cache, createDriver()
 apps/jediwind_inspect       CLI diagnostics for GLA / cfg / NIF skeletons
 files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed to resources/vfs)
 ```
@@ -31,6 +33,11 @@ files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed
 | `files/data/CMakeLists.txt` | installs the `.jwprofile` files |
 | root `CMakeLists.txt` | `BUILD_JEDIWIND_INSPECT` |
 | `apps/components_tests/CMakeLists.txt` | Jediwind tests |
+| `apps/openmw/mwrender/animation.{hpp,cpp}` | per-actor driver, `playJediAcademy`/`stopJediAcademy`, update at the start of `runAnimation` |
+| `apps/openmw/mwrender/npcanimation.cpp` | records the actor's skeleton model for binding |
+| `apps/openmw/mwlua/animationbindings.cpp`, `files/lua_api/openmw/animation.lua` | Lua API |
+| `apps/openmw/engine.cpp` | `JEDIWIND_AUTOSCREENSHOT` / `JEDIWIND_AUTOQUIT` diagnostics |
+| `components/sceneutil/skeleton.hpp` | `markBoneMatricesDirty()` so skinning sees poses written after the update traversal |
 
 ## VFS namespace
 
@@ -48,10 +55,12 @@ Archive reads are lazy. Only the central directory is read at mount time; each f
 
 `Retargeter::apply` is `const` and keeps no mutable state, so one instance can serve every actor that shares a skeleton (test `independentActorsShareOneBinding`).
 
-## Planned in-world data flow (not yet implemented)
+## In-world data flow
+
+Implemented as `SceneDriver`; selection is through Lua for now, and `CharacterController` is next.
 
 ```
-CharacterController ──selects JA sequence──▶ SequencePlayer (per actor)
+Lua / CharacterController ──selects JA sequence──▶ SequencePlayer (per actor)
                                                   │ FrameSample
                                                   ▼
              GlaFile (shared) ──▶ GlaSampler ──▶ source model-space pose
@@ -59,7 +68,7 @@ CharacterController ──selects JA sequence──▶ SequencePlayer (per actor
      native OSG skeleton (after KF controllers) ─▶ Retargeter::apply(weight, mask)
                                                   │
                                                   ▼
-                                    SceneUtil::Skeleton bone matrices
+                        bone nodes written, then Skeleton::markBoneMatricesDirty()
 ```
 
 The retargeter runs **after** Morrowind's own keyframe controllers. That way unmapped bones (tails, toes, Weapon Bone, Shield Bone, body-part attachment nodes) keep native animation, and equipment stays attached to the animated hands.

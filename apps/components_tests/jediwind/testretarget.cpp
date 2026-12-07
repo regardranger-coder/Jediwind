@@ -230,6 +230,106 @@ namespace
         EXPECT_LT(armDirection(modelOf(target, b)).z(), -0.7f);
     }
 
+    TEST(JediwindRetarget, parsesSideAndOrientMappings)
+    {
+        const Profile p = Profile::parse("profile x\naim a \"A\" b \"B\" side c d\norient e \"E\" f g h i\n");
+        ASSERT_EQ(p.mBones.size(), 2u);
+        EXPECT_EQ(p.mBones[0].mMode, MappingMode::Aim);
+        EXPECT_EQ(p.mBones[0].mSideA, "c");
+        EXPECT_EQ(p.mBones[0].mSideB, "d");
+        EXPECT_EQ(p.mBones[1].mMode, MappingMode::Orient);
+        EXPECT_EQ(p.mBones[1].mForwardFrom, "f");
+        EXPECT_EQ(p.mBones[1].mSourceAim, "g");
+        EXPECT_EQ(p.mBones[1].mSideA, "h");
+        EXPECT_EQ(p.mBones[1].mSideB, "i");
+        EXPECT_THROW(Profile::parse("profile x\naim a b c d twist e f\n"), Jediwind::FormatError);
+        EXPECT_THROW(Profile::parse("profile x\norient a b c d e\n"), Jediwind::FormatError);
+    }
+
+    // Twist taken from a source joint line: when only that line rolls about
+    // the bone axis, the target bone rolls by the same angle about its axis.
+    TEST(JediwindRetarget, sideReferenceDrivesTwistFromJointPositions)
+    {
+        Skeleton source;
+        source.mNames = { "root", "arm", "hand", "thumb", "pinky" };
+        source.mParents = { -1, 0, 1, 1, 1 };
+        // Arm along -X (source right side); knuckle line pinky -> thumb along -Y.
+        source.mBindLocal = { Matrix3x4{}, translation(0, 0, 10), translation(-10, 0, 0), translation(-10, -1, 0),
+            translation(-10, 1, 0) };
+        source.computeModelSpace();
+
+        Skeleton target;
+        target.mNames = { "Root", "Arm", "Hand" };
+        target.mParents = { -1, 0, 1 };
+        target.mBindLocal = { Matrix3x4{}, translation(0, 0, 10), translation(10, 0, 0) };
+        target.computeModelSpace();
+
+        const Retargeter r(
+            Profile::parse("profile p\nbasis-rotation-z 180\naim arm \"Arm\" hand \"Hand\" side pinky thumb\n"),
+            source, target);
+        ASSERT_TRUE(r.getUnresolved().empty());
+
+        // Roll the knuckle line 90 degrees about the arm axis: -Y becomes +Z.
+        // The bone rotations are left at bind, as in retail GLA data.
+        std::vector<Matrix3x4> animated = source.mBindModel;
+        animated[3] = translation(-10, 0, 11);
+        animated[4] = translation(-10, 0, 9);
+        Pose pose{ target.mBindLocal };
+        r.apply(animated, pose);
+        const auto model = modelOf(target, pose);
+        osg::Vec3f armDir = model[2].translation() - model[1].translation();
+        armDir.normalize();
+        expectNear(armDir, { 1, 0, 0 }); // direction unchanged
+        // After the 180 degree basis change the line went from +Y to +Z, so
+        // the arm's local Y axis (bind: +Y) must now point along +Z.
+        expectNear(rotationOnly(model[1]).transformPoint({ 0, 1, 0 }), { 0, 0, 1 });
+    }
+
+    // Orient keeps the target's own bind shape and applies only the rotation
+    // change of the position-built source frame.
+    TEST(JediwindRetarget, orientAppliesFrameChangeToTargetBindPose)
+    {
+        Skeleton source;
+        source.mNames = { "root", "head", "brow", "reye", "leye" };
+        source.mParents = { -1, 0, 1, 1, 1 };
+        source.mBindLocal = { Matrix3x4{}, translation(0, 0, 60), translation(0, -3, 3), translation(-1, -3, 2),
+            translation(1, -3, 2) };
+        source.computeModelSpace();
+
+        Skeleton target;
+        target.mNames = { "Root", "Head" };
+        target.mParents = { -1, 0 };
+        // A target head with its own bind orientation (tilted 45 degrees about X).
+        target.mBindLocal = { Matrix3x4{}, translation(0, 0, 120) * rotation({ 0, 1, 0 }, { 0, 1, 1 }) };
+        target.computeModelSpace();
+
+        const Retargeter r(
+            Profile::parse("profile p\nbasis-rotation-z 180\norient head \"Head\" head brow reye leye\n"), source,
+            target);
+        ASSERT_TRUE(r.getUnresolved().empty());
+
+        Pose same{ target.mBindLocal };
+        r.apply(source.mBindModel, same);
+        for (std::size_t i = 0; i < 12; ++i)
+            EXPECT_NEAR(same.mLocal[1].mValues[i], target.mBindLocal[1].mValues[i], 1e-4f);
+
+        // Turn the source head 90 degrees about +Z (joint positions only).
+        const Matrix3x4 turn = rotation({ 1, 0, 0 }, { 0, 1, 0 });
+        std::vector<Matrix3x4> animated = source.mBindModel;
+        for (int b = 2; b < 5; ++b)
+        {
+            const osg::Vec3f offset = source.mBindModel[b].translation() - source.mBindModel[1].translation();
+            const osg::Vec3f p = turn.transformPoint(offset) + source.mBindModel[1].translation();
+            animated[b] = translation(p.x(), p.y(), p.z());
+        }
+        Pose turned{ target.mBindLocal };
+        r.apply(animated, turned);
+        const Matrix3x4 expected = turn * rotationOnly(target.mBindModel[1]);
+        const Matrix3x4 actual = rotationOnly(modelOf(target, turned)[1]);
+        for (std::size_t i = 0; i < 12; ++i)
+            EXPECT_NEAR(actual.mValues[i], expected.mValues[i], 1e-4f);
+    }
+
     TEST(JediwindRetarget, skeletonRejectsCycles)
     {
         Skeleton s;

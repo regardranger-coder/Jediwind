@@ -1,14 +1,17 @@
 # Retargeting
 
-The Jedi Academy `_humanoid` skeleton (53 bones, faces −Y, pelvis height ≈ 35.6) drives native Morrowind Biped skeletons (faces +Y, pelvis height ≈ 76.4). Morrowind meshes, races and proportions are kept. Only joint *rotations* are transferred, so every race keeps its own limb lengths.
+The Jedi Academy `_humanoid` skeleton (53 bones, faces −Y, pelvis height ≈ 35.6) drives native Morrowind Biped skeletons (faces +Y, pelvis height ≈ 76.4). Morrowind meshes, races and proportions are kept. Only orientations are transferred, so every race keeps its own limb lengths.
 
 ## Model
 
+Retail GLA bone *rotations* do not follow the joints they carry (see [formats.md](formats.md), "Rotation finding"). The built-in profiles therefore use only source **joint positions**:
+
 - **Basis change.** Source coordinates are rotated about +Z (`basis-rotation-z 180`), so JA "forward" becomes Morrowind "forward".
-- **Aim mapping.** The target bone is turned so that the direction to its child joint matches the source direction (source joint → source aim joint), measured from source *joint positions* (see the continuity finding in [formats.md](formats.md)). Twist around the limb comes from the source bone rotation's change since bind. A rest-pose offset is computed once, from the two bind poses, so differing rest poses (A-pose vs T-pose, different finger rests) cancel out.
-- **Delta mapping.** The source bone's rotation *change* since its bind pose is applied to the target's own bind orientation. Used where shapes differ too much to aim (head, feet, beast thighs).
+- **Aim mapping.** The target bone is turned so that the direction to its child joint matches the source direction (source joint → source aim joint). Twist around the bone comes from a source **joint line** (`side A B`): the hip line for the pelvis and legs, the shoulder line for the chest, the eye line for the neck, the knuckle line (`d4_j1 → d2_j1`) for arms, hands and fingers. A rest-pose offset is computed once from the two bind poses, so differing rest poses (A-pose vs T-pose, different finger rests) cancel out.
+- **Orient mapping.** A frame is built from two source joint lines (forward `FA → FB`, side `SA → SB`). Its rotation change since bind is applied to the target's own bind orientation. Used where target shapes differ too much to aim: the head (cranium → eyebrow, eye line), feet (Jedi Academy has no toe joint; feet follow the pelvis frame) and beast thighs.
+- **Delta mapping.** Applies the source bone *rotation* change. Kept for custom sources whose rotations are reliable; not used by the built-in profiles.
 - **Limb-length compensation.** Target bones keep their native local translations, so arm and leg lengths stay racial.
-- **Root motion.** `none`, `vertical` (default: crouches, jump arcs and rolls scaled by target/source pelvis height; horizontal motion is dropped so it can't fight OpenMW's movement and collision) or `full`.
+- **Root motion.** `none`, `vertical` (default: crouches, jump arcs and rolls scaled by target/source pelvis height; horizontal motion is dropped so it can't fight OpenMW's movement and collision) or `full`. The built-in profiles put it on `Bip01 Pelvis`, leaving `Bip01` to OpenMW (movement accumulation, root yaw).
 - **Missing bones.** Profile entries whose bones are missing on either side are reported by `getUnresolved()` and skipped. Unmapped target bones keep their native transform.
 - **Blending / masks.** `apply(source, pose, weight)` blends between the native pose (0) and the retargeted pose (1). `drivenBones()` lists the bones a profile touches, for building upper-/lower-body masks.
 - **Attachments.** Weapon Bone, Shield Bone and body-part nodes are never driven. They stay parented to the animated hand, chest or head, so equipment follows (retail test `attachmentNodesStayParentedToAnimatedHands`).
@@ -17,10 +20,10 @@ The Jedi Academy `_humanoid` skeleton (53 bones, faces −Y, pelvis height ≈ 3
 
 | Skeleton | Profile | Behaviour |
 |---|---|---|
-| `base_anim.nif`, `base_anim_female.nif` (all humanoid races) | `humanoid` | spine, arms, fingers and legs aimed; head and feet delta |
-| `base_animkna.nif` (Argonian, Khajiit) | `beast` | upper body as humanoid; thighs delta only; digitigrade calves, feet, toes and tail stay native |
+| `xbase_anim.nif`, `xbase_anim_female.nif` (all humanoid races) | `humanoid` | spine, arms, fingers and legs aimed; head and feet oriented |
+| `xbase_animkna.nif` (Argonian, Khajiit) | `beast` | upper body as humanoid; thighs oriented only; digitigrade calves, feet, toes and tail stay native |
 
-Beast races are **not** forced into human proportions. The retail test asserts that Calf, Foot, Toe0 and Tail..Tail3 are bit-identical to the native pose under `BOTH_RUN1`.
+The profile is chosen by the skeleton: one with a `Bip01 Tail` bone gets `beast`. Beast races are **not** forced into human proportions. The retail test asserts that Calf, Foot, Toe0 and Tail..Tail3 are bit-identical to the native pose under `BOTH_RUN1`.
 
 ## Profile format (`*.jwprofile`)
 
@@ -29,11 +32,30 @@ Beast races are **not** forced into human proportions. The retail test asserts t
 profile NAME
 basis-rotation-z DEGREES
 root SOURCE_ROOT "Target Root" "Target Height Reference" none|vertical|full
-aim SOURCE "Target" SOURCE_AIM_CHILD "Target Aim Child"
+aim SOURCE "Target" SOURCE_AIM_CHILD "Target Aim Child" [side SA SB]
+orient SOURCE "Target" FA FB SA SB
 delta SOURCE "Target"
 ```
 
-Names containing spaces are double-quoted. A malformed line, an unknown directive or a missing `profile` line throws `FormatError` with the line number. Two mappings onto the same target bone are rejected when the profile is bound. The built-in profiles live in `files/data/jediwind/retarget/` and are installed to `resources/vfs/jediwind/retarget/`. Mods can add profiles for custom skeletons.
+Names containing spaces are double-quoted. A malformed line, an unknown directive or a missing `profile` line throws `FormatError` with the line number. Two mappings onto the same target bone are rejected when the profile is bound. The built-in profiles live in `files/data/jediwind/retarget/` and are installed to `resources/vfs/jediwind/retarget/`. Mods can add or override profiles through the VFS.
+
+## In-world playback
+
+`Animation` owns one `SceneDriver` per actor (`components/jediwind/retarget/scenedriver`). It is an update callback on the actor's `SceneUtil::Skeleton`:
+
+1. `traverse()` first, so Morrowind's keyframe, blend and head/spine rotate controllers run;
+2. the driver samples the current Jedi Academy frame, retargets it onto the native local pose and writes the driven bones (a node still holding the driver's last write is read as bind, so poses never feed back);
+3. it marks the skeleton's bone matrices dirty. Skinned meshes (bodies, shirts, pants) compute the frame's bone matrices *during* that traversal, before the write. Without this, skinned parts draw the native pose while rigid parts (heads, hands, armour) draw the new one, and heads appear to sink into the collar. Regression test: `JediwindRetailRetarget.sceneDriverRefreshesSkinningMatricesAfterWriting`.
+
+The driver fades in and out over 0.2 s. A one-shot sequence fades back to native animation when it ends. The animation library and the bound retargeters are loaded once per VFS and shared.
+
+Lua (`openmw.animation`, self scripts):
+
+```lua
+anim.playJediAcademy(self, 'BOTH_SABERFAST_STANCE', { loop = true, speed = 1 })  -- -> bool
+anim.stopJediAcademy(self)
+anim.getJediAcademySequence(actor)  -- -> name or nil
+```
 
 ## Accuracy (retail)
 
@@ -41,8 +63,12 @@ The angle between source and target limb directions is measured on every frame o
 
 | Target | Worst angle |
 |---|---|
-| male humanoid (spine, arms, legs) | 0.034° |
+| male humanoid (spine, arms, legs) | 0.040° |
 | female humanoid | 0.040° |
 | beast upper body | 0.034° |
 
+The largest rotation any driven bone makes between consecutive frames over those sequences is 51.9° (a finger in `BOTH_A2_T__B_`). The test fails above 60°, which catches twist flips.
+
 Set `JEDIWIND_DEBUG_RETARGET=1` to print every chain above 1°.
+
+Known limitation: feet follow the pelvis frame, so they tilt when the pelvis leans (about 15° in `BOTH_SABERFAST_STANCE`) instead of staying flat on the ground.

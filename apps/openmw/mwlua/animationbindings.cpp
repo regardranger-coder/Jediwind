@@ -3,6 +3,8 @@
 #include <components/lua/luastate.hpp>
 #include <components/misc/finitevalues.hpp>
 
+#include <cmath>
+
 #include "../mwbase/environment.hpp"
 #include "../mwbase/mechanicsmanager.hpp"
 #include "../mwbase/world.hpp"
@@ -227,6 +229,28 @@ namespace MWLua
             auto animation = getMutableAnimationOrThrow(object);
             animation->play(lowerGroup, priority, blendMask, autoDisable, speed, start, stop, startPoint, loops,
                 forceLoop || animation->isLoopingAnimation(lowerGroup));
+        };
+
+        // Jediwind: Jedi Academy animation retargeted onto the actor's own skeleton.
+        api["playJediAcademy"]
+            = [](const SelfObject& object, std::string_view sequence, sol::optional<sol::table> options) -> bool {
+            float speed = 1.f;
+            bool loop = false;
+            if (options)
+            {
+                speed = options->get_or("speed", 1.f);
+                loop = options->get_or("loop", false);
+            }
+            if (!std::isfinite(speed) || speed < 0.f)
+                throw std::runtime_error("playJediAcademy: speed must be a finite non-negative number");
+            return getMutableAnimationOrThrow(object)->playJediAcademy(sequence, speed, loop);
+        };
+        api["stopJediAcademy"] = [](const SelfObject& object) { getMutableAnimationOrThrow(object)->stopJediAcademy(); };
+        api["getJediAcademySequence"] = [](const LObject& object) -> sol::optional<std::string> {
+            const std::string_view sequence = getConstAnimationOrThrow(object)->getJediAcademySequence();
+            if (sequence.empty())
+                return sol::nullopt;
+            return std::string(sequence);
         };
 
         api["hasGroup"] = [](const LObject& object, std::string_view groupname) -> bool {

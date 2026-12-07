@@ -28,8 +28,10 @@ Status categories: **Implemented** (code exists), **Compiled**, **Unit-tested** 
 | GLA (`_humanoid.gla`) decoder | Unit-tested, Retail-tested (53 bones, 21376 frames) |
 | GLM header + GLM→GLA resolution | Unit-tested, Retail-tested |
 | `animation.cfg` parser and playback (loop, clamp, reverse) | Unit-tested, Retail-tested (1417 sequences) |
-| Retargeter (aim/delta, rest-pose correction, limb-length compensation, root motion, masks, blending) | Unit-tested, Retail-tested on male, female and beast skeletons (worst limb error 0.04°) |
-| Retargeting inside `CharacterController` / `NpcAnimation` | **Not started**: next objective |
+| Retargeter (position-based aim/orient, rest-pose correction, limb-length compensation, root motion, masks, blending) | Unit-tested, Retail-tested on male, female and beast skeletons (worst limb error 0.04°) |
+| In-world playback on NPC skeletons (`SceneDriver`, Lua `playJediAcademy`) | **In-world**: an armoured Dunmer guard and an Argonian hold `BOTH_SABERFAST_STANCE`, with armour, clothes and head following; the Argonian's tail and digitigrade legs stay native |
+| JA attack in-world (`BOTH_A1_T__B_`) | **In-world**, plays and loops; swing quality not yet reviewed |
+| Selection from `CharacterController` (combat state → JA sequence) | Not started: next objective |
 | GLM mesh import (saber hilts) | Not started (header only) |
 | Lightsabers, directional combat, Force powers, acrobatics | Not started |
 

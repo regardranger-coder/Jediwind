@@ -516,6 +516,7 @@ namespace MWRender
         }
 
         setObjectRoot(smodel, true, true, false);
+        mJediwindSkeletonModel = defaultSkeleton;
 
         updateParts();
 

@@ -43,6 +43,11 @@ namespace SceneUtil
         /// Request an update of bone matrices. May be a no-op if already updated in this frame.
         void updateBoneMatrices(unsigned int traversalNumber);
 
+        /// Jediwind: bones were changed after this frame's matrices were computed
+        /// (e.g. by a pose driver running after the update traversal of its
+        /// children); recompute them on the next request.
+        void markBoneMatricesDirty() { mNeedToUpdateBoneMatrices = true; }
+
         enum ActiveType
         {
             Inactive = 0,

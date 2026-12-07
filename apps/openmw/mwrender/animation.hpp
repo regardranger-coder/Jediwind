@@ -17,6 +17,8 @@
 #include <components/sceneutil/util.hpp>
 #include <components/vfs/pathutil.hpp>
 
+#include <osg/observer_ptr>
+
 #include <map>
 #include <span>
 #include <string>
@@ -43,6 +45,11 @@ namespace SceneUtil
     class LightListCallback;
     class Skeleton;
     struct LightCommon;
+}
+
+namespace Jediwind::Retarget
+{
+    class SceneDriver;
 }
 
 namespace MWRender
@@ -248,6 +255,18 @@ namespace MWRender
         bool mPlayScriptedOnly;
         bool mRequiresBoneMap;
 
+        // Jediwind: retargeted Jedi Academy animation layered over the native animation.
+        osg::ref_ptr<Jediwind::Retarget::SceneDriver> mJediwindDriver;
+        osg::observer_ptr<osg::Group> mJediwindDriverRoot;
+        /// Bind skeleton model used for retargeting; empty = actor not supported.
+        std::string mJediwindSkeletonModel;
+        std::string mJediwindSequence;
+        float mJediwindSpeed = 1.f;
+        bool mJediwindLoop = false;
+        bool mJediwindDebugChecked = false;
+        bool ensureJediwindDriver();
+        void updateJediwind(float duration);
+
         const NodeMap& getNodeMap() const;
 
         /* Sets the appropriate animations on the bone groups based on priority by finding
@@ -439,6 +458,15 @@ namespace MWRender
         float getVelocity(std::string_view groupname) const;
 
         virtual osg::Vec3f runAnimation(float duration);
+
+        /// Jediwind: plays a Jedi Academy animation.cfg sequence retargeted onto
+        /// this actor's own skeleton, blended over the native animation.
+        /// Returns false if the actor or the sequence is not supported.
+        bool playJediAcademy(std::string_view sequence, float speed = 1.f, bool loop = false);
+        /// Jediwind: fades the Jedi Academy animation out.
+        void stopJediAcademy();
+        /// Jediwind: currently playing Jedi Academy sequence, or empty.
+        std::string_view getJediAcademySequence() const;
 
         void setLoopingEnabled(std::string_view groupname, bool enabled);
 

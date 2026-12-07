@@ -141,7 +141,7 @@ add_component_dir (jediwind/ghoul2
     )
 
 add_component_dir (jediwind/retarget
-    retargeter ghoul2source nifskeleton
+    retargeter ghoul2source nifskeleton scenedriver
     )
 
 add_component_dir (resource

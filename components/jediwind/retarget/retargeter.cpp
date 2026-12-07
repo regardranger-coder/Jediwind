@@ -181,8 +181,12 @@ namespace Jediwind::Retarget
             }
             else if (t[0] == "aim" && t.size() == 5)
                 profile.mBones.push_back({ t[1], t[2], MappingMode::Aim, t[3], t[4] });
+            else if (t[0] == "aim" && t.size() == 8 && t[5] == "side")
+                profile.mBones.push_back({ t[1], t[2], MappingMode::Aim, t[3], t[4], t[6], t[7] });
             else if (t[0] == "delta" && t.size() == 3)
                 profile.mBones.push_back({ t[1], t[2], MappingMode::Delta, {}, {} });
+            else if (t[0] == "orient" && t.size() == 7)
+                profile.mBones.push_back({ t[1], t[2], MappingMode::Orient, t[4], {}, t[5], t[6], t[3] });
             else
                 fail("unrecognised directive '" + t[0] + "' with " + std::to_string(t.size() - 1) + " arguments");
         }
@@ -217,33 +221,78 @@ namespace Jediwind::Retarget
 
             const Matrix3x4 targetBindRotation = rotationOnly(mTarget.mBindModel[*t]);
             Binding binding{ *s, *t, mapping.mMode, targetBindRotation };
+            const auto unresolved = [&](const std::string& why) { mUnresolved.push_back(mapping.mSource + " " + why); };
+
+            // Optional side reference (twist / secondary axis) from source joint positions.
+            std::optional<osg::Vec3f> sideBind;
+            if (!mapping.mSideA.empty())
+            {
+                const auto a = mSource.find(mapping.mSideA);
+                const auto b = mSource.find(mapping.mSideB);
+                if (!a || !b)
+                {
+                    unresolved("side " + mapping.mSideA + " -> " + mapping.mSideB);
+                    continue;
+                }
+                binding.mSideA = *a;
+                binding.mSideB = *b;
+                sideBind = sourceDirection(mSource.mBindModel, *a, *b);
+                if (sideBind->length2() < 1e-8f)
+                {
+                    unresolved("has a zero-length side reference");
+                    continue;
+                }
+            }
+
             if (mapping.mMode == MappingMode::Aim)
             {
                 const auto sa = mSource.find(mapping.mSourceAim);
                 const auto ta = mTarget.find(mapping.mTargetAim);
                 if (!sa || !ta)
                 {
-                    mUnresolved.push_back(mapping.mSource + " aim " + mapping.mSourceAim + " / " + mapping.mTargetAim);
+                    unresolved("aim " + mapping.mSourceAim + " / " + mapping.mTargetAim);
                     continue;
                 }
-                const osg::Vec3f sourceAim = transformVector(mBasis,
-                    mSource.mBindModel[*sa].translation() - mSource.mBindModel[*s].translation());
+                const osg::Vec3f sourceAim = sourceDirection(mSource.mBindModel, *s, *sa);
                 const osg::Vec3f targetAim
                     = mTarget.mBindModel[*ta].translation() - mTarget.mBindModel[*t].translation();
                 if (sourceAim.length2() < 1e-8f || targetAim.length2() < 1e-8f)
                 {
-                    mUnresolved.push_back(mapping.mSource + " has a zero-length aim");
+                    unresolved("has a zero-length aim");
                     continue;
                 }
                 // Rest-pose alignment. The target frame follows a source frame whose
                 // X axis points at the source child joint and whose secondary axis
-                // twists with the source bone:  R_t = F_s(now) * F_t,bind^-1 * R_t,bind.
+                // is the side reference (or twists with the source bone):
+                //   R_t = F_s(now) * F_t,bind^-1 * R_t,bind.
                 // Joint *positions* drive direction because retail GLA rotations do
                 // not carry child joints (see docs/jediwind/formats.md, "continuity").
-                const Matrix3x4 sourceFrame = frameFromAim(sourceAim, forward);
-                binding.mOffset = frameFromAim(targetAim, forward).inverse() * targetBindRotation;
+                const osg::Vec3f reference = sideBind ? *sideBind : forward;
+                const Matrix3x4 sourceFrame = frameFromAim(sourceAim, reference);
+                binding.mOffset = frameFromAim(targetAim, reference).inverse() * targetBindRotation;
                 binding.mSourceAim = *sa;
                 binding.mTwistReference = osg::Vec3f(sourceFrame.at(0, 1), sourceFrame.at(1, 1), sourceFrame.at(2, 1));
+            }
+            else if (mapping.mMode == MappingMode::Orient)
+            {
+                const auto from = mSource.find(mapping.mForwardFrom);
+                const auto to = mSource.find(mapping.mSourceAim);
+                if (!from || !to || !sideBind)
+                {
+                    unresolved("orient " + mapping.mForwardFrom + " -> " + mapping.mSourceAim);
+                    continue;
+                }
+                const osg::Vec3f forwardBind = sourceDirection(mSource.mBindModel, *from, *to);
+                if (forwardBind.length2() < 1e-8f)
+                {
+                    unresolved("has a zero-length forward reference");
+                    continue;
+                }
+                // R_t = F_s(now) * F_s(bind)^-1 * R_t,bind: the rotation change of a
+                // position-built source frame, applied to the target's own bind pose.
+                binding.mForwardFrom = *from;
+                binding.mSourceAim = *to;
+                binding.mOffset = frameFromAim(forwardBind, *sideBind).inverse() * targetBindRotation;
             }
             mBindingOfTarget[*t] = static_cast<int>(mBindings.size());
             mBindings.push_back(binding);
@@ -288,20 +337,31 @@ namespace Jediwind::Retarget
             if (const int k = mBindingOfTarget[b]; k >= 0)
             {
                 const Binding& binding = mBindings[k];
-                const Matrix3x4 delta = rotationOnly(sourceModel[binding.mSource])
-                    * rotationOnly(mSource.mBindModel[binding.mSource]).inverse();
-                const Matrix3x4 deltaTarget = mBasis * delta * mBasisInverse;
-                Matrix3x4 targetModelRotation;
+                const auto rotationDelta = [&] {
+                    const Matrix3x4 delta = rotationOnly(sourceModel[binding.mSource])
+                        * rotationOnly(mSource.mBindModel[binding.mSource]).inverse();
+                    return mBasis * delta * mBasisInverse;
+                };
+                Matrix3x4 targetModelRotation = binding.mOffset;
                 if (binding.mMode == MappingMode::Aim)
                 {
-                    const osg::Vec3f aim = transformVector(mBasis,
-                        sourceModel[binding.mSourceAim].translation() - sourceModel[binding.mSource].translation());
-                    const osg::Vec3f twist = transformVector(deltaTarget, binding.mTwistReference);
-                    targetModelRotation = aim.length2() > 1e-8f ? frameFromAim(aim, twist) * binding.mOffset
-                                                                : deltaTarget * binding.mOffset;
+                    const osg::Vec3f aim = sourceDirection(sourceModel, binding.mSource, binding.mSourceAim);
+                    const osg::Vec3f twist = binding.mSideA >= 0
+                        ? sourceDirection(sourceModel, binding.mSideA, binding.mSideB)
+                        : transformVector(rotationDelta(), binding.mTwistReference);
+                    if (aim.length2() > 1e-8f)
+                        targetModelRotation = frameFromAim(aim, twist) * binding.mOffset;
+                }
+                else if (binding.mMode == MappingMode::Orient)
+                {
+                    const osg::Vec3f forwardNow
+                        = sourceDirection(sourceModel, binding.mForwardFrom, binding.mSourceAim);
+                    const osg::Vec3f sideNow = sourceDirection(sourceModel, binding.mSideA, binding.mSideB);
+                    if (forwardNow.length2() > 1e-8f)
+                        targetModelRotation = frameFromAim(forwardNow, sideNow) * binding.mOffset;
                 }
                 else
-                    targetModelRotation = deltaTarget * binding.mOffset;
+                    targetModelRotation = rotationDelta() * binding.mOffset;
                 Matrix3x4 desired = rotationOnly(parentModel).inverse() * targetModelRotation;
                 desired.at(0, 3) = local.at(0, 3);
                 desired.at(1, 3) = local.at(1, 3);
@@ -325,6 +385,11 @@ namespace Jediwind::Retarget
             pose.mLocal[b] = local;
             model[b] = parentModel * local;
         }
+    }
+
+    osg::Vec3f Retargeter::sourceDirection(std::span<const Matrix3x4> sourceModel, int a, int b) const
+    {
+        return transformVector(mBasis, sourceModel[b].translation() - sourceModel[a].translation());
     }
 
     std::vector<int> Retargeter::drivenBones() const

@@ -36,8 +36,14 @@ namespace Jediwind::Retarget
         /// alignment (bone directions match the source pose).
         Aim,
         /// Source rotation *change* since its bind pose is applied to the
-        /// target's own bind pose. Preserves non-human proportions (beast legs).
+        /// target's own bind pose. Uses decoded GLA bone rotations, which do
+        /// not follow the joints on retail data (docs/jediwind/formats.md);
+        /// kept for custom sources, not used by the built-in profiles.
         Delta,
+        /// Like Delta, but the rotation change is measured from a frame built
+        /// from source joint *positions* (forward = A->B, side = C->D).
+        /// Preserves the target's own bind shape (heads, beast thighs).
+        Orient,
     };
 
     struct BoneMapping
@@ -45,8 +51,14 @@ namespace Jediwind::Retarget
         std::string mSource;
         std::string mTarget;
         MappingMode mMode = MappingMode::Aim;
-        std::string mSourceAim; ///< Child joint defining the source bone direction (Aim mode).
-        std::string mTargetAim; ///< Child joint defining the target bone direction (Aim mode).
+        std::string mSourceAim; ///< Aim: child joint defining the source bone direction. Orient: forward end.
+        std::string mTargetAim; ///< Aim: child joint defining the target bone direction.
+        /// Optional source joints whose direction (A->B) fixes the twist about
+        /// the aim axis (Aim) or the side axis (Orient). Empty = derive twist
+        /// from the source bone rotation.
+        std::string mSideA;
+        std::string mSideB;
+        std::string mForwardFrom; ///< Orient: forward start joint.
     };
 
     enum class RootTranslation
@@ -111,8 +123,14 @@ namespace Jediwind::Retarget
             /// Aim:   R_target_model = F(now) * mOffset, F built from the source joint direction.
             Matrix3x4 mOffset;
             int mSourceAim = -1;
-            osg::Vec3f mTwistReference; ///< Aim: secondary axis of the source bind frame (target coords).
+            int mForwardFrom = -1; ///< Orient: forward = mForwardFrom -> mSourceAim.
+            int mSideA = -1;
+            int mSideB = -1;
+            osg::Vec3f mTwistReference; ///< Aim without side: secondary axis of the source bind frame (target coords).
         };
+
+        /// Source joint direction a -> b, converted to target coordinates.
+        osg::Vec3f sourceDirection(std::span<const Matrix3x4> sourceModel, int a, int b) const;
 
         Matrix3x4 mBasis; ///< Rotation-only, source -> target coordinates.
         Matrix3x4 mBasisInverse;

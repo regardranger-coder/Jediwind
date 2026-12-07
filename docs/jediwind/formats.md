@@ -41,7 +41,24 @@ Retail: `GameData/base/assets0.pk3` … `assets3.pk3` all open, and every entry 
 
 In `_humanoid.gla` the **rotation** of a bone does not carry its child joint. If you place the child at `parentModel · (childBind relative to parentBind)`, it lands a median 5.9 units away from where the file puts it, under every composition convention tried. The **positions** of the joints, however, are exact and consistent.
 
-So retargeting takes limb directions from source *joint positions*. Bone rotations are used only for twist around the limb. The regression test is `JediwindRetarget.aimFollowsSourceJointPositionsNotBoneRotation`.
+So retargeting takes limb directions from source *joint positions*. The regression test is `JediwindRetarget.aimFollowsSourceJointPositionsNotBoneRotation`.
+
+### Rotation finding
+
+The decoded bone rotations do not describe the motion of the joints either. The diagnostic `JediwindRetailRotation.boneRotationConventionAgainstJointPositions` rotates each bone's bind direction to its child joint by the bone's rotation change, under four conventions. It then compares the result with the real joint direction over `BOTH_SABERFAST_STANCE`, `BOTH_A1_T__B_` and `BOTH_RUN1`:
+
+| Bone (joint line) | Median error, best convention |
+|---|---|
+| `rhumerus` (→ `rradius`) | 22° |
+| `rradius` (→ `rhand`) | 71° |
+| `rtibia` (→ `rtalus`) | 55° |
+| `rfemurYZ` (→ `rtibia`) | 20° |
+| `cranium` (→ `ceyebrow`) | 5° |
+| `face` (eye line) | 0° (eyes are rigid children of `face`) |
+
+So the built-in profiles use joint positions only: aim directions plus joint lines for twist (`side`) and whole frames (`orient`). See [retargeting.md](retargeting.md).
+
+The hierarchy is also not anatomical: the hand and fingers are children of `rradius`; eyes, eyebrows and lips are children of `face`, itself a child of `cranium`; there are twist bones (`rhumerusX`, `rradiusX`, `lfemurX`); and `ltail`/`rtail` hang off the femurs.
 
 Retail `_humanoid.gla`: 53 bones, 21376 frames, 599570 pool entries.
 

@@ -1,0 +1,89 @@
+#ifndef OPENMW_COMPONENTS_JEDIWIND_RETARGET_SCENEDRIVER_H
+#define OPENMW_COMPONENTS_JEDIWIND_RETARGET_SCENEDRIVER_H
+
+#include "ghoul2source.hpp"
+#include "retargeter.hpp"
+
+#include <components/jediwind/ghoul2/animationconfig.hpp>
+#include <components/jediwind/ghoul2/glafile.hpp>
+#include <components/jediwind/ghoul2/playback.hpp>
+
+#include <osg/Callback>
+#include <osg/MatrixTransform>
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace Jediwind::Retarget
+{
+    /// Immutable Jedi Academy animation library shared by every actor.
+    struct AnimationLibrary
+    {
+        std::shared_ptr<const Ghoul2::GlaFile> mGla;
+        std::shared_ptr<const Ghoul2::AnimationConfig> mConfig;
+        Skeleton mSource; ///< Bind skeleton of mGla.
+    };
+
+    /// Finds, for every bone of `skeleton`, the scene node with the same name
+    /// (case-insensitive) below `root`. Bones without a node map to nullptr.
+    std::vector<osg::MatrixTransform*> findSceneBones(const Skeleton& skeleton, osg::Node& root);
+
+    /// Per-actor driver. Installed as an update callback on the actor's
+    /// skeleton root, it lets the native (Morrowind) controllers run first and
+    /// then overwrites the driven bones with the retargeted Jedi Academy pose.
+    ///
+    /// The library and retargeter are shared and immutable; everything in
+    /// this object belongs to one actor.
+    class SceneDriver : public osg::NodeCallback
+    {
+    public:
+        SceneDriver(std::shared_ptr<const AnimationLibrary> library, std::shared_ptr<const Retargeter> retargeter,
+            std::vector<osg::MatrixTransform*> nodes);
+
+        /// Starts a sequence from animation.cfg. `loop` forces looping even
+        /// when the sequence does not loop by itself. Returns false when the
+        /// sequence does not exist.
+        bool play(std::string_view sequence, float speed = 1.f, bool loop = false);
+        /// Fades back to the native animation.
+        void stop();
+        /// Advances playback and the blend weight by `seconds` of game time.
+        void advance(float seconds);
+
+        /// True while the driver still affects the pose (playing or fading out).
+        bool isActive() const { return mWeight > 0.f || mTargetWeight > 0.f; }
+        bool isPlaying() const { return mTargetWeight > 0.f; }
+        std::string_view getSequenceName() const;
+        float getWeight() const { return mWeight; }
+        void setFadeSeconds(float seconds) { mFadeSeconds = seconds; }
+
+        /// Writes the current retargeted pose into the scene nodes. Called by
+        /// the update callback after the native controllers; public for tests.
+        void applyToScene();
+
+        void operator()(osg::Node* node, osg::NodeVisitor* nv) override;
+
+    private:
+        std::shared_ptr<const AnimationLibrary> mLibrary;
+        std::shared_ptr<const Retargeter> mRetargeter;
+        std::vector<osg::MatrixTransform*> mNodes; ///< Indexed by target bone; owned by the scene graph.
+        std::vector<int> mDriven;
+
+        std::unique_ptr<Ghoul2::AnimationSequence> mSequence; ///< Stable address for mPlayer.
+        Ghoul2::SequencePlayer mPlayer;
+        GlaSampler mSampler;
+        Pose mPose;
+        /// What this driver wrote last frame. A node still holding exactly
+        /// this value was not reset by a native controller, so its native
+        /// pose is taken from the bind pose instead (no feedback/drift).
+        std::vector<Matrix3x4> mLastWritten;
+        std::vector<char> mHasWritten;
+
+        float mWeight = 0.f;
+        float mTargetWeight = 0.f;
+        float mFadeSeconds = 0.2f;
+    };
+}
+
+#endif

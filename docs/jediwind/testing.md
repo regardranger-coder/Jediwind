@@ -38,15 +38,15 @@ Retail tests run only when these variables are set; otherwise they are skipped:
 | `JediwindPk3Archive.*` | VFS namespace isolation, priority, install resolution, corrupt-archive skipping |
 | `JediwindGla.*`, `JediwindGlm.*` | synthetic GLA/GLM decode and malformed-file rejection |
 | `JediwindAnimationConfig.*` | parsing, validation, loop/clamp/reverse playback |
-| `JediwindRetarget.*` | synthetic retargeting, including the joint-position regression |
+| `JediwindRetarget.*` | synthetic retargeting, including the joint-position regression and `side`/`orient` mappings |
 | `JediwindRetail.*` | retail PK3/GLA/cfg/GLM checks |
-| `JediwindRetailRetarget.*` | retail JA animation on retail Morrowind skeletons |
+| `JediwindRetailRetarget.*` | retail JA animation on retail Morrowind skeletons, frame-to-frame smoothness, `SceneDriver` writes, no feedback drift, fade-out, skinning refresh |
+| `JediwindRetailRotation.*` | diagnostic only (prints, never fails): GLA bone rotations against joint motion |
 
 Last results (2026-12-07):
 
-- components-tests: 1446/1447. The one failure is pre-existing upstream (`DetourNavigatorAsyncNavMeshUpdaterTest.should_stop_writing_to_db_when_size_limit_is_reached`, which also fails on the unmodified 0.51.0 baseline).
-- openmw-tests: 490/490.
-- All 52 Jediwind tests pass with retail data.
+- All 59 Jediwind tests pass with retail data.
+- Full components-tests and openmw-tests runs were not repeated for this milestone. Last full run: components-tests 1446/1447, where the one failure is pre-existing upstream (`DetourNavigatorAsyncNavMeshUpdaterTest.should_stop_writing_to_db_when_size_limit_is_reached`, which also fails on the unmodified 0.51.0 baseline); openmw-tests 490/490.
 
 ## Runtime smoke test (isolated)
 
@@ -66,3 +66,24 @@ J:\b\openmw.exe --replace=config --config=J:\smoke\cfg --skip-menu --new-game
 ```
 
 Expected in `J:\smoke\cfg\openmw.log`: four `Mounted Jedi Academy archive ...assets0-3.pk3 under 'jediacademy/'` lines, then `Starting a new game` and `Loading cell Imperial Prison Ship`. Verified 2026-12-07. A file snapshot before and after showed the user's config folder unchanged.
+
+## In-world animation check (isolated, unattended)
+
+The engine reads three diagnostic environment variables:
+
+| Variable | Effect |
+|---|---|
+| `JEDIWIND_DEBUG_SEQUENCE=NAME` | every supported actor loops that JA sequence |
+| `JEDIWIND_AUTOSCREENSHOT=7,7.5` | screenshots N seconds after the game starts running |
+| `JEDIWIND_AUTOQUIT=8` | quits N seconds after the game starts running |
+
+The harness is outside the repository, in `J:\smoke`:
+- `mod/jwtest.omwscripts` is added to the smoke `openmw.cfg` with `data="J:\smoke\mod"` and `content=jwtest.omwscripts`. Its player script holds a static camera in front of the target actor; its NPC script calls `playJediAcademy` on the target and can stop it after a delay.
+- `run-scene.ps1` writes the per-run Lua config and a console script, then starts the game with `--skip-menu --start CELL --script-run`. The console script runs `tai`, sets midday and places the NPC with `PlaceAtPC`. Afterwards it copies the screenshots and the log to `J:\smoke\shots`.
+
+```powershell
+& J:\smoke\run-scene.ps1 -Start Balmora -Target 'redoran guard male' -Seq BOTH_SABERFAST_STANCE -Tag dunmer
+& J:\smoke\run-scene.ps1 -Start Balmora -Target 'skeetul' -Seq BOTH_SABERFAST_STANCE -Tag argonian -ViewYaw 1.5708 -Distance 260
+```
+
+Expected log lines: `Jediwind: bound profile 'humanoid' to meshes/xbase_anim.nif (27 driven bones, 0 unresolved)` (`'beast'`, `xbase_animkna.nif`, 23 bones for the Argonian) and `jwtest: playJediAcademy ... -> true`. Verified 2026-12-07: the Dunmer and the Argonian hold the stance, with the face, helmet, armour and clothes aligned.

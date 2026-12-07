@@ -1,6 +1,7 @@
 #include "animation.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <iomanip>
 #include <limits>
 
@@ -61,6 +62,7 @@
 #include "../mwmechanics/weapontype.hpp"
 
 #include "actorutil.hpp"
+#include "jediwindanimation.hpp"
 #include "rotatecontroller.hpp"
 #include "util.hpp"
 #include "vismask.hpp"
@@ -1337,8 +1339,78 @@ namespace MWRender
         position += off - osg::componentMultiply(mAccumCtrl->getTranslation(oldtime), mAccumulate);
     }
 
+    bool Animation::ensureJediwindDriver()
+    {
+        if (!mObjectRoot || mJediwindSkeletonModel.empty())
+            return false;
+        if (mJediwindDriver && mJediwindDriverRoot.get() == mObjectRoot.get())
+            return true;
+        // First use, or the object root was rebuilt (race/view change).
+        if (mJediwindDriver)
+        {
+            osg::ref_ptr<osg::Group> oldRoot;
+            if (mJediwindDriverRoot.lock(oldRoot))
+                oldRoot->removeUpdateCallback(mJediwindDriver);
+        }
+        mJediwindDriver = Jediwind::createDriver(*mResourceSystem, mJediwindSkeletonModel, *mObjectRoot);
+        mJediwindDriverRoot = mObjectRoot;
+        if (!mJediwindDriver)
+            return false;
+        mObjectRoot->addUpdateCallback(mJediwindDriver);
+        return true;
+    }
+
+    bool Animation::playJediAcademy(std::string_view sequence, float speed, bool loop)
+    {
+        if (!ensureJediwindDriver())
+            return false;
+        if (!mJediwindDriver->play(sequence, speed, loop))
+            return false;
+        mJediwindSequence = sequence;
+        mJediwindSpeed = speed;
+        mJediwindLoop = loop;
+        return true;
+    }
+
+    void Animation::stopJediAcademy()
+    {
+        mJediwindSequence.clear();
+        if (mJediwindDriver)
+            mJediwindDriver->stop();
+    }
+
+    std::string_view Animation::getJediAcademySequence() const
+    {
+        return mJediwindDriver ? mJediwindDriver->getSequenceName() : std::string_view();
+    }
+
+    void Animation::updateJediwind(float duration)
+    {
+        if (!mJediwindDebugChecked)
+        {
+            mJediwindDebugChecked = true;
+            // Diagnostic: play one looping sequence on every supported actor.
+            if (const char* debug = std::getenv("JEDIWIND_DEBUG_SEQUENCE"); debug && *debug
+                && !mJediwindSkeletonModel.empty())
+                playJediAcademy(debug, 1.f, true);
+        }
+        if (!mJediwindDriver)
+            return;
+        if (mJediwindDriverRoot.get() != mObjectRoot.get())
+        {
+            // The skeleton was rebuilt: rebind and resume the same sequence.
+            const std::string sequence = mJediwindSequence;
+            if (sequence.empty() || !playJediAcademy(sequence, mJediwindSpeed, mJediwindLoop))
+                return;
+        }
+        mJediwindDriver->advance(duration);
+        if (!mJediwindDriver->isPlaying())
+            mJediwindSequence.clear();
+    }
+
     osg::Vec3f Animation::runAnimation(float duration)
     {
+        updateJediwind(duration);
         osg::Vec3f movement(0.f, 0.f, 0.f);
         AnimStateMap::iterator stateiter = mStates.begin();
         while (stateiter != mStates.end())

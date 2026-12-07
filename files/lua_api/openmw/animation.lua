@@ -197,6 +197,29 @@
 --   * `forceLoop` - a boolean, to set if the animation should loop even if it's not a looping animation (default: false)
 
 ---
+-- Jediwind: play a Jedi Academy animation.cfg sequence (e.g. `BOTH_SABERFAST_STANCE`), retargeted onto the actor's own
+-- skeleton and blended over its native animation. Requires `jedi-academy=` in openmw.cfg. Can only be used on self.
+-- @function [parent=#animation] playJediAcademy
+-- @param openmw.core#GameObject actor
+-- @param #string sequence Sequence name from Jedi Academy's _humanoid/animation.cfg (case-insensitive)
+-- @param #table options Optional. Can contain:
+--
+--   * `speed` - a floating point number >= 0 (default: 1)
+--   * `loop` - loop even if the sequence does not loop by itself (default: false)
+-- @return #boolean false if the actor or the sequence is not supported
+
+---
+-- Jediwind: fade the Jedi Academy animation out and return to the native animation. Can only be used on self.
+-- @function [parent=#animation] stopJediAcademy
+-- @param openmw.core#GameObject actor
+
+---
+-- Jediwind: name of the Jedi Academy sequence currently playing, or nil.
+-- @function [parent=#animation] getJediAcademySequence
+-- @param openmw.core#GameObject actor
+-- @return #string
+
+---
 -- Check if the actor's animation has the given animation group or not.
 -- @function [parent=#animation] hasGroup
 -- @param openmw.core#GameObject actor

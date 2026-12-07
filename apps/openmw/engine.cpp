@@ -1,6 +1,9 @@
 #include "engine.hpp"
 
 #include <cerrno>
+#include <cstdlib>
+#include <string>
+#include <vector>
 #include <chrono>
 #include <future>
 #include <system_error>
@@ -308,6 +311,43 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
         {
             ScopedProfile<UserStatsType::Gui> profile(frameStart, frameNumber, *timer, *stats);
             mWindowManager->update(frametime);
+        }
+
+        // Jediwind diagnostics for unattended runtime tests:
+        //   JEDIWIND_AUTOSCREENSHOT="5,8.5"  screenshots N seconds after the game is running
+        //   JEDIWIND_AUTOQUIT="12"           quit N seconds after the game is running
+        if (mStateManager->getState() == MWBase::StateManager::State_Running)
+        {
+            static const std::vector<float> shots = [] {
+                std::vector<float> result;
+                if (const char* env = std::getenv("JEDIWIND_AUTOSCREENSHOT"))
+                    for (std::string_view rest = env; !rest.empty();)
+                    {
+                        const auto comma = rest.find(',');
+                        result.push_back(std::stof(std::string(rest.substr(0, comma))));
+                        rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+                    }
+                return result;
+            }();
+            static const float quitAfter = [] {
+                const char* env = std::getenv("JEDIWIND_AUTOQUIT");
+                return env ? std::stof(env) : -1.f;
+            }();
+            static float running = 0.f;
+            static std::size_t nextShot = 0;
+            running += frametime;
+            if (nextShot < shots.size() && running >= shots[nextShot])
+            {
+                ++nextShot;
+                Log(Debug::Info) << "Jediwind: automatic screenshot at " << running << " s";
+                mScreenCaptureHandler->setFramesToCapture(1);
+                mScreenCaptureHandler->captureNextFrame(*mViewer);
+            }
+            if (quitAfter >= 0.f && running >= quitAfter && !mStateManager->hasQuitRequest())
+            {
+                Log(Debug::Info) << "Jediwind: automatic quit at " << running << " s";
+                mStateManager->requestQuit();
+            }
         }
     }
     catch (const std::exception& e)
