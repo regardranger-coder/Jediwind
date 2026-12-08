@@ -107,6 +107,11 @@ namespace Jediwind::Retarget
                 == mLastWritten[*index].mValues;
         }
         void setFadeSeconds(float seconds) { mFadeSeconds = seconds; }
+        /// Time over which a new sequence blends in from the pose the previous one
+        /// left (0: switch at once).
+        void setCrossFadeSeconds(float seconds) { mCrossFadeSeconds = seconds; }
+        /// Eased blend factor (0..1) for a linear fade progress: slow out, slow in.
+        static float easeFade(float progress);
 
         /// Writes the current retargeted pose into the scene nodes. Called by
         /// the update callback after the native controllers; public for tests.
@@ -133,6 +138,10 @@ namespace Jediwind::Retarget
         float mWeight = 0.f;
         float mTargetWeight = 0.f;
         float mFadeSeconds = 0.2f;
+        float mCrossFadeSeconds = 0.12f;
+        float mCrossFade = 1.f; ///< progress from the previous sequence's pose to the new one
+        std::vector<Matrix3x4> mCrossFrom; ///< the pose written when the new sequence started
+        std::vector<char> mHasCrossFrom;
         bool mHold = false;
         std::vector<char> mLowerBody; ///< Indexed by target bone.
         std::vector<float> mBoneWeights; ///< Scratch for masked applies.

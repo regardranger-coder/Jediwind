@@ -1019,6 +1019,12 @@ namespace MWRender
         mEffectManager->addJediwindEffect(effect, worldPosition);
     }
 
+    void RenderingManager::spawnJediwindLightning(
+        const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life)
+    {
+        mEffectManager->addJediwindLightning(from, to, shape, life);
+    }
+
     void RenderingManager::removeEffect(std::string_view effectId)
     {
         mEffectManager->removeEffect(effectId);

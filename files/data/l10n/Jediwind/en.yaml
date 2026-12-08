@@ -72,3 +72,10 @@ JediwindForceRage_description: |
 JediwindForceSaberthrow_name: "Saber Throw"
 JediwindForceSaberthrow_description: |
     Throws your saber at whoever is ahead; it comes back to your hand. Needs a drawn saber. Costs 20 Force.
+MenuReturn: "RESUME"
+MenuNewGame: "NEW GAME"
+MenuSaveGame: "SAVE GAME"
+MenuLoadGame: "LOAD GAME"
+MenuOptions: "OPTIONS"
+MenuCredits: "CREDITS"
+MenuExitGame: "QUIT"

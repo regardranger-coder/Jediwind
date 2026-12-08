@@ -5,6 +5,9 @@
 
 #include <osg/ref_ptr>
 
+#include <functional>
+#include <string_view>
+
 namespace osg
 {
     class Image;
@@ -36,6 +39,12 @@ namespace MyGUIPlatform
         int mHeight;
 
     public:
+        /// Replaces an image as a texture file is loaded (Jediwind's interface theme). Gets the
+        /// normalized path and the loaded image; returns the replacement, or null to keep it.
+        using ImageFilter
+            = std::function<osg::ref_ptr<osg::Image>(std::string_view path, const osg::Image& original)>;
+        static void setImageFilter(ImageFilter filter);
+
         OSGTexture(const std::string& name, Resource::ImageManager* imageManager);
         OSGTexture(osg::Texture2D* texture, osg::StateSet* injectState = nullptr);
         ~OSGTexture() override;

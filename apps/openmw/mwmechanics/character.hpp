@@ -258,6 +258,13 @@ namespace MWMechanics
         bool mJediwindLocked{ false }; ///< in a saber lock (MWMechanics::Actors drives the pose)
         bool mJediwindBreaking{ false }; ///< a lock break is playing
         bool mJediwindAttackHeld{ false }; ///< last frame's attack flag, for counting presses
+        /// Jedi Academy swings: the Jediwind step saw this wind-up, so Morrowind may release it
+        /// at once (no charging).
+        bool mJediwindWindUpSeen{ false };
+        /// The Jedi Academy swing ended: end Morrowind's attack too (no follow-through), so a
+        /// held attack chains straight into the next swing.
+        bool mJediwindEndNativeAttack{ false };
+        float mJediwindSinceRelease{ 100.f }; ///< seconds since the last swing was released
         unsigned mJediwindAttackPresses{ 0 }; ///< attack presses since the lock last asked
         Jediwind::Combat::SpecialMove mJediwindSpecial{ Jediwind::Combat::SpecialMove::None }; ///< playing
         float mJediwindSpecialTime{ 0.f }; ///< seconds since the special move began
@@ -351,6 +358,9 @@ namespace MWMechanics
         void releaseJediwindForcePower(Jediwind::Combat::ForcePower power);
         /// A held power, each frame: Force, damage, effects; false once over.
         bool updateJediwindChannel(float duration, bool interrupted);
+        /// Force lightning: bolts from the casting hand(s) to `targets`, or into the air ahead.
+        void spawnJediwindLightningBolts(
+            const std::vector<osg::Vec3f>& targets, int level, float reach, float coneCos);
         /// The thrown saber, each frame; false once it is back.
         bool updateJediwindSaberThrow(float duration, bool interrupted);
         void endJediwindSaberThrow();

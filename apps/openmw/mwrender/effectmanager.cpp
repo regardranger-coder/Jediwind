@@ -8,6 +8,7 @@
 #include <components/sceneutil/controller.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
+#include <components/jediwind/effects/lightningbolt.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
 
 #include "animation.hpp"
@@ -94,6 +95,18 @@ namespace MWRender
         mJediwindEffects.push_back(std::move(playing));
     }
 
+    void EffectManager::addJediwindLightning(
+        const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life)
+    {
+        auto bolt = std::make_unique<Jediwind::Effects::LightningBolt>(
+            Jediwind::Effects::makeLightningBolt(from, to, shape, ++mJediwindEffectSeed), life);
+        bolt->getNode()->setNodeMask(Mask_Effect);
+        // Built in code, so it has not been through the scene manager's shader pass.
+        mResourceSystem->getSceneManager()->recreateShaders(bolt->getNode());
+        mParentNode->addChild(bolt->getNode());
+        mJediwindBolts.push_back(std::move(bolt));
+    }
+
     void EffectManager::removeEffect(std::string_view effectId)
     {
         mEffects.erase(std::remove_if(mEffects.begin(), mEffects.end(),
@@ -141,6 +154,15 @@ namespace MWRender
                                        return true;
                                    }),
             mJediwindEffects.end());
+
+        mJediwindBolts.erase(std::remove_if(mJediwindBolts.begin(), mJediwindBolts.end(),
+                                 [dt, this](std::unique_ptr<Jediwind::Effects::LightningBolt>& bolt) {
+                                     if (bolt->update(dt))
+                                         return false;
+                                     mParentNode->removeChild(bolt->getNode());
+                                     return true;
+                                 }),
+            mJediwindBolts.end());
     }
 
     void EffectManager::clear()
@@ -153,6 +175,9 @@ namespace MWRender
         for (const auto& effect : mJediwindEffects)
             mParentNode->removeChild(effect.mTransform);
         mJediwindEffects.clear();
+        for (const auto& bolt : mJediwindBolts)
+            mParentNode->removeChild(bolt->getNode());
+        mJediwindBolts.clear();
     }
 
 }

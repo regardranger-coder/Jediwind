@@ -103,6 +103,10 @@ namespace Jediwind::Combat
 
         Phase getPhase() const { return mPhase; }
         SaberStyle getStyle() const { return mStyle; }
+        /// A swing that ends now may chain straight into another (the style's
+        /// chain limit is not reached yet).
+        bool canChain() const;
+
         /// Swings in the current chain (0 at the ready pose).
         unsigned getChainLength() const { return mChainLength; }
         /// The swing wound up or played last.

@@ -122,4 +122,9 @@ namespace Jediwind::Combat
     {
         return move == SpecialMove::Kata ? 0.4f : std::numeric_limits<float>::infinity();
     }
+
+    float specialFirstHitDelay(SpecialMove move)
+    {
+        return move == SpecialMove::Kata ? 0.25f : 0.f;
+    }
 }

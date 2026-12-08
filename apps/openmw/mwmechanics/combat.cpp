@@ -4,6 +4,7 @@
 #include <array>
 
 #include <components/debug/debuglog.hpp>
+#include <components/jediwind/combat/guard.hpp>
 #include <components/jediwind/combat/saberchain.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
@@ -233,13 +234,27 @@ namespace MWMechanics
             + 0.1f * attackerStats.getAttribute(ESM::Attribute::Luck).getModified();
         attackerTerm *= attackerStats.getFatigueTerm();
 
-        const int chance = std::clamp(static_cast<int>(defenderTerm - attackerTerm),
-            gmst.find("iBlockMinChance")->mValue.getInteger(), gmst.find("iBlockMaxChance")->mValue.getInteger());
+        // Jedi Academy-style duelling: the defender reads the attacker's openings. A repeated
+        // opening is parried more often, a switch of sides slips past the guard; heavy styles
+        // are harder to stop. Skill still counts, at half Morrowind's weight.
+        const JediwindCombatState& attackerSwing = attackerStats.getJediwindCombat();
+        const auto swingFrom = static_cast<Jediwind::Combat::Quadrant>(
+            attackerSwing.mSwingFrom >= 0 ? attackerSwing.mSwingFrom : 0);
+        const std::optional<Jediwind::Combat::Quadrant> previousFrom = attackerSwing.mPreviousSwingFrom >= 0
+            ? std::optional(static_cast<Jediwind::Combat::Quadrant>(attackerSwing.mPreviousSwingFrom))
+            : std::nullopt;
+        const int read = attackerSwing.mSwingFrom >= 0 ? Jediwind::Combat::guardRead(previousFrom, swingFrom) : 0;
+        Jediwind::Combat::SaberStyle attackerStyle = Jediwind::Combat::SaberStyle::None;
+        if (!weapon.isEmpty() && weapon.getType() == ESM::Weapon::sRecordId)
+            attackerStyle = Jediwind::Combat::styleForWeaponType(weapon.get<ESM::Weapon>()->mBase->mData.mType);
+        const int style = Jediwind::Combat::styleParryModifier(attackerStyle);
+        const int chance = Jediwind::Combat::saberParryChance(defenderTerm, attackerTerm, read, style);
         auto& prng = MWBase::Environment::get().getWorld()->getPrng();
         const bool parried = Misc::Rng::roll0to99(prng) < chance;
         Log(Debug::Verbose) << "Jediwind: " << defender.getCellRef().getRefId().toDebugString()
                             << (parried ? " parries " : " fails to parry ")
-                            << attacker.getCellRef().getRefId().toDebugString() << " (" << chance << "%)";
+                            << attacker.getCellRef().getRefId().toDebugString() << " (" << chance << "%, read "
+                            << read << ", style " << style << ")";
         if (!parried)
             return false;
 

@@ -31,6 +31,7 @@ namespace MWMechanics
     struct JediwindCombatState
     {
         int mSwingFrom = -1; ///< Jediwind::Combat::Quadrant where the current swing started, -1 none
+        int mPreviousSwingFrom = -1; ///< where the swing before it started, if recent enough to read; -1 none
         int mParriedFrom = -1; ///< this actor parried a swing from that quadrant (attacker's frame), -1 none
         bool mBounced = false; ///< this actor's swing was parried
         bool mBladeHit = false; ///< this actor's hit being applied came from blade contact (skips the reach check)

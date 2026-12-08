@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <thread>
 
+#include <osg/Image>
 #include <osgViewer/Viewer>
 
 #include <MyGUI_ClipboardManager.h>
@@ -40,6 +41,8 @@
 #include <components/myguiplatform/additivelayer.hpp>
 #include <components/myguiplatform/myguiplatform.hpp>
 #include <components/myguiplatform/myguirendermanager.hpp>
+#include <components/myguiplatform/myguitexture.hpp>
+#include <components/jediwind/ui/theme.hpp>
 #include <components/myguiplatform/scalinglayer.hpp>
 
 #include <components/vfs/manager.hpp>
@@ -213,6 +216,24 @@ namespace MWGui
         constexpr VFS::Path::NormalizedView resourcePath("mygui");
         mGuiPlatform = std::make_unique<MyGUIPlatform::Platform>(viewer, guiRoot, resourceSystem->getImageManager(),
             resourceSystem->getVFS(), mScalingFactor, resourcePath, logpath / "MyGUI.log");
+
+        // Jediwind's interface theme: draw its own frames, bars and backdrops in place of the
+        // matching Morrowind textures, at their size so the skins still line up.
+        if (Settings::jediwind().mInterfaceTheme)
+            MyGUIPlatform::OSGTexture::setImageFilter(
+                [](std::string_view path, const osg::Image& original) -> osg::ref_ptr<osg::Image> {
+                    const std::optional<Jediwind::Ui::ThemeImage> drawn = Jediwind::Ui::drawThemeTexture(
+                        Jediwind::Ui::classifyThemeTexture(path), original.s(), original.t());
+                    if (!drawn)
+                        return nullptr;
+                    osg::ref_ptr<osg::Image> image = new osg::Image;
+                    image->allocateImage(drawn->mWidth, drawn->mHeight, 1, GL_RGBA, GL_UNSIGNED_BYTE);
+                    std::copy(drawn->mPixels.begin(), drawn->mPixels.end(), image->data());
+                    image->setOrigin(original.getOrigin());
+                    return image;
+                });
+        else
+            MyGUIPlatform::OSGTexture::setImageFilter(nullptr);
 
         mGui = std::make_unique<MyGUI::Gui>();
         mGui->initialise({});

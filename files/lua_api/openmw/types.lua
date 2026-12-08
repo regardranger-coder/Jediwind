@@ -48,6 +48,33 @@
 -- @return #boolean
 
 ---
+-- Jediwind: the actor's Force pool, as two numbers: the current Force and its maximum.
+-- @function [parent=#Actor] getJediwindForce
+-- @param openmw.core#GameObject actor
+-- @return #number, #number
+
+---
+-- Jediwind: set the actor's current Force (values below 0 become 0). Can only be used on self.
+-- @function [parent=#Actor] setJediwindForce
+-- @param openmw.core#GameObject actor
+-- @param #number value A finite number
+
+---
+-- Jediwind: ask the actor to use a Force power on its next update, as if its key were pressed.
+-- Using a held power (grip, lightning, drain) again lets go. Can only be used on self.
+-- @function [parent=#Actor] useJediwindForcePower
+-- @param openmw.core#GameObject actor
+-- @param #string name One of `push`, `pull`, `jump`, `heal`, `speed`, `sense`, `mindtrick`, `protect`,
+-- `absorb`, `grip`, `lightning`, `drain`, `rage`, `saberthrow`; an unknown name is an error
+
+---
+-- Jediwind: the actor's level (0-3) in a Force power, from its Mysticism; 0 means it does not know the power.
+-- @function [parent=#Actor] getJediwindForcePowerLevel
+-- @param openmw.core#GameObject actor
+-- @param #string name A power name, as for @{#Actor.useJediwindForcePower}
+-- @return #number
+
+---
 -- Agent bounds to be used for pathfinding functions.
 -- @function [parent=#Actor] getPathfindingAgentBounds
 -- @param openmw.core#GameObject actor

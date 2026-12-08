@@ -1357,6 +1357,7 @@ namespace MWRender
         if (!mJediwindDriver)
             return false;
         mJediwindDriver->setFadeSeconds(Settings::jediwind().mBlendTime);
+        mJediwindDriver->setCrossFadeSeconds(Settings::jediwind().mSequenceBlendTime);
         mObjectRoot->addUpdateCallback(mJediwindDriver);
         return true;
     }

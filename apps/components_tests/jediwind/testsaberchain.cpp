@@ -96,6 +96,27 @@ namespace
         EXPECT_EQ(chain.getChainLength(), 4u);
     }
 
+    TEST(JediwindSaberChain, canChainUntilTheStyleLimit)
+    {
+        SaberChain medium(SaberStyle::Medium, [](std::string_view) { return true; });
+        EXPECT_FALSE(medium.canChain()); // at the ready pose nothing has been swung
+        medium.windUp({ Q::Left, Q::Right });
+        medium.release();
+        EXPECT_TRUE(medium.canChain());
+        medium.windUp({ Q::Right, Q::Left });
+        medium.release();
+        EXPECT_TRUE(medium.canChain());
+        medium.windUp({ Q::Top, Q::Bottom });
+        medium.release();
+        EXPECT_EQ(medium.getChainLength(), 3u);
+        EXPECT_FALSE(medium.canChain()); // three swings: medium must return to the ready pose
+
+        SaberChain strong(SaberStyle::Strong, [](std::string_view) { return true; });
+        strong.windUp({ Q::Top, Q::Bottom });
+        strong.release();
+        EXPECT_FALSE(strong.canChain()); // every strong swing starts from the ready pose
+    }
+
     TEST(JediwindSaberChain, chainLimitForcesStartFromReadyPose)
     {
         SaberChain chain(SaberStyle::Strong, [](std::string_view) { return true; });

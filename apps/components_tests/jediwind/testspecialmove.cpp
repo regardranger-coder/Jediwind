@@ -82,5 +82,10 @@ namespace
 
         EXPECT_FLOAT_EQ(specialRehitDelay(SpecialMove::Kata), 0.4f);
         EXPECT_TRUE(std::isinf(specialRehitDelay(SpecialMove::Lunge)));
+
+        EXPECT_FLOAT_EQ(specialFirstHitDelay(SpecialMove::Kata), 0.25f);
+        EXPECT_LT(specialFirstHitDelay(SpecialMove::Kata), specialRehitDelay(SpecialMove::Kata));
+        EXPECT_EQ(specialFirstHitDelay(SpecialMove::Lunge), 0.f);
+        EXPECT_EQ(specialFirstHitDelay(SpecialMove::StabDown), 0.f);
     }
 }

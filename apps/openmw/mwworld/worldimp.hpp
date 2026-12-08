@@ -613,6 +613,8 @@ namespace MWWorld
         void removeEffect(std::string_view effectId) override;
 
         void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos) override;
+        void spawnJediwindLightning(const osg::Vec3f& from, const osg::Vec3f& to,
+            const Jediwind::Effects::BoltShape& shape, float life) override;
 
         /// @see MWWorld::WeatherManager::isInStorm
         bool isInStorm() const override;

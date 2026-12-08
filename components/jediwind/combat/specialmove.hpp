@@ -58,6 +58,10 @@ namespace Jediwind::Combat
     /// Seconds before the move's blade can hit the same actor again: a kata
     /// strikes repeatedly, the others hit each actor once.
     float specialRehitDelay(SpecialMove move);
+
+    /// Seconds into the move before its blade can hit at all: a kata winds
+    /// up first, so a blade that starts inside an enemy does not strike at once.
+    float specialFirstHitDelay(SpecialMove move);
 }
 
 #endif

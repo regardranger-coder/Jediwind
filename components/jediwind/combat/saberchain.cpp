@@ -268,6 +268,11 @@ namespace Jediwind::Combat
         return {};
     }
 
+    bool SaberChain::canChain() const
+    {
+        return mChainLength > 0 && mChainLength < chainLimit(mStyle);
+    }
+
     ChainStep SaberChain::release()
     {
         if (mPhase == Phase::Ready)

@@ -5,6 +5,7 @@
 #include <MyGUI_RenderManager.h>
 #include <MyGUI_TextBox.h>
 
+#include <components/jediwind/ui/theme.hpp>
 #include <components/misc/frameratelimiter.hpp>
 #include <components/settings/values.hpp>
 #include <components/vfs/manager.hpp>
@@ -105,7 +106,8 @@ namespace MWGui
 
         constexpr VFS::Path::NormalizedView menuBackgroundVideo("video/menu_background.bik");
 
-        mHasAnimatedMenu = mVFS->exists(menuBackgroundVideo);
+        // Jediwind's interface theme shows its own backdrop (drawn in place of menu_morrowind.dds).
+        mHasAnimatedMenu = !Settings::jediwind().mInterfaceTheme && mVFS->exists(menuBackgroundVideo);
         mDisableGamepadCursor = Settings::gui().mControllerMenus;
 
         updateMenu();
@@ -334,6 +336,16 @@ namespace MWGui
                 button->setProperty("ImagePushed", "textures\\menu_" + buttonId + "_pressed.dds");
                 button->eventMouseButtonClick += MyGUI::newDelegate(this, &MainMenu::onButtonClicked);
                 button->setUserData(buttonId);
+                if (Settings::jediwind().mInterfaceTheme)
+                {
+                    // The theme's plates carry no lettering: the caption is text over them.
+                    MyGUI::TextBox* caption = button->createWidget<MyGUI::TextBox>(
+                        "SandText", MyGUI::IntCoord(0, 0, 0, 0), MyGUI::Align::Stretch);
+                    caption->setTextAlign(MyGUI::Align::Center);
+                    caption->setNeedMouseFocus(false);
+                    caption->setCaptionWithReplacing(
+                        "#{Jediwind:" + std::string(Jediwind::Ui::menuCaptionKey(buttonId)) + "}");
+                }
             }
         }
 

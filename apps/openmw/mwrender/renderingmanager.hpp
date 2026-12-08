@@ -21,6 +21,7 @@
 namespace Jediwind::Effects
 {
     struct EffectFile;
+    struct BoltShape;
 }
 
 namespace osg
@@ -206,6 +207,8 @@ namespace MWRender
 
         void removeEffect(std::string_view effectId);
         void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition);
+        void spawnJediwindLightning(
+            const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life);
 
         /// Clear all savegame-specific data
         void clear();

@@ -2,14 +2,29 @@
 
 #include <stdexcept>
 
+#include <osg/Image>
 #include <osg/StateSet>
 #include <osg/Texture2D>
 
 #include <components/debug/debuglog.hpp>
 #include <components/resource/imagemanager.hpp>
+#include <components/vfs/pathutil.hpp>
 
 namespace MyGUIPlatform
 {
+    namespace
+    {
+        OSGTexture::ImageFilter& imageFilter()
+        {
+            static OSGTexture::ImageFilter filter;
+            return filter;
+        }
+    }
+
+    void OSGTexture::setImageFilter(ImageFilter filter)
+    {
+        imageFilter() = std::move(filter);
+    }
 
     OSGTexture::OSGTexture(const std::string& name, Resource::ImageManager* imageManager)
         : mName(name)
@@ -95,7 +110,13 @@ namespace MyGUIPlatform
         if (!mImageManager)
             throw std::runtime_error("No imagemanager set");
 
-        osg::ref_ptr<osg::Image> image(mImageManager->getImage(VFS::Path::Normalized(fname)));
+        const VFS::Path::Normalized path(fname);
+        osg::ref_ptr<osg::Image> image(mImageManager->getImage(path));
+        if (imageFilter() && image)
+        {
+            if (osg::ref_ptr<osg::Image> replacement = imageFilter()(path.value(), *image))
+                image = replacement;
+        }
         mTexture = new osg::Texture2D(image);
         mTexture->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);
         mTexture->setWrap(osg::Texture::WRAP_T, osg::Texture::CLAMP_TO_EDGE);

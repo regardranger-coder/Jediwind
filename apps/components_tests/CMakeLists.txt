@@ -101,10 +101,13 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testbladeclash.cpp
     jediwind/testsaberlock.cpp
     jediwind/testspecialmove.cpp
+    jediwind/testguard.cpp
     jediwind/testacrobatics.cpp
     jediwind/testskills.cpp
     jediwind/testforce.cpp
     jediwind/testeffectfile.cpp
+    jediwind/testlightningbolt.cpp
+    jediwind/testtheme.cpp
     jediwind/testglmfile.cpp
     jediwind/testsaber.cpp
 

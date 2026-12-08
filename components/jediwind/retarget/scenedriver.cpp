@@ -105,12 +105,26 @@ namespace Jediwind::Retarget
         mBoneWeights.assign(target.mNames.size(), 1.f);
     }
 
+    float SceneDriver::easeFade(float progress)
+    {
+        const float t = std::clamp(progress, 0.f, 1.f);
+        return t * t * (3.f - 2.f * t);
+    }
+
     bool SceneDriver::play(std::string_view sequence, float speed, bool loop, bool hold)
     {
         mHold = hold;
         const Ghoul2::AnimationSequence* found = mLibrary->mConfig->find(sequence);
         if (!found)
             return false;
+        // Blend in from the pose on screen, so a swing, a chain transition, a parry or the
+        // return to the stance never snaps from one sequence to the next.
+        if (mSequence && mWeight > 0.f && mCrossFadeSeconds > 0.f)
+        {
+            mCrossFrom = mLastWritten;
+            mHasCrossFrom = mHasWritten;
+            mCrossFade = 0.f;
+        }
         auto copy = std::make_unique<Ghoul2::AnimationSequence>(*found);
         if (loop && copy->mLoopFrame < 0)
             copy->mLoopFrame = 0;
@@ -130,6 +144,8 @@ namespace Jediwind::Retarget
         if (!mSequence)
             return;
         mPlayer.advance(seconds);
+        if (mCrossFade < 1.f)
+            mCrossFade = mCrossFadeSeconds > 0.f ? std::min(1.f, mCrossFade + seconds / mCrossFadeSeconds) : 1.f;
         // A one-shot sequence that reached its end fades back to native,
         // unless it was asked to hold its last frame.
         if (mPlayer.isFinished() && !mHold)
@@ -184,14 +200,18 @@ namespace Jediwind::Retarget
 
         const auto source = mSampler.sample(*mLibrary->mGla, mPlayer.current());
         const bool masked = mLowerBodyWeight < 1.f;
+        // Fades to and from the native animation ease in and out instead of moving linearly.
+        const float weight = easeFade(mWeight);
         if (masked)
         {
+            const float lowerWeight = easeFade(mLowerBodyWeight);
             for (std::size_t b = 0; b < mBoneWeights.size(); ++b)
-                mBoneWeights[b] = mLowerBody[b] ? mLowerBodyWeight : 1.f;
-            mRetargeter->apply(source, mPose, mWeight, mBoneWeights);
+                mBoneWeights[b] = mLowerBody[b] ? lowerWeight : 1.f;
+            mRetargeter->apply(source, mPose, weight, mBoneWeights);
         }
         else
-            mRetargeter->apply(source, mPose, mWeight);
+            mRetargeter->apply(source, mPose, weight);
+        const float cross = mCrossFade < 1.f ? easeFade(mCrossFade) : 1.f;
 
         for (int b : mDriven)
         {
@@ -207,7 +227,10 @@ namespace Jediwind::Retarget
                 mHasWritten[b] = 0;
                 continue;
             }
-            writeLocal(*node, mPose.mLocal[b]);
+            if (cross < 1.f && static_cast<std::size_t>(b) < mHasCrossFrom.size() && mHasCrossFrom[b])
+                writeLocal(*node, blendRigid(mCrossFrom[b], mPose.mLocal[b], cross));
+            else
+                writeLocal(*node, mPose.mLocal[b]);
             mLastWritten[b] = readLocal(*node);
             mHasWritten[b] = 1;
         }
@@ -285,7 +308,7 @@ namespace Jediwind::Retarget
         const osg::Vec3f blade
             = mRetargeter->toTargetDirection(saber.transformPoint(osg::Vec3f(0, 0, 1)) - saber.translation());
         osg::Quat rotation;
-        rotation.slerp(mWeight, osg::Quat(), weaponAimRotation(weaponBone, blade));
+        rotation.slerp(easeFade(mWeight), osg::Quat(), weaponAimRotation(weaponBone, blade));
         aim->setMatrix(osg::Matrix::rotate(rotation));
         mWeaponAimWritten = true;
     }

@@ -2,9 +2,11 @@
 #include <components/fallback/fallback.hpp>
 #include <components/fallback/validate.hpp>
 #include <components/files/configurationmanager.hpp>
+#include <components/jediwind/ui/theme.hpp>
 #include <components/misc/osgpluginchecker.hpp>
 #include <components/misc/rng.hpp>
 #include <components/platform/platform.hpp>
+#include <components/settings/values.hpp>
 #include <components/version/version.hpp>
 
 #include "mwgui/debugwindow.hpp"
@@ -158,7 +160,12 @@ bool parseOptions(int argc, char** argv, OMW::Engine& engine, Files::Configurati
     engine.setSaveGameFile(variables["load-savegame"].as<Files::MaybeQuotedPath>().u8string());
 
     // other settings
-    Fallback::Map::init(variables["fallback"].as<Fallback::FallbackMap>().mMap);
+    std::map<std::string, std::string> fallbacks = variables["fallback"].as<Fallback::FallbackMap>().mMap;
+    // Jediwind's interface theme brings its own text, bar and window colours.
+    if (Settings::jediwind().mInterfaceTheme)
+        for (const auto& [name, value] : Jediwind::Ui::themeFontColours())
+            fallbacks[std::string(name)] = value;
+    Fallback::Map::init(fallbacks);
     engine.setSoundUsage(!variables["no-sound"].as<bool>());
     engine.setActivationDistanceOverride(variables["activate-dist"].as<int>());
     engine.enableFontExport(variables["export-fonts"].as<bool>());

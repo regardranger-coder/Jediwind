@@ -32,6 +32,7 @@ namespace osg
 namespace Jediwind::Effects
 {
     struct EffectFile;
+    struct BoltShape;
 }
 
 namespace Loading
@@ -539,6 +540,11 @@ namespace MWBase
 
         /// Jediwind: plays the Particle and Tail primitives of a Jedi Academy effect at `worldPos`.
         virtual void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos) = 0;
+
+        /// Jediwind: a lightning bolt from `from` to `to` (world positions), fading out over `life` seconds.
+        virtual void spawnJediwindLightning(
+            const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life)
+            = 0;
 
         /// @see MWWorld::WeatherManager::isInStorm
         virtual bool isInStorm() const = 0;

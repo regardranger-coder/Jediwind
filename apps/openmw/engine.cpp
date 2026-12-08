@@ -319,6 +319,29 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
         // Jediwind diagnostics for unattended runtime tests:
         //   JEDIWIND_AUTOSCREENSHOT="5,8.5"  screenshots N seconds after the game is running
         //   JEDIWIND_AUTOQUIT="12"           quit N seconds after the game is running
+        //   JEDIWIND_MENU_SCREENSHOT="3"     on the main menu: a screenshot after N seconds, then quit
+        if (mStateManager->getState() == MWBase::StateManager::State_NoGame)
+        {
+            static const float menuShot = [] {
+                const char* env = std::getenv("JEDIWIND_MENU_SCREENSHOT");
+                return env ? std::stof(env) : -1.f;
+            }();
+            static float onMenu = 0.f;
+            static bool menuShotTaken = false;
+            if (menuShot >= 0.f)
+            {
+                onMenu += frametime;
+                if (!menuShotTaken && onMenu >= menuShot)
+                {
+                    menuShotTaken = true;
+                    Log(Debug::Info) << "Jediwind: automatic main menu screenshot at " << onMenu << " s";
+                    mScreenCaptureHandler->setFramesToCapture(1);
+                    mScreenCaptureHandler->captureNextFrame(*mViewer);
+                }
+                if (onMenu >= menuShot + 1.f && !mStateManager->hasQuitRequest())
+                    mStateManager->requestQuit();
+            }
+        }
         if (mStateManager->getState() == MWBase::StateManager::State_Running)
         {
             static const std::vector<float> shots = [] {

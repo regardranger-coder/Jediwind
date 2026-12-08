@@ -3616,6 +3616,12 @@ namespace MWWorld
         mRendering->spawnJediwindEffect(effect, worldPos);
     }
 
+    void World::spawnJediwindLightning(
+        const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life)
+    {
+        mRendering->spawnJediwindLightning(from, to, shape, life);
+    }
+
     struct ResetActorsVisitor
     {
         World& mWorld;

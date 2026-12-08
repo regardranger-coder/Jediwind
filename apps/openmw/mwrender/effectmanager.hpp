@@ -24,6 +24,8 @@ namespace Jediwind::Effects
 {
     struct EffectFile;
     class EffectInstance;
+    struct BoltShape;
+    class LightningBolt;
 }
 
 namespace MWRender
@@ -48,6 +50,10 @@ namespace MWRender
         /// (effect axis world up, textures from the Jedi Academy archives). Removed when its last
         /// particle dies.
         void addJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition);
+
+        /// Jediwind: a lightning bolt between two world positions, removed once it has faded (`life` seconds).
+        void addJediwindLightning(
+            const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life);
 
         void removeEffect(std::string_view effectId);
 
@@ -74,6 +80,7 @@ namespace MWRender
             std::unique_ptr<Jediwind::Effects::EffectInstance> mInstance;
         };
         std::vector<JediwindEffect> mJediwindEffects;
+        std::vector<std::unique_ptr<Jediwind::Effects::LightningBolt>> mJediwindBolts;
         unsigned mJediwindEffectSeed = 0;
 
         osg::ref_ptr<osg::Group> mParentNode;
