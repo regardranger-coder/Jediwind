@@ -283,8 +283,26 @@ namespace MWMechanics
         std::pair<MWWorld::Ptr, float> findJediwindKickTarget(const osg::Vec3f& aim, float maxDistance) const;
         /// The aim of the current kick in world coordinates.
         osg::Vec3f jediwindKickAim() const;
+        /// A direction in the actor frame (x right, y forward; Up: zero).
+        static osg::Vec2f jediwindLocalDirection(Jediwind::Combat::Direction direction);
         /// Plays the Jedi Academy knockdown while Morrowind's lasts; true while it owns the animation.
         bool updateJediwindKnockdown(float duration);
+        Jediwind::Combat::Direction mJediwindGetUpRoll{ Jediwind::Combat::Direction::Up }; ///< rolling get-up
+        bool mJediwindJumpInput{ false }; ///< this frame's jump input (before sneaking or the air cancel it)
+        bool mJediwindJumpInputBefore{ false }; ///< last frame's, to see presses
+        // Rolls and cartwheels (sneak + jump + direction).
+        Jediwind::Combat::Direction mJediwindRoll{ Jediwind::Combat::Direction::Up };
+        float mJediwindRollTime{ 0.f };
+        // Wall runs and wall flips.
+        Jediwind::Combat::WallMove mJediwindWall{ Jediwind::Combat::WallMove::None };
+        float mJediwindWallTime{ 0.f };
+        /// Starts or plays rolls; true while a roll owns the animation.
+        bool updateJediwindRoll(float duration, Jediwind::Combat::SaberStyle style);
+        /// Plays a wall move; true while one owns the animation.
+        bool updateJediwindWallMove(float duration);
+        /// Starts a wall move if the actor, in the air, presses jump next to a wall.
+        bool startJediwindWallMove();
+        void setJediwindFlight(bool flight);
         /// A saber wielder's jump (Jediwind acrobatics): take-off or flip, air hold, landing.
         enum class JediwindJumpPhase
         {
@@ -422,6 +440,8 @@ namespace MWMechanics
 
         /// Jediwind special moves (MWMechanics::Actors): a special move whose blade can hit.
         bool isJediwindSpecialActive() const { return mJediwindSpecial != Jediwind::Combat::SpecialMove::None; }
+        /// Rolling (or cartwheeling) along the ground: blades test this actor as a low body.
+        bool isJediwindRolling() const { return mJediwindRoll != Jediwind::Combat::Direction::Up; }
         /// The special move's blade entered `victim` at `contact`: a hit unless that actor was hit too recently.
         bool jediwindSpecialHit(const MWWorld::Ptr& victim, const osg::Vec3f& contact);
         bool isKnockedDown() const;

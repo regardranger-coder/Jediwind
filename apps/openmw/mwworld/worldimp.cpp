@@ -2069,6 +2069,10 @@ namespace MWWorld
         if (ptr.getClass().canFly(ptr))
             return true;
 
+        // Jediwind: a wall run or wall flip carries the actor without gravity.
+        if (stats.getJediwindCombat().mAcrobaticFlight)
+            return true;
+
         if (stats.getMagicEffects().getOrDefault(ESM::MagicEffect::Levitate).getMagnitude() > 0
             && isLevitationEnabled())
             return true;

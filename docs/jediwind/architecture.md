@@ -217,3 +217,16 @@ When a saber wielder is knocked down (by a kick or by Morrowind's own knockdown 
 - **Timing.** The actor falls, lies still for 0.6 s (`sKnockdownLieTime`), then plays the get-up with the same number (`BOTH_GETUPn`). The knockdown ends when the get-up does, not when Morrowind's `knockdown` animation ends; that animation is stopped then. The actor does not slide while down. A special move, swing, jump or kick in progress is dropped.
 - Lying actors still draw the stab down. Their body is tested as a low ball where they stand (see Special moves).
 - Knockouts (fatigue below zero) and actors without a saber stay native.
+
+## Rolls, aerials and wall moves (milestone 11, part 3)
+
+All of these apply to saber wielders only. The numbers are in `components/jediwind/combat/acrobatics.hpp`.
+
+- **Rolls.** Sneak + a direction + jump rolls instead of jumping (`BOTH_ROLL_F`/`B`/`L`/`R`). From Acrobatics 75 (`sAerialSkill`), a sideways roll is a cartwheel (`BOTH_CARTWHEEL_LEFT`/`RIGHT`). A roll moves the actor 220 units/s for 0.7 s and costs 8 fatigue. While rolling, the blade pass tests the body as a low ball at the actor's feet, so high swings pass over it.
+- **Aerials.** A sideways jump from Acrobatics 75 becomes an aerial (`BOTH_ARIAL_LEFT`/`RIGHT`) instead of a flip.
+- **Roll get-ups.** A player lying after a knockdown who holds a direction rolls up (`BOTH_GETUP_BROLL_*` when face up, `BOTH_GETUP_FROLL_*` when face down) instead of the plain get-up, moving 150 units/s for 0.8 s. NPCs roll back with a 30% chance.
+- **Butterflies.** With a staff, an attack begun in the air during a sideways jump is a butterfly (`BOTH_BUTTERFLY_LEFT`/`RIGHT`) in place of the staff jump attack.
+- **Wall moves.** A second jump press in the air looks for a wall within 60 units (`sWallReach`) with three rays from chest height (left, right, ahead; world and doors only), `CharacterController::startJediwindWallMove`. A wall ahead gives a flip back off it (`BOTH_WALL_FLIP_BACK1`). Otherwise, moving forward with a wall to the side gives a wall run (`BOTH_WALL_RUN_LEFT`/`RIGHT`). Each costs 10 fatigue.
+- **How a wall move flies.** For its length the actor is put in flight (`JediwindCombatState::mAcrobaticFlight`, which `World::isFlying` honours), so gravity is off and the movement is set directly (`wallMoveVelocity`): a run goes 300 units/s forward, rising 90 then sinking 70 after 0.6 s, for up to 1.6 s; the flip back goes 160 back and 260 up for 0.45 s. A run ends when the wall runs out. A jump press 0.2 s or more into a run leaps off the wall (`BOTH_WALL_RUN_LEFT_FLIP`/`RIGHT_FLIP`, 220 sideways, 120 forward, 220 up, for 0.35 s). Afterwards the actor falls normally and lands with the JA landing.
+- The controller drops its jump state for a frame when flight ends. The air hold keeps going until the actor is really on the ground, so a wall move doesn't play a landing in mid-air.
+- NPCs don't roll, run on walls or use aerials yet.

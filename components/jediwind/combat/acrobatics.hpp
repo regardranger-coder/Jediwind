@@ -89,6 +89,63 @@ namespace Jediwind::Combat
     /// Seconds a knocked-down actor lies still between falling and getting up.
     inline constexpr float sKnockdownLieTime = 0.6f;
 
+    // ---- Rolls, cartwheels, aerials, roll get-ups, butterflies (Jediwind design) ----
+
+    /// Acrobatics from which sideways jumps become aerials and sideways rolls cartwheels.
+    inline constexpr float sAerialSkill = 75.f;
+    /// Whether a jump takes off as an aerial (`BOTH_ARIAL_LEFT` / `_RIGHT`).
+    bool jumpAerial(Direction direction, float acrobaticsSkill);
+    /// The aerial take-off for a sideways jump (empty otherwise).
+    std::string aerialSequence(Direction direction);
+
+    /// A roll (sneak + jump + direction): `BOTH_ROLL_F`, `_B`, `_L`, `_R`, or a
+    /// cartwheel to the side for an acrobat. Empty for Up.
+    std::string rollSequence(Direction direction, float acrobaticsSkill);
+    inline constexpr float sRollSpeed = 220.f; ///< units per second while the roll travels
+    inline constexpr float sRollMoveTime = 0.7f; ///< seconds the roll travels
+    inline constexpr float sRollFatigue = 8.f;
+
+    /// The rolling get-up from a knockdown (`BOTH_GETUP_BROLL_*` after a fall
+    /// that ends face up, `FROLL_*` face down) toward `direction`; empty for Up
+    /// or an unknown knockdown.
+    std::string getUpRollSequence(std::string_view knockdown, Direction direction);
+    inline constexpr float sGetUpRollSpeed = 150.f;
+    inline constexpr float sGetUpRollMoveTime = 0.8f;
+
+    /// The staff's butterfly, its attack begun in the air to the side (empty otherwise).
+    std::string butterflySequence(Direction direction);
+
+    // ---- Wall moves (Jediwind design) ----
+
+    /// Pressing jump in the air while moving forward next to a wall.
+    enum class WallMove
+    {
+        None,
+        RunLeft, ///< along a wall on the left
+        RunRight,
+        FlipBack, ///< off a wall ahead, flipping back
+        FlipOffLeft, ///< jumping off the wall of a run on the left, away from it
+        FlipOffRight,
+    };
+    /// How far a wall may be from the actor's centre for a wall move.
+    inline constexpr float sWallReach = 60.f;
+    inline constexpr float sWallMoveFatigue = 10.f;
+    WallMove chooseWallMove(bool wallLeft, bool wallRight, bool wallAhead, float forwardInput);
+    std::string wallMoveSequence(WallMove move);
+    /// Velocity the move carries the actor at, `elapsed` seconds in, in the
+    /// actor's frame (x right, y forward, z up), units per second.
+    struct WallVelocity
+    {
+        float mRight = 0.f;
+        float mForward = 0.f;
+        float mUp = 0.f;
+    };
+    WallVelocity wallMoveVelocity(WallMove move, float elapsed);
+    /// How long the move carries the actor before it falls freely.
+    float wallMoveTime(WallMove move);
+    /// The jump off a wall run (empty for anything else).
+    WallMove wallRunFlipOff(WallMove run);
+
     /// The style's jump attack, an attack begun in the air (empty if none).
     std::string jumpAttackSequence(SaberStyle style);
     inline constexpr float sJumpAttackFatigue = 20.f;

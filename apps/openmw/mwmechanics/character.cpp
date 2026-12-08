@@ -42,6 +42,7 @@
 #include <components/sceneutil/positionattitudetransform.hpp>
 
 #include "../mwrender/animation.hpp"
+#include "../mwphysics/raycasting.hpp"
 #include "damagesourcetype.hpp"
 
 #include "../mwbase/environment.hpp"
@@ -2039,6 +2040,8 @@ namespace MWMechanics
             // Jediwind: the swing direction comes from this frame's movement input,
             // which is cleared below once it has been turned into movement.
             mJediwindMoveInput = osg::Vec2f(movementSettings.mPosition[0], movementSettings.mPosition[1]);
+            mJediwindJumpInputBefore = mJediwindJumpInput;
+            mJediwindJumpInput = movementSettings.mPosition[2] > 0.f;
 
             // Force Jump Logic
 
@@ -2552,8 +2555,32 @@ namespace MWMechanics
             }
             else if (mJediwindDownPhase != JediwindDownPhase::None)
             {
-                movement.x() = 0.f; // knocked down: no sliding about
-                movement.y() = 0.f;
+                // Knocked down: no sliding about, except a rolling get-up.
+                osg::Vec2f roll;
+                if (mJediwindDownPhase == JediwindDownPhase::GettingUp
+                    && mJediwindGetUpRoll != Jediwind::Combat::Direction::Up
+                    && mJediwindDownTime < Jediwind::Combat::sGetUpRollMoveTime)
+                    roll = jediwindLocalDirection(mJediwindGetUpRoll) * Jediwind::Combat::sGetUpRollSpeed;
+                movement.x() = roll.x();
+                movement.y() = roll.y();
+            }
+            else if (mJediwindRoll != Jediwind::Combat::Direction::Up)
+            {
+                // A roll or cartwheel travels for most of its length.
+                const osg::Vec2f roll = mJediwindRollTime < Jediwind::Combat::sRollMoveTime
+                    ? jediwindLocalDirection(mJediwindRoll) * Jediwind::Combat::sRollSpeed
+                    : osg::Vec2f();
+                movement.x() = roll.x();
+                movement.y() = roll.y();
+            }
+            else if (mJediwindWall != Jediwind::Combat::WallMove::None)
+            {
+                // A wall move flies the actor: the physics turn a flying actor's
+                // movement by its pitch as well as its heading, so undo the pitch.
+                const Jediwind::Combat::WallVelocity v
+                    = Jediwind::Combat::wallMoveVelocity(mJediwindWall, mJediwindWallTime);
+                const float pitch = mPtr.getRefData().getPosition().rot[0];
+                movement = osg::Quat(-pitch, osg::Vec3f(-1.f, 0.f, 0.f)) * osg::Vec3f(v.mRight, v.mForward, v.mUp);
             }
             movement.x() *= scale;
             movement.y() *= scale;
@@ -3385,10 +3412,20 @@ namespace MWMechanics
                     ? chooseKick(input.mSneaking, false, input.mRight, input.mForward, input.mEnemyBehind)
                     : chooseAiKick(distance, aiRoll("JEDIWIND_AI_KICK_ROLL"));
         }
+        // The staff's attack begun in the air to the side is a butterfly, not a kick.
+        std::string butterfly;
+        if (inAir && style == SaberStyle::Staff && input.mFatigue >= sJumpAttackFatigue)
+            butterfly = butterflySequence(kick);
+        if (!butterfly.empty())
+        {
+            kick = Direction::Up;
+            move = SpecialMove::JumpAttack;
+        }
         if (kick != Direction::Up && input.mFatigue >= kickFatigueCost(inAir))
             move = SpecialMove::Kick;
-        const std::string sequence
-            = move == SpecialMove::Kick ? kickSequence(kick, inAir) : specialSequence(style, move);
+        const std::string sequence = !butterfly.empty() ? butterfly
+            : move == SpecialMove::Kick                 ? kickSequence(kick, inAir)
+                                                        : specialSequence(style, move);
         if (sequence.empty() && !isPlayer)
             Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
                                 << " attacks without a special move at " << distance << " units";
@@ -3404,11 +3441,7 @@ namespace MWMechanics
             const float distanceToTarget
                 = findJediwindKickTarget(jediwindKickAim(), sKickReach + sKickStep).second;
             const float speed = distanceToTarget <= sKickReach + sKickStep ? kickStepSpeed(distanceToTarget) : 0.f;
-            const osg::Vec2f local = kick == Direction::Back ? osg::Vec2f(0.f, -1.f)
-                : kick == Direction::Left                    ? osg::Vec2f(-1.f, 0.f)
-                : kick == Direction::Right                   ? osg::Vec2f(1.f, 0.f)
-                                                             : osg::Vec2f(0.f, 1.f);
-            mJediwindKickStep = local * speed;
+            mJediwindKickStep = jediwindLocalDirection(kick) * speed;
         }
         mJediwindSequence = sequence;
         mAnimation->setJediAcademyUpperBodyOnly(false);
@@ -3473,8 +3506,12 @@ namespace MWMechanics
             {
                 // Take-off (or a fall): a flip for an acrobat jumping some way.
                 const Direction direction = inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
-                const bool flip = jumpFlips(direction, mPtr.getClass().getSkill(mPtr, ESM::Skill::Acrobatics));
+                const float acrobatics = mPtr.getClass().getSkill(mPtr, ESM::Skill::Acrobatics);
+                const bool flip = jumpFlips(direction, acrobatics);
                 mJediwindJump = jumpSequences(direction, flip);
+                // A great acrobat turns a sideways jump into an aerial.
+                if (jumpAerial(direction, acrobatics) && mAnimation->hasJediAcademySequence(aerialSequence(direction)))
+                    mJediwindJump.mStart = aerialSequence(direction);
                 mJediwindChain->ready();
                 mJediwindSwingStarted = false;
                 play(mJediwindJump.mStart, false);
@@ -3489,6 +3526,9 @@ namespace MWMechanics
                 mJediwindJumpPhase = JediwindJumpPhase::InAir;
                 return true;
             }
+            // Jump pressed again in the air next to a wall: run along it or flip off it.
+            if (mJediwindJumpInput && !mJediwindJumpInputBefore && startJediwindWallMove())
+                return true;
             if (mJediwindJumpPhase == JediwindJumpPhase::TakeOff && finished)
                 mJediwindJumpPhase = JediwindJumpPhase::InAir;
             if (mJediwindJumpPhase == JediwindJumpPhase::InAir
@@ -3498,6 +3538,10 @@ namespace MWMechanics
         }
         if (mJediwindJumpPhase == JediwindJumpPhase::TakeOff || mJediwindJumpPhase == JediwindJumpPhase::InAir)
         {
+            // Still in the air (the controller drops its jump state for a frame
+            // when a wall move lets go): keep the air hold.
+            if (!MWBase::Environment::get().getWorld()->isOnGround(mPtr) && !MWBase::Environment::get().getWorld()->isFlying(mPtr))
+                return true;
             // Touched down: land standing, or run straight on.
             if (standing && mUpperBodyState == UpperBodyState::WeaponEquipped)
             {
@@ -3516,6 +3560,25 @@ namespace MWMechanics
             playJediwindStep(mJediwindChain->ready());
         }
         return false;
+    }
+
+    osg::Vec2f CharacterController::jediwindLocalDirection(Jediwind::Combat::Direction direction)
+    {
+        using Jediwind::Combat::Direction;
+        switch (direction)
+        {
+            case Direction::Up:
+                break;
+            case Direction::Forward:
+                return { 0.f, 1.f };
+            case Direction::Back:
+                return { 0.f, -1.f };
+            case Direction::Left:
+                return { -1.f, 0.f };
+            case Direction::Right:
+                return { 1.f, 0.f };
+        }
+        return {};
     }
 
     osg::Vec3f CharacterController::jediwindKickAim() const
@@ -3660,17 +3723,34 @@ namespace MWMechanics
                 mJediwindDownTime += duration;
                 if (mJediwindDownTime >= sKnockdownLieTime)
                 {
-                    const std::string getUp = getUpSequence(mJediwindKnockdown);
+                    // Holding a direction rolls up that way (the player's choice; NPCs
+                    // roll back away from their enemy now and then).
+                    Direction rollTo = Direction::Up;
+                    if (mPtr == getPlayer())
+                        rollTo = inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
+                    else if (Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng()) < 0.3f)
+                        rollTo = Direction::Back;
+                    std::string getUp = getUpRollSequence(mJediwindKnockdown, rollTo);
+                    if (getUp.empty() || !mAnimation->hasJediAcademySequence(getUp))
+                    {
+                        getUp = getUpSequence(mJediwindKnockdown);
+                        rollTo = Direction::Up;
+                    }
                     if (getUp.empty() || !mAnimation->playJediAcademy(getUp, 1.f, false, true))
                         mJediwindDownPhase = JediwindDownPhase::Done;
                     else
                     {
                         mJediwindSequence = getUp;
+                        mJediwindGetUpRoll = rollTo;
+                        mJediwindDownTime = 0.f;
                         mJediwindDownPhase = JediwindDownPhase::GettingUp;
+                        Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
+                                            << " gets up: " << getUp;
                     }
                 }
                 return true;
             case JediwindDownPhase::GettingUp:
+                mJediwindDownTime += duration;
                 if (finished)
                     mJediwindDownPhase = JediwindDownPhase::Done;
                 return true;
@@ -3678,6 +3758,136 @@ namespace MWMechanics
                 return true;
         }
         return true;
+    }
+
+    void CharacterController::setJediwindFlight(bool flight)
+    {
+        if (!mPtr.getClass().isActor())
+            return;
+        mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat().mAcrobaticFlight = flight;
+    }
+
+    bool CharacterController::updateJediwindRoll(float duration, Jediwind::Combat::SaberStyle style)
+    {
+        using namespace Jediwind::Combat;
+        if (mJediwindRoll != Direction::Up)
+        {
+            // A roll plays to its end unless the actor is hit, knocked down or killed.
+            mJediwindRollTime += duration;
+            const bool interrupted = isDead() || isKnockedDown() || isKnockedOut() || mHitState != CharState_None;
+            if (!interrupted && !mAnimation->getJediAcademySequence().empty() && !mAnimation->isJediAcademyFinished())
+                return true;
+            mJediwindRoll = Direction::Up;
+            if (mJediwindChain && !interrupted)
+                playJediwindStep(mJediwindChain->ready());
+            return false;
+        }
+        // Sneak + jump + a direction, on the ground with a saber ready.
+        const bool pressed = mJediwindJumpInput && !mJediwindJumpInputBefore;
+        if (!pressed || style == SaberStyle::None || !mJediwindChain || mJumpState != JumpState_None || isDead()
+            || isKnockedDown() || isKnockedOut() || mHitState != CharState_None || mJediwindUnsupported
+            || mUpperBodyState != UpperBodyState::WeaponEquipped)
+            return false;
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        if (!stats.getStance(CreatureStats::Stance_Sneak) || stats.getFatigue().getCurrent() < sRollFatigue)
+            return false;
+        const Direction direction = inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
+        const std::string sequence = rollSequence(direction, mPtr.getClass().getSkill(mPtr, ESM::Skill::Acrobatics));
+        if (sequence.empty() || !mAnimation->playJediAcademy(sequence, 1.f, false, true))
+            return false;
+        mAnimation->setJediAcademyUpperBodyOnly(false);
+        mJediwindSequence = sequence;
+        mJediwindRoll = direction;
+        mJediwindRollTime = 0.f;
+        mJediwindChain->ready();
+        DynamicStat<float> fatigue = stats.getFatigue();
+        fatigue.setCurrent(fatigue.getCurrent() - sRollFatigue);
+        stats.setFatigue(fatigue);
+        Jediwind::Combat::countClash(); // diagnostics: JEDIWIND_SCREENSHOT_ON_CLASH shoots acrobatics too
+        Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " rolls " << sequence;
+        return true;
+    }
+
+    bool CharacterController::startJediwindWallMove()
+    {
+        using namespace Jediwind::Combat;
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        if (mJediwindWall != WallMove::None || stats.getFatigue().getCurrent() < sWallMoveFatigue)
+            return false;
+        const MWPhysics::RayCastingInterface* rayCasting = MWBase::Environment::get().getWorld()->getRayCasting();
+        const osg::Vec3f halfExtents = MWBase::Environment::get().getWorld()->getHalfExtents(mPtr);
+        const osg::Vec3f chest = mPtr.getRefData().getPosition().asVec3() + osg::Vec3f(0.f, 0.f, halfExtents.z());
+        const float yaw = mPtr.getRefData().getPosition().rot[2];
+        const osg::Vec3f forward(std::sin(yaw), std::cos(yaw), 0.f);
+        const osg::Vec3f right(std::cos(yaw), -std::sin(yaw), 0.f);
+        const int mask = MWPhysics::CollisionType_World | MWPhysics::CollisionType_Door;
+        const auto wallAt = [&](const osg::Vec3f& direction) {
+            return rayCasting->castRay(chest, chest + direction * sWallReach, { mPtr }, {}, mask).mHit;
+        };
+        const WallMove move = chooseWallMove(wallAt(-right), wallAt(right), wallAt(forward), mJediwindMoveInput.y());
+        Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " wall check: left "
+                            << wallAt(-right) << " right " << wallAt(right) << " ahead " << wallAt(forward) << " forward "
+                            << mJediwindMoveInput.y();
+        const std::string sequence = wallMoveSequence(move);
+        if (sequence.empty() || !mAnimation->playJediAcademy(sequence, 1.f, false, true))
+            return false;
+        mAnimation->setJediAcademyUpperBodyOnly(false);
+        mJediwindSequence = sequence;
+        mJediwindWall = move;
+        mJediwindWallTime = 0.f;
+        setJediwindFlight(true);
+        DynamicStat<float> fatigue = stats.getFatigue();
+        fatigue.setCurrent(fatigue.getCurrent() - sWallMoveFatigue);
+        stats.setFatigue(fatigue);
+        Jediwind::Combat::countClash(); // diagnostics: JEDIWIND_SCREENSHOT_ON_CLASH shoots acrobatics too
+        Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " wall move "
+                            << sequence;
+        return true;
+    }
+
+    bool CharacterController::updateJediwindWallMove(float duration)
+    {
+        using namespace Jediwind::Combat;
+        if (mJediwindWall == WallMove::None)
+            return false;
+        mJediwindWallTime += duration;
+        const bool interrupted = isDead() || isKnockedDown() || isKnockedOut() || mHitState != CharState_None;
+        // Jump again during a run: leap off the wall.
+        const bool pressed = mJediwindJumpInput && !mJediwindJumpInputBefore;
+        const WallMove flipOff = wallRunFlipOff(mJediwindWall);
+        if (!interrupted && pressed && flipOff != WallMove::None && mJediwindWallTime > 0.2f
+            && mAnimation->playJediAcademy(wallMoveSequence(flipOff), 1.f, false, true))
+        {
+            mJediwindSequence = wallMoveSequence(flipOff);
+            mJediwindWall = flipOff;
+            mJediwindWallTime = 0.f;
+            Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " wall move "
+                                << mJediwindSequence;
+            return true;
+        }
+        // A run ends early where the wall does.
+        bool wallGone = false;
+        if (mJediwindWall == WallMove::RunLeft || mJediwindWall == WallMove::RunRight)
+        {
+            const osg::Vec3f halfExtents = MWBase::Environment::get().getWorld()->getHalfExtents(mPtr);
+            const osg::Vec3f chest = mPtr.getRefData().getPosition().asVec3() + osg::Vec3f(0.f, 0.f, halfExtents.z());
+            const float yaw = mPtr.getRefData().getPosition().rot[2];
+            const osg::Vec3f side = osg::Vec3f(std::cos(yaw), -std::sin(yaw), 0.f)
+                * (mJediwindWall == WallMove::RunLeft ? -1.f : 1.f);
+            wallGone = !MWBase::Environment::get()
+                            .getWorld()
+                            ->getRayCasting()
+                            ->castRay(chest, chest + side * (sWallReach + 20.f), { mPtr }, {},
+                                MWPhysics::CollisionType_World | MWPhysics::CollisionType_Door)
+                            .mHit;
+        }
+        if (!interrupted && !wallGone && mJediwindWallTime < wallMoveTime(mJediwindWall))
+            return true;
+        // Free fall from here: the jump's air hold, then its landing.
+        mJediwindWall = WallMove::None;
+        setJediwindFlight(false);
+        mJediwindJumpPhase = JediwindJumpPhase::InAir;
+        return false;
     }
 
     void CharacterController::updateJediwindCombatSteps(float duration)
@@ -3715,6 +3925,11 @@ namespace MWMechanics
                 playJediwindStep(mJediwindChain->ready());
             return;
         }
+        if (updateJediwindWallMove(duration))
+            return;
+        if (updateJediwindRoll(duration,
+                Settings::jediwind().mMeleeAsSabers ? styleForWeaponType(mWeaponType) : SaberStyle::None))
+            return;
         if (mJediwindSpecial != Jediwind::Combat::SpecialMove::None)
         {
             // A special move plays to its end unless the actor is hit, knocked down or killed.

@@ -1547,6 +1547,12 @@ namespace MWMechanics
                     const osg::Vec3f centre = feet + osg::Vec3f(0.f, 0.f, 15.f);
                     body = Jediwind::Combat::BodyCapsule{ centre, centre, halfExtents.z() * 0.9f };
                 }
+                else if (actor.getCharacterController().isJediwindRolling())
+                {
+                    // Rolling: tucked into a small ball near the ground, under chest-high swings.
+                    const osg::Vec3f centre = feet + osg::Vec3f(0.f, 0.f, halfExtents.z() * 0.5f);
+                    body = Jediwind::Combat::BodyCapsule{ centre, centre, halfExtents.z() * 0.5f };
+                }
                 const std::optional<osg::Vec3f> contact
                     = Jediwind::Combat::sweptBodyContact(blade.mPrevious, blade.mCurrent, body, samples);
                 if (!contact)

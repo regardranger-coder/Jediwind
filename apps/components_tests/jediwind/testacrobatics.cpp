@@ -114,3 +114,74 @@ namespace
         EXPECT_EQ(getUpSequence("BOTH_STAND1"), "");
     }
 }
+
+namespace
+{
+    using namespace Jediwind::Combat;
+
+    TEST(JediwindAcrobatics, aerialsForGreatAcrobatsJumpingSideways)
+    {
+        EXPECT_FALSE(jumpAerial(Direction::Left, sAerialSkill - 1.f));
+        EXPECT_TRUE(jumpAerial(Direction::Left, sAerialSkill));
+        EXPECT_FALSE(jumpAerial(Direction::Forward, 100.f));
+        EXPECT_EQ(aerialSequence(Direction::Right), "BOTH_ARIAL_RIGHT");
+        EXPECT_EQ(aerialSequence(Direction::Back), "");
+    }
+
+    TEST(JediwindAcrobatics, rollsAndCartwheels)
+    {
+        EXPECT_EQ(rollSequence(Direction::Up, 100.f), "");
+        EXPECT_EQ(rollSequence(Direction::Forward, 10.f), "BOTH_ROLL_F");
+        EXPECT_EQ(rollSequence(Direction::Back, 100.f), "BOTH_ROLL_B");
+        EXPECT_EQ(rollSequence(Direction::Left, sAerialSkill - 1.f), "BOTH_ROLL_L");
+        EXPECT_EQ(rollSequence(Direction::Left, sAerialSkill), "BOTH_CARTWHEEL_LEFT");
+        EXPECT_EQ(rollSequence(Direction::Right, sAerialSkill), "BOTH_CARTWHEEL_RIGHT");
+    }
+
+    TEST(JediwindAcrobatics, rollingGetUpsFollowHowTheActorFell)
+    {
+        EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN2", Direction::Back), "BOTH_GETUP_BROLL_B");
+        EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN4", Direction::Left), "BOTH_GETUP_BROLL_L");
+        EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN3", Direction::Forward), "BOTH_GETUP_FROLL_F");
+        EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN5", Direction::Right), "BOTH_GETUP_FROLL_R");
+        EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN2", Direction::Up), "");
+        EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN1", Direction::Back), "");
+        EXPECT_EQ(getUpRollSequence("BOTH_STAND1", Direction::Back), "");
+    }
+
+    TEST(JediwindAcrobatics, butterfliesToTheSide)
+    {
+        EXPECT_EQ(butterflySequence(Direction::Left), "BOTH_BUTTERFLY_LEFT");
+        EXPECT_EQ(butterflySequence(Direction::Right), "BOTH_BUTTERFLY_RIGHT");
+        EXPECT_EQ(butterflySequence(Direction::Forward), "");
+    }
+
+    TEST(JediwindAcrobatics, wallMovesNeedForwardInputAndAWall)
+    {
+        EXPECT_EQ(chooseWallMove(true, true, true, 0.f), WallMove::None);
+        EXPECT_EQ(chooseWallMove(false, false, false, 1.f), WallMove::None);
+        EXPECT_EQ(chooseWallMove(true, false, true, 1.f), WallMove::FlipBack); // a wall ahead wins
+        EXPECT_EQ(chooseWallMove(true, false, false, 1.f), WallMove::RunLeft);
+        EXPECT_EQ(chooseWallMove(false, true, false, 1.f), WallMove::RunRight);
+        EXPECT_EQ(wallMoveSequence(WallMove::RunLeft), "BOTH_WALL_RUN_LEFT");
+        EXPECT_EQ(wallMoveSequence(WallMove::FlipBack), "BOTH_WALL_FLIP_BACK1");
+        EXPECT_EQ(wallMoveSequence(wallRunFlipOff(WallMove::RunRight)), "BOTH_WALL_RUN_RIGHT_FLIP");
+        EXPECT_EQ(wallRunFlipOff(WallMove::FlipBack), WallMove::None);
+    }
+
+    TEST(JediwindAcrobatics, wallMoveVelocities)
+    {
+        const WallVelocity rising = wallMoveVelocity(WallMove::RunLeft, 0.1f);
+        EXPECT_GT(rising.mForward, 0.f);
+        EXPECT_GT(rising.mUp, 0.f);
+        EXPECT_LT(wallMoveVelocity(WallMove::RunLeft, 1.f).mUp, 0.f);
+        EXPECT_FLOAT_EQ(wallMoveVelocity(WallMove::RunLeft, wallMoveTime(WallMove::RunLeft)).mForward, 0.f);
+        const WallVelocity flip = wallMoveVelocity(WallMove::FlipBack, 0.f);
+        EXPECT_LT(flip.mForward, 0.f);
+        EXPECT_GT(flip.mUp, 0.f);
+        // Leaping off a run goes away from the wall.
+        EXPECT_GT(wallMoveVelocity(WallMove::FlipOffLeft, 0.f).mRight, 0.f);
+        EXPECT_LT(wallMoveVelocity(WallMove::FlipOffRight, 0.f).mRight, 0.f);
+        EXPECT_FLOAT_EQ(wallMoveTime(WallMove::None), 0.f);
+    }
+}

@@ -235,6 +235,21 @@ namespace
                 names.push_back(kickSequence(direction, inAir));
         for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
             names.push_back(jumpAttackSequence(style));
+        for (Direction direction : { Direction::Forward, Direction::Back, Direction::Left, Direction::Right })
+        {
+            names.push_back(rollSequence(direction, 0.f));
+            names.push_back(rollSequence(direction, 100.f));
+            for (const char* knockdown : { "BOTH_KNOCKDOWN2", "BOTH_KNOCKDOWN3" })
+                names.push_back(getUpRollSequence(knockdown, direction));
+        }
+        for (Direction direction : { Direction::Left, Direction::Right })
+        {
+            names.push_back(aerialSequence(direction));
+            names.push_back(butterflySequence(direction));
+        }
+        for (WallMove move : { WallMove::RunLeft, WallMove::RunRight, WallMove::FlipBack, WallMove::FlipOffLeft,
+                 WallMove::FlipOffRight })
+            names.push_back(wallMoveSequence(move));
         for (const std::string& name : names)
         {
             ASSERT_FALSE(name.empty());

@@ -36,6 +36,7 @@ namespace MWMechanics
         bool mBladeHit = false; ///< this actor's hit being applied came from blade contact (skips the reach check)
         bool mUnblockable = false; ///< this actor's hit being applied cannot be blocked or parried (lock break)
         bool mKnockedFromBehind = false; ///< the blow that is knocking this actor down came from behind
+        bool mAcrobaticFlight = false; ///< a wall move carries this actor: physics treat it as flying (no gravity)
     };
     struct CorprusStats
     {
@@ -244,6 +245,7 @@ namespace MWMechanics
         void setBlock(bool value);
         bool getBlock() const;
         JediwindCombatState& getJediwindCombat() { return mJediwindCombat; }
+        const JediwindCombatState& getJediwindCombat() const { return mJediwindCombat; }
 
         std::multimap<ESM::RefId, ESM::RefNum>& getSummonedCreatureMap(); // <Effect, summoned creature>
 

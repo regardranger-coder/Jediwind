@@ -124,6 +124,159 @@ namespace Jediwind::Combat
         return inAir ? 10.f : 8.f;
     }
 
+    bool jumpAerial(Direction direction, float acrobaticsSkill)
+    {
+        return (direction == Direction::Left || direction == Direction::Right) && acrobaticsSkill >= sAerialSkill;
+    }
+
+    std::string aerialSequence(Direction direction)
+    {
+        if (direction == Direction::Left)
+            return "BOTH_ARIAL_LEFT";
+        if (direction == Direction::Right)
+            return "BOTH_ARIAL_RIGHT";
+        return {};
+    }
+
+    std::string rollSequence(Direction direction, float acrobaticsSkill)
+    {
+        const bool cartwheel = acrobaticsSkill >= sAerialSkill;
+        switch (direction)
+        {
+            case Direction::Up:
+                return {};
+            case Direction::Forward:
+                return "BOTH_ROLL_F";
+            case Direction::Back:
+                return "BOTH_ROLL_B";
+            case Direction::Left:
+                return cartwheel ? "BOTH_CARTWHEEL_LEFT" : "BOTH_ROLL_L";
+            case Direction::Right:
+                return cartwheel ? "BOTH_CARTWHEEL_RIGHT" : "BOTH_ROLL_R";
+        }
+        return {};
+    }
+
+    std::string getUpRollSequence(std::string_view knockdown, Direction direction)
+    {
+        constexpr std::string_view prefix = "BOTH_KNOCKDOWN";
+        if (knockdown.size() != prefix.size() + 1 || knockdown.substr(0, prefix.size()) != prefix)
+            return {};
+        const char n = knockdown.back();
+        const char* side = nullptr;
+        if (n == '2' || n == '4')
+            side = "BOTH_GETUP_BROLL_"; // fell on the back
+        else if (n == '3' || n == '5')
+            side = "BOTH_GETUP_FROLL_"; // fell on the front
+        else
+            return {};
+        switch (direction)
+        {
+            case Direction::Up:
+                return {};
+            case Direction::Forward:
+                return std::string(side) + "F";
+            case Direction::Back:
+                return std::string(side) + "B";
+            case Direction::Left:
+                return std::string(side) + "L";
+            case Direction::Right:
+                return std::string(side) + "R";
+        }
+        return {};
+    }
+
+    std::string butterflySequence(Direction direction)
+    {
+        if (direction == Direction::Left)
+            return "BOTH_BUTTERFLY_LEFT";
+        if (direction == Direction::Right)
+            return "BOTH_BUTTERFLY_RIGHT";
+        return {};
+    }
+
+    WallMove chooseWallMove(bool wallLeft, bool wallRight, bool wallAhead, float forwardInput)
+    {
+        if (forwardInput < 0.5f)
+            return WallMove::None;
+        if (wallAhead)
+            return WallMove::FlipBack;
+        if (wallLeft)
+            return WallMove::RunLeft;
+        if (wallRight)
+            return WallMove::RunRight;
+        return WallMove::None;
+    }
+
+    std::string wallMoveSequence(WallMove move)
+    {
+        switch (move)
+        {
+            case WallMove::None:
+                break;
+            case WallMove::RunLeft:
+                return "BOTH_WALL_RUN_LEFT";
+            case WallMove::RunRight:
+                return "BOTH_WALL_RUN_RIGHT";
+            case WallMove::FlipBack:
+                return "BOTH_WALL_FLIP_BACK1";
+            case WallMove::FlipOffLeft:
+                return "BOTH_WALL_RUN_LEFT_FLIP";
+            case WallMove::FlipOffRight:
+                return "BOTH_WALL_RUN_RIGHT_FLIP";
+        }
+        return {};
+    }
+
+    WallVelocity wallMoveVelocity(WallMove move, float elapsed)
+    {
+        if (elapsed < 0.f || elapsed >= wallMoveTime(move))
+            return {};
+        switch (move)
+        {
+            case WallMove::None:
+                break;
+            case WallMove::RunLeft:
+            case WallMove::RunRight:
+                // Along the wall, rising at first and then sinking.
+                return { 0.f, 300.f, elapsed < 0.6f ? 90.f : -70.f };
+            case WallMove::FlipBack:
+                return { 0.f, -160.f, 260.f };
+            case WallMove::FlipOffLeft:
+                return { 220.f, 120.f, 220.f };
+            case WallMove::FlipOffRight:
+                return { -220.f, 120.f, 220.f };
+        }
+        return {};
+    }
+
+    float wallMoveTime(WallMove move)
+    {
+        switch (move)
+        {
+            case WallMove::None:
+                break;
+            case WallMove::RunLeft:
+            case WallMove::RunRight:
+                return 1.6f;
+            case WallMove::FlipBack:
+                return 0.45f;
+            case WallMove::FlipOffLeft:
+            case WallMove::FlipOffRight:
+                return 0.35f;
+        }
+        return 0.f;
+    }
+
+    WallMove wallRunFlipOff(WallMove run)
+    {
+        if (run == WallMove::RunLeft)
+            return WallMove::FlipOffLeft;
+        if (run == WallMove::RunRight)
+            return WallMove::FlipOffRight;
+        return WallMove::None;
+    }
+
     std::string jumpAttackSequence(SaberStyle style)
     {
         switch (style)
