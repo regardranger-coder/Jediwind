@@ -612,7 +612,12 @@ namespace MWWorld
 
         void removeEffect(std::string_view effectId) override;
 
-        void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos) override;
+        void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
+            const osg::Vec3f& axis) override;
+        void sampleJediwindSaberTrail(
+            const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade) override;
+        void addJediwindSaberMark(
+            const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size) override;
         void spawnJediwindLightning(const osg::Vec3f& from, const osg::Vec3f& to,
             const Jediwind::Effects::BoltShape& shape, float life) override;
 

@@ -40,6 +40,7 @@
 #include "../mwmechanics/creaturestats.hpp"
 #include "../mwmechanics/difficultyscaling.hpp"
 #include "../mwmechanics/disease.hpp"
+#include "../mwmechanics/jediwindsaberfx.hpp"
 #include "../mwmechanics/inventory.hpp"
 #include "../mwmechanics/movement.hpp"
 #include "../mwmechanics/npcstats.hpp"
@@ -699,10 +700,20 @@ namespace MWClass
         MWMechanics::applyElementalShields(ptr, victim);
 
         // A Jediwind lock break cannot be blocked or parried.
-        if (!getCreatureStats(ptr).getJediwindCombat().mUnblockable
-            && (MWMechanics::blockMeleeAttack(ptr, victim, weapon, damage, attackStrength)
-                || MWMechanics::jediwindParryMeleeAttack(ptr, victim, weapon, attackStrength)))
+        bool blocked = false;
+        bool parried = false;
+        if (!getCreatureStats(ptr).getJediwindCombat().mUnblockable)
+        {
+            blocked = MWMechanics::blockMeleeAttack(ptr, victim, weapon, damage, attackStrength);
+            parried = !blocked && MWMechanics::jediwindParryMeleeAttack(ptr, victim, weapon, attackStrength);
+        }
+        if (blocked || parried)
             damage = 0;
+        if (getCreatureStats(ptr).getJediwindCombat().mBladeHit)
+            MWMechanics::jediwindBladeImpact(ptr, victim, hitPosition,
+                parried       ? MWMechanics::JediwindBladeImpact::Parried
+                    : blocked ? MWMechanics::JediwindBladeImpact::Blocked
+                              : MWMechanics::JediwindBladeImpact::Cut);
 
         if (victim == MWMechanics::getPlayer() && MWBase::Environment::get().getWorld()->getGodModeState())
             damage = 0;

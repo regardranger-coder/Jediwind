@@ -177,6 +177,8 @@ Curves: without `end` the start value holds. With `end` and no `flags` the value
 
 The retail and TFU `saber_clash.efx` both have two Tails, sparks flying outwards from a sphere and slower embers that fall under gravity, plus one Particle flare and a Sound primitive. The TFU copy adds more sparks, red embers (`gfx/effects/spark_red`) and a larger flare texture (`gfx/effects/saber_clash`), and its sound list names `saberhitwall1-3`.
 
+Other effects Jediwind plays (all optional; missing ones are left out): `effects/saber/saber_block.efx` (a parried or shield-blocked blade), `effects/saber/saber_cut.efx` (a blade cutting a body) and `effects/sparks/spark_nosnd.efx` (a blade in a wall). In Kalamaray's Enhanced Impact pack `saber_cut.efx` names `sound/weapons/explosions/cargoexplode`, so Jediwind plays `saberhit1-3` for a cut instead. Images used outside effects: `gfx/effects/sabers/blurglow` and `blurcore` (trails; a bright sweep along U fading out by about U = 0.25, the rounded tip end at the top of the image), `gfx/damage/saberburnmark2` (a black streak along U with alpha, 64x64) and `gfx/damage/saberglowmark` (the same streak, orange, for `GL_ONE GL_ONE`). The retail `shaders/marks.shader` draws `gfx/damage/saberglowmark` as those two layers.
+
 ## animation.cfg
 
 Each line is `NAME firstFrame numFrames loopFrame fps`. `//` starts a comment. `loopFrame` is `-1` (no loop) or a frame relative to the start of the sequence (retail uses only `0`). A negative `fps` means the sequence plays in reverse. If a name appears twice, the later line wins and an issue is recorded.

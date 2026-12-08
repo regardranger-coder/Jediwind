@@ -236,4 +236,48 @@ namespace Jediwind::Saber
         root.accept(finder);
         return finder.mBlades;
     }
+
+    namespace
+    {
+        class NamedGeometryFinder : public osg::NodeVisitor
+        {
+        public:
+            explicit NamedGeometryFinder(std::string_view name)
+                : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN)
+                , mName(name)
+            {
+                setNodeMaskOverride(~0u);
+            }
+
+            void apply(osg::Drawable& drawable) override
+            {
+                if (mFound == nullptr && drawable.getName() == mName)
+                    mFound = drawable.asGeometry();
+            }
+
+            std::string_view mName;
+            osg::Geometry* mFound = nullptr;
+        };
+    }
+
+    osg::Vec4f findBladeColor(osg::Node& blade)
+    {
+        NamedGeometryFinder finder("Jediwind Blade Glow");
+        blade.accept(finder);
+        if (finder.mFound == nullptr || finder.mFound->getStateSet() == nullptr)
+            return osg::Vec4f(1, 1, 1, 1);
+        const auto* material = dynamic_cast<const osg::Material*>(
+            finder.mFound->getStateSet()->getAttribute(osg::StateAttribute::MATERIAL));
+        return material != nullptr ? material->getEmission(osg::Material::FRONT) : osg::Vec4f(1, 1, 1, 1);
+    }
+
+    float findBladeLength(osg::Node& blade)
+    {
+        NamedGeometryFinder finder("Jediwind Blade Core");
+        blade.accept(finder);
+        if (finder.mFound == nullptr)
+            return 0.f;
+        const osg::BoundingBox& box = finder.mFound->getBoundingBox();
+        return box.valid() ? box.zMax() : 0.f;
+    }
 }

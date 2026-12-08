@@ -111,6 +111,7 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testtheme.cpp
     jediwind/testglmfile.cpp
     jediwind/testsaber.cpp
+    jediwind/testsabertrail.cpp
 
     sceneutil/osgacontroller.cpp
 

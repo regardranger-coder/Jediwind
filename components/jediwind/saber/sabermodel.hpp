@@ -46,6 +46,20 @@ namespace Jediwind::Saber
 
     /// The blade nodes of a saber model (or any subgraph), in blade order.
     std::vector<osg::MatrixTransform*> findBlades(osg::Node& root);
+
+    /// The colour of a blade node's glow (white when it has none).
+    osg::Vec4f findBladeColor(osg::Node& blade);
+    /// The full length of a blade node's core along its local +Z (its own
+    /// units, before the extent scale), or 0.
+    float findBladeLength(osg::Node& blade);
+
+    /// A lit blade in world space: emitter to tip, and its colour.
+    struct LitBlade
+    {
+        osg::Vec3f mBase;
+        osg::Vec3f mTip;
+        osg::Vec4f mColor;
+    };
 }
 
 #endif

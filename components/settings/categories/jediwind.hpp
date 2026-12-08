@@ -21,6 +21,12 @@ namespace Settings
             makeClampSanitizerFloat(0.f, 1.f) };
         /// Jediwind's own interface look (dark panels, light lines, cut corners, new colours
         /// and main menu) in place of Morrowind's. Takes effect on the next start.
+        /// A lit blade leaves a short trail behind it when it moves (Jedi Academy's
+        /// gfx/effects/sabers/blurglow and blurcore, so a trail mod changes its look).
+        SettingValue<bool> mSaberTrails{ mIndex, "Jediwind", "saber trails" };
+        /// A lit blade touching the world throws sparks and leaves a glowing burn mark
+        /// (Jedi Academy's cg_saberEntMarks).
+        SettingValue<bool> mSaberWallMarks{ mIndex, "Jediwind", "saber wall marks" };
         SettingValue<bool> mInterfaceTheme{ mIndex, "Jediwind", "interface theme" };
         SettingValue<bool> mJediAcademyControls{ mIndex, "Jediwind", "jedi academy controls" };
         /// Jediwind's own HUD (scripts/jediwind/hud.lua and hotbar.lua): the engine

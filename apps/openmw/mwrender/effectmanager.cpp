@@ -9,6 +9,8 @@
 #include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
 #include <components/jediwind/effects/lightningbolt.hpp>
+#include <components/jediwind/effects/sabermarks.hpp>
+#include <components/jediwind/effects/sabertrail.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
 
 #include "animation.hpp"
@@ -78,13 +80,62 @@ namespace MWRender
     }
 
 
+    namespace
+    {
+        /// Seconds a saber trail spans; the trail images fade out over the first quarter or so of it.
+        constexpr float sJediwindTrailLife = 0.2f;
+        /// Burn marks kept at once (the oldest gives way).
+        constexpr std::size_t sJediwindMarkCapacity = 256;
+    }
+
     void EffectManager::addJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition)
+    {
+        addJediwindEffect(effect, worldPosition, osg::Vec3f(0, 0, 1));
+    }
+
+    void EffectManager::sampleJediwindSaberTrail(
+        const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade)
+    {
+        std::unique_ptr<Jediwind::Effects::SaberTrail>& trail = mJediwindTrails[{ owner, index }];
+        if (!trail)
+        {
+            const Jediwind::Effects::EffectTextureLoader loadTexture = Jediwind::Effects::makeEffectTextureLoader(
+                *mResourceSystem->getVFS(), *mResourceSystem->getImageManager());
+            trail = std::make_unique<Jediwind::Effects::SaberTrail>(loadTexture(Jediwind::Effects::sSaberTrailGlow),
+                loadTexture(Jediwind::Effects::sSaberTrailCore), sJediwindTrailLife);
+            trail->getNode()->setNodeMask(Mask_Effect);
+            // Built in code, so it has not been through the scene manager's shader pass.
+            mResourceSystem->getSceneManager()->recreateShaders(trail->getNode());
+            mParentNode->addChild(trail->getNode());
+        }
+        trail->addSample(blade.mBase, blade.mTip, blade.mColor, mJediwindTime);
+    }
+
+    void EffectManager::addJediwindSaberMark(
+        const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size)
+    {
+        if (!mJediwindMarks)
+        {
+            const Jediwind::Effects::EffectTextureLoader loadTexture = Jediwind::Effects::makeEffectTextureLoader(
+                *mResourceSystem->getVFS(), *mResourceSystem->getImageManager());
+            mJediwindMarks = std::make_unique<Jediwind::Effects::SaberMarks>(
+                loadTexture(Jediwind::Effects::sSaberBurnMark), loadTexture(Jediwind::Effects::sSaberGlowMark),
+                sJediwindMarkCapacity);
+            mJediwindMarks->getNode()->setNodeMask(Mask_Effect);
+            mResourceSystem->getSceneManager()->recreateShaders(mJediwindMarks->getNode());
+            mParentNode->addChild(mJediwindMarks->getNode());
+        }
+        mJediwindMarks->add(position, normal, along, size);
+    }
+
+    void EffectManager::addJediwindEffect(
+        const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis)
     {
         const Jediwind::Effects::EffectTextureLoader loadTexture = Jediwind::Effects::makeEffectTextureLoader(
             *mResourceSystem->getVFS(), *mResourceSystem->getImageManager());
         JediwindEffect playing;
         playing.mInstance = std::make_unique<Jediwind::Effects::EffectInstance>(effect, loadTexture,
-            osg::Vec3f(0, 0, 1), Jediwind::Saber::sJediAcademyToMorrowind, ++mJediwindEffectSeed);
+            axis, Jediwind::Saber::sJediAcademyToMorrowind, ++mJediwindEffectSeed);
         playing.mTransform = new osg::PositionAttitudeTransform;
         playing.mTransform->setNodeMask(Mask_Effect);
         playing.mTransform->setPosition(worldPosition);
@@ -163,6 +214,20 @@ namespace MWRender
                                      return true;
                                  }),
             mJediwindBolts.end());
+
+        mJediwindTime += dt;
+        for (auto it = mJediwindTrails.begin(); it != mJediwindTrails.end();)
+        {
+            if (it->second->update(mJediwindTime))
+                ++it;
+            else
+            {
+                mParentNode->removeChild(it->second->getNode());
+                it = mJediwindTrails.erase(it);
+            }
+        }
+        if (mJediwindMarks)
+            mJediwindMarks->update(dt);
     }
 
     void EffectManager::clear()
@@ -178,6 +243,12 @@ namespace MWRender
         for (const auto& bolt : mJediwindBolts)
             mParentNode->removeChild(bolt->getNode());
         mJediwindBolts.clear();
+        for (const auto& [key, trail] : mJediwindTrails)
+            mParentNode->removeChild(trail->getNode());
+        mJediwindTrails.clear();
+        if (mJediwindMarks)
+            mParentNode->removeChild(mJediwindMarks->getNode());
+        mJediwindMarks.reset();
     }
 
 }

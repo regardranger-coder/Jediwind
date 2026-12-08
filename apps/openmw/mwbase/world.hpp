@@ -35,6 +35,11 @@ namespace Jediwind::Effects
     struct BoltShape;
 }
 
+namespace Jediwind::Saber
+{
+    struct LitBlade;
+}
+
 namespace Loading
 {
     class Listener;
@@ -538,8 +543,21 @@ namespace MWBase
 
         virtual void removeEffect(std::string_view effectId) = 0;
 
-        /// Jediwind: plays the Particle and Tail primitives of a Jedi Academy effect at `worldPos`.
-        virtual void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos) = 0;
+        /// Jediwind: plays the Particle and Tail primitives of a Jedi Academy effect at `worldPos`, its
+        /// axis along `axis` (world up, or a surface's normal for an impact on it).
+        virtual void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
+            const osg::Vec3f& axis)
+            = 0;
+
+        /// Jediwind: where blade `index` of `owner` is this frame, for its trail.
+        virtual void sampleJediwindSaberTrail(
+            const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade)
+            = 0;
+
+        /// Jediwind: a saber burn mark `size` across on a surface facing `normal`.
+        virtual void addJediwindSaberMark(
+            const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size)
+            = 0;
 
         /// Jediwind: a lightning bolt from `from` to `to` (world positions), fading out over `life` seconds.
         virtual void spawnJediwindLightning(

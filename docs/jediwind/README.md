@@ -25,7 +25,8 @@ Status categories: **Implemented** (code exists), **Compiled**, **Unit-tested** 
 | `VFS::Pk3Archive` in the `jediacademy/` namespace, deterministic priority | Integration-tested, Retail-tested |
 | Steam / manual JA install detection | Unit-tested; Retail-tested via explicit path |
 | `jedi-academy` / `jedi-academy-autodetect` options in `openmw` | **In-world**: client mounts all 4 retail PK3s and starts a new game |
-| `jedi-academy-archive` option: extra JA mod PK3s mounted after the install | **In-world**: TFU effects and Galen saber PK3s mounted from the Downloads folder; the TFU clash effect plays |
+| `jedi-academy-archive` option: extra JA mod PK3s mounted after the install | **In-world**: TFU effects and Galen saber PK3s mounted from the Downloads folder; the TFU clash effect plays. Key's saber trails, the Original Trilogy lightsaber sounds and Kalamaray's Enhanced Impact effects mounted the same way; their trails, sparks, block and cut effects show (screenshots) |
+| Saber trails, wall sparks and burn marks (`saber trails`, `saber wall marks`), saber swing and impact sounds and effects | Unit-tested (trail ribbon and mark pool). **In-world**: trails behind both duellists' blades, sparks and glowing burn marks cooling to scorches on a Seyda Neen wall, pillar and floor and on a rock, block and cut effects in a duel (screenshots and log). Sounds chosen by log, not listened to |
 | GLA (`_humanoid.gla`) decoder | Unit-tested, Retail-tested (53 bones, 21376 frames). **Fixed 2026-12-07**: stored transforms are parent-relative; the old reading gave a near-static A-pose (see formats.md). **In-world** after the fix: the player with an iron longsword shows a two-handed `BOTH_STAND2` (it looked crouched because of the ground bug fixed below) and a full overhead `BOTH_A2_T__B_` chop |
 | GLM header + GLM→GLA resolution | Unit-tested, Retail-tested |
 | `animation.cfg` parser and playback (loop, clamp, reverse) | Unit-tested, Retail-tested (1417 sequences) |
@@ -83,5 +84,7 @@ Jedi Academy mods packed as PK3s can be mounted from anywhere, without copying t
 ```
 jedi-academy-archive="C:\path\to\z_TFU_effects.pk3"
 ```
+
+Later archives win. Mods tested this way: the TFU effects pack and Galen saber, Key's Realistic Saber Trails (`RealisticSaberTrails_KEY.pk3`), the Improved Lightsaber Sounds (`OriginalTrilogySounds.pk3`; its readme says to use only one of the Original Trilogy, Prequels and Sequels packs, so list one) and Kalamaray's Enhanced Impact effects (`zzzEnhanced_Impact_Effects.pk3`; the `EpIII` and `TFA` variants have the same files, list one). Swapping a pack is a change to its line.
 
 Diagnostics: `jediwind-inspect --jedi-academy <dir> gla models/players/_humanoid/_humanoid.gla`, plus `glm ...`, `handaxes <model.glm>`, `blade <model.glm> <name filter>`, `cfg ...`, `nif ...` (with `--data`/`--bsa`), `ls <substring>` and `dump <path> [offset] [count]`. All output goes to the console; nothing is written to disk.

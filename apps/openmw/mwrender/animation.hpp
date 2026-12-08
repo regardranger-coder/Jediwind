@@ -10,6 +10,7 @@
 #include "../mwworld/ptr.hpp"
 
 #include <components/jediwind/combat/bladeclash.hpp>
+#include <components/jediwind/saber/sabermodel.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/sceneutil/animblendrules.hpp>
 #include <components/sceneutil/controller.hpp>
@@ -507,6 +508,8 @@ namespace MWRender
         /// Jediwind: the drawn weapon as a line in world space (butt to far end,
         /// lit saber blades included), or nullopt.
         virtual std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const { return std::nullopt; }
+        /// Jediwind: the lit saber blades in the hand, in world space.
+        virtual std::vector<Jediwind::Saber::LitBlade> getJediwindLitBlades() const { return {}; }
         /// Jediwind: the fighting style's stance sequence (sets how the first-person
         /// arms are held).
         void setJediwindStance(std::string_view sequence);

@@ -44,6 +44,7 @@
 
 #include "../mwmechanics/aibreathe.hpp"
 
+#include "../mwrender/animation.hpp"
 #include "../mwrender/vismask.hpp"
 
 #include "../mwsound/constants.hpp"
@@ -1451,6 +1452,15 @@ namespace MWMechanics
         // frame, so the blades are where they are drawn. Each blade remembers
         // last frame's position, and the motion in between is sampled so a
         // fast swing cannot pass through another blade unnoticed.
+        for (Actor& actor : mActors)
+        {
+            if (actor.isInvalid())
+                continue;
+            if (const MWRender::Animation* animation
+                = MWBase::Environment::get().getWorld()->getAnimation(actor.getPtr()))
+                mJediwindSaberContact.update(actor.getPtr(), animation->getJediwindLitBlades(), duration);
+        }
+        mJediwindSaberContact.endFrame();
         if (!Settings::jediwind().mMeleeAsSabers)
             return;
         updateJediwindLocks(duration);
@@ -1529,7 +1539,7 @@ namespace MWMechanics
                 if (!sound.empty())
                     MWBase::Environment::get().getSoundManager()->playSound3D(
                         aSwinging ? a.mPtr : b.mPtr, VFS::Path::Normalized(sound), 1.f, 1.f);
-                MWBase::Environment::get().getWorld()->spawnJediwindEffect(clashEffect, *contact);
+                MWBase::Environment::get().getWorld()->spawnJediwindEffect(clashEffect, *contact, osg::Vec3f(0, 0, 1));
                 Jediwind::Combat::countClash();
             }
 

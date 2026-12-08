@@ -68,6 +68,7 @@
 #include "actorutil.hpp"
 #include "aicombataction.hpp"
 #include "creaturestats.hpp"
+#include "jediwindsaberfx.hpp"
 #include "movement.hpp"
 #include "npcstats.hpp"
 #include "security.hpp"
@@ -3178,6 +3179,12 @@ namespace MWMechanics
 
     void CharacterController::playSwishSound() const
     {
+        // Jediwind: a lit saber hums through the air (Jedi Academy's saberhup sounds).
+        if (mJediwindBladeSwing && hasJediwindLitBlade(mPtr))
+        {
+            playJediwindSaberSound(mPtr, "saberhup", 9);
+            return;
+        }
         static ESM::RefId weaponSwish = ESM::RefId::stringRefId("Weapon Swish");
         const ESM::RefId* soundId = &weaponSwish;
         float volume = 0.98f + mAttackStrength * 0.02f;
@@ -4885,7 +4892,7 @@ namespace MWMechanics
                         }
                         if (static_cast<int>(mJediwindChannelTime / 0.08f)
                             != static_cast<int>((mJediwindChannelTime - duration) / 0.08f))
-                            world->spawnJediwindEffect(jediwindLightningEffect(), jediwindChest(victim));
+                            world->spawnJediwindEffect(jediwindLightningEffect(), jediwindChest(victim), osg::Vec3f(0, 0, 1));
                     }
                     constexpr float boltInterval = 0.05f;
                     if (static_cast<int>(mJediwindChannelTime / boltInterval)
@@ -4935,7 +4942,7 @@ namespace MWMechanics
                 }
                 if (static_cast<int>(mJediwindChannelTime / 0.3f)
                     != static_cast<int>((mJediwindChannelTime - duration) / 0.3f))
-                    world->spawnJediwindEffect(jediwindDrainEffect(), jediwindChest(victim));
+                    world->spawnJediwindEffect(jediwindDrainEffect(), jediwindChest(victim), osg::Vec3f(0, 0, 1));
                 if (tick)
                     Log(Debug::Verbose) << "Jediwind: Force " << forcePowerName(power) << " of " << who << " holds "
                                         << jediwindName(victim) << ", health "

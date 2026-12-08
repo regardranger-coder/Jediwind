@@ -154,7 +154,7 @@ add_component_dir (jediwind/saber
     )
 
 add_component_dir (jediwind/effects
-    effectfile effectinstance effectloader lightningbolt
+    effectfile effectinstance effectloader lightningbolt sabertrail sabermarks
     )
 
 add_component_dir (jediwind/ui

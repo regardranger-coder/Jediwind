@@ -1019,9 +1019,21 @@ namespace MWRender
     }
 
     void RenderingManager::spawnJediwindEffect(
-        const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition)
+        const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis)
     {
-        mEffectManager->addJediwindEffect(effect, worldPosition);
+        mEffectManager->addJediwindEffect(effect, worldPosition, axis);
+    }
+
+    void RenderingManager::sampleJediwindSaberTrail(
+        const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade)
+    {
+        mEffectManager->sampleJediwindSaberTrail(owner, index, blade);
+    }
+
+    void RenderingManager::addJediwindSaberMark(
+        const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size)
+    {
+        mEffectManager->addJediwindSaberMark(position, normal, along, size);
     }
 
     void RenderingManager::spawnJediwindLightning(

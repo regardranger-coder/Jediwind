@@ -9,6 +9,8 @@
 #include "../mwbase/soundmanager.hpp"
 #include "../mwworld/cellref.hpp"
 
+#include <osg/Transform>
+
 #include <algorithm>
 
 namespace MWRender
@@ -37,6 +39,8 @@ namespace MWRender
         const VFS::Manager& vfs, bool soundsEnabled)
     {
         mBlades.clear();
+        mBladeLengths.clear();
+        mBladeColors.clear();
         mDetached = false;
         mActor = actor;
         mSoundsEnabled = soundsEnabled;
@@ -49,6 +53,8 @@ namespace MWRender
                 blade->setNodeMask(~0u);
                 sceneManager.recreateShaders(blade);
                 mBlades.emplace_back(blade);
+                mBladeLengths.push_back(Jediwind::Saber::findBladeLength(*blade));
+                mBladeColors.push_back(Jediwind::Saber::findBladeColor(*blade));
             }
         if (mBlades.empty())
         {
@@ -96,12 +102,39 @@ namespace MWRender
         }
         mHumming.clear();
         mBlades.clear();
+        mBladeLengths.clear();
+        mBladeColors.clear();
         mDetached = false;
+    }
+
+    std::vector<Jediwind::Saber::LitBlade> JediwindSaber::getLitBlades() const
+    {
+        std::vector<Jediwind::Saber::LitBlade> result;
+        if (!mSoundsEnabled || mDetached || mExtent <= 0.f)
+            return result;
+        for (std::size_t i = 0; i < mBlades.size(); ++i)
+        {
+            osg::ref_ptr<osg::MatrixTransform> blade;
+            if (!mBlades[i].lock(blade) || blade->getNodeMask() == 0 || blade->getNumChildren() == 0
+                || mBladeLengths[i] <= 0.f)
+                continue;
+            // The extent node scales the blade's length: its frame puts the tip at the core's full length.
+            osg::Node* reach = blade->getChild(0);
+            const osg::NodePathList paths = reach->getParentalNodePaths();
+            if (paths.empty())
+                continue;
+            const osg::Matrix world = osg::computeLocalToWorld(paths[0]);
+            result.push_back({ osg::Vec3f(0, 0, 0) * world, osg::Vec3f(0, 0, mBladeLengths[i]) * world,
+                mBladeColors[i] });
+        }
+        return result;
     }
 
     void JediwindSaber::detach()
     {
         mBlades.clear();
+        mBladeLengths.clear();
+        mBladeColors.clear();
         mDetached = true;
     }
 

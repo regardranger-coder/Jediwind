@@ -2,6 +2,7 @@
 #define GAME_RENDER_JEDIWINDSABER_H
 
 #include <components/jediwind/saber/saberloader.hpp>
+#include <components/jediwind/saber/sabermodel.hpp>
 
 #include <osg/MatrixTransform>
 #include <osg/observer_ptr>
@@ -45,12 +46,17 @@ namespace MWRender
 
         bool isActive() const { return !mBlades.empty(); }
 
+        /// The blades showing now, in world space (none for an inventory preview).
+        std::vector<Jediwind::Saber::LitBlade> getLitBlades() const;
+
         static constexpr float sIgnitionTime = 0.15f;
 
     private:
         void setExtent(float extent);
 
         std::vector<osg::observer_ptr<osg::MatrixTransform>> mBlades;
+        std::vector<float> mBladeLengths; ///< per blade, in the blade node's units
+        std::vector<osg::Vec4f> mBladeColors;
         MWWorld::Ptr mActor;
         Jediwind::Saber::SaberSounds mSounds;
         std::string mHumming; ///< loop sound currently playing, if any

@@ -1,7 +1,9 @@
 #ifndef OPENMW_MWRENDER_EFFECTMANAGER_H
 #define OPENMW_MWRENDER_EFFECTMANAGER_H
 
+#include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <osg/ref_ptr>
@@ -26,6 +28,13 @@ namespace Jediwind::Effects
     class EffectInstance;
     struct BoltShape;
     class LightningBolt;
+    class SaberTrail;
+    class SaberMarks;
+}
+
+namespace Jediwind::Saber
+{
+    struct LitBlade;
 }
 
 namespace MWRender
@@ -50,6 +59,17 @@ namespace MWRender
         /// (effect axis world up, textures from the Jedi Academy archives). Removed when its last
         /// particle dies.
         void addJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition);
+        /// The same, its axis along `axis` (world frame) in place of up.
+        void addJediwindEffect(
+            const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis);
+
+        /// Jediwind: where blade `index` of `owner` is this frame; its trail follows it and fades
+        /// out once it stops being sampled.
+        void sampleJediwindSaberTrail(const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade);
+
+        /// Jediwind: a saber burn mark on a surface (see Jediwind::Effects::SaberMarks::add).
+        void addJediwindSaberMark(
+            const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size);
 
         /// Jediwind: a lightning bolt between two world positions, removed once it has faded (`life` seconds).
         void addJediwindLightning(
@@ -82,6 +102,9 @@ namespace MWRender
         std::vector<JediwindEffect> mJediwindEffects;
         std::vector<std::unique_ptr<Jediwind::Effects::LightningBolt>> mJediwindBolts;
         unsigned mJediwindEffectSeed = 0;
+        std::map<std::pair<const void*, std::size_t>, std::unique_ptr<Jediwind::Effects::SaberTrail>> mJediwindTrails;
+        std::unique_ptr<Jediwind::Effects::SaberMarks> mJediwindMarks;
+        float mJediwindTime = 0.f; ///< seconds of effect updates, the trails' clock
 
         osg::ref_ptr<osg::Group> mParentNode;
         Resource::ResourceSystem* mResourceSystem;

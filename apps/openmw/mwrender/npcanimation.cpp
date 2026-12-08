@@ -757,6 +757,13 @@ namespace MWRender
             grip->setMatrix(osg::Matrix::translate(mJediwindGripOffset * mJediwindGripBlend));
     }
 
+    std::vector<Jediwind::Saber::LitBlade> NpcAnimation::getJediwindLitBlades() const
+    {
+        if (!mShowWeapons)
+            return {};
+        return mJediwindSaber.getLitBlades();
+    }
+
     std::optional<Jediwind::Combat::BladeSegment> NpcAnimation::getJediwindBlade() const
     {
         osg::ref_ptr<osg::MatrixTransform> grip;

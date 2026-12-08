@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "actor.hpp"
+#include "jediwindsaberfx.hpp"
 
 #include <components/jediwind/combat/saberlock.hpp>
 
@@ -197,6 +198,8 @@ namespace MWMechanics
             float mSoundTimer = 0.f;
         };
         std::vector<JediwindLock> mJediwindLocks;
+        /// Lit blades' trails, wall sparks and burn marks.
+        JediwindSaberContact mJediwindSaberContact;
         /// Advances the locks; ends those that are won or broken off.
         void updateJediwindLocks(float duration);
         CharacterController* findCharacterController(const MWWorld::Ptr& ptr);

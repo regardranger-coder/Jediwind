@@ -3611,9 +3611,21 @@ namespace MWWorld
         mRendering->removeEffect(effectId);
     }
 
-    void World::spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos)
+    void World::spawnJediwindEffect(
+        const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos, const osg::Vec3f& axis)
     {
-        mRendering->spawnJediwindEffect(effect, worldPos);
+        mRendering->spawnJediwindEffect(effect, worldPos, axis);
+    }
+
+    void World::sampleJediwindSaberTrail(const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade)
+    {
+        mRendering->sampleJediwindSaberTrail(owner, index, blade);
+    }
+
+    void World::addJediwindSaberMark(
+        const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size)
+    {
+        mRendering->addJediwindSaberMark(position, normal, along, size);
     }
 
     void World::spawnJediwindLightning(

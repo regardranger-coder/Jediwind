@@ -24,6 +24,11 @@ namespace Jediwind::Effects
     struct BoltShape;
 }
 
+namespace Jediwind::Saber
+{
+    struct LitBlade;
+}
+
 namespace osg
 {
     class Group;
@@ -206,7 +211,11 @@ namespace MWRender
             bool loop = false);
 
         void removeEffect(std::string_view effectId);
-        void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition);
+        void spawnJediwindEffect(
+            const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis);
+        void sampleJediwindSaberTrail(const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade);
+        void addJediwindSaberMark(
+            const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size);
         void spawnJediwindLightning(
             const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life);
 
