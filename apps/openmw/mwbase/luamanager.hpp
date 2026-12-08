@@ -93,6 +93,8 @@ namespace MWBase
         virtual void actorDied(const MWWorld::Ptr& actor) = 0;
         /// Jediwind: the player (or a follower) killed `victim`: a JediwindKill event to the player's scripts.
         virtual void jediwindActorKilled(const MWWorld::Ptr& victim) = 0;
+        /// Jediwind: the player picked a Force power in the magic window (event JediwindSelectForcePower).
+        virtual void jediwindSelectForcePower(std::string_view power) = 0;
         virtual void onDialogueResponse(
             const MWWorld::Ptr& actor, const ESM::DialInfo& info, const ESM::Dialogue& record)
             = 0;

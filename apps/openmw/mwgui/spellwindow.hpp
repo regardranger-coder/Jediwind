@@ -2,6 +2,7 @@
 #define MWGUI_SPELLWINDOW_H
 
 #include <memory>
+#include <vector>
 
 #include "spellicons.hpp"
 #include "spellmodel.hpp"
@@ -50,6 +51,22 @@ namespace MWGui
 
     private:
         float mUpdateTimer;
+
+        // Jediwind: the Force Powers tab
+        MyGUI::Button* mSpellsTab = nullptr;
+        MyGUI::Button* mForceTab = nullptr;
+        MyGUI::Widget* mForceBox = nullptr;
+        MyGUI::ScrollView* mForceView = nullptr;
+        MyGUI::Widget* mDeleteButton = nullptr;
+        bool mShowForce = false;
+        std::vector<int> mForceLevelsShown; ///< levels the list was built for
+        bool mForceSideShown = false;
+        int mForceWidthShown = 0;
+
+        void showForceTab(bool force);
+        void onTabClicked(MyGUI::Widget* sender);
+        void updateForcePowers(bool rebuild);
+        void onForcePowerClicked(MyGUI::Widget* sender);
     };
 }
 

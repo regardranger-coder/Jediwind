@@ -2,6 +2,9 @@
 
 #include <osg/Texture2D>
 
+#include <cstdlib>
+#include <string_view>
+
 #include <MyGUI_Button.h>
 #include <MyGUI_FactoryManager.h>
 #include <MyGUI_Gui.h>
@@ -832,6 +835,13 @@ namespace MWGui
 
         getWidget(mButton, "WorldButton");
         mButton->eventMouseButtonClick += MyGUI::newDelegate(this, &MapWindow::onWorldButtonClicked);
+        getWidget(mLegendButton, "LegendButton");
+        getWidget(mLegendBox, "LegendBox");
+        mLegendButton->eventMouseButtonClick += MyGUI::newDelegate(this, &MapWindow::onLegendButtonClicked);
+        // Test harness: JEDIWIND_DEBUG_UI containing "legend" opens with the legend shown.
+        if (const char* debugUi = std::getenv("JEDIWIND_DEBUG_UI"))
+            if (std::string_view(debugUi).find("legend") != std::string_view::npos)
+                onLegendButtonClicked(nullptr);
 
         const bool global = Settings::map().mGlobal;
 
@@ -1058,6 +1068,8 @@ namespace MWGui
         WindowBase::setVisible(visible);
         MWGui::GuiMode mode = MWBase::Environment::get().getWindowManager()->getMode();
         mButton->setVisible(visible && mode != MWGui::GM_None);
+        mLegendButton->setVisible(visible && mode != MWGui::GM_None);
+        mLegendBox->setVisible(mLegendShown && visible && mode != MWGui::GM_None);
 
         if (Settings::gui().mControllerMenus && mode == MWGui::GM_None && pinned() && visible)
         {
@@ -1248,6 +1260,13 @@ namespace MWGui
             mGlobalMap->setViewOffset(mGlobalMap->getViewOffset() + diff);
 
         mLastDragPos = MyGUI::IntPoint(left, top);
+    }
+
+    void MapWindow::onLegendButtonClicked(MyGUI::Widget* /*sender*/)
+    {
+        mLegendShown = !mLegendShown;
+        mLegendBox->setVisible(mLegendShown);
+        mLegendButton->setStateSelected(mLegendShown);
     }
 
     void MapWindow::onWorldButtonClicked(MyGUI::Widget* /*sender*/)

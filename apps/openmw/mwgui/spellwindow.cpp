@@ -1,16 +1,26 @@
 #include "spellwindow.hpp"
 
+#include <cstdlib>
+#include <string_view>
+
+#include <MyGUI_Button.h>
 #include <MyGUI_EditBox.h>
+#include <MyGUI_Gui.h>
+#include <MyGUI_ImageBox.h>
+#include <MyGUI_ScrollView.h>
 #include <MyGUI_InputManager.h>
 #include <MyGUI_RenderManager.h>
 #include <MyGUI_Window.h>
 
 #include <components/esm3/loadbsgn.hpp>
+#include <components/jediwind/combat/force.hpp>
+#include <components/jediwind/ui/theme.hpp>
 #include <components/esm3/loadrace.hpp>
 #include <components/misc/strings/format.hpp>
 #include <components/settings/values.hpp>
 
 #include "../mwbase/environment.hpp"
+#include "../mwbase/luamanager.hpp"
 #include "../mwbase/mechanicsmanager.hpp"
 #include "../mwbase/windowmanager.hpp"
 #include "../mwbase/world.hpp"
@@ -52,6 +62,17 @@ namespace MWGui
         mSpellView->eventSpellClicked += MyGUI::newDelegate(this, &SpellWindow::onModelIndexSelected);
         mFilterEdit->eventEditTextChange += MyGUI::newDelegate(this, &SpellWindow::onFilterChanged);
         deleteButton->eventMouseButtonClick += MyGUI::newDelegate(this, &SpellWindow::onDeleteClicked);
+        mDeleteButton = deleteButton;
+
+        getWidget(mSpellsTab, "SpellsTab");
+        getWidget(mForceTab, "ForceTab");
+        getWidget(mForceBox, "ForceBox");
+        getWidget(mForceView, "ForceView");
+        mSpellsTab->eventMouseButtonClick += MyGUI::newDelegate(this, &SpellWindow::onTabClicked);
+        mForceTab->eventMouseButtonClick += MyGUI::newDelegate(this, &SpellWindow::onTabClicked);
+        // Test harness: JEDIWIND_DEBUG_UI containing "force" opens on the Force Powers tab.
+        const char* debugUi = std::getenv("JEDIWIND_DEBUG_UI");
+        showForceTab(debugUi != nullptr && std::string_view(debugUi).find("force") != std::string_view::npos);
 
         setCoord(498, 300, 302, 300);
 
@@ -103,11 +124,109 @@ namespace MWGui
         {
             mUpdateTimer = 0;
             mSpellView->incrementalUpdate();
+            if (mShowForce)
+                updateForcePowers(false); // also after the window is resized
         }
 
         // Update effects if the time is unpaused for any reason (e.g. the window is pinned)
         if (!MWBase::Environment::get().getWorld()->getTimeManager()->isPaused())
             mSpellIcons->updateWidgets(mEffectBox, false);
+    }
+
+    void SpellWindow::showForceTab(bool force)
+    {
+        mShowForce = force;
+        mSpellsTab->setStateSelected(!force);
+        mForceTab->setStateSelected(force);
+        mSpellView->setVisible(!force);
+        mFilterEdit->setVisible(!force);
+        mDeleteButton->setVisible(!force);
+        mForceBox->setVisible(force);
+        if (force)
+            updateForcePowers(true);
+    }
+
+    void SpellWindow::onTabClicked(MyGUI::Widget* sender)
+    {
+        showForceTab(sender == mForceTab);
+    }
+
+    void SpellWindow::updateForcePowers(bool rebuild)
+    {
+        namespace Combat = Jediwind::Combat;
+        const MWWorld::Ptr player = MWMechanics::getPlayer();
+        const float mysticism = player.getClass().getSkill(player, ESM::Skill::Mysticism);
+        std::vector<int> levels;
+        for (Combat::ForcePower power : Combat::allForcePowers())
+            levels.push_back(Combat::forcePowerLevel(power, mysticism));
+        const bool dark = Jediwind::Ui::themeSideDark();
+        const int viewWidth = mForceView->getWidth();
+        if (!rebuild && levels == mForceLevelsShown && dark == mForceSideShown && viewWidth == mForceWidthShown)
+            return;
+        mForceLevelsShown = levels;
+        mForceSideShown = dark;
+        mForceWidthShown = viewWidth;
+
+        while (mForceView->getChildCount() > 0)
+            MyGUI::Gui::getInstance().destroyWidget(mForceView->getChildAt(0));
+        // Size the canvas first: widgets placed on it then stay where they are put.
+        const int rowCount = static_cast<int>(Combat::allForcePowers().size());
+        mForceView->setVisibleVScroll(false);
+        mForceView->setCanvasSize(viewWidth, std::max(rowCount * 34, mForceView->getHeight()));
+        mForceView->setVisibleVScroll(true);
+
+        // One row a power: its glyph in the side's colour, its name (click to
+        // select it for the "use selected" key), its level and its cost.
+        constexpr int rowHeight = 34;
+        const int width = viewWidth - 18;
+        const MyGUI::Colour glyphColour = dark ? MyGUI::Colour(1.f, 0.32f, 0.25f) : MyGUI::Colour(0.95f, 0.80f, 0.48f);
+        int y = 0;
+        std::size_t index = 0;
+        for (Combat::ForcePower power : Combat::allForcePowers())
+        {
+            const int level = levels[index++];
+            const std::string name(Combat::forcePowerName(power));
+            const std::string glyph = "textures/jediwind/glyph_" + name + ".dds";
+
+            MyGUI::ImageBox* icon = mForceView->createWidget<MyGUI::ImageBox>(
+                "ImageBox", MyGUI::IntCoord(2, y + 3, 28, 28), MyGUI::Align::Left | MyGUI::Align::Top);
+            icon->setImageTexture(glyph);
+            icon->setColour(level > 0 ? glyphColour : MyGUI::Colour(0.45f, 0.42f, 0.38f));
+            icon->setAlpha(level > 0 ? 1.f : 0.5f);
+            icon->setNeedMouseFocus(false);
+
+            MyGUI::Button* label = mForceView->createWidget<MyGUI::Button>("SandTextButton",
+                MyGUI::IntCoord(38, y + 6, width - 150, 22), MyGUI::Align::Left | MyGUI::Align::Top);
+            label->setCaptionWithReplacing("#{Jediwind:power_" + name + "}");
+            label->setTextAlign(MyGUI::Align::Left | MyGUI::Align::VCenter);
+            label->setEnabled(level > 0);
+            label->setUserString("JediwindPower", name);
+            label->setUserString("ToolTipType", "Layout");
+            label->setUserString("ToolTipLayout", "HealthToolTip");
+            label->setUserString("ImageTexture_HealthImage", glyph);
+            label->setUserString("Caption_HealthDescription", "#{Jediwind:powerDesc_" + name + "}");
+            label->eventMouseButtonClick += MyGUI::newDelegate(this, &SpellWindow::onForcePowerClicked);
+
+            std::string detail = "#{Jediwind:level_" + std::to_string(level) + "}";
+            if (level > 0)
+            {
+                const bool channelled = Combat::isChannelledForcePower(power);
+                const float cost = channelled ? Combat::forceChannelCost(power) : Combat::forcePowerCost(power);
+                detail += "   " + std::to_string(static_cast<int>(cost + 0.5f)) + " "
+                    + (channelled ? "#{Jediwind:forceCostPerSecond}" : "#{Jediwind:forceCost}");
+            }
+            MyGUI::TextBox* text = mForceView->createWidget<MyGUI::TextBox>("SandTextRight",
+                MyGUI::IntCoord(width - 110, y + 6, 110, 22), MyGUI::Align::Left | MyGUI::Align::Top);
+            text->setCaptionWithReplacing(detail);
+            text->setNeedMouseFocus(false);
+
+            y += rowHeight;
+        }
+    }
+
+    void SpellWindow::onForcePowerClicked(MyGUI::Widget* sender)
+    {
+        MWBase::Environment::get().getLuaManager()->jediwindSelectForcePower(sender->getUserString("JediwindPower"));
     }
 
     void SpellWindow::updateSpells()

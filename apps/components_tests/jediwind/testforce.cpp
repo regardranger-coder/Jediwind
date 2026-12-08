@@ -2,11 +2,35 @@
 
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <fstream>
 #include <set>
+#include <sstream>
+#include <string>
 
 namespace
 {
     using namespace Jediwind::Combat;
+
+    TEST(JediwindForce, everyPowerHasANameAndADescription)
+    {
+        // The magic window's Force Powers tab shows these for every power.
+        std::ifstream file(std::filesystem::path{ OPENMW_PROJECT_SOURCE_DIR } / "files" / "data" / "l10n" / "Jediwind"
+            / "en.yaml");
+        ASSERT_TRUE(file);
+        std::stringstream text;
+        text << file.rdbuf();
+        const std::string strings = text.str();
+        for (ForcePower power : allForcePowers())
+        {
+            const std::string name(forcePowerName(power));
+            EXPECT_NE(strings.find("\npower_" + name + ": \""), std::string::npos) << name;
+            EXPECT_NE(strings.find("\npowerDesc_" + name + ": \""), std::string::npos) << name;
+        }
+        for (const char* key : { "level_0", "level_1", "level_2", "level_3", "forceCost", "forceCostPerSecond",
+                 "forceSelected", "magicTabSpells", "magicTabForce" })
+            EXPECT_NE(strings.find(std::string("\n") + key + ": \""), std::string::npos) << key;
+    }
 
     TEST(JediwindForce, namesRoundTrip)
     {

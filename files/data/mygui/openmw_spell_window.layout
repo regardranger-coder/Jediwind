@@ -9,8 +9,29 @@
             <Widget type="Widget" skin="" position="2 1 264 20" align="Left Top Stretch" name="EffectsBox"/>
         </Widget>
 
+        <!-- Jediwind: spells or Force powers -->
+        <Widget type="HBox" position="8 38 268 23" align="Left Top HStretch" name="Tabs">
+            <Widget type="AutoSizedButton" skin="MW_Button" position="0 0 60 23" name="SpellsTab">
+                <Property key="Caption" value="#{Jediwind:magicTabSpells}"/>
+                <Property key="NeedKey" value="false"/>
+            </Widget>
+            <Widget type="AutoSizedButton" skin="MW_Button" position="0 0 60 23" name="ForceTab">
+                <Property key="Caption" value="#{Jediwind:magicTabForce}"/>
+                <Property key="NeedKey" value="false"/>
+            </Widget>
+            <Widget type="Spacer"/>
+        </Widget>
+
         <!-- Spell list -->
-        <Widget type="SpellView" skin="MW_SpellView" position="8 38 268 490" align="Left Top Stretch" name="SpellView">
+        <Widget type="SpellView" skin="MW_SpellView" position="8 66 268 462" align="Left Top Stretch" name="SpellView">
+        </Widget>
+
+        <!-- Jediwind: Force powers, filled by SpellWindow::updateForcePowers -->
+        <Widget type="Widget" skin="MW_Box" position="8 66 268 462" align="Left Top Stretch" name="ForceBox">
+            <Property key="Visible" value="false"/>
+            <Widget type="ScrollView" skin="MW_ScrollView" position="4 4 260 454" align="Stretch" name="ForceView">
+                <Property key="CanvasAlign" value="Left Top"/>
+            </Widget>
         </Widget>
 
         <Widget type="HBox" position="8 535 268 23" align="Right Bottom HStretch">

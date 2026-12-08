@@ -226,4 +226,17 @@ return {
             end
         end,
     },
+    eventHandlers = {
+        -- The magic window's Force Powers tab (engine): a power picked there
+        -- becomes the one "use selected" casts.
+        JediwindSelectForcePower = function(data)
+            for i, p in ipairs(powers) do
+                if p.power == data.power and known(i) then
+                    selected = i
+                    local level = types.Actor.getJediwindForcePowerLevel(self, p.power)
+                    ui.showMessage(l10n('forceSelected', { power = l10n('power_' .. p.power) .. ' ' .. l10n('level_' .. level) }))
+                end
+            end
+        end,
+    },
 }

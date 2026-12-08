@@ -497,6 +497,17 @@ namespace MWLua
         });
     }
 
+    void LuaManager::jediwindSelectForcePower(std::string_view power)
+    {
+        if (mPlayer.isEmpty())
+            return;
+        mLua.protectedCall([&](LuaUtil::LuaView& view) {
+            sol::table data = view.newTable();
+            data["power"] = std::string(power);
+            sendLocalEvent(mPlayer, "JediwindSelectForcePower", data);
+        });
+    }
+
     void LuaManager::onDialogueResponse(
         const MWWorld::Ptr& actor, const ESM::DialInfo& info, const ESM::Dialogue& record)
     {

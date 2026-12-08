@@ -28,6 +28,65 @@
             <Widget type="Button" skin="" position_real="0 0 1 1" name="EventBoxGlobal" align="Stretch"/>
         </Widget>
 
+        <!-- Jediwind: what the map's markers mean, shown with the Legend button -->
+        <Widget type="Widget" skin="MW_Box" position="8 95 212 134" align="Left Bottom" name="LegendBox">
+            <Property key="Visible" value="false"/>
+            <Property key="NeedMouse" value="false"/>
+            <Widget type="Widget" skin="BlackBG" position="2 2 208 130" align="Stretch"/>
+            <Widget type="ImageBox" skin="ImageBox" position="6 5 16 16">
+                <Property key="ImageTexture" value="textures/compass.dds"/>
+            </Widget>
+            <Widget type="TextBox" skin="SandText" position="28 4 180 18">
+                <Property key="Caption" value="#{Jediwind:mapLegendYou}"/>
+                <Property key="TextAlign" value="Left VCenter"/>
+            </Widget>
+            <Widget type="Widget" skin="MarkerButton" position="10 27 8 8"/>
+            <Widget type="TextBox" skin="SandText" position="28 22 180 18">
+                <Property key="Caption" value="#{Jediwind:mapLegendDoor}"/>
+                <Property key="TextAlign" value="Left VCenter"/>
+            </Widget>
+            <Widget type="ImageBox" skin="ImageBox" position="6 41 16 16">
+                <Property key="ImageTexture" value="icons/map_marker_red.dds"/>
+            </Widget>
+            <Widget type="TextBox" skin="SandText" position="28 40 180 18">
+                <Property key="Caption" value="#{Jediwind:mapLegendNote}"/>
+                <Property key="TextAlign" value="Left VCenter"/>
+            </Widget>
+            <Widget type="ImageBox" skin="ImageBox" position="10 63 8 8">
+                <Property key="ImageTexture" value="textures/menu_map_smark.dds"/>
+            </Widget>
+            <Widget type="TextBox" skin="SandText" position="28 58 180 18">
+                <Property key="Caption" value="#{Jediwind:mapLegendMark}"/>
+                <Property key="TextAlign" value="Left VCenter"/>
+            </Widget>
+            <Widget type="ImageBox" skin="ImageBox" position="10 81 8 8">
+                <Property key="ImageTexture" value="textures/detect_animal_icon.dds"/>
+            </Widget>
+            <Widget type="TextBox" skin="SandText" position="28 76 180 18">
+                <Property key="Caption" value="#{Jediwind:mapLegendCreature}"/>
+                <Property key="TextAlign" value="Left VCenter"/>
+            </Widget>
+            <Widget type="ImageBox" skin="ImageBox" position="10 99 8 8">
+                <Property key="ImageTexture" value="textures/detect_key_icon.dds"/>
+            </Widget>
+            <Widget type="TextBox" skin="SandText" position="28 94 180 18">
+                <Property key="Caption" value="#{Jediwind:mapLegendKey}"/>
+                <Property key="TextAlign" value="Left VCenter"/>
+            </Widget>
+            <Widget type="ImageBox" skin="ImageBox" position="10 117 8 8">
+                <Property key="ImageTexture" value="textures/detect_enchantment_icon.dds"/>
+            </Widget>
+            <Widget type="TextBox" skin="SandText" position="28 112 180 18">
+                <Property key="Caption" value="#{Jediwind:mapLegendEnchantment}"/>
+                <Property key="TextAlign" value="Left VCenter"/>
+            </Widget>
+        </Widget>
+
+        <Widget type="AutoSizedButton" skin="MW_Button" position="8 233 61 22" align="Bottom Left" name="LegendButton">
+            <Property key="Caption" value="#{Jediwind:mapLegend}"/>
+            <Property key="NeedKey" value="false"/>
+        </Widget>
+
         <!-- World button -->
         <Widget type="AutoSizedButton" skin="MW_Button" position="213 233 61 22" align="Bottom Right" name="WorldButton">
             <Property key="ExpandDirection" value="Left"/>
