@@ -63,6 +63,7 @@
 
 #include "actorutil.hpp"
 #include "jediwindanimation.hpp"
+#include "jediwindreference.hpp"
 #include "rotatecontroller.hpp"
 #include "util.hpp"
 #include "vismask.hpp"
@@ -1358,8 +1359,22 @@ namespace MWRender
             return false;
         mJediwindDriver->setFadeSeconds(Settings::jediwind().mBlendTime);
         mJediwindDriver->setCrossFadeSeconds(Settings::jediwind().mSequenceBlendTime);
+        if (isJediwindFirstPerson())
+        {
+            const Jediwind::FirstPersonArms arms = Jediwind::firstPersonArms();
+            mJediwindDriver->setFirstPerson(true, arms.mOffset, arms.mHandElevation);
+            if (!mJediwindStance.empty())
+                mJediwindDriver->setStance(mJediwindStance);
+        }
         mObjectRoot->addUpdateCallback(mJediwindDriver);
         return true;
+    }
+
+    void Animation::setJediwindStance(std::string_view sequence)
+    {
+        mJediwindStance = sequence;
+        if (mJediwindDriver && mJediwindDriverRoot.get() == mObjectRoot.get())
+            mJediwindDriver->setStance(sequence);
     }
 
     bool Animation::playJediAcademy(std::string_view sequence, float speed, bool loop, bool hold)
@@ -1434,6 +1449,17 @@ namespace MWRender
         if (!mJediwindDriver->isPlaying())
             mJediwindSequence.clear();
 
+        // Debug: the Jedi Academy mesh beside the actor, posed like it (not in first person).
+        if (!mJediwindReferenceTried && !isJediwindFirstPerson())
+        {
+            mJediwindReferenceTried = true;
+            const std::string model = JediwindReference::requestedModel();
+            if (!model.empty() && mInsert)
+                mJediwindReference = JediwindReference::create(*mResourceSystem, model, *mInsert);
+        }
+        if (mJediwindReference)
+            mJediwindReference->update(isJediwindFirstPerson() ? nullptr : mJediwindDriver.get());
+
         // Diagnostic: once a second, report whether the driver writes the bones
         // that are actually on screen.
         static const bool debugDriver = [] {
@@ -1453,7 +1479,8 @@ namespace MWRender
                              << bound << " boundParents " << (bound ? bound->getNumParents() : 0u)
                              << " handHoldsLastWrite " << mJediwindDriver->boundNodeHoldsLastWrite("Bip01 R Hand")
                              << " upperArmHoldsLastWrite "
-                             << mJediwindDriver->boundNodeHoldsLastWrite("Bip01 R UpperArm");
+                             << mJediwindDriver->boundNodeHoldsLastWrite("Bip01 R UpperArm") << " firstPerson "
+                             << mJediwindDriver->isFirstPerson() << " armPitch " << mJediwindDriver->getArmPitch();
         }
     }
 

@@ -12,7 +12,10 @@
 #include <components/vfs/pathutil.hpp>
 
 #include <osg/Group>
+#include <osg/Math>
 
+#include <cstdio>
+#include <cstdlib>
 #include <iterator>
 #include <map>
 #include <mutex>
@@ -159,5 +162,17 @@ namespace MWRender::Jediwind
             cache.mFailed[skeletonModel] = true;
             return nullptr;
         }
+    }
+
+    FirstPersonArms firstPersonArms()
+    {
+        FirstPersonArms arms{ osg::Vec3f(-2.f, -10.f, 0.f), osg::DegreesToRadians(-25.f) };
+        if (const char* value = std::getenv("JEDIWIND_FP_ARMS"))
+        {
+            float x, y, z, elevation;
+            if (std::sscanf(value, "%f %f %f %f", &x, &y, &z, &elevation) == 4)
+                arms = { osg::Vec3f(x, y, z), osg::DegreesToRadians(elevation) };
+        }
+        return arms;
     }
 }

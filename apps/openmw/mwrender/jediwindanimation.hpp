@@ -3,6 +3,7 @@
 
 #include <components/jediwind/retarget/scenedriver.hpp>
 
+#include <osg/Vec3f>
 #include <osg/ref_ptr>
 
 #include <string>
@@ -27,6 +28,18 @@ namespace MWRender::Jediwind
     /// skeleton cannot be retargeted.
     osg::ref_ptr<::Jediwind::Retarget::SceneDriver> createDriver(
         Resource::ResourceSystem& resourceSystem, const std::string& skeletonModel, osg::Group& root);
+
+    /// How far the first-person arms are moved from where the Jedi Academy pose
+    /// holds them relative to the head (actor axes: +Y forward, +Z up), so the
+    /// hands and the blade sit in view, and the height in view (radians from the
+    /// line of sight) the arms are tilted to bring the weapon hand to. The debug
+    /// environment variable JEDIWIND_FP_ARMS="x y z elevationDegrees" overrides them.
+    struct FirstPersonArms
+    {
+        osg::Vec3f mOffset;
+        float mHandElevation = 0.f;
+    };
+    FirstPersonArms firstPersonArms();
 }
 
 #endif

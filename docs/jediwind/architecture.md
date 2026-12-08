@@ -99,6 +99,10 @@ Lua / CharacterController ──selects JA sequence──▶ SequencePlayer (per
                         bone nodes written, then Skeleton::markBoneMatricesDirty()
 ```
 
+In first person the driver writes only the arms (the clavicles and below), placed against the native head, so the camera keeps its native pose; see retargeting.md, "First person".
+
+A debug reference model (`JEDIWIND_REFERENCE_MODEL`) reads the same source pose back from the driver (`SceneDriver::getSourcePose`) and skins a Jedi Academy character mesh with it beside the actor (`MWRender::JediwindReference`, `Ghoul2::SkinnedGlm`). It is for checking retargets only and replaces nothing.
+
 The retargeter runs **after** Morrowind's own keyframe controllers. That way unmapped bones (tails, toes, Weapon Bone, Shield Bone, body-part attachment nodes) keep native animation, and equipment stays attached to the animated hands.
 
 ## Lightsabers

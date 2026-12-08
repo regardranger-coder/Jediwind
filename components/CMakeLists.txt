@@ -138,7 +138,7 @@ add_component_dir (jediwind/pk3
     )
 
 add_component_dir (jediwind/ghoul2
-    transform glafile glmheader glmfile glmscene animationconfig playback
+    transform glafile glmheader glmfile glmscene glmskin animationconfig playback
     )
 
 add_component_dir (jediwind/retarget

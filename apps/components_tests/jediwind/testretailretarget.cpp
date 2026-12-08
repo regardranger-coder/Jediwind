@@ -6,17 +6,21 @@
 
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
+#include <components/jediwind/ghoul2/glmfile.hpp>
+#include <components/jediwind/ghoul2/glmskin.hpp>
 #include <components/jediwind/ghoul2/playback.hpp>
 #include <components/jediwind/installation.hpp>
 #include <components/jediwind/retarget/ghoul2source.hpp>
 #include <components/jediwind/retarget/nifskeleton.hpp>
 #include <components/jediwind/retarget/scenedriver.hpp>
+#include <components/misc/strings/algorithm.hpp>
 #include <components/misc/strings/lower.hpp>
 #include <components/nif/niffile.hpp>
 #include <components/nif/node.hpp>
 #include <components/sceneutil/skeleton.hpp>
 #include <components/vfs/bsaarchive.hpp>
 #include <components/vfs/manager.hpp>
+#include <components/vfs/recursivedirectoryiterator.hpp>
 
 #include <gtest/gtest.h>
 
@@ -348,6 +352,175 @@ namespace
         checkNodes(Pose{ target.mBindLocal });
     }
 
+
+    // Character meshes (milestone 7, reference model): every vertex of every
+    // retail character on the shared humanoid skeleton decodes to one to four
+    // bone influences that the surface lists, with weights that sum to one.
+    TEST_F(JediwindRetailRetarget, characterMeshBoneWeightsDecode)
+    {
+        std::size_t meshes = 0;
+        std::size_t vertices = 0;
+        std::array<std::size_t, 5> byCount{};
+        for (const auto& path : sVfs->getRecursiveDirectoryIterator("jediacademy/models/players/"))
+        {
+            if (!Misc::StringUtils::ciEndsWith(path.value(), "/model.glm"))
+                continue;
+            const auto bytes = readFile(*sVfs, path.value());
+            const auto glm = Ghoul2::GlmFile::parse(BinaryView(bytes.data(), bytes.size()), path.value());
+            if (glm.getHeader().mBoneCount != static_cast<int>(sGla->getBoneCount()))
+                continue;
+            ++meshes;
+            for (const auto& surface : glm.getLods().at(0).mSurfaces)
+                for (const auto& vertex : surface.mVertices)
+                {
+                    const auto influences = Ghoul2::decodeInfluences(vertex);
+                    ASSERT_GE(influences.mCount, 1) << path.value();
+                    ASSERT_LE(influences.mCount, 4) << path.value();
+                    float sum = 0.f;
+                    for (int i = 0; i < influences.mCount; ++i)
+                    {
+                        EXPECT_LT(influences.mSlots[i], static_cast<int>(surface.mBoneReferences.size()))
+                            << path.value();
+                        EXPECT_GE(influences.mWeights[i], 0.f);
+                        sum += influences.mWeights[i];
+                    }
+                    EXPECT_NEAR(sum, 1.f, 1e-3f) << path.value();
+                    ++byCount[influences.mCount];
+                    ++vertices;
+                }
+            Ghoul2::SkinnedGlm skinned(glm, 0, {});
+            EXPECT_LT(skinned.getMaxBone(), static_cast<int>(sGla->getBoneCount())) << path.value();
+        }
+        EXPECT_GT(meshes, 20u);
+        // Most vertices of a jointed character blend two or more bones.
+        EXPECT_GT(byCount[2] + byCount[3] + byCount[4], vertices / 4);
+        std::cout << "character meshes " << meshes << ", vertices " << vertices << " by influence count "
+                  << byCount[1] << "/" << byCount[2] << "/" << byCount[3] << "/" << byCount[4] << std::endl;
+    }
+
+    // Skinned by the animation library, Kyle stays in one piece through a run,
+    // a swing and the saber stances: hardly an edge of the mesh stretches, as
+    // they would with wrong bone slots or weights.
+    TEST_F(JediwindRetailRetarget, skinnedCharacterMeshStaysWhole)
+    {
+        const auto bytes = readFile(*sVfs, "jediacademy/models/players/kyle/model.glm");
+        const auto glm = Ghoul2::GlmFile::parse(BinaryView(bytes.data(), bytes.size()), "kyle/model.glm");
+        Ghoul2::SkinnedGlm skinned(glm, 0, {});
+
+        const auto edgeLengths = [&] {
+            std::vector<float> lengths;
+            for (unsigned c = 0; c < skinned.getNode()->getNumChildren(); ++c)
+            {
+                const auto* geometry = skinned.getNode()->getChild(c)->asGeometry();
+                const auto* positions = static_cast<const osg::Vec3Array*>(geometry->getVertexArray());
+                const auto* elements = geometry->getPrimitiveSet(0)->getDrawElements();
+                for (unsigned i = 0; i + 2 < elements->getNumIndices(); i += 3)
+                    for (int e = 0; e < 3; ++e)
+                        lengths.push_back(
+                            ((*positions)[elements->index(i + e)] - (*positions)[elements->index(i + (e + 1) % 3)])
+                                .length());
+            }
+            return lengths;
+        };
+
+        std::vector<Matrix3x4> skinning(sGla->getBoneCount());
+        skinned.update(skinning); // identity: the bind pose
+        const std::vector<float> bind = edgeLengths();
+        ASSERT_FALSE(bind.empty());
+
+        GlaSampler sampler;
+        for (const char* name : { "BOTH_RUN1", "BOTH_SABERSLOW_STANCE", "BOTH_SABERSTAFF_STANCE", "BOTH_A2_T__B_" })
+        {
+            const auto* sequence = sConfig->find(name);
+            ASSERT_TRUE(sequence) << name;
+            const auto model
+                = sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, sequence->mFrameCount * 0.5));
+            for (std::size_t b = 0; b < skinning.size(); ++b)
+                skinning[b] = model[b] * sGla->getBones()[b].mBasePoseInverse;
+            skinned.update(skinning);
+            const std::vector<float> posed = edgeLengths();
+            ASSERT_EQ(posed.size(), bind.size());
+            std::vector<float> stretch;
+            for (std::size_t i = 0; i < bind.size(); ++i)
+                if (bind[i] > 0.05f)
+                    stretch.push_back(std::max(posed[i] / bind[i], bind[i] / std::max(posed[i], 1e-4f)));
+            std::sort(stretch.begin(), stretch.end());
+            const float p50 = stretch[stretch.size() / 2];
+            const float p90 = stretch[stretch.size() * 9 / 10];
+            const float p99 = stretch[stretch.size() * 99 / 100];
+            const float worst = stretch.back();
+            std::cout << name << ": edge stretch p50 " << p50 << ", p90 " << p90 << ", p99 " << p99 << ", worst "
+                      << worst << std::endl;
+            // Retail (correct decoding): p50 1.00, p90 1.15, p99 1.8-1.95, worst 4.5-5.5 (linear blending
+            // pinches the inside of sharp bends). Ignoring the weights' high bits gives p90 1.7, p99 25.
+            EXPECT_LT(p50, 1.02f) << name;
+            EXPECT_LT(p90, 1.3f) << name;
+            EXPECT_LT(p99, 2.5f) << name;
+            EXPECT_LT(worst, 8.f) << name;
+        }
+    }
+
+    // First person (xbase_anim.1st.nif): only the arms move; the body, the neck
+    // and the head (which carries the camera) keep their pose. In every
+    // fighting stance the weapon hand ends up in front of the eyes and inside
+    // the view, whatever height the stance holds it at in third person.
+    TEST_F(JediwindRetailRetarget, firstPersonDrivesOnlyTheArmsAndKeepsTheHandInView)
+    {
+        const Skeleton target = loadNifSkeleton("meshes/xbase_anim.1st.nif");
+        auto library = std::make_shared<AnimationLibrary>();
+        library->mGla = sGla;
+        library->mConfig = std::make_shared<const Ghoul2::AnimationConfig>(*sConfig);
+        library->mSource = skeletonFromGla(*sGla);
+        const auto retargeter = std::make_shared<const Retargeter>(loadProfile("humanoid"), library->mSource, target);
+        const auto head = target.find("Bip01 Head");
+        const auto weaponBone = target.find(sTargetWeaponBone);
+        ASSERT_TRUE(head);
+        ASSERT_TRUE(weaponBone);
+
+        osg::ref_ptr<osg::Group> root = new osg::Group;
+        std::vector<osg::ref_ptr<osg::MatrixTransform>> nodes;
+        for (std::size_t b = 0; b < target.mNames.size(); ++b)
+        {
+            osg::ref_ptr<osg::MatrixTransform> node = new osg::MatrixTransform(target.mBindLocal[b].toOsg());
+            node->setName(target.mNames[b]);
+            const int parent = target.mParents[b];
+            (parent < 0 ? root.get() : static_cast<osg::Group*>(nodes[parent].get()))->addChild(node);
+            nodes.push_back(node);
+        }
+        const auto worldPosition = [&](int bone) {
+            return osg::computeLocalToWorld(nodes[bone]->getParentalNodePaths(root.get())[0]).getTrans();
+        };
+
+        osg::ref_ptr<SceneDriver> driver = new SceneDriver(library, retargeter, findSceneBones(target, *root));
+        driver->setFirstPerson(true, osg::Vec3f(-2.f, -10.f, 0.f), osg::DegreesToRadians(-25.f));
+        ASSERT_TRUE(driver->isFirstPerson());
+        const std::vector<char>& arms = driver->getArmMask();
+        ASSERT_TRUE(arms[*weaponBone]);
+        ASSERT_FALSE(arms[*head]);
+        for (const char* name : { "BOTH_SABERFAST_STANCE", "BOTH_STAND2", "BOTH_SABERSLOW_STANCE",
+                 "BOTH_SABERSTAFF_STANCE" })
+        {
+            driver->setStance(name);
+            ASSERT_TRUE(driver->play(name, 1.f, true)) << name;
+            for (int i = 0; i < 20; ++i)
+            {
+                driver->advance(0.1f);
+                driver->applyToScene();
+            }
+            for (std::size_t b = 0; b < nodes.size(); ++b)
+                if (!arms[b])
+                    EXPECT_EQ(Matrix3x4::fromOsg(osg::Matrixf(nodes[b]->getMatrix())).mValues,
+                        target.mBindLocal[b].mValues)
+                        << name << " moved " << target.mNames[b];
+            // Actor axes: +Y forward, +Z up.
+            const osg::Vec3f hand = worldPosition(*weaponBone) - worldPosition(*head);
+            EXPECT_GT(hand.y(), 15.f) << name;
+            EXPECT_LT(std::abs(osg::RadiansToDegrees(std::atan2(hand.x(), hand.y()))), 45.f) << name;
+            const float elevation = osg::RadiansToDegrees(std::atan2(hand.z(), hand.y()));
+            EXPECT_GT(elevation, -40.f) << name;
+            EXPECT_LT(elevation, 25.f) << name; // half the vertical view is about 30 degrees
+        }
+    }
 
     // The driver turns the weapon (hung below "Weapon Bone" through the aim
     // node) so that its +Y follows the Jedi Academy blade: +Z of

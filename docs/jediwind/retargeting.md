@@ -115,4 +115,13 @@ In staff sequences (`BOTH_SABERSTAFF_*` and the staff sets `BOTH_S7_*`, `BOTH_A7
 
 Native animation stays in charge when the actor walks or runs with no swing in progress, jumps, is hit or knocked down, dies, or sheathes the weapon. Short drops out of the saber state (AI actors flick through movement states for a frame or two) are bridged for 0.25 s, so the pose doesn't fade in and out. A sequence started by a Lua script is left alone. Without a Jedi Academy installation the first play fails and the actor stays native. Hit detection, damage and skills are still Morrowind's: only the animation changes. Swings play at Jedi Academy speed, independent of Morrowind's attack timing.
 
-The player uses the same controller in third person. First person is not yet verified.
+The player uses the same controller in third person and in first person.
+
+**First person.** The first-person skeleton (`xbase_anim.1st.nif`) hangs the camera from the head and the arms from the neck, which the view's pitch turns. Driving the whole body made the camera sway and crouch with every stance, and put the hands below the view. So in first person (`SceneDriver::setFirstPerson`, set when `NpcAnimation` is in first-person view) the driver writes only the arms: `Bip01 L/R Clavicle` and everything below them, the weapon bone included. Every other bone keeps its native pose. The arms keep the place the Jedi Academy pose gives them relative to its head, put against the native head, so they follow the view up and down. Two adjustments bring them into view:
+
+- a tilt about the head's side axis that brings the weapon hand to 25° below the line of sight, and
+- a push forward when the hand would be less than 22 units in front of the eyes (the strong stance holds it up beside the head).
+
+Both come from the fighting style's stance (`setStance`, given by the character controller with every step), computed once from the stance's first frame, eased over 0.25 s when the style changes, and held through every swing, so swings keep their shape. A fixed offset (−2, −10, 0) keeps the shoulders and upper arms out of the view. The weapon aim turns with the arms. `JEDIWIND_FP_ARMS="x y z elevation"` overrides the offset and the hand's height for tuning. Retail test `firstPersonDrivesOnlyTheArmsAndKeepsTheHandInView`.
+
+**Reference model.** To check a retarget against the source, `JEDIWIND_REFERENCE_MODEL=1` (Kyle) or a Jedi Academy model path draws that character, skinned on the CPU by the very pose the actor's driver samples, 90 units to the actor's right (`MWRender::JediwindReference`, `Ghoul2::SkinnedGlm`). The pose is placed by `Retargeter::sourceToTargetPlacement`: the floor of the animations onto the actor's origin, the axis change, and the hip-height scale. The face bones take the neutral `FACE_ALERT` pose. It is a debug view only; it never replaces a Morrowind character.

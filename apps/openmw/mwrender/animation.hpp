@@ -59,6 +59,7 @@ namespace MWRender
 
     class ResetAccumRootCallback;
     class RotateController;
+    class JediwindReference;
     class TransparencyUpdater;
 
     using ActiveControllersVector = std::vector<std::pair<osg::ref_ptr<osg::Node>, osg::ref_ptr<osg::Callback>>>;
@@ -266,6 +267,9 @@ namespace MWRender
         float mJediwindSpeed = 1.f;
         bool mJediwindLoop = false;
         bool mJediwindHold = false;
+        std::string mJediwindStance;
+        std::unique_ptr<JediwindReference> mJediwindReference;
+        bool mJediwindReferenceTried = false;
         bool mJediwindUpperBodyOnly = false;
         bool mJediwindDebugChecked = false;
         float mJediwindDebugTimer = 0.f;
@@ -503,6 +507,11 @@ namespace MWRender
         /// Jediwind: the drawn weapon as a line in world space (butt to far end,
         /// lit saber blades included), or nullopt.
         virtual std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const { return std::nullopt; }
+        /// Jediwind: the fighting style's stance sequence (sets how the first-person
+        /// arms are held).
+        void setJediwindStance(std::string_view sequence);
+        /// Jediwind: the skeleton is the first-person one (only the arms are driven).
+        virtual bool isJediwindFirstPerson() const { return false; }
         /// Jediwind: a thrown saber, drawn at `position` (world space, the
         /// saber's middle) and turned `spin` radians about the vertical while
         /// the hand is empty; nullptr puts it back in the hand.

@@ -369,6 +369,7 @@ namespace Jediwind::Retarget
                         if (sourceHip > 1e-3f && targetHip > 1e-3f)
                         {
                             mSourceGroundShift = floorOf(groundPose, *sl, *sr) - sourceBindFloor;
+                            mSourceFloor = floorOf(groundPose, *sl, *sr);
                             mRootScale = targetHip / sourceHip;
                         }
                     }
@@ -481,6 +482,17 @@ namespace Jediwind::Retarget
     osg::Vec3f Retargeter::toTargetDirection(const osg::Vec3f& sourceDirection) const
     {
         return transformVector(mBasis, sourceDirection);
+    }
+
+    Matrix3x4 Retargeter::sourceToTargetPlacement() const
+    {
+        Matrix3x4 placement = mBasis;
+        for (int row = 0; row < 3; ++row)
+            for (int column = 0; column < 3; ++column)
+                placement.at(row, column) *= mRootScale;
+        // The basis turns about Z, so the floor stays a height.
+        placement.at(2, 3) = -mSourceFloor * mRootScale;
+        return placement;
     }
 
     std::vector<int> Retargeter::drivenBones() const

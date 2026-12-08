@@ -3241,6 +3241,8 @@ namespace MWMechanics
         // Swings, starts, transitions and returns play at the fighter's swing
         // speed; looping stances at their own pace.
         const float speed = step.mLoop ? 1.f : getJediwindSwingSpeed();
+        if (mJediwindChain && mJediwindChain->getStyle() != Jediwind::Combat::SaberStyle::None)
+            mAnimation->setJediwindStance(Jediwind::Combat::stanceSequence(mJediwindChain->getStyle()));
         if (speed != 1.f)
             Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " plays "
                                 << step.mSequence << " at speed " << speed;

@@ -78,6 +78,9 @@ The engine reads three diagnostic environment variables:
 |---|---|
 | `JEDIWIND_DEBUG_SEQUENCE=NAME` | every supported actor loops that JA sequence |
 | `JEDIWIND_AUTOSCREENSHOT=7,7.5` | screenshots N seconds after the game starts running |
+| `JEDIWIND_FP_ARMS="x y z elevation"` | first-person arms: the offset (actor axes, +Y forward) and the weapon hand's height in view in degrees (default `-2 -10 0 -25`) |
+| `JEDIWIND_REFERENCE_MODEL=1` or a path | draws the Jedi Academy character (Kyle, or e.g. `models/players/jedi_hf/model.glm`) beside every driven actor, posed like it (third person only) |
+| `JEDIWIND_REFERENCE_HIDE=a,b` | surfaces of the reference model to hide (default `head_eyes_mouth`) |
 | `JEDIWIND_DEBUG_CORRUPTION=<0..1>` | every NPC shows that much of the dark side's mark on the body, to look at each race; NPCs placed with `PlaceAtPC` and `tai` (toggle AI) make a line-up |
 | `JEDIWIND_DEBUG_UI=force,legend,alignment` | the magic window opens on its Force Powers tab (`force`), the map window with its legend shown (`legend`) and the Stats window on its Alignment tab (`alignment`), for screenshots |
 | `JEDIWIND_MENU_SCREENSHOT=4` | on the main menu (start without `--skip-menu`): one screenshot after N seconds, then quit |
@@ -109,7 +112,7 @@ Player mode: `-Target player` places nobody; the player script arms the player, 
 & J:\smoke\run-scene.ps1 -Start Balmora -Target player -Seq '' -Tag player -ViewYaw 1.5708 -Distance 260 -Height 90 -Weapon "'iron longsword'" -Shots '4,7.5,10' -Quit '12'
 ```
 
-Verified 2026-12-07: `BOTH_STAND2` and `BOTH_A2_T__B_` alternate on the player with the sword shown; the driver is bound to the on-screen hand and nothing overwrites its pose. First person not yet captured.
+Verified 2026-12-07: `BOTH_STAND2` and `BOTH_A2_T__B_` alternate on the player with the sword shown; the driver is bound to the on-screen hand and nothing overwrites its pose. First person verified 2026-12-08 with all four styles; `-StopAfter 10` stops the player's attacks so the first-person shots show the stance.
 
 Duel mode (milestone 10): in player mode, `-Opponent '<npc id>' -OpponentWeapon "'<weapon>'"` places that NPC, arms it and sets it on the player. The player keeps facing it and attacks on the usual timer. `-Weapon` and `-OpponentWeapon` both accept `'saber:<definition>[.<colour>]'`. `-Console 'cmd1;cmd2'` adds console commands to the scene script, here to raise the test character's skills so that parries are common (otherwise the default character parries at the 10% floor). Set `OPENMW_DEBUG_LEVEL=VERBOSE` to log each parry attempt.
 

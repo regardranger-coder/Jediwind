@@ -115,7 +115,19 @@ Header fields that were unread before: **148** is the absolute offset of the fir
 | 32 | ofsBoneReferences (i32 each) |
 | 36 | ofsEnd |
 
-Triangles are three i32 indices. A vertex is 32 bytes: normal (3 f32), position (3 f32), a packed u32 of bone slots (`0x00300000` in every hilt vertex, not decoded yet), and four u8 weights (255 = full). After all vertices come `numVerts` texture coordinates (2 f32), with v counting down from the top of the image, so the scene builder uses `1 - v`.
+Triangles are three i32 indices. A vertex is 32 bytes: normal (3 f32), position (3 f32), a packed u32 of bone influences, and four u8 weights. After all vertices come `numVerts` texture coordinates (2 f32). The rigid builder uses `1 - v` for hilts; character meshes show their textures upright with v as stored (Kyle, compared in game both ways).
+
+**Bone weights.** Established against retail characters (every multi-bone vertex's weights add up to exactly 1023). In the packed u32:
+
+| Bits | Meaning |
+|---|---|
+| 0-19 | four 5-bit slots, slot i at bits 5i..5i+4: indices into the surface's bone references |
+| 20-27 | the two high bits of each 10-bit weight, weight i at bits 20+2i, 21+2i |
+| 30-31 | number of influences − 1 |
+
+Weight i is `(high_i << 8 | byte_i) / 1023`. The last influence's weight is what the others leave. Hilts store `0x00300000`: one influence, slot 0, high bits 3, byte 255 (weight 1023). Example from Kyle: `0x403000a6` with bytes 50, 205 is slots 6 and 5 with weights 818 and 205 (/1023). Bone references index the GLA's bones directly (the header's bone count is the GLA's, 53 for `_humanoid`). The vertex positions are in the GLA's bind model space, so the skinning transform of bone b is (posed model frame of b) × BasePoseInverse(b). Over the 51 humanoid characters, 45% of the vertices have one influence, 46% two, 7% three and 1% four.
+
+**Skins.** A character's textures come from a `.skin` file beside the mesh (`model_default.skin`), not from the GLM, whose surface shaders are empty: one `surface,texture` pair a line, `*off` to hide a surface. The `_cap_` surfaces close the cut where a dismembered limb would come off and are switched off.
 
 **Tags.** A tag surface (flag bit 0, shader `[NoMaterial]`) is one triangle that marks a point and frame. On hilts `*blade1` (and `*blade2` on double-bladed hilts) sits at the emitter end: from the first vertex, the third is 1 unit along the blade and the second is 2 units sideways and 1 along. `GlmFile::getTag` returns the first vertex as the origin and first → third as the blade direction. Hilts lie along Z: `saber_1` spans z −5.97 to 5.55, and `saber_dual_1` spans ±14.6 with `*blade1` pointing +Z from z 10.57 and `*blade2` pointing −Z.
 

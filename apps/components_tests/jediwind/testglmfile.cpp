@@ -2,6 +2,7 @@
 
 #include <components/jediwind/ghoul2/glmfile.hpp>
 #include <components/jediwind/ghoul2/glmscene.hpp>
+#include <components/jediwind/ghoul2/glmskin.hpp>
 
 #include <osg/Geometry>
 
@@ -191,6 +192,52 @@ namespace
         patch32(swapped, lod + 4, static_cast<std::uint32_t>(second));
         patch32(swapped, lod + 8, static_cast<std::uint32_t>(first));
         EXPECT_THROW(parse(swapped), FormatError);
+    }
+
+    // Bone influences, words taken from retail Kyle: four 5-bit slots, then
+    // the two high bits of each 10-bit weight, the count - 1 in the top two
+    // bits; the last weight is what the others leave (they sum to 1023).
+    TEST(JediwindGlmSkin, decodesPackedInfluences)
+    {
+        using Jediwind::Ghoul2::decodeInfluences;
+        Jediwind::Ghoul2::GlmVertex vertex;
+        vertex.mPackedBones = 0x403000a6;
+        vertex.mWeights = { 50, 205, 0, 0 };
+        auto influences = decodeInfluences(vertex);
+        ASSERT_EQ(influences.mCount, 2);
+        EXPECT_EQ(influences.mSlots[0], 6);
+        EXPECT_EQ(influences.mSlots[1], 5);
+        EXPECT_FLOAT_EQ(influences.mWeights[0], 818.f / 1023.f);
+        EXPECT_FLOAT_EQ(influences.mWeights[1], 205.f / 1023.f);
+
+        vertex.mPackedBones = 0x80301020;
+        vertex.mWeights = { 71, 92, 92, 0 };
+        influences = decodeInfluences(vertex);
+        ASSERT_EQ(influences.mCount, 3);
+        EXPECT_EQ(influences.mSlots[0], 0);
+        EXPECT_EQ(influences.mSlots[1], 1);
+        EXPECT_EQ(influences.mSlots[2], 4);
+        EXPECT_FLOAT_EQ(influences.mWeights[0], 839.f / 1023.f);
+        EXPECT_FLOAT_EQ(influences.mWeights[1], 92.f / 1023.f);
+        EXPECT_NEAR(influences.mWeights[2], 92.f / 1023.f, 1e-6f);
+
+        // A rigid hilt vertex: one bone, full weight.
+        vertex.mPackedBones = 0x00300000;
+        vertex.mWeights = { 255, 0, 0, 0 };
+        influences = decodeInfluences(vertex);
+        ASSERT_EQ(influences.mCount, 1);
+        EXPECT_EQ(influences.mSlots[0], 0);
+        EXPECT_FLOAT_EQ(influences.mWeights[0], 1.f);
+    }
+
+    TEST(JediwindGlmSkin, parsesSkinFiles)
+    {
+        const auto skin = Jediwind::Ghoul2::parseSkin(
+            "Torso,models/a/torso.tga\r\nhips_cap_torso_off,*off\n\n  head , models/a/head \nno comma\n");
+        ASSERT_EQ(skin.size(), 3u);
+        EXPECT_EQ(skin.at("torso"), "models/a/torso.tga");
+        EXPECT_EQ(skin.at("hips_cap_torso_off"), "*off");
+        EXPECT_EQ(skin.at("head"), "models/a/head");
     }
 
     TEST(JediwindGlmScene, textureCandidatesTryEachExtension)

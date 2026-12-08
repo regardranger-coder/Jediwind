@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace Jediwind::Retarget
@@ -107,6 +108,33 @@ namespace Jediwind::Retarget
                 == mLastWritten[*index].mValues;
         }
         void setFadeSeconds(float seconds) { mFadeSeconds = seconds; }
+
+        const AnimationLibrary& getLibrary() const { return *mLibrary; }
+        const Retargeter& getRetargeter() const { return *mRetargeter; }
+        /// The Jedi Academy pose the last applyToScene retargeted (source model
+        /// space, one per GLA bone); empty before the first. For a reference model.
+        std::span<const Matrix3x4> getSourcePose() const { return mSampler.mModel; }
+
+        /// First person: drive only the arms (`Bip01 L/R Clavicle` and below). The
+        /// rest of the body, the head and so the camera, keep the native pose. The
+        /// arms keep their Jedi Academy place relative to the head, which carries
+        /// the view's pitch, tilted up about the head's side axis and shifted by
+        /// `armOffset` (actor axes at bind: +Y forward, +Z up), so the hands and
+        /// the blade come up into view while the shoulders and upper arms stay
+        /// below and behind it. The tilt brings the weapon hand to `handElevation`
+        /// (radians; below the line of sight is negative) in the stance set by
+        /// setStance, and holds through every swing of that stance; a stance that
+        /// holds the hand close beside the head (Strong) also moves the arms
+        /// forward, so the hand is at least a forearm's length in front of the eyes.
+        void setFirstPerson(bool firstPerson, const osg::Vec3f& armOffset = {}, float handElevation = 0.f);
+        /// First person: the fighting style's stance sequence, which sets the arm
+        /// tilt. A new stance eases the tilt over to its own.
+        void setStance(std::string_view sequence);
+        /// First person: the current tilt of the arms (radians).
+        float getArmPitch() const { return mArmPitch; }
+        bool isFirstPerson() const { return mFirstPerson; }
+        /// Target bones the first-person mode drives (1 = arm).
+        const std::vector<char>& getArmMask() const { return mArms; }
         /// Time over which a new sequence blends in from the pose the previous one
         /// left (0: switch at once).
         void setCrossFadeSeconds(float seconds) { mCrossFadeSeconds = seconds; }
@@ -147,6 +175,29 @@ namespace Jediwind::Retarget
         std::vector<float> mBoneWeights; ///< Scratch for masked applies.
         float mLowerBodyWeight = 1.f;
         float mLowerBodyTarget = 1.f;
+
+        std::vector<int> mOrder; ///< Target bones, parents first.
+        bool mFirstPerson = false;
+        std::vector<char> mArms; ///< Indexed by target bone.
+        int mHeadBone = -1;
+        osg::Vec3f mArmOffsetHead; ///< The arm offset, in the head's frame.
+        osg::Vec3f mArmPitchAxis; ///< The actor's side axis, in the head's frame.
+        Matrix3x4 mHeadBindRotation; ///< The head's frame to actor axes, at bind.
+        float mHandElevation = 0.f;
+        std::string mStance;
+        float mStanceTilt = 0.f;
+        float mStanceForward = 0.f;
+        float mArmPitch = 0.f;
+        float mArmForward = 0.f;
+        osg::Vec3f mForwardHead; ///< The actor's forward axis, in the head's frame.
+        bool mArmPitchSet = false;
+        /// The tilt and the forward push (see setFirstPerson) for a pose, given in model space.
+        std::pair<float, float> armPlacement(std::span<const Matrix3x4> model) const;
+        float mStep = 0.f; ///< Seconds advanced since the last apply.
+        std::vector<Matrix3x4> mNative, mPoseModel, mNativeModel; ///< First-person scratch.
+        /// First person: JA model space to where the arms are drawn (identity otherwise).
+        Matrix3x4 mArmRemap;
+        void placeArms(float weight);
 
         int mSourceSaberBone = -1;
         int mTargetWeaponBone = -1;

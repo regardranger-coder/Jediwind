@@ -4,9 +4,12 @@
 #include <components/nifosg/matrixtransform.hpp>
 #include <components/sceneutil/skeleton.hpp>
 
+#include <osg/Math>
 #include <osg/NodeVisitor>
 
 #include <algorithm>
+#include <cmath>
+#include <tuple>
 #include <unordered_map>
 
 namespace Jediwind::Retarget
@@ -103,6 +106,121 @@ namespace Jediwind::Retarget
                 mLowerBody[b] = !upper[b];
         }
         mBoneWeights.assign(target.mNames.size(), 1.f);
+
+        mOrder = target.topologicalOrder();
+        // Arms: the clavicles and everything below them (the hands, the fingers, the weapon bone).
+        mArms.assign(target.mNames.size(), 0);
+        const auto leftClavicle = target.find("Bip01 L Clavicle");
+        const auto rightClavicle = target.find("Bip01 R Clavicle");
+        for (int b : mOrder)
+        {
+            const int parent = target.mParents[b];
+            mArms[b] = (leftClavicle && b == *leftClavicle) || (rightClavicle && b == *rightClavicle)
+                || (parent >= 0 && mArms[parent]);
+        }
+        if (const auto head = target.find("Bip01 Head"))
+            mHeadBone = *head;
+        else if (const auto neck = target.find("Bip01 Neck"))
+            mHeadBone = *neck;
+    }
+
+    void SceneDriver::setFirstPerson(bool firstPerson, const osg::Vec3f& armOffset, float handElevation)
+    {
+        mHandElevation = handElevation;
+        mArmPitchSet = false;
+        mStance.clear();
+        mStanceTilt = 0.f;
+        mStanceForward = 0.f;
+        mFirstPerson = firstPerson && mHeadBone >= 0;
+        mArmOffsetHead = {};
+        mArmRemap = Matrix3x4();
+        if (!mFirstPerson)
+            return;
+        const Skeleton& target = mRetargeter->getTarget();
+        Matrix3x4 head = target.mBindLocal[mHeadBone];
+        for (int parent = target.mParents[mHeadBone]; parent >= 0; parent = target.mParents[parent])
+            head = target.mBindLocal[parent] * head;
+        mHeadBindRotation = rotationOnly(head);
+        const Matrix3x4 toHead = mHeadBindRotation.inverse();
+        mArmOffsetHead = toHead.transformPoint(armOffset);
+        mArmPitchAxis = toHead.transformPoint(osg::Vec3f(1, 0, 0));
+        mForwardHead = toHead.transformPoint(osg::Vec3f(0, 1, 0));
+    }
+
+    std::pair<float, float> SceneDriver::armPlacement(std::span<const Matrix3x4> model) const
+    {
+        // The nearest in front of the eyes the weapon hand is held.
+        constexpr float minForward = 22.f;
+        // The weapon hand as seen from the head (actor axes), where placeArms puts it before tilting.
+        const osg::Vec3f hand = mHeadBindRotation.transformPoint(
+            (model[mHeadBone].inverse() * model[mTargetWeaponBone]).translation() + mArmOffsetHead);
+        const float elevation = std::atan2(hand.z(), std::max(hand.y(), 1.f));
+        const float tilt = std::clamp(mHandElevation - elevation, 0.f, osg::DegreesToRadians(80.f));
+        const float forward = hand.y() * std::cos(tilt) - hand.z() * std::sin(tilt);
+        return { tilt, std::max(0.f, minForward - forward) };
+    }
+
+    void SceneDriver::setStance(std::string_view sequence)
+    {
+        if (!mFirstPerson || mTargetWeaponBone < 0 || sequence == mStance)
+            return;
+        const Ghoul2::AnimationSequence* found = mLibrary->mConfig->find(sequence);
+        if (!found)
+            return;
+        mStance = sequence;
+        const Skeleton& target = mRetargeter->getTarget();
+        GlaSampler sampler;
+        Pose pose{ target.mBindLocal };
+        mRetargeter->apply(sampler.sample(*mLibrary->mGla, Ghoul2::sampleSequence(*found, 0.0)), pose, 1.f);
+        std::vector<Matrix3x4> model(pose.mLocal.size());
+        for (int b : mOrder)
+        {
+            const int parent = target.mParents[b];
+            model[b] = parent >= 0 ? model[parent] * pose.mLocal[b] : pose.mLocal[b];
+        }
+        std::tie(mStanceTilt, mStanceForward) = armPlacement(model);
+        if (!mArmPitchSet)
+        {
+            mArmPitch = mStanceTilt;
+            mArmForward = mStanceForward;
+        }
+        mArmPitchSet = true;
+    }
+
+    void SceneDriver::placeArms(float weight)
+    {
+        // How long the first-person arm tilt takes to follow a new stance.
+        constexpr float sArmPitchSeconds = 0.25f;
+        const Skeleton& target = mRetargeter->getTarget();
+        const std::size_t count = mPose.mLocal.size();
+        mPoseModel.resize(count);
+        mNativeModel.resize(count);
+        for (int b : mOrder)
+        {
+            const int parent = target.mParents[b];
+            mPoseModel[b] = parent >= 0 ? mPoseModel[parent] * mPose.mLocal[b] : mPose.mLocal[b];
+            mNativeModel[b] = parent >= 0 ? mNativeModel[parent] * mNative[b] : mNative[b];
+        }
+        if (mArmPitchSet)
+        {
+            const float follow = std::min(1.f, mStep / sArmPitchSeconds);
+            mArmPitch += (mStanceTilt - mArmPitch) * follow;
+            mArmForward += (mStanceForward - mArmForward) * follow;
+        }
+        mStep = 0.f;
+        // Where the Jedi Academy pose holds the arms relative to its head, put them
+        // relative to the native head (the camera), shifted into view.
+        const Matrix3x4 shift = Matrix3x4::fromRotationTranslation(
+            osg::Quat(mArmPitch * weight, mArmPitchAxis), (mArmOffsetHead + mForwardHead * mArmForward) * weight);
+        mArmRemap = mNativeModel[mHeadBone] * shift * mPoseModel[mHeadBone].inverse();
+        for (int b : mOrder)
+        {
+            const int parent = target.mParents[b];
+            if (!mArms[b])
+                mPose.mLocal[b] = mNative[b];
+            else if (parent >= 0 && !mArms[parent])
+                mPose.mLocal[b] = mNativeModel[parent].inverse() * mArmRemap * mPoseModel[b];
+        }
     }
 
     float SceneDriver::easeFade(float progress)
@@ -141,6 +259,7 @@ namespace Jediwind::Retarget
 
     void SceneDriver::advance(float seconds)
     {
+        mStep += seconds;
         if (!mSequence)
             return;
         mPlayer.advance(seconds);
@@ -197,6 +316,8 @@ namespace Jediwind::Retarget
             const Matrix3x4 native = readLocal(*mNodes[b]);
             mPose.mLocal[b] = mHasWritten[b] && native.mValues == mLastWritten[b].mValues ? target.mBindLocal[b] : native;
         }
+        if (mFirstPerson)
+            mNative = mPose.mLocal;
 
         const auto source = mSampler.sample(*mLibrary->mGla, mPlayer.current());
         const bool masked = mLowerBodyWeight < 1.f;
@@ -211,6 +332,8 @@ namespace Jediwind::Retarget
         }
         else
             mRetargeter->apply(source, mPose, weight);
+        if (mFirstPerson)
+            placeArms(weight);
         const float cross = mCrossFade < 1.f ? easeFade(mCrossFade) : 1.f;
 
         for (int b : mDriven)
@@ -218,7 +341,7 @@ namespace Jediwind::Retarget
             osg::MatrixTransform* node = mNodes[b];
             if (!node)
                 continue;
-            if (masked && mLowerBody[b] && mLowerBodyWeight <= 0.f)
+            if ((masked && mLowerBody[b] && mLowerBodyWeight <= 0.f) || (mFirstPerson && !mArms[b]))
             {
                 // Fully native (the legs while walking): leave the node to its
                 // own controllers, restoring bind if nothing else wrote it.
@@ -305,8 +428,10 @@ namespace Jediwind::Retarget
         for (int parent = target.mParents[mTargetWeaponBone]; parent >= 0; parent = target.mParents[parent])
             weaponBone = mPose.mLocal[parent] * weaponBone;
         const Matrix3x4& saber = source[mSourceSaberBone];
-        const osg::Vec3f blade
+        osg::Vec3f blade
             = mRetargeter->toTargetDirection(saber.transformPoint(osg::Vec3f(0, 0, 1)) - saber.translation());
+        if (mFirstPerson)
+            blade = rotationOnly(mArmRemap).transformPoint(blade);
         osg::Quat rotation;
         rotation.slerp(easeFade(mWeight), osg::Quat(), weaponAimRotation(weaponBone, blade));
         aim->setMatrix(osg::Matrix::rotate(rotation));

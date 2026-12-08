@@ -136,6 +136,11 @@ namespace Jediwind::Retarget
         const Skeleton& getTarget() const { return mTarget; }
         /// A source (model-space) direction in target model coordinates.
         osg::Vec3f toTargetDirection(const osg::Vec3f& sourceDirection) const;
+        /// Source model space to target model space for drawing the source
+        /// itself beside the target (a reference model): the floor of the
+        /// source animations onto the target's origin, the axis change, and the
+        /// root motion scale (relative hip height).
+        Matrix3x4 sourceToTargetPlacement() const;
 
     private:
         struct Binding
@@ -170,6 +175,7 @@ namespace Jediwind::Retarget
         int mTargetRoot = -1;
         float mRootScale = 1.f;
         float mSourceGroundShift = 0.f;
+        float mSourceFloor = 0.f; ///< Height of the source animations' floor (source model space).
         RootTranslation mRootTranslation = RootTranslation::None;
         std::vector<std::string> mUnresolved;
     };
