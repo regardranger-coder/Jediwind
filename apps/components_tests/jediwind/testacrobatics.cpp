@@ -63,7 +63,7 @@ namespace
     TEST(JediwindAcrobatics, aiKicksOnlyInReach)
     {
         EXPECT_EQ(chooseAiKick(sKickReach, 0.f), Direction::Forward);
-        EXPECT_EQ(chooseAiKick(sKickReach + 1.f, 0.f), Direction::Up);
+        EXPECT_EQ(chooseAiKick(1000.f, 0.f), Direction::Up);
         EXPECT_EQ(chooseAiKick(60.f, sAiKickChance), Direction::Up);
     }
 
@@ -87,5 +87,30 @@ namespace
         EXPECT_EQ(specialSequence(SaberStyle::Medium, SpecialMove::JumpAttack), "BOTH_JUMPFLIPSLASHDOWN1");
         EXPECT_FLOAT_EQ(specialFatigueCost(SpecialMove::JumpAttack), sJumpAttackFatigue);
         EXPECT_EQ(specialSequence(SaberStyle::Fast, SpecialMove::Kick), "");
+    }
+}
+
+namespace
+{
+    using namespace Jediwind::Combat;
+
+    TEST(JediwindAcrobatics, kickStepsInOnlyWhenShort)
+    {
+        EXPECT_FLOAT_EQ(kickStepSpeed(0.5f * sKickReach), 0.f);
+        EXPECT_FLOAT_EQ(kickStepSpeed(0.8f * sKickReach), 0.f);
+        EXPECT_FLOAT_EQ(kickStepSpeed(0.8f * sKickReach + 30.f), 30.f / sKickHitTime);
+        EXPECT_FLOAT_EQ(kickStepSpeed(1000.f), sKickStep / sKickHitTime);
+        EXPECT_EQ(chooseAiKick(sKickReach + sKickStep, 0.f), Direction::Forward);
+        EXPECT_EQ(chooseAiKick(sKickReach + sKickStep + 1.f, 0.f), Direction::Up);
+    }
+
+    TEST(JediwindAcrobatics, knockdownsFallAwayFromTheBlow)
+    {
+        EXPECT_EQ(knockdownSequence(false, 0), "BOTH_KNOCKDOWN2");
+        EXPECT_EQ(knockdownSequence(false, 1), "BOTH_KNOCKDOWN4");
+        EXPECT_EQ(knockdownSequence(true, 2), "BOTH_KNOCKDOWN3");
+        EXPECT_EQ(knockdownSequence(true, 3), "BOTH_KNOCKDOWN5");
+        EXPECT_EQ(getUpSequence("BOTH_KNOCKDOWN4"), "BOTH_GETUP4");
+        EXPECT_EQ(getUpSequence("BOTH_STAND1"), "");
     }
 }

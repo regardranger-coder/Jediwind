@@ -785,3 +785,52 @@ namespace
         }
     }
 }
+
+namespace
+{
+    // The knockdown sequences end lying on the ground and get-ups end standing
+    // (Jediwind plays them for Morrowind knockdowns). Prints which way each
+    // falls (source pelvis travel; JA faces -Y) and whether it ends face up.
+    TEST_F(JediwindRetailRetarget, knockdownsEndLyingAndGetUpsStanding)
+    {
+        const Skeleton source = skeletonFromGla(*sGla);
+        const int pelvis = *source.find("pelvis");
+        const int cranium = *source.find("cranium");
+        const int thoracic = *source.find("thoracic");
+        const int lhumerus = *source.find("lhumerus");
+        const int rhumerus = *source.find("rhumerus");
+        GlaSampler sampler;
+        const auto at = [&](const char* name, bool last) {
+            const auto* sequence = sConfig->find(name);
+            EXPECT_NE(sequence, nullptr) << name;
+            const float position = last ? float(sequence->mFrameCount - 1) : 0.f;
+            const auto model = sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, position));
+            return std::vector<Matrix3x4>(model.begin(), model.end());
+        };
+        const float standingHead = at("BOTH_STAND1", false)[cranium].translation().z();
+        for (int n = 1; n <= 5; ++n)
+        {
+            const std::string down = "BOTH_KNOCKDOWN" + std::to_string(n);
+            const std::string up = "BOTH_GETUP" + std::to_string(n);
+            const auto first = at(down.c_str(), false);
+            const auto lying = at(down.c_str(), true);
+            const auto risen = at(up.c_str(), true);
+            const osg::Vec3f travel = lying[pelvis].translation() - first[pelvis].translation();
+            // Chest normal: across the shoulders crossed with up the spine.
+            const osg::Vec3f across = lying[lhumerus].translation() - lying[rhumerus].translation();
+            const osg::Vec3f spine = lying[cranium].translation() - lying[thoracic].translation();
+            const osg::Vec3f chest = across ^ spine;
+            std::cout << down << ": pelvis travel (" << travel.x() << ", " << travel.y() << "), head "
+                      << lying[cranium].translation().z() << ", chest z " << chest.z() << "; " << up << " head "
+                      << risen[cranium].translation().z() << " (standing " << standingHead << ")\n";
+            EXPECT_LT(lying[cranium].translation().z(), standingHead - 30.f) << down;
+            EXPECT_GT(risen[cranium].translation().z(), standingHead - 15.f) << up;
+            // Jediwind plays 2 and 4 for blows from the front (they end face up),
+            // 3 and 5 for blows from behind (face down).
+            if (n == 2 || n == 4)
+                EXPECT_GT(chest.z(), 40.f) << down;
+            if (n == 3 || n == 5)
+                EXPECT_LT(chest.z(), -40.f) << down;
+        }
+    }
+}

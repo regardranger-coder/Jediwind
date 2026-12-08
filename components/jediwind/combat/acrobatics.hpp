@@ -4,6 +4,7 @@
 #include "saberstyle.hpp"
 
 #include <string>
+#include <string_view>
 
 namespace Jediwind::Combat
 {
@@ -48,7 +49,8 @@ namespace Jediwind::Combat
     /// The Jedi Academy kick sequence (empty for Up).
     std::string kickSequence(Direction direction, bool inAir);
 
-    /// The direction an AI kicks: at its target in front when within reach,
+    /// The direction an AI kicks: at its target in front when within reach
+    /// (plus the step),
     /// `roll` (0..1) under `sAiKickChance`; Up: no kick.
     inline constexpr float sAiKickChance = 0.15f;
     Direction chooseAiKick(float distanceToTarget, float roll);
@@ -58,6 +60,12 @@ namespace Jediwind::Combat
     /// 0.75 s).
     inline constexpr float sKickReach = 110.f;
     inline constexpr float sKickHitTime = 0.3f;
+
+    /// A ground kick at an actor just out of reach steps in first (Jediwind
+    /// design): up to `sKickStep` units over the time to the hit, ending 80%
+    /// of the reach away. The speed, in units per second (0: no step).
+    inline constexpr float sKickStep = 70.f;
+    float kickStepSpeed(float distanceToTarget);
 
     /// What a kick does to the actor it lands on (Jediwind design: a blow
     /// mostly to fatigue that can knock the victim down).
@@ -71,6 +79,15 @@ namespace Jediwind::Combat
 
     /// Fatigue the kicker spends.
     float kickFatigueCost(bool inAir);
+
+    /// Jedi Academy knockdowns for a Morrowind knockdown (Jediwind design, from
+    /// the retail poses): a blow from the front falls backward and ends face
+    /// up (`BOTH_KNOCKDOWN2`, `4`), one from behind falls forward (`3`, `5`);
+    /// `variant` picks between the two. The get-up has the same number.
+    std::string knockdownSequence(bool fromBehind, unsigned variant);
+    std::string getUpSequence(std::string_view knockdown);
+    /// Seconds a knocked-down actor lies still between falling and getting up.
+    inline constexpr float sKnockdownLieTime = 0.6f;
 
     /// The style's jump attack, an attack begun in the air (empty if none).
     std::string jumpAttackSequence(SaberStyle style);

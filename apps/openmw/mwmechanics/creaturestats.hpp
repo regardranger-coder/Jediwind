@@ -35,6 +35,7 @@ namespace MWMechanics
         bool mBounced = false; ///< this actor's swing was parried
         bool mBladeHit = false; ///< this actor's hit being applied came from blade contact (skips the reach check)
         bool mUnblockable = false; ///< this actor's hit being applied cannot be blocked or parried (lock break)
+        bool mKnockedFromBehind = false; ///< the blow that is knocking this actor down came from behind
     };
     struct CorprusStats
     {

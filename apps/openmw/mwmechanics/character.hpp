@@ -264,6 +264,27 @@ namespace MWMechanics
         Jediwind::Combat::Direction mJediwindKickDirection{ Jediwind::Combat::Direction::Up };
         bool mJediwindKickInAir{ false };
         bool mJediwindKickDone{ false }; ///< the kick's foot has landed (or missed)
+        osg::Vec2f mJediwindKickStep; ///< step-in velocity until the foot lands (x right, y forward)
+        /// A Jedi Academy knockdown replacing Morrowind's: fall, lie, get up.
+        enum class JediwindDownPhase
+        {
+            None,
+            Falling,
+            Lying,
+            GettingUp,
+            Done, ///< the get-up finished: the knockdown may end
+        };
+        JediwindDownPhase mJediwindDownPhase{ JediwindDownPhase::None };
+        float mJediwindDownTime{ 0.f };
+        std::string mJediwindKnockdown; ///< the knockdown sequence playing
+        unsigned mJediwindKnockdownCount{ 0 }; ///< picks the variant
+        /// The actor nearest the `aim` direction (a unit vector) within
+        /// `maxDistance` that this actor may kick, and how far it is.
+        std::pair<MWWorld::Ptr, float> findJediwindKickTarget(const osg::Vec3f& aim, float maxDistance) const;
+        /// The aim of the current kick in world coordinates.
+        osg::Vec3f jediwindKickAim() const;
+        /// Plays the Jedi Academy knockdown while Morrowind's lasts; true while it owns the animation.
+        bool updateJediwindKnockdown(float duration);
         /// A saber wielder's jump (Jediwind acrobatics): take-off or flip, air hold, landing.
         enum class JediwindJumpPhase
         {

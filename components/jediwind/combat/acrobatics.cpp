@@ -83,7 +83,29 @@ namespace Jediwind::Combat
 
     Direction chooseAiKick(float distanceToTarget, float roll)
     {
-        return distanceToTarget <= sKickReach && roll < sAiKickChance ? Direction::Forward : Direction::Up;
+        return distanceToTarget <= sKickReach + sKickStep && roll < sAiKickChance ? Direction::Forward : Direction::Up;
+    }
+
+    float kickStepSpeed(float distanceToTarget)
+    {
+        const float step = std::clamp(distanceToTarget - 0.8f * sKickReach, 0.f, sKickStep);
+        return step / sKickHitTime;
+    }
+
+    std::string knockdownSequence(bool fromBehind, unsigned variant)
+    {
+        const bool second = variant % 2 == 1;
+        if (fromBehind)
+            return second ? "BOTH_KNOCKDOWN5" : "BOTH_KNOCKDOWN3";
+        return second ? "BOTH_KNOCKDOWN4" : "BOTH_KNOCKDOWN2";
+    }
+
+    std::string getUpSequence(std::string_view knockdown)
+    {
+        constexpr std::string_view prefix = "BOTH_KNOCKDOWN";
+        if (knockdown.size() <= prefix.size() || knockdown.substr(0, prefix.size()) != prefix)
+            return {};
+        return "BOTH_GETUP" + std::string(knockdown.substr(prefix.size()));
     }
 
     KickEffect kickEffect(float attackerStrength, float victimAgility, bool inAir)

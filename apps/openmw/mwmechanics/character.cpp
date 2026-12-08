@@ -420,11 +420,18 @@ namespace MWMechanics
 
         if (mHitState != CharState_None)
         {
-            if (!mAnimation->isPlaying(mCurrentHit))
+            // Jediwind: a Jedi Academy knockdown lasts until its get-up ends,
+            // however long Morrowind's knockdown animation runs.
+            const bool jediwindDown = mJediwindDownPhase != JediwindDownPhase::None;
+            const bool ended = jediwindDown ? mJediwindDownPhase == JediwindDownPhase::Done
+                                            : !mAnimation->isPlaying(mCurrentHit);
+            if (ended)
             {
                 if (isKnockedOut() && mCurrentHit.empty() && knockout)
                     return;
 
+                if (jediwindDown && !mCurrentHit.empty())
+                    mAnimation->disable(mCurrentHit);
                 mHitState = CharState_None;
                 mCurrentHit.clear();
                 stats.setKnockedDown(false);
@@ -2524,7 +2531,7 @@ namespace MWMechanics
                 }
             }
 
-            // Jediwind: a saber lock holds both fighters in place; a lunge carries the attacker forward.
+            // Jediwind: a saber lock holds both fighters in place; a lunge carries the attacker forward; a kick steps in.
             if (mJediwindLocked)
             {
                 movement.x() = 0.f;
@@ -2535,6 +2542,18 @@ namespace MWMechanics
             {
                 movement.x() = 0.f;
                 movement.y() = lunge;
+            }
+            else if (mJediwindSpecial == Jediwind::Combat::SpecialMove::Kick && !mJediwindKickDone
+                && mJediwindKickStep.length2() > 0.f)
+            {
+                // A kick steps in at an enemy just out of reach.
+                movement.x() = mJediwindKickStep.x();
+                movement.y() = mJediwindKickStep.y();
+            }
+            else if (mJediwindDownPhase != JediwindDownPhase::None)
+            {
+                movement.x() = 0.f; // knocked down: no sliding about
+                movement.y() = 0.f;
             }
             movement.x() *= scale;
             movement.y() *= scale;
@@ -3378,6 +3397,19 @@ namespace MWMechanics
         mJediwindKickDirection = kick;
         mJediwindKickInAir = inAir;
         mJediwindKickDone = false;
+        mJediwindKickStep = osg::Vec2f();
+        if (move == SpecialMove::Kick && !inAir)
+        {
+            // Step in at an enemy just out of reach so the foot lands.
+            const float distanceToTarget
+                = findJediwindKickTarget(jediwindKickAim(), sKickReach + sKickStep).second;
+            const float speed = distanceToTarget <= sKickReach + sKickStep ? kickStepSpeed(distanceToTarget) : 0.f;
+            const osg::Vec2f local = kick == Direction::Back ? osg::Vec2f(0.f, -1.f)
+                : kick == Direction::Left                    ? osg::Vec2f(-1.f, 0.f)
+                : kick == Direction::Right                   ? osg::Vec2f(1.f, 0.f)
+                                                             : osg::Vec2f(0.f, 1.f);
+            mJediwindKickStep = local * speed;
+        }
         mJediwindSequence = sequence;
         mAnimation->setJediAcademyUpperBodyOnly(false);
         mJediwindSpecial = move;
@@ -3486,27 +3518,36 @@ namespace MWMechanics
         return false;
     }
 
-    void CharacterController::landJediwindKick()
+    osg::Vec3f CharacterController::jediwindKickAim() const
     {
-        using namespace Jediwind::Combat;
-        const osg::Vec3f position = mPtr.getRefData().getPosition().asVec3();
+        using Jediwind::Combat::Direction;
         const float yaw = mPtr.getRefData().getPosition().rot[2];
         const osg::Vec3f forward(std::sin(yaw), std::cos(yaw), 0.f);
         const osg::Vec3f right(std::cos(yaw), -std::sin(yaw), 0.f);
-        osg::Vec3f aim = forward;
-        if (mJediwindKickDirection == Direction::Back)
-            aim = -forward;
-        else if (mJediwindKickDirection == Direction::Left)
-            aim = -right;
-        else if (mJediwindKickDirection == Direction::Right)
-            aim = right;
+        switch (mJediwindKickDirection)
+        {
+            case Direction::Back:
+                return -forward;
+            case Direction::Left:
+                return -right;
+            case Direction::Right:
+                return right;
+            case Direction::Up:
+            case Direction::Forward:
+                break;
+        }
+        return forward;
+    }
 
+    std::pair<MWWorld::Ptr, float> CharacterController::findJediwindKickTarget(
+        const osg::Vec3f& aim, float maxDistance) const
+    {
+        const osg::Vec3f position = mPtr.getRefData().getPosition().asVec3();
         const bool isPlayer = mPtr == getPlayer();
-        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        const CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
         std::vector<MWWorld::Ptr> nearby;
-        MWBase::Environment::get().getMechanicsManager()->getActorsInRange(position, sKickReach + 50.f, nearby);
-        MWWorld::Ptr victim;
-        float best = std::numeric_limits<float>::max();
+        MWBase::Environment::get().getMechanicsManager()->getActorsInRange(position, maxDistance + 50.f, nearby);
+        std::pair<MWWorld::Ptr, float> best{ MWWorld::Ptr(), std::numeric_limits<float>::max() };
         for (const MWWorld::Ptr& other : nearby)
         {
             if (other == mPtr || !other.getClass().isActor())
@@ -3522,12 +3563,17 @@ namespace MWMechanics
                 continue;
             toOther.z() = 0.f;
             const float distance = toOther.normalize();
-            if (distance <= sKickReach && aim * toOther > 0.5f && distance < best)
-            {
-                best = distance;
-                victim = other;
-            }
+            if (distance <= maxDistance && aim * toOther > 0.5f && distance < best.second)
+                best = { other, distance };
         }
+        return best;
+    }
+
+    void CharacterController::landJediwindKick()
+    {
+        using namespace Jediwind::Combat;
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        const MWWorld::Ptr victim = findJediwindKickTarget(jediwindKickAim(), sKickReach).first;
         const std::string who = mPtr.getCellRef().getRefId().toDebugString();
         if (victim.isEmpty())
         {
@@ -3546,8 +3592,92 @@ namespace MWMechanics
             && Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng()) < effect.mKnockdownChance;
         if (knockedDown)
             victimStats.setKnockedDown(true);
+        if (victimStats.getKnockedDown())
+        {
+            // Which way the victim falls: away from the kicker.
+            const float victimYaw = victim.getRefData().getPosition().rot[2];
+            const osg::Vec3f victimForward(std::sin(victimYaw), std::cos(victimYaw), 0.f);
+            const osg::Vec3f toKicker
+                = mPtr.getRefData().getPosition().asVec3() - victim.getRefData().getPosition().asVec3();
+            victimStats.getJediwindCombat().mKnockedFromBehind = victimForward * toKicker < 0.f;
+        }
         Log(Debug::Verbose) << "Jediwind: kick of " << who << " hits " << victim.getCellRef().getRefId().toDebugString()
-                            << (knockedDown || victimStats.getKnockedDown() ? " and knocks it down" : "");
+                            << (victimStats.getKnockedDown() ? " and knocks it down" : "");
+    }
+
+    bool CharacterController::updateJediwindKnockdown(float duration)
+    {
+        using namespace Jediwind::Combat;
+        const bool downed = mHitState == CharState_KnockDown && !isDead();
+        if (!downed)
+        {
+            if (mJediwindDownPhase != JediwindDownPhase::None)
+            {
+                mJediwindDownPhase = JediwindDownPhase::None;
+                mJediwindKnockdown.clear();
+                if (mJediwindChain)
+                    playJediwindStep(mJediwindChain->ready());
+            }
+            return false;
+        }
+        MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
+        const bool finished = mAnimation->getJediAcademySequence().empty() || mAnimation->isJediAcademyFinished();
+        switch (mJediwindDownPhase)
+        {
+            case JediwindDownPhase::None:
+            {
+                // Only saber wielders whose Jedi Academy animation runs.
+                const bool saber = mJediwindChain && mJediwindChain->getStyle() != SaberStyle::None
+                    && !mJediwindUnsupported && Settings::jediwind().mMeleeAsSabers;
+                const bool fromBehind = std::exchange(combat.mKnockedFromBehind, false);
+                if (!saber)
+                    return false;
+                const std::string knockdown = knockdownSequence(fromBehind, mJediwindKnockdownCount++);
+                if (!mAnimation->playJediAcademy(knockdown, 1.f, false, true))
+                    return false;
+                mAnimation->setJediAcademyUpperBodyOnly(false);
+                mJediwindSequence = knockdown;
+                mJediwindKnockdown = knockdown;
+                mJediwindDownPhase = JediwindDownPhase::Falling;
+                Jediwind::Combat::countClash(); // diagnostics: JEDIWIND_SCREENSHOT_ON_CLASH shoots knockdowns too
+                mJediwindSpecial = SpecialMove::None;
+                mJediwindSpecialAttack = false;
+                mJediwindBladeSwing = false;
+                mJediwindJumpPhase = JediwindJumpPhase::None;
+                mJediwindChain->ready();
+                Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
+                                    << " is knocked down: " << knockdown;
+                return true;
+            }
+            case JediwindDownPhase::Falling:
+                if (finished)
+                {
+                    mJediwindDownPhase = JediwindDownPhase::Lying;
+                    mJediwindDownTime = 0.f;
+                }
+                return true;
+            case JediwindDownPhase::Lying:
+                mJediwindDownTime += duration;
+                if (mJediwindDownTime >= sKnockdownLieTime)
+                {
+                    const std::string getUp = getUpSequence(mJediwindKnockdown);
+                    if (getUp.empty() || !mAnimation->playJediAcademy(getUp, 1.f, false, true))
+                        mJediwindDownPhase = JediwindDownPhase::Done;
+                    else
+                    {
+                        mJediwindSequence = getUp;
+                        mJediwindDownPhase = JediwindDownPhase::GettingUp;
+                    }
+                }
+                return true;
+            case JediwindDownPhase::GettingUp:
+                if (finished)
+                    mJediwindDownPhase = JediwindDownPhase::Done;
+                return true;
+            case JediwindDownPhase::Done:
+                return true;
+        }
+        return true;
     }
 
     void CharacterController::updateJediwindCombatSteps(float duration)
@@ -3572,6 +3702,8 @@ namespace MWMechanics
         if (attackHeld && !mJediwindAttackHeld)
             ++mJediwindAttackPresses;
         mJediwindAttackHeld = attackHeld;
+        if (updateJediwindKnockdown(duration))
+            return;
         if (mJediwindLocked)
             return; // MWMechanics::Actors drives the struggle pose
         if (mJediwindBreaking)

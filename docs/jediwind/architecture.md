@@ -202,8 +202,18 @@ Saber wielders jump, flip and kick with Jedi Academy animations (`Jediwind::Comb
   | sneak + left / right | `BOTH_A7_KICK_L` / `_R` |
   | sneak + back | `BOTH_A7_KICK_B` with an enemy behind, else `BOTH_A7_KICK_F` |
   | in the air + left, right or back | the same kicks' `_AIR` versions; no sneak needed |
-  | AI, target within reach | `BOTH_A7_KICK_F`, 15% of attacks (`JEDIWIND_AI_KICK_ROLL` forces the roll) |
+  | AI, target within reach plus the step (180 units) | `BOTH_A7_KICK_F`, 15% of attacks (`JEDIWIND_AI_KICK_ROLL` forces the roll) |
 
   Sneaking still is the kata, and sneaking forward is the fast lunge, so the two sets of controls do not overlap.
+- **Stepping in.** A ground kick at an actor in its direction that is out of reach (110) but within 180 steps toward it until the foot lands. The step is up to 70 units, ending 80% of the reach away (`kickStepSpeed`; Jediwind design; it fixes the many misses against an AI that keeps 120 to 140 units off).
 - **Kick hits.** 0.3 s in (the retail kicks run 0.7 to 0.75 s), the foot lands on the nearest actor within 110 units in the kick's direction (60° either side). NPCs kick only those they are fighting. The hit goes through Morrowind's `onHit`: 1 + Strength/25 health and 10 + Strength/5 fatigue, with Morrowind's own knockdown check. On top of that, a kick knocks the victim down with chance 0.25 + (kicker Strength − victim Agility)/200, +0.15 in the air, clamped to 5–75% (`kickEffect`). Kicks cannot be blocked or parried. They cost 8 fatigue (10 in the air). A knocked-down victim then draws the stab down.
 - God mode protects from knockdowns (as it does from falls), so the test harness's player is never knocked down.
+
+### Jedi Academy knockdowns
+
+When a saber wielder is knocked down (by a kick or by Morrowind's own knockdown check), Jedi Academy's fall and get-up play instead of Morrowind's knockdown (`CharacterController::updateJediwindKnockdown`):
+
+- **Which fall.** A blow from the front falls backward and ends face up (`BOTH_KNOCKDOWN2`, `BOTH_KNOCKDOWN4`, alternating). A blow from behind falls forward, face down (`3`, `5`). The retail poses decided this: the retail test `knockdownsEndLyingAndGetUpsStanding` checks which way each chest faces at the end. A kick records which side it came from (`JediwindCombatState::mKnockedFromBehind`); other knockdowns count as from the front.
+- **Timing.** The actor falls, lies still for 0.6 s (`sKnockdownLieTime`), then plays the get-up with the same number (`BOTH_GETUPn`). The knockdown ends when the get-up does, not when Morrowind's `knockdown` animation ends; that animation is stopped then. The actor does not slide while down. A special move, swing, jump or kick in progress is dropped.
+- Lying actors still draw the stab down. Their body is tested as a low ball where they stand (see Special moves).
+- Knockouts (fatigue below zero) and actors without a saber stay native.
