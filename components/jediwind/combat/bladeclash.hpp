@@ -38,6 +38,34 @@ namespace Jediwind::Combat
     std::optional<osg::Vec3f> sweptContact(const BladeSegment& previousA, const BladeSegment& currentA,
         const BladeSegment& previousB, const BladeSegment& currentB, float contactDistance, int steps);
 
+    /// An actor's body as an upright capsule: every point within `mRadius`
+    /// of the axis from `mBottom` to `mTop`.
+    struct BodyCapsule
+    {
+        osg::Vec3f mBottom;
+        osg::Vec3f mTop;
+        float mRadius = 0.f;
+    };
+
+    /// The capsule of an actor standing at `feet` whose collision box has
+    /// `halfExtents` (world units): as wide as the narrower side of the box,
+    /// from the feet to the top of the box.
+    BodyCapsule bodyCapsule(const osg::Vec3f& feet, const osg::Vec3f& halfExtents);
+
+    /// Where a blade moving from `previous` to `current` first enters `body`,
+    /// sampled `steps` times: the point on the blade nearest the body's axis.
+    std::optional<osg::Vec3f> sweptBodyContact(
+        const BladeSegment& previous, const BladeSegment& current, const BodyCapsule& body, int steps);
+
+    /// Whether two blades in contact stop each other. Only two swinging blades
+    /// do: a swing that meets a resting blade (stance or guard) goes on, and
+    /// the defender's parry roll at the hit decides it, so every swing faces
+    /// one skill-based defence.
+    inline bool bladesStopEachOther(bool aSwinging, bool bSwinging)
+    {
+        return aSwinging && bSwinging;
+    }
+
     /// Diagnostics: clashes so far in this process (counted by the engine's
     /// clash pass; read by JEDIWIND_SCREENSHOT_ON_CLASH).
     std::uint64_t clashCount();

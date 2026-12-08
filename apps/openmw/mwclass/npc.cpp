@@ -621,7 +621,9 @@ namespace MWClass
         if (otherstats.isDead()) // Can't hit dead actors
             return;
 
-        if (!MWMechanics::isInMeleeReach(ptr, victim, MWMechanics::getMeleeWeaponReach(ptr, weapon)))
+        // Jediwind blade hits come from the blade touching the victim, whatever the reach setting.
+        if (!getCreatureStats(ptr).getJediwindCombat().mBladeHit
+            && !MWMechanics::isInMeleeReach(ptr, victim, MWMechanics::getMeleeWeaponReach(ptr, weapon)))
             return;
 
         if (ptr == MWMechanics::getPlayer())

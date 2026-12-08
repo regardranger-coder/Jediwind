@@ -1292,7 +1292,7 @@ namespace MWMechanics
                 Blade& b = blades[j];
                 const bool aSwinging = a.mController->isJediwindSwinging();
                 const bool bSwinging = b.mController->isJediwindSwinging();
-                if (!aSwinging && !bSwinging)
+                if (!Jediwind::Combat::bladesStopEachOther(aSwinging, bSwinging))
                     continue;
                 if ((a.mCurrent.mBase - b.mCurrent.mBase).length2() > neighbourhood * neighbourhood)
                     continue;
@@ -1334,6 +1334,41 @@ namespace MWMechanics
                 MWBase::Environment::get().getWorld()->spawnJediwindEffect(clashEffect, *contact);
                 Jediwind::Combat::countClash();
             }
+
+        // Blade hits: a swing that got past every blade lands on the first
+        // body its blade enters (the actor's collision box as an upright
+        // capsule). The player can hit anyone; other actors only hit those
+        // they are fighting, so a crowded duel does not start new fights.
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        const MWWorld::Ptr player = getPlayer();
+        for (Blade& blade : blades)
+        {
+            if (!blade.mController->isJediwindBladeSwinging())
+                continue;
+            const AiSequence& attackerAi = blade.mPtr.getClass().getCreatureStats(blade.mPtr).getAiSequence();
+            for (Actor& actor : mActors)
+            {
+                const MWWorld::Ptr victim = actor.getPtr();
+                if (actor.isInvalid() || victim == blade.mPtr || victim.getClass().getCreatureStats(victim).isDead())
+                    continue;
+                if (blade.mPtr != player && !attackerAi.isInCombat(victim))
+                    continue;
+                const osg::Vec3f feet = victim.getRefData().getPosition().asVec3();
+                if ((feet - blade.mCurrent.mBase).length2() > neighbourhood * neighbourhood)
+                    continue;
+                const Jediwind::Combat::BodyCapsule body
+                    = Jediwind::Combat::bodyCapsule(feet, world->getHalfExtents(victim));
+                const std::optional<osg::Vec3f> contact
+                    = Jediwind::Combat::sweptBodyContact(blade.mPrevious, blade.mCurrent, body, samples);
+                if (!contact)
+                    continue;
+                Log(Debug::Verbose) << "Jediwind: blade of " << blade.mPtr.getCellRef().getRefId().toDebugString()
+                                    << " hits " << victim.getCellRef().getRefId().toDebugString() << " at "
+                                    << contact->x() << " " << contact->y() << " " << contact->z();
+                blade.mController->jediwindBladeHit(victim, *contact);
+                break;
+            }
+        }
     }
 
     void Actors::removeActor(const MWWorld::Ptr& ptr, bool keepActive)

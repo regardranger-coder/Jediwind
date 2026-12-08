@@ -64,4 +64,44 @@ namespace
         const BladeSegment far{ { 0, -10, 50 }, { 0, 10, 50 } };
         EXPECT_FALSE(sweptContact(before, after, far, far, 4.f, 8).has_value());
     }
+
+    TEST(JediwindBladeClash, onlyTwoSwingingBladesStopEachOther)
+    {
+        EXPECT_TRUE(bladesStopEachOther(true, true));
+        // A resting blade leaves the swing to the defender's parry roll.
+        EXPECT_FALSE(bladesStopEachOther(true, false));
+        EXPECT_FALSE(bladesStopEachOther(false, true));
+        EXPECT_FALSE(bladesStopEachOther(false, false));
+    }
+
+    TEST(JediwindBladeClash, bodyCapsuleFollowsTheCollisionBox)
+    {
+        const BodyCapsule body = bodyCapsule(osg::Vec3f(100, 0, 10), osg::Vec3f(28, 20, 64));
+        EXPECT_FLOAT_EQ(body.mRadius, 20.f); // the narrower side
+        EXPECT_EQ(body.mBottom, osg::Vec3f(100, 0, 30));
+        EXPECT_EQ(body.mTop, osg::Vec3f(100, 0, 118)); // 10 + 128 - 20
+    }
+
+    TEST(JediwindBladeClash, sweptBladeEntersTheBody)
+    {
+        const BodyCapsule body = bodyCapsule(osg::Vec3f(0, 0, 0), osg::Vec3f(20, 20, 64));
+        // A horizontal blade at chest height swings from beside the body across it.
+        const BladeSegment before{ { 80, -100, 80 }, { 80, -10, 80 } };
+        const BladeSegment after{ { -80, -100, 80 }, { -80, -10, 80 } };
+        const std::optional<osg::Vec3f> hit = sweptBodyContact(before, after, body, 8);
+        ASSERT_TRUE(hit.has_value());
+        EXPECT_NEAR(hit->z(), 80.f, 1e-3f);
+        EXPECT_NEAR(hit->y(), -10.f, 1e-3f); // the tip reaches in
+        EXPECT_LT(std::abs(hit->x()), 20.f);
+
+        // The same swing a little further away only grazes the air.
+        const BladeSegment farBefore{ { 80, -100, 80 }, { 80, -30, 80 } };
+        const BladeSegment farAfter{ { -80, -100, 80 }, { -80, -30, 80 } };
+        EXPECT_FALSE(sweptBodyContact(farBefore, farAfter, body, 8).has_value());
+
+        // Over the head misses too.
+        const BladeSegment highBefore{ { 80, -50, 150 }, { 80, 50, 150 } };
+        const BladeSegment highAfter{ { -80, -50, 150 }, { -80, 50, 150 } };
+        EXPECT_FALSE(sweptBodyContact(highBefore, highAfter, body, 8).has_value());
+    }
 }

@@ -83,6 +83,32 @@ namespace Jediwind::Combat
         }
         return std::nullopt;
     }
+
+    BodyCapsule bodyCapsule(const osg::Vec3f& feet, const osg::Vec3f& halfExtents)
+    {
+        BodyCapsule body;
+        body.mRadius = std::max(0.f, std::min(halfExtents.x(), halfExtents.y()));
+        const float height = std::max(0.f, 2.f * halfExtents.z());
+        const float inset = std::min(body.mRadius, height * 0.5f);
+        body.mBottom = feet + osg::Vec3f(0, 0, inset);
+        body.mTop = feet + osg::Vec3f(0, 0, height - inset);
+        return body;
+    }
+
+    std::optional<osg::Vec3f> sweptBodyContact(
+        const BladeSegment& previous, const BladeSegment& current, const BodyCapsule& body, int steps)
+    {
+        const BladeSegment axis{ body.mBottom, body.mTop };
+        steps = std::max(1, steps);
+        for (int i = 1; i <= steps; ++i)
+        {
+            const float t = static_cast<float>(i) / static_cast<float>(steps);
+            osg::Vec3f onBlade;
+            if (segmentDistance(blend(previous, current, t), axis, &onBlade, nullptr) < body.mRadius)
+                return onBlade;
+        }
+        return std::nullopt;
+    }
 }
 
 namespace Jediwind::Combat

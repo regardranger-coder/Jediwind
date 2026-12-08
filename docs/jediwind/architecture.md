@@ -52,10 +52,10 @@ files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed
 | `apps/openmw/mwlua/animationbindings.cpp`, `files/lua_api/openmw/animation.lua` | Lua API |
 | `apps/openmw/engine.cpp` | `JEDIWIND_AUTOSCREENSHOT` / `JEDIWIND_AUTOQUIT` / `JEDIWIND_SCREENSHOT_ON_CLASH` diagnostics |
 | `components/sceneutil/skeleton.hpp` | `markBoneMatricesDirty()` so skinning sees poses written after the update traversal |
-| `apps/openmw/mwmechanics/combat.{hpp,cpp}`, `apps/openmw/mwclass/npc.cpp`, `apps/openmw/mwclass/creature.cpp` | `jediwindParryMeleeAttack`, called after the shield block |
+| `apps/openmw/mwmechanics/combat.{hpp,cpp}`, `apps/openmw/mwclass/npc.cpp`, `apps/openmw/mwclass/creature.cpp` | `jediwindParryMeleeAttack`, called after the shield block; `Npc::hit` skips the reach check for blade hits |
 | `apps/openmw/mwmechanics/creaturestats.hpp` | `JediwindCombatState` (swing start, parry and bounce events; not saved) |
-| `apps/openmw/mwmechanics/character.{hpp,cpp}` | `updateJediwindCombat`: saber style, stance, swings and chains from the attack state; parry guard and bounce |
-| `apps/openmw/mwmechanics/actors.{hpp,cpp}` | `updateJediwindClashes` after the controller updates |
+| `apps/openmw/mwmechanics/character.{hpp,cpp}` | `updateJediwindCombat`: saber style, stance, swings and chains from the attack state; parry guard and bounce ; blade swings skip `evaluateHit` and the hit key, `jediwindBladeHit`, misses |
+| `apps/openmw/mwmechanics/actors.{hpp,cpp}` | `updateJediwindClashes` after the controller updates; blade hits on bodies |
 | `apps/openmw/mwrender/animation.hpp`, `npcanimation.{hpp,cpp}` | `getJediwindBlade`: the held weapon as a world-space line |
 | `apps/openmw/mwbase/world.hpp`, `mwworld/worldimp.{hpp,cpp}`, `mwrender/renderingmanager.{hpp,cpp}` | `spawnJediwindEffect`, passed down to the effect manager |
 | `apps/openmw/mwrender/effectmanager.{hpp,cpp}` | `addJediwindEffect`: plays, updates and removes Jedi Academy effects |
@@ -122,12 +122,13 @@ The two character controllers learn about it through `CreatureStats::getJediwind
 Blades that meet mid-swing stop each other. `MWMechanics::Actors::updateJediwindClashes` runs every frame after all character controllers have posed their actors, so the blades are where they are drawn.
 
 - **The blade line.** `NpcAnimation::getJediwindBlade` measures the bounds of the `Jediwind Grip` node, grip offset included, in the frame of the aim node above it. Weapons point along +Y there, so the blade is the line through the middle of the box from its -Y end to its +Y end (`Jediwind::Combat::segmentAlongY`), which is then taken into world space. Hidden saber blades take no part in the bounds, so an unlit saber is only its hilt. `CharacterController::getJediwindBlade` gives the line only while the saber animation drives the actor.
-- **Swept test.** Each controller remembers last frame's line. For every pair of actors where at least one is in a swing that has not clashed or been parried yet, the motion from last frame to this one is sampled at 6 points (`Jediwind::Combat::sweptContact`), so a 0.2 s swing cannot pass through another blade between frames. Blades touch when their axes come within 5 Morrowind units: a lit saber's glow reaches about 6.5 units on each side, its core about 1.
-- **On contact,** each swinging actor bounces (`SaberChain::bounce`) and its swing's hit, still to come at Morrowind's hit key, is dropped. A blade that is not swinging (a stance or guard) simply stops the swing. The clash effect's sound plays on the swinging actor (JA `saberbounce<1-3>` if the effect names none), the clash effect plays at the contact point (below), and Verbose logging records the clash and where it happened.
+- **Swept test.** Each controller remembers last frame's line. For every pair of actors that are both in a swing that has not clashed or been parried yet, the motion from last frame to this one is sampled at 6 points (`Jediwind::Combat::sweptContact`), so a 0.2 s swing cannot pass through another blade between frames. Blades touch when their axes come within 5 Morrowind units: a lit saber's glow reaches about 6.5 units on each side, its core about 1.
+- **On contact,** each swinging actor bounces (`SaberChain::bounce`) and its swing's hit, still to come at Morrowind's hit key, is dropped. A blade that is not swinging (a stance or guard) does not stop a swing: the swing goes on and the defender's parry roll at the hit decides it, so every swing faces exactly one skill-based defence (`Jediwind::Combat::bladesStopEachOther`). Until 2026-12-07 resting blades stopped swings too, which blocked about half of the guard's swings in the test duel before any parry roll. The clash effect's sound plays on the first actor (JA `saberbounce<1-3>` if the effect names none), the clash effect plays at the contact point (below), and Verbose logging records the clash and where it happened.
 - **One clash per swing.** A parried or clashed swing is not tested again until the next swing is released, so a stat parry and a geometric clash never stack.
 
 In first person the player's weapon belongs to the first-person arms, so its line follows the camera rather than the third-person body.
 
+Open: weapon skill no longer changes whether a blade that touches lands, only the defender's parry roll against it. Whether skill should also scale damage or swing speed is undecided.
 ### Clash effect
 
 A clash plays Jedi Academy's `effects/saber/saber_clash.efx`, read once from the mounted archives and cached. A mod archive mounted with `jedi-academy-archive` overrides the retail copy, so the TFU effects pack replaces it just by being listed. If no archive has the file, a built-in effect is drawn instead: a white flare and a burst of spark streaks with generated textures.
@@ -140,3 +141,16 @@ A clash plays Jedi Academy's `effects/saber/saber_clash.efx`, read once from the
 ### Mod archives
 
 `jedi-academy-archive=<path to .pk3>` (repeatable, in `openmw.cfg`) mounts extra Jedi Academy archives under `jediacademy/`, after the installation's own and in the order given, so their files win. Nothing is copied into the Jedi Academy installation. Unreadable archives are logged and skipped.
+
+## Blade hits (milestone 10, part 3)
+
+With sabers on, a melee swing lands where its blade touches someone, as in Jedi Academy, instead of by Morrowind's hit-chance roll at the animation's hit key. Morrowind's stats still set everything else: damage from the weapon record and attack strength, the weapon skill and attributes in the defender's parry roll, fatigue and condition.
+
+- **Releasing the swing** (`CharacterController::prepareHit`): an NPC whose saber animation is running and whose weapon has a saber style skips `evaluateHit` (no target search, no hit-chance roll). Attack strength comes from the wind-up as usual, and the swing is marked as a blade swing. Creatures and actors without the saber animation keep Morrowind's hit.
+- **Morrowind's hit key** does nothing for a blade swing.
+- **Contact** (`Actors::updateJediwindClashes`, after the blade-against-blade pass): each blade swing that has not clashed is swept from last frame's line to this one (6 samples) against every nearby living actor's body. The body is an upright capsule from the collision box: as wide as its narrower side, from the feet to its top (`Jediwind::Combat::bodyCapsule`, `sweptBodyContact`). The first body entered takes the hit: `Class::hit` with that victim, the contact point and success. The reach check is skipped for it, because the blade touching the victim is the reach (`JediwindCombatState::mBladeHit`). Shield block and the saber parry roll then apply as before, so a parried blade hit bounces the attacker.
+- **Who can be hit.** The player's blade hits anyone it touches. Other actors' blades only hit actors they are in combat with, so swings in a crowd do not start new fights.
+- **A miss.** A blade swing that leaves the attacking phase without touching anyone (or clashing) is Morrowind's miss: fatigue for the swing, nobody hit (`endJediwindBladeSwing`).
+- One hit per swing. Verbose logging records `blade of X hits Y at x y z` and `X swings and misses`.
+
+Open: weapon skill no longer changes whether a blade that touches lands, only the defender's parry roll against it. Whether skill should also scale damage or swing speed is undecided.

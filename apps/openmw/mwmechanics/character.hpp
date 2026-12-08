@@ -232,6 +232,9 @@ namespace MWMechanics
 
         // Jediwind: Jedi Academy saber animation driven by weapon/attack state.
         void updateJediwindCombat(float duration);
+        void updateJediwindCombatSteps(float duration);
+        /// Swings land by blade contact: the saber animation drives this actor with a saber style.
+        bool jediwindBladeHitsApply() const;
         std::string mJediwindSequence; ///< sequence this controller asked for ("" = none)
         std::optional<Jediwind::Combat::SaberChain> mJediwindChain; ///< combo state for the current style
         void playJediwindStep(const Jediwind::Combat::ChainStep& step);
@@ -243,6 +246,11 @@ namespace MWMechanics
         float mJediwindParryTime{ 0.f }; ///< seconds the guard pose has been held after a parry
         bool mJediwindClashed{ false }; ///< the current swing has met a blade or been parried
         std::optional<Jediwind::Combat::BladeSegment> mJediwindPreviousBlade;
+        /// The released swing lands by blade contact (MWMechanics::Actors), not
+        /// at Morrowind's hit key; cleared when it hits, clashes or ends.
+        bool mJediwindBladeSwing{ false };
+        /// A blade swing ended without touching anyone: Morrowind's miss.
+        void endJediwindBladeSwing();
 
         void updateMagicEffects() const;
 
@@ -337,6 +345,12 @@ namespace MWMechanics
         bool isJediwindSwinging() const;
         /// Our swing met another blade: bounce, and the swing's hit is cancelled.
         void jediwindClash();
+        /// Our swing's blade entered `victim`'s body at `contact`: the hit lands
+        /// there (no hit-chance roll; the victim's block and parry still apply).
+        /// False if this swing cannot hit (none pending, already hit or clashed).
+        bool jediwindBladeHit(const MWWorld::Ptr& victim, const osg::Vec3f& contact);
+        /// A blade swing that can still hit someone.
+        bool isJediwindBladeSwinging() const { return mJediwindBladeSwing && mReadyToHit && isJediwindSwinging(); }
         bool isKnockedDown() const;
         bool isKnockedOut() const;
         bool isRecovery() const;

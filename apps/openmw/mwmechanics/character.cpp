@@ -1107,7 +1107,8 @@ namespace MWMechanics
                 attackType = ESM::Weapon::AT_Thrust;
             // We want to avoid hit keys that come out of nowhere (e.g. in the follow animation)
             // and processing multiple hit keys for a single attack
-            if (mReadyToHit)
+            // Jediwind blade swings land by contact instead (Actors::updateJediwindClashes).
+            if (mReadyToHit && !mJediwindBladeSwing)
             {
                 charClass.hit(mPtr, mAttackStrength, attackType, mAttackVictim, mAttackHitPos, mAttackSuccess);
                 mReadyToHit = false;
@@ -1260,7 +1261,14 @@ namespace MWMechanics
         ESM::WeaponType::Class weapclass = getWeaponType(mWeaponType)->mWeaponClass;
         if (weapclass != ESM::WeaponType::Ranged)
         {
-            if (weapclass != ESM::WeaponType::Thrown)
+            if (weapclass != ESM::WeaponType::Thrown && jediwindBladeHitsApply())
+            {
+                // Jediwind: the blade decides who is hit, when it touches them.
+                mJediwindBladeSwing = true;
+                mAttackSuccess = true;
+                mAttackVictim = MWWorld::Ptr();
+            }
+            else if (weapclass != ESM::WeaponType::Thrown)
             {
                 mAttackSuccess = mPtr.getClass().evaluateHit(mPtr, mAttackVictim, mAttackHitPos);
                 if (!mAttackSuccess)
@@ -3134,13 +3142,65 @@ namespace MWMechanics
         if (!mJediwindChain)
             return;
         mJediwindClashed = true;
-        // The swing ends against the other blade: its hit (still to come at
-        // Morrowind's hit key) is dropped.
+        // The swing ends against the other blade: its hit is dropped.
         mReadyToHit = false;
+        mJediwindBladeSwing = false;
         playJediwindStep(mJediwindChain->bounce());
     }
 
     void CharacterController::updateJediwindCombat(float duration)
+    {
+        updateJediwindCombatSteps(duration);
+        // A blade swing that is no longer swinging without having touched anyone missed.
+        if (mJediwindBladeSwing
+            && (!mJediwindChain || mJediwindChain->getPhase() != Jediwind::Combat::SaberChain::Phase::Attacking))
+            endJediwindBladeSwing();
+    }
+
+    bool CharacterController::jediwindBladeHitsApply() const
+    {
+        return Settings::jediwind().mMeleeAsSabers && !mJediwindUnsupported && !mJediwindSequence.empty()
+            && mPtr.getClass().isNpc()
+            && Jediwind::Combat::styleForWeaponType(mWeaponType) != Jediwind::Combat::SaberStyle::None;
+    }
+
+    namespace
+    {
+        int jediwindAttackType(std::string_view attackType)
+        {
+            if (attackType == "slash")
+                return ESM::Weapon::AT_Slash;
+            if (attackType == "thrust")
+                return ESM::Weapon::AT_Thrust;
+            return ESM::Weapon::AT_Chop;
+        }
+    }
+
+    bool CharacterController::jediwindBladeHit(const MWWorld::Ptr& victim, const osg::Vec3f& contact)
+    {
+        if (!isJediwindBladeSwinging())
+            return false;
+        mJediwindBladeSwing = false;
+        mReadyToHit = false;
+        MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
+        combat.mBladeHit = true;
+        mPtr.getClass().hit(mPtr, mAttackStrength, jediwindAttackType(mAttackType), victim, contact, true);
+        combat.mBladeHit = false;
+        return true;
+    }
+
+    void CharacterController::endJediwindBladeSwing()
+    {
+        mJediwindBladeSwing = false;
+        if (!mReadyToHit)
+            return;
+        mReadyToHit = false;
+        // Morrowind's miss: fatigue for the swing, nobody hit.
+        mPtr.getClass().hit(mPtr, mAttackStrength, jediwindAttackType(mAttackType), MWWorld::Ptr(), osg::Vec3f(), false);
+        Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " swings and misses";
+    }
+
+    void CharacterController::updateJediwindCombatSteps(float duration)
     {
         // Jediwind: melee weapons are animated as lightsabers. The weapon type picks a
         // Jedi Academy saber style (Jediwind::Combat::styleForWeaponType). A ready
