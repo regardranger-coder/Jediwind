@@ -1,9 +1,12 @@
 #include "types.hpp"
 
 #include <array>
+#include <cmath>
+#include <tuple>
 
 #include <components/detournavigator/agentbounds.hpp>
 #include <components/lua/luastate.hpp>
+#include <components/jediwind/combat/force.hpp>
 #include <components/misc/finitevalues.hpp>
 #include <components/settings/values.hpp>
 
@@ -412,6 +415,35 @@ namespace MWLua
         actor["isDeathFinished"] = [](const Object& o) {
             const auto& target = o.ptr();
             return target.getClass().getCreatureStats(target).isDeathAnimationFinished();
+        };
+
+        // Jediwind: the Force pool (current, most) and Force powers.
+        actor["getJediwindForce"] = [](const Object& object) -> std::tuple<float, float> {
+            const MWWorld::Ptr ptr = object.ptr();
+            const MWMechanics::JediwindCombatState& combat
+                = ptr.getClass().getCreatureStats(ptr).getJediwindCombat();
+            return { std::max(combat.mForce, 0.f), combat.mForceMax };
+        };
+        actor["setJediwindForce"] = [context](const SelfObject& self, float value) {
+            if (!std::isfinite(value))
+                throw std::runtime_error("setJediwindForce: value must be a finite number");
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), value] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mForce = std::max(value, 0.f);
+                },
+                "setJediwindForceAction");
+        };
+        actor["useJediwindForcePower"] = [context](const SelfObject& self, std::string_view name) {
+            const Jediwind::Combat::ForcePower power = Jediwind::Combat::forcePowerFromName(name);
+            if (power == Jediwind::Combat::ForcePower::None)
+                throw std::runtime_error("useJediwindForcePower: unknown power '" + std::string(name) + "'");
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), power] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mForceRequest = static_cast<int>(power);
+                },
+                "useJediwindForcePowerAction");
         };
 
         actor["getEncumbrance"] = [](const Object& object) -> float {

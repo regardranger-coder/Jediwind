@@ -8,6 +8,7 @@
 #include <components/jediwind/combat/saberlock.hpp>
 #include <components/jediwind/combat/specialmove.hpp>
 #include <components/jediwind/combat/acrobatics.hpp>
+#include <components/jediwind/combat/force.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
@@ -255,6 +256,33 @@ namespace
             ASSERT_FALSE(name.empty());
             EXPECT_NE(config.find(name), nullptr) << name;
         }
+    }
+
+    TEST_F(JediwindRetail, forcePowerSequencesExist)
+    {
+        using namespace Jediwind::Combat;
+        const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
+        const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
+        std::vector<std::string> names;
+        for (ForcePower power : { ForcePower::Push, ForcePower::Pull, ForcePower::Heal })
+            names.push_back(forcePowerSequence(power));
+        for (Direction direction :
+            { Direction::Up, Direction::Forward, Direction::Back, Direction::Left, Direction::Right })
+        {
+            const JumpSequences jump = forceJumpSequences(direction);
+            names.insert(names.end(), { jump.mStart, jump.mInAir, jump.mLand });
+            EXPECT_EQ(forcePowerSequence(ForcePower::Jump, direction), jump.mStart);
+        }
+        for (const std::string& name : names)
+        {
+            ASSERT_FALSE(name.empty());
+            EXPECT_NE(config.find(name), nullptr) << name;
+        }
+        std::vector<std::string> sounds{ std::string(sNoForceSound) };
+        for (ForcePower power : { ForcePower::Push, ForcePower::Pull, ForcePower::Jump, ForcePower::Heal })
+            sounds.push_back(forcePowerSound(power));
+        for (const std::string& sound : sounds)
+            EXPECT_FALSE(Jediwind::Saber::findJediAcademyFile(*sVfs, sound, { ".wav", ".mp3" }).empty()) << sound;
     }
 
     // The decisive check for the transform convention: rigid limb segments

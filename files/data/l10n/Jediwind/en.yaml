@@ -1,0 +1,14 @@
+forcePowers: "Jediwind: Force powers"
+
+JediwindForcePush_name: "Force Push"
+JediwindForcePush_description: |
+    Throws everyone in front of you back, and may knock them down. Costs 20 Force.
+JediwindForcePull_name: "Force Pull"
+JediwindForcePull_description: |
+    Drags everyone in front of you towards you, and may knock them down. Costs 20 Force.
+JediwindForceJump_name: "Force Jump"
+JediwindForceJump_description: |
+    Leaps high, the way you are moving. Costs 15 Force.
+JediwindForceHeal_name: "Force Heal"
+JediwindForceHeal_description: |
+    Restores some health. Costs 35 Force.

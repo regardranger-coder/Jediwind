@@ -8,6 +8,7 @@
 
 #include <components/esm3/loadweap.hpp>
 #include <components/jediwind/combat/acrobatics.hpp>
+#include <components/jediwind/combat/force.hpp>
 #include <components/jediwind/combat/saberchain.hpp>
 #include <components/jediwind/combat/skills.hpp>
 #include <components/jediwind/combat/specialmove.hpp>
@@ -304,6 +305,20 @@ namespace MWMechanics
         /// Starts a wall move if the actor, in the air, presses jump next to a wall.
         bool startJediwindWallMove();
         void setJediwindFlight(bool flight);
+        // Force powers (milestone 13).
+        Jediwind::Combat::ForcePower mJediwindForcePower{ Jediwind::Combat::ForcePower::None }; ///< power in progress
+        float mJediwindForceTime{ 0.f };
+        bool mJediwindForceReleased{ false }; ///< the power has taken effect
+        Jediwind::Combat::WallVelocity mJediwindForceJumpVelocity; ///< a Force jump's flight
+        float mJediwindAiForceTime{ 0.f }; ///< since an NPC last considered a power
+        /// Refills the Force pool, starts asked-for or AI powers and plays the
+        /// one in progress; true while a power owns the animation.
+        bool updateJediwindForce(float duration, Jediwind::Combat::SaberStyle style, bool standing);
+        /// Starts a power if the actor can and has the Force for it.
+        bool startJediwindForcePower(Jediwind::Combat::ForcePower power, bool standing);
+        /// The gesture reaches the point where the power acts.
+        void releaseJediwindForcePower(Jediwind::Combat::ForcePower power);
+        void playJediwindForceSound(std::string_view path);
         /// A saber wielder's jump (Jediwind acrobatics): take-off or flip, air hold, landing.
         enum class JediwindJumpPhase
         {

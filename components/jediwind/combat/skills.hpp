@@ -24,22 +24,25 @@ namespace Jediwind::Combat
         Roll,
         WallMove,
         KickHit,
+        ForcePower,
     };
 
     enum class TrainedSkill
     {
         Acrobatics,
         HandToHand,
+        Mysticism,
     };
 
     /// The skill a move trains (Jediwind design): acrobatic moves train
-    /// Acrobatics, a kick that lands trains Hand-to-hand.
+    /// Acrobatics, a kick that lands trains Hand-to-hand, a Force power
+    /// trains Mysticism.
     TrainedSkill trainedSkill(TrainedMove move);
 
     /// The extra factor for Morrowind's skill gain (Jediwind design), on top
     /// of the use's own gain (a jump for Acrobatics, a hit for Hand-to-hand):
     /// harder moves teach more. A roll 0.5, a flip or a kick 1, an aerial 1.5,
-    /// a wall move 2.
+    /// a wall move 2, a Force power 1.
     float trainingFactor(TrainedMove move);
 }
 

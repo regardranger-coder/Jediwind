@@ -50,6 +50,7 @@ namespace
         EXPECT_EQ(trainedSkill(TrainedMove::Roll), TrainedSkill::Acrobatics);
         EXPECT_EQ(trainedSkill(TrainedMove::WallMove), TrainedSkill::Acrobatics);
         EXPECT_EQ(trainedSkill(TrainedMove::KickHit), TrainedSkill::HandToHand);
+        EXPECT_EQ(trainedSkill(TrainedMove::ForcePower), TrainedSkill::Mysticism);
     }
 
     TEST(JediwindSkills, harderMovesTeachMore)

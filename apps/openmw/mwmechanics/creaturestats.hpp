@@ -37,6 +37,16 @@ namespace MWMechanics
         bool mUnblockable = false; ///< this actor's hit being applied cannot be blocked or parried (lock break)
         bool mKnockedFromBehind = false; ///< the blow that is knocking this actor down came from behind
         bool mAcrobaticFlight = false; ///< a wall move carries this actor: physics treat it as flying (no gravity)
+        // The Force pool (Jediwind::Combat::maxForce). Not in the save: the
+        // player's Lua script keeps it (scripts/jediwind/force.lua); others refill.
+        float mForce = -1.f; ///< current Force; below zero until first filled
+        float mForceMax = 0.f; ///< most Force, refreshed every frame from Willpower and Mysticism
+        float mForceRegenDelay = 0.f; ///< seconds before Force comes back after a power
+        int mForceRequest = 0; ///< Jediwind::Combat::ForcePower asked for by a Lua script, 0 none
+        // A push or pull slides this actor (world units/s) for mShoveTime seconds.
+        float mShoveX = 0.f;
+        float mShoveY = 0.f;
+        float mShoveTime = 0.f;
     };
     struct CorprusStats
     {

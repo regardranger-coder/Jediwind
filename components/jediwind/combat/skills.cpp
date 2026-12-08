@@ -16,7 +16,11 @@ namespace Jediwind::Combat
 
     TrainedSkill trainedSkill(TrainedMove move)
     {
-        return move == TrainedMove::KickHit ? TrainedSkill::HandToHand : TrainedSkill::Acrobatics;
+        if (move == TrainedMove::KickHit)
+            return TrainedSkill::HandToHand;
+        if (move == TrainedMove::ForcePower)
+            return TrainedSkill::Mysticism;
+        return TrainedSkill::Acrobatics;
     }
 
     float trainingFactor(TrainedMove move)
@@ -31,6 +35,7 @@ namespace Jediwind::Combat
                 return 2.f;
             case TrainedMove::Flip:
             case TrainedMove::KickHit:
+            case TrainedMove::ForcePower:
                 break;
         }
         return 1.f;

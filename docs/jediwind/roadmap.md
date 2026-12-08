@@ -13,9 +13,9 @@
 | 8 | Lightsaber as a weapon type (blade, hum, glow, attach to Weapon Bone) | lightsaber items, hilts and blades in world (single saber and staff); weapon aim from the Jedi Academy hand tag in world (staff stance fixed); ignition, sounds (by log) and soft glow in world; an ordinary spear in the staff stance in world |
 | 9 | Directional saber combat (stance + swing direction → JA attack sequences), combos | done for the player in world (medium style); NPC AI attacks and the other styles not yet watched with combos |
 | 10 | Blade collision and parry/deflect | parry by stats with JA guard and bounce, in world both ways (by log); geometric blade clash in world (by log); clash effect from `.efx` files (TFU pack mounted), in world by screenshots; blade-contact hits in world (by log); saber locks in world; special moves implemented |
-| 11 | RPG integration (skills, fatigue cost, Force as a magicka-like resource) | part 1: swing speed from weapon skill, weapon speed and fatigue; acrobatics and kicks train Acrobatics and Hand-to-hand (unit-tested; not yet in world). Force pool waits for milestone 13 |
-| 12 | Acrobatics and movement (flips, rolls, Force jump) through native movement control | flips, aerials, jump attacks, kicks, JA knockdowns, rolls and wall moves in world (documented as "milestone 11" parts 1-3); Force jump not started |
-| 13 | Force powers | — |
+| 11 | RPG integration (skills, fatigue cost, Force as a magicka-like resource) | part 1: swing speed from weapon skill, weapon speed and fatigue (in world); acrobatics and kicks train Acrobatics and Hand-to-hand. Force pool from Willpower and Mysticism with regeneration, kept in the save by Lua, with a HUD bar (implemented, not yet in world) |
+| 12 | Acrobatics and movement (flips, rolls, Force jump) through native movement control | flips, aerials, jump attacks, kicks, JA knockdowns, rolls and wall moves in world (documented as "milestone 11" parts 1-3); Force jump implemented with milestone 13 (not yet in world) |
+| 13 | Force powers | part 1: push, pull, jump and heal for saber wielders, player keys Z/X/C/V (rebindable), NPC use in fights (implemented, unit-tested; not yet in world) |
 
 ## Next objective
 

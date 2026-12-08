@@ -38,3 +38,6 @@ CUSTOM: scripts/omw/console/local.lua
 
 # Music system
 NPC,CREATURE: scripts/omw/music/actor.lua
+
+# Jediwind: Force powers and the Force bar
+PLAYER: scripts/jediwind/force.lua

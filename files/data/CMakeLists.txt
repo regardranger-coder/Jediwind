@@ -89,6 +89,7 @@ set(BUILTIN_DATA_FILES
 
     l10n/OMWControls/de.yaml
     l10n/OMWControls/en.yaml
+    l10n/Jediwind/en.yaml
     l10n/OMWControls/fr.yaml
     l10n/OMWControls/ru.yaml
     l10n/OMWControls/sv.yaml
@@ -136,6 +137,7 @@ set(BUILTIN_DATA_FILES
     scripts/omw/camera/first_person_auto_switch.lua
     scripts/omw/console/global.lua
     scripts/jediwind/sabers.lua
+    scripts/jediwind/force.lua
     scripts/omw/console/local.lua
     scripts/omw/console/player.lua
     scripts/omw/console/menu.lua
