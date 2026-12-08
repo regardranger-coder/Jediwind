@@ -19,7 +19,11 @@
 
 #include "character.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdlib>
+#include <limits>
 #include <unordered_set>
 #include <utility>
 
@@ -31,6 +35,7 @@
 #include <components/misc/strings/conversion.hpp>
 
 #include <components/settings/values.hpp>
+#include <components/jediwind/combat/bladeclash.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 
 #include <components/sceneutil/positionattitudetransform.hpp>
@@ -1252,6 +1257,10 @@ namespace MWMechanics
     void CharacterController::prepareHit()
     {
         if (mReadyToHit)
+            return;
+
+        // Jediwind: the attack was spent on a special move, which hits by itself.
+        if (mJediwindSpecialAttack)
             return;
 
         auto& prng = MWBase::Environment::get().getWorld()->getPrng();
@@ -2513,6 +2522,18 @@ namespace MWMechanics
                 }
             }
 
+            // Jediwind: a saber lock holds both fighters in place; a lunge carries the attacker forward.
+            if (mJediwindLocked)
+            {
+                movement.x() = 0.f;
+                movement.y() = 0.f;
+            }
+            else if (const float lunge = Jediwind::Combat::specialForwardSpeed(mJediwindSpecial, mJediwindSpecialTime);
+                     lunge > 0.f)
+            {
+                movement.x() = 0.f;
+                movement.y() = lunge;
+            }
             movement.x() *= scale;
             movement.y() *= scale;
             world->queueMovement(mPtr, movement);
@@ -3264,6 +3285,112 @@ namespace MWMechanics
         combat.mUnblockable = false;
     }
 
+    bool CharacterController::startJediwindSpecial()
+    {
+        using namespace Jediwind::Combat;
+        if (!mJediwindChain)
+            return false;
+        const SaberStyle style = mJediwindChain->getStyle();
+        if (style == SaberStyle::None)
+            return false;
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        const bool isPlayer = mPtr == getPlayer();
+
+        SpecialInput input;
+        input.mSneaking = stats.getStance(CreatureStats::Stance_Sneak);
+        input.mRight = mJediwindMoveInput.x();
+        input.mForward = mJediwindMoveInput.y();
+        input.mFatigue = stats.getFatigue().getCurrent();
+
+        // Hostile actors close behind, or lying close in front.
+        const osg::Vec3f position = mPtr.getRefData().getPosition().asVec3();
+        const float yaw = mPtr.getRefData().getPosition().rot[2];
+        const osg::Vec3f forward(std::sin(yaw), std::cos(yaw), 0.f);
+        std::vector<MWWorld::Ptr> nearby;
+        MWBase::Environment::get().getMechanicsManager()->getActorsInRange(position, 250.f, nearby);
+        for (const MWWorld::Ptr& other : nearby)
+        {
+            if (other == mPtr || !other.getClass().isActor())
+                continue;
+            const CreatureStats& otherStats = other.getClass().getCreatureStats(other);
+            if (otherStats.isDead())
+                continue;
+            const bool hostile
+                = isPlayer ? otherStats.getAiSequence().isInCombat(mPtr) : stats.getAiSequence().isInCombat(other);
+            if (!hostile)
+                continue;
+            osg::Vec3f toOther = other.getRefData().getPosition().asVec3() - position;
+            toOther.z() = 0.f;
+            const float distance = toOther.normalize();
+            const float facing = forward * toOther;
+            if (otherStats.getKnockedDown() && distance < 130.f && facing > 0.7f)
+                input.mDownedEnemyAhead = true;
+            else if (!otherStats.getKnockedDown() && distance < 200.f && facing < -0.5f)
+                input.mEnemyBehind = true;
+        }
+
+        SpecialMove move = SpecialMove::None;
+        if (isPlayer)
+            move = chooseSpecialMove(style, input);
+        else
+        {
+            float distance = std::numeric_limits<float>::max();
+            MWWorld::Ptr target;
+            if (stats.getAiSequence().getCombatTarget(target) && !target.isEmpty())
+                distance = (target.getRefData().getPosition().asVec3() - position).length();
+            auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+            // JEDIWIND_AI_SPECIAL_ROLL (0..1) replaces the roll for testing: 0 always tries a move.
+            static const float forcedRoll = [] {
+                const char* value = std::getenv("JEDIWIND_AI_SPECIAL_ROLL");
+                return value != nullptr ? static_cast<float>(std::atof(value)) : -1.f;
+            }();
+            const float roll = forcedRoll >= 0.f ? forcedRoll : Misc::Rng::rollProbability(prng);
+            move = chooseAiSpecialMove(style, input, distance, roll);
+        }
+        const std::string sequence = specialSequence(style, move);
+        if (sequence.empty() || !mAnimation->playJediAcademy(sequence, 1.f, false, true))
+            return false;
+        mJediwindSequence = sequence;
+        mAnimation->setJediAcademyUpperBodyOnly(false);
+        mJediwindSpecial = move;
+        mJediwindSpecialTime = 0.f;
+        mJediwindSpecialAttack = true;
+        mJediwindSpecialHits.clear();
+        Jediwind::Combat::countClash(); // diagnostics: JEDIWIND_SCREENSHOT_ON_CLASH shoots special moves too
+        mJediwindChain->ready();
+        DynamicStat<float> fatigue = stats.getFatigue();
+        fatigue.setCurrent(fatigue.getCurrent() - specialFatigueCost(move));
+        stats.setFatigue(fatigue);
+        Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " starts special move "
+                            << sequence;
+        return true;
+    }
+
+    bool CharacterController::jediwindSpecialHit(const MWWorld::Ptr& victim, const osg::Vec3f& contact)
+    {
+        using namespace Jediwind::Combat;
+        if (!isJediwindSpecialActive())
+            return false;
+        const float rehit = specialRehitDelay(mJediwindSpecial);
+        auto previous = std::find_if(mJediwindSpecialHits.begin(), mJediwindSpecialHits.end(),
+            [&](const std::pair<MWWorld::Ptr, float>& entry) { return entry.first == victim; });
+        if (previous != mJediwindSpecialHits.end())
+        {
+            if (mJediwindSpecialTime - previous->second < rehit)
+                return false;
+            previous->second = mJediwindSpecialTime;
+        }
+        else
+            mJediwindSpecialHits.emplace_back(victim, mJediwindSpecialTime);
+
+        const int attackType = mJediwindSpecial == SpecialMove::Kata ? ESM::Weapon::AT_Slash : ESM::Weapon::AT_Thrust;
+        MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
+        combat.mBladeHit = true;
+        mPtr.getClass().hit(mPtr, 1.f, attackType, victim, contact, true);
+        combat.mBladeHit = false;
+        return true;
+    }
+
     void CharacterController::updateJediwindCombatSteps(float duration)
     {
         // Jediwind: melee weapons are animated as lightsabers. The weapon type picks a
@@ -3296,6 +3423,28 @@ namespace MWMechanics
             if (mJediwindChain)
                 playJediwindStep(mJediwindChain->ready());
             return;
+        }
+        if (mJediwindSpecial != Jediwind::Combat::SpecialMove::None)
+        {
+            // A special move plays to its end unless the actor is hit, knocked down or killed.
+            mJediwindSpecialTime += duration;
+            const bool interrupted = isDead() || isKnockedDown() || isKnockedOut() || mHitState != CharState_None;
+            if (!interrupted && !mAnimation->getJediAcademySequence().empty() && !mAnimation->isJediAcademyFinished())
+                return;
+            mJediwindSpecial = Jediwind::Combat::SpecialMove::None;
+            if (mJediwindChain)
+                playJediwindStep(mJediwindChain->ready());
+            return;
+        }
+        if (mJediwindSpecialAttack)
+        {
+            // The Morrowind attack that was spent on the special move is still
+            // winding down: keep the stance until it ends.
+            const bool stillAttacking = mUpperBodyState == UpperBodyState::AttackWindUp
+                || mUpperBodyState == UpperBodyState::AttackRelease || mUpperBodyState == UpperBodyState::AttackEnd;
+            if (stillAttacking && !isDead())
+                return;
+            mJediwindSpecialAttack = false;
         }
         if (mJediwindUnsupported)
             return;
@@ -3388,7 +3537,7 @@ namespace MWMechanics
                     playJediwindStep(chain.ready());
                 break;
             case UpperBodyState::AttackWindUp:
-                if (phase != SaberChain::Phase::WindingUp)
+                if (phase != SaberChain::Phase::WindingUp && !startJediwindSpecial())
                 {
                     mJediwindSwingStarted = false;
                     const Swing swing = swingForDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y(),

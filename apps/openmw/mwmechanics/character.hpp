@@ -4,9 +4,11 @@
 #include <deque>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include <components/esm3/loadweap.hpp>
 #include <components/jediwind/combat/saberchain.hpp>
+#include <components/jediwind/combat/specialmove.hpp>
 
 #include "../mwworld/ptr.hpp"
 
@@ -254,6 +256,12 @@ namespace MWMechanics
         bool mJediwindBreaking{ false }; ///< a lock break is playing
         bool mJediwindAttackHeld{ false }; ///< last frame's attack flag, for counting presses
         unsigned mJediwindAttackPresses{ 0 }; ///< attack presses since the lock last asked
+        Jediwind::Combat::SpecialMove mJediwindSpecial{ Jediwind::Combat::SpecialMove::None }; ///< playing
+        float mJediwindSpecialTime{ 0.f }; ///< seconds since the special move began
+        bool mJediwindSpecialAttack{ false }; ///< the current Morrowind attack was spent on a special move
+        std::vector<std::pair<MWWorld::Ptr, float>> mJediwindSpecialHits; ///< actors hit, and when
+        /// Starts a special move for the attack that is winding up, if one applies.
+        bool startJediwindSpecial();
         /// A blade swing ended without touching anyone: Morrowind's miss.
         void endJediwindBladeSwing();
 
@@ -371,6 +379,11 @@ namespace MWMechanics
         void jediwindLockHit(const MWWorld::Ptr& loser, const osg::Vec3f& where);
         /// Attack presses since the last call (the lock's push input).
         unsigned takeJediwindAttackPresses() { return std::exchange(mJediwindAttackPresses, 0u); }
+
+        /// Jediwind special moves (MWMechanics::Actors): a special move whose blade can hit.
+        bool isJediwindSpecialActive() const { return mJediwindSpecial != Jediwind::Combat::SpecialMove::None; }
+        /// The special move's blade entered `victim` at `contact`: a hit unless that actor was hit too recently.
+        bool jediwindSpecialHit(const MWWorld::Ptr& victim, const osg::Vec3f& contact);
         bool isKnockedDown() const;
         bool isKnockedOut() const;
         bool isRecovery() const;

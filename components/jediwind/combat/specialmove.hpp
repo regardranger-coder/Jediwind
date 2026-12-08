@@ -1,0 +1,61 @@
+#ifndef OPENMW_COMPONENTS_JEDIWIND_COMBAT_SPECIALMOVE_H
+#define OPENMW_COMPONENTS_JEDIWIND_COMBAT_SPECIALMOVE_H
+
+#include "saberstyle.hpp"
+
+#include <string>
+
+namespace Jediwind::Combat
+{
+    /// Jedi Academy saber special moves that stay on the ground. Jump attacks
+    /// (Death From Above, flips, butterflies) wait for acrobatics.
+    enum class SpecialMove
+    {
+        None,
+        Lunge, ///< fast style: a low lunge forward with a rising thrust
+        BackAttack, ///< a reverse stab at an enemy behind
+        Kata, ///< each style's long multi-strike flourish
+        StabDown, ///< a downward stab at an enemy lying on the ground
+    };
+
+    /// What the attacker is doing and what is around it when an attack begins.
+    struct SpecialInput
+    {
+        bool mSneaking = false;
+        float mRight = 0.f; ///< movement input, -1..1
+        float mForward = 0.f; ///< movement input, -1..1
+        bool mEnemyBehind = false; ///< a hostile actor close behind
+        bool mDownedEnemyAhead = false; ///< a hostile actor knocked down close in front
+        float mFatigue = 0.f; ///< current fatigue points
+    };
+
+    /// The player's special move for an attack that begins with `input`
+    /// (Jediwind design, after Jedi Academy's controls): a downed enemy in
+    /// front draws a stab down; moving back with an enemy behind, a back
+    /// attack; sneaking forward with the fast style, a lunge; sneaking still,
+    /// the style's kata. None if the attacker lacks the fatigue for it.
+    SpecialMove chooseSpecialMove(SaberStyle style, const SpecialInput& input);
+
+    /// An AI attacker's special move. AI never sneaks, so the stab down and
+    /// back attack follow the situation alone; otherwise `roll` (0..1) gives a
+    /// fast-style lunge 25% of the time at 100 to 250 units from its target,
+    /// else a kata 8% of the time.
+    SpecialMove chooseAiSpecialMove(
+        SaberStyle style, const SpecialInput& input, float distanceToTarget, float roll);
+
+    /// The Jedi Academy sequence of a move for a style (empty if none).
+    std::string specialSequence(SaberStyle style, SpecialMove move);
+
+    /// Fatigue spent on the move (Jediwind design; Jedi Academy spends Force).
+    float specialFatigueCost(SpecialMove move);
+
+    /// Forward speed the move carries the attacker at, `elapsed` seconds in
+    /// (Morrowind units per second; only the lunge moves).
+    float specialForwardSpeed(SpecialMove move, float elapsed);
+
+    /// Seconds before the move's blade can hit the same actor again: a kata
+    /// strikes repeatedly, the others hit each actor once.
+    float specialRehitDelay(SpecialMove move);
+}
+
+#endif

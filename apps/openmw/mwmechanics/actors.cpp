@@ -1524,7 +1524,9 @@ namespace MWMechanics
         const MWWorld::Ptr player = getPlayer();
         for (Blade& blade : blades)
         {
-            if (!blade.mController->isJediwindBladeSwinging())
+            // A special move's blade can strike several actors (a kata the same one repeatedly).
+            const bool special = blade.mController->isJediwindSpecialActive();
+            if (!special && !blade.mController->isJediwindBladeSwinging())
                 continue;
             const AiSequence& attackerAi = blade.mPtr.getClass().getCreatureStats(blade.mPtr).getAiSequence();
             for (Actor& actor : mActors)
@@ -1537,12 +1539,26 @@ namespace MWMechanics
                 const osg::Vec3f feet = victim.getRefData().getPosition().asVec3();
                 if ((feet - blade.mCurrent.mBase).length2() > neighbourhood * neighbourhood)
                     continue;
-                const Jediwind::Combat::BodyCapsule body
-                    = Jediwind::Combat::bodyCapsule(feet, world->getHalfExtents(victim));
+                const osg::Vec3f halfExtents = world->getHalfExtents(victim);
+                Jediwind::Combat::BodyCapsule body = Jediwind::Combat::bodyCapsule(feet, halfExtents);
+                if (victim.getClass().getCreatureStats(victim).getKnockedDown())
+                {
+                    // Lying down, whichever way it fell: a low ball around where it stood.
+                    const osg::Vec3f centre = feet + osg::Vec3f(0.f, 0.f, 15.f);
+                    body = Jediwind::Combat::BodyCapsule{ centre, centre, halfExtents.z() * 0.9f };
+                }
                 const std::optional<osg::Vec3f> contact
                     = Jediwind::Combat::sweptBodyContact(blade.mPrevious, blade.mCurrent, body, samples);
                 if (!contact)
                     continue;
+                if (special)
+                {
+                    if (blade.mController->jediwindSpecialHit(victim, *contact))
+                        Log(Debug::Verbose) << "Jediwind: special move of "
+                                            << blade.mPtr.getCellRef().getRefId().toDebugString() << " hits "
+                                            << victim.getCellRef().getRefId().toDebugString();
+                    continue;
+                }
                 Log(Debug::Verbose) << "Jediwind: blade of " << blade.mPtr.getCellRef().getRefId().toDebugString()
                                     << " hits " << victim.getCellRef().getRefId().toDebugString() << " at "
                                     << contact->x() << " " << contact->y() << " " << contact->z();

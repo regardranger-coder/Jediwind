@@ -6,6 +6,7 @@
 
 #include <components/jediwind/combat/saberchain.hpp>
 #include <components/jediwind/combat/saberlock.hpp>
+#include <components/jediwind/combat/specialmove.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
@@ -193,6 +194,26 @@ namespace
                         EXPECT_NE(config.find(lockBreakSequence(own, other, kind, won)), nullptr)
                             << lockBreakSequence(own, other, kind, won);
                 }
+    }
+
+    // Every special move sequence the controller can ask for exists.
+    TEST_F(JediwindRetail, specialMoveSequencesExist)
+    {
+        using namespace Jediwind::Combat;
+        const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
+        const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
+        std::size_t found = 0;
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+            for (SpecialMove move :
+                { SpecialMove::Lunge, SpecialMove::BackAttack, SpecialMove::Kata, SpecialMove::StabDown })
+            {
+                const std::string sequence = specialSequence(style, move);
+                if (sequence.empty())
+                    continue;
+                EXPECT_NE(config.find(sequence), nullptr) << sequence;
+                ++found;
+            }
+        EXPECT_EQ(found, 13u); // the lunge is the fast style's only
     }
 
     // The decisive check for the transform convention: rigid limb segments

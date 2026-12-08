@@ -1,0 +1,86 @@
+#include <components/jediwind/combat/specialmove.hpp>
+
+#include <cmath>
+
+#include <gtest/gtest.h>
+
+namespace
+{
+    using namespace Jediwind::Combat;
+
+    SpecialInput rested()
+    {
+        SpecialInput input;
+        input.mFatigue = 100.f;
+        return input;
+    }
+
+    TEST(JediwindSpecialMove, playerControls)
+    {
+        SpecialInput input = rested();
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Medium, input), SpecialMove::None); // a plain attack
+
+        input.mSneaking = true;
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Strong, input), SpecialMove::Kata);
+        input.mForward = 1.f;
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Fast, input), SpecialMove::Lunge);
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Medium, input), SpecialMove::None); // only the fast style lunges
+        input.mForward = 0.f;
+        input.mRight = 1.f;
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Fast, input), SpecialMove::None);
+
+        input = rested();
+        input.mForward = -1.f;
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Fast, input), SpecialMove::None); // nobody behind
+        input.mEnemyBehind = true;
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Fast, input), SpecialMove::BackAttack);
+
+        // A downed enemy in front comes first.
+        input.mDownedEnemyAhead = true;
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Staff, input), SpecialMove::StabDown);
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::None, input), SpecialMove::None);
+    }
+
+    TEST(JediwindSpecialMove, fatigueGatesTheMoves)
+    {
+        SpecialInput input = rested();
+        input.mSneaking = true;
+        input.mFatigue = 29.f;
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Medium, input), SpecialMove::None); // the kata costs 30
+        input.mForward = 1.f;
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Fast, input), SpecialMove::Lunge); // the lunge 15
+        input.mFatigue = 14.f;
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Fast, input), SpecialMove::None);
+    }
+
+    TEST(JediwindSpecialMove, aiChoices)
+    {
+        SpecialInput input = rested();
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Fast, input, 150.f, 0.1f), SpecialMove::Lunge);
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Fast, input, 80.f, 0.1f), SpecialMove::None); // too close to lunge
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Fast, input, 80.f, 0.05f), SpecialMove::Kata);
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Medium, input, 150.f, 0.1f), SpecialMove::None);
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Medium, input, 150.f, 0.5f), SpecialMove::None);
+        input.mEnemyBehind = true;
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Medium, input, 150.f, 0.9f), SpecialMove::BackAttack);
+        input.mDownedEnemyAhead = true;
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Medium, input, 50.f, 0.9f), SpecialMove::StabDown);
+    }
+
+    TEST(JediwindSpecialMove, sequencesSpeedAndRehits)
+    {
+        EXPECT_EQ(specialSequence(SaberStyle::Fast, SpecialMove::Lunge), "BOTH_LUNGE2_B__T_");
+        EXPECT_EQ(specialSequence(SaberStyle::Strong, SpecialMove::Lunge), "");
+        EXPECT_EQ(specialSequence(SaberStyle::Medium, SpecialMove::Kata), "BOTH_A2_SPECIAL");
+        EXPECT_EQ(specialSequence(SaberStyle::Staff, SpecialMove::Kata), "BOTH_A7_SOULCAL");
+        EXPECT_EQ(specialSequence(SaberStyle::Staff, SpecialMove::StabDown), "BOTH_STABDOWN_STAFF");
+        EXPECT_EQ(specialSequence(SaberStyle::Fast, SpecialMove::BackAttack), "BOTH_ATTACK_BACK");
+
+        EXPECT_GT(specialForwardSpeed(SpecialMove::Lunge, 0.2f), 0.f);
+        EXPECT_EQ(specialForwardSpeed(SpecialMove::Lunge, 0.6f), 0.f);
+        EXPECT_EQ(specialForwardSpeed(SpecialMove::Kata, 0.2f), 0.f);
+
+        EXPECT_FLOAT_EQ(specialRehitDelay(SpecialMove::Kata), 0.4f);
+        EXPECT_TRUE(std::isinf(specialRehitDelay(SpecialMove::Lunge)));
+    }
+}

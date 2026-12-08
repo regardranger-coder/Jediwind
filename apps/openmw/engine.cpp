@@ -347,7 +347,7 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
                 mScreenCaptureHandler->captureNextFrame(*mViewer);
             }
             // JEDIWIND_SCREENSHOT_ON_CLASH="6": screenshots after each blade
-            // clash or lock, at most 6 in all. JEDIWIND_CLASH_SHOT_TIMES
+            // clash, lock or special move, at most 6 in all. JEDIWIND_CLASH_SHOT_TIMES
             // ("0.03,0.6,1.2") says when, in seconds after the clash; the
             // default is one shot about two frames in (sparks and bounce).
             static const int clashShots = [] {

@@ -22,6 +22,7 @@ components/jediwind/
   effects/effectloader      VFS lookup of effect files, their textures and sounds
   combat/bladeclash         blade lines, segment distance, swept contact
   combat/saberlock          lock kinds, pose and break names, lock power, the struggle
+  combat/specialmove        special move choice (player and AI), sequences, fatigue, lunge speed, re-hits
   retarget/retargeter       Skeleton, Profile (text format), Retargeter (immutable binding), Pose
   retarget/ghoul2source     GLA -> Skeleton, GlaSampler (per-actor scratch buffers)
   retarget/nifskeleton      NIF NiNode tree -> Skeleton
@@ -55,8 +56,8 @@ files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed
 | `components/sceneutil/skeleton.hpp` | `markBoneMatricesDirty()` so skinning sees poses written after the update traversal |
 | `apps/openmw/mwmechanics/combat.{hpp,cpp}`, `apps/openmw/mwclass/npc.cpp`, `apps/openmw/mwclass/creature.cpp` | `jediwindParryMeleeAttack`, called after the shield block; `Npc::hit` skips the reach check for blade hits, and block and parry for lock breaks |
 | `apps/openmw/mwmechanics/creaturestats.hpp` | `JediwindCombatState` (swing start, parry and bounce events; not saved) |
-| `apps/openmw/mwmechanics/character.{hpp,cpp}` | `updateJediwindCombat`: saber style, stance, swings and chains from the attack state; parry guard and bounce ; blade swings skip `evaluateHit` and the hit key, `jediwindBladeHit`, misses |
-| `apps/openmw/mwmechanics/actors.{hpp,cpp}` | `updateJediwindClashes` after the controller updates; blade hits on bodies; saber locks (`tryStartJediwindLock`, `updateJediwindLocks`) |
+| `apps/openmw/mwmechanics/character.{hpp,cpp}` | `updateJediwindCombat`: saber style, stance, swings and chains from the attack state; parry guard and bounce ; blade swings skip `evaluateHit` and the hit key, `jediwindBladeHit`, misses; saber lock commands; special moves; lock and lunge movement |
+| `apps/openmw/mwmechanics/actors.{hpp,cpp}` | `updateJediwindClashes` after the controller updates; blade hits on bodies; saber locks (`tryStartJediwindLock`, `updateJediwindLocks`); special move hits |
 | `apps/openmw/mwrender/animation.hpp`, `npcanimation.{hpp,cpp}` | `getJediwindBlade`: the held weapon as a world-space line |
 | `apps/openmw/mwbase/world.hpp`, `mwworld/worldimp.{hpp,cpp}`, `mwrender/renderingmanager.{hpp,cpp}` | `spawnJediwindEffect`, passed down to the effect manager |
 | `apps/openmw/mwrender/effectmanager.{hpp,cpp}` | `addJediwindEffect`: plays, updates and removes Jedi Academy effects |
@@ -167,3 +168,21 @@ Two swings that meet head-on may lock the blades together. The two fighters then
 - While locked, the controller only counts attack presses. Morrowind's own attacks go on underneath but cannot hit: blade hits need a live swing, and dice hits are off for saber users.
 
 The legacy names `BOTH_BF1LOCK`, `BOTH_BF2LOCK`, `BOTH_CWCIRCLELOCK` and `BOTH_CCWCIRCLELOCK` share frames with `BOTH_LK_S_S_T_L_2`, `_T_L_1`, `_S_L_1` and `_S_L_2`. The plain breaks (`_B_1_W`/`_L`) are not used yet, and single-against-single pairs have none.
+
+## Special moves (milestone 10, part 5)
+
+Ground-based Jedi Academy saber specials. Jump attacks (Death From Above, flips, butterflies, cartwheels) and the staff kicks wait for acrobatics, because they leave the ground or strike with the feet.
+
+| Move | Sequence | Player control | AI | Fatigue |
+|---|---|---|---|---|
+| Lunge (fast style) | `BOTH_LUNGE2_B__T_` | sneak + forward + attack | 25% when 100-250 units from its target | 15 |
+| Kata | `BOTH_A1_SPECIAL`, `A2_`, `A3_`, staff `BOTH_A7_SOULCAL` | sneak + standing still + attack | 8% | 30 |
+| Back attack | `BOTH_ATTACK_BACK` | back + attack with an enemy within 200 behind | whenever an enemy is behind | 10 |
+| Stab down | `BOTH_STABDOWN`, staff `BOTH_STABDOWN_STAFF` | attack with a knocked-down enemy within 130 in front | always then | 10 |
+
+(`Jediwind::Combat::chooseSpecialMove`, `chooseAiSpecialMove`; Jediwind design values. Jedi Academy spends Force on specials; here they cost fatigue, and an attacker without enough fatigue makes a plain attack.)
+
+- **Starting** (`CharacterController::startJediwindSpecial`): checked when a Morrowind attack starts winding up. "Enemy" means an actor fighting the player (for the player) or one the AI is fighting. `JEDIWIND_AI_SPECIAL_ROLL` replaces the AI's roll for testing. The move plays full-body and resets the combo. The Morrowind attack that triggered it plays out underneath without a swing of its own.
+- **Hits.** While the move plays, its blade hits by contact like a swing (`Actors::updateJediwindClashes` → `jediwindSpecialHit`). It can strike several actors; a kata can strike the same actor again after 0.4 s, and the other moves hit each actor once. Each hit is a full-strength thrust (a slash for katas) that can still be blocked or parried. A knocked-down victim is tested as a low ball around where it stood (radius 0.9 × its half height), whichever way it fell.
+- **Movement.** The lunge carries the attacker forward at 260 units/s for its first 0.45 s. (A saber lock now also holds both fighters in place.)
+- Being hit, knocked down or killed ends a move early. Special-move blades do not clash with other blades yet.
