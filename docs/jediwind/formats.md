@@ -45,6 +45,8 @@ model_b = C_b · BasePose_b
 
 `BasePose_b` is the bone's bind pose from the bone table. `GlaFile::toModelSpace` does this; the unit test `JediwindGla.childInheritsParentTransform` checks that a turn on the root carries its children.
 
+Bind pose height (measured with the retail file): the bind pose stands with its feet (`ltalus`, `rtalus`) at z = 7.47 and the pelvis at 35.59. In `BOTH_STAND1` frame 0 the feet are 27.29 units lower and the pelvis 26.78 lower. Every animation shares that lower floor, so heights in the animations must be measured from it rather than from the bind pose (see the ground line in retargeting.md).
+
 ### Earlier misreading (corrected)
 
 Until 2026-12-07 the decoder used `model_b = T_b · BasePose_b`, i.e. it treated each stored transform as absolute. Under that reading joint *positions* still lined up with the hierarchy, but the skeleton barely moved: the `BOTH_RUN1` thigh swung 0.3° instead of 85°, which showed in game as a near-static A-pose with only the hands flicking. It also made bone rotations look unrelated to joint motion, which this page used to report as the "continuity" and "rotation" findings, and the retargeting profiles were built to avoid bone rotations because of it.

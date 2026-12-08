@@ -2,6 +2,7 @@
 
 #include <components/debug/debuglog.hpp>
 #include <components/jediwind/binaryview.hpp>
+#include <components/jediwind/retarget/ghoul2source.hpp>
 #include <components/jediwind/retarget/nifskeleton.hpp>
 #include <components/nif/niffile.hpp>
 #include <components/nif/node.hpp>
@@ -129,11 +130,23 @@ namespace MWRender::Jediwind
             auto& retargeter = cache.mRetargeters[key];
             if (!retargeter)
             {
-                retargeter = std::make_shared<const Retargeter>(
-                    loadProfile(vfs, profileName), cache.mLibrary->mSource, target);
+                const Profile profile = loadProfile(vfs, profileName);
+                // The profile's ground sequence: root heights count from where it stands.
+                GlaSampler sampler;
+                std::span<const Matrix3x4> groundPose;
+                if (!profile.mGroundSequence.empty())
+                {
+                    if (const auto* ground = cache.mLibrary->mConfig->find(profile.mGroundSequence))
+                        groundPose = sampler.sample(*cache.mLibrary->mGla, Ghoul2::sampleSequence(*ground, 0.0));
+                    else
+                        Log(Debug::Warning) << "Jediwind: ground sequence " << profile.mGroundSequence
+                                            << " not found";
+                }
+                retargeter = std::make_shared<const Retargeter>(profile, cache.mLibrary->mSource, target, groundPose);
                 Log(Debug::Info) << "Jediwind: bound profile '" << profileName << "' to " << skeletonModel << " ("
                                  << retargeter->drivenBones().size() << " driven bones, "
-                                 << retargeter->getUnresolved().size() << " unresolved)";
+                                 << retargeter->getUnresolved().size() << " unresolved, ground "
+                                 << retargeter->getSourceGroundShift() << ")";
                 for (const auto& missing : retargeter->getUnresolved())
                     Log(Debug::Verbose) << "Jediwind:   unresolved " << missing;
             }

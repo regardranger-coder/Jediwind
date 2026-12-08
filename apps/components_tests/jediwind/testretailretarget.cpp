@@ -738,3 +738,50 @@ namespace
         }
     }
 }
+
+namespace
+{
+    // Standing saber stances keep the feet on the floor (regression: drawn
+    // weapons sank actors waist-deep). The retail GLA bind pose stands about
+    // 27 units above the floor of the animations; the profile's ground line
+    // makes root heights count from the animations' floor instead.
+    TEST_F(JediwindRetailRetarget, standingStancesKeepFeetOnTheFloor)
+    {
+        const Skeleton source = skeletonFromGla(*sGla);
+        const Skeleton target = loadNifSkeleton("meshes/xbase_anim.nif");
+        const Profile profile = loadProfile("humanoid");
+        ASSERT_EQ(profile.mGroundSequence, "BOTH_STAND1");
+        GlaSampler groundSampler;
+        const auto groundPose
+            = groundSampler.sample(*sGla, Ghoul2::sampleSequence(*sConfig->find(profile.mGroundSequence), 0.f));
+        const Retargeter retargeter(profile, source, target, groundPose);
+        EXPECT_LT(retargeter.getSourceGroundShift(), -20.f);
+        EXPECT_GT(retargeter.getSourceGroundShift(), -35.f);
+
+        const auto lowest = [](const Skeleton& skeleton, std::span<const Matrix3x4> model,
+                                std::initializer_list<const char*> bones) {
+            float z = 1e9f;
+            for (const char* bone : bones)
+                z = std::min(z, model[*skeleton.find(bone)].translation().z());
+            return z;
+        };
+        const std::initializer_list<const char*> targetFeet
+            = { "Bip01 L Foot", "Bip01 R Foot", "Bip01 L Toe0", "Bip01 R Toe0" };
+        const float targetBindFloor = lowest(target, target.mBindModel, targetFeet);
+        GlaSampler sampler;
+        for (const char* name :
+            { "BOTH_STAND1", "BOTH_STAND2", "BOTH_SABERFAST_STANCE", "BOTH_SABERSLOW_STANCE", "BOTH_SABERSTAFF_STANCE" })
+        {
+            const auto* sequence = sConfig->find(name);
+            ASSERT_NE(sequence, nullptr) << name;
+            const auto sourceModel = sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, 0.f));
+            Pose pose{ target.mBindLocal };
+            retargeter.apply(sourceModel, pose);
+            std::vector<Matrix3x4> model(target.mNames.size());
+            for (int b : target.topologicalOrder())
+                model[b] = target.mParents[b] < 0 ? pose.mLocal[b] : model[target.mParents[b]] * pose.mLocal[b];
+            // Morrowind units: the character is about 130 tall.
+            EXPECT_NEAR(lowest(target, model, targetFeet), targetBindFloor, 4.f) << name;
+        }
+    }
+}

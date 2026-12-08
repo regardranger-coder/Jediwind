@@ -29,6 +29,9 @@ basis-rotation-z 180
 # Crouch height goes on the pelvis; "Bip01" stays under OpenMW control
 # (movement accumulation, root yaw).
 root pelvis "Bip01 Pelvis" "Bip01 Pelvis" vertical
+# Root motion counts from the floor of the animations (where BOTH_STAND1 stands),
+# not from the GLA bind pose, which stands about 27 units higher.
+ground BOTH_STAND1 ltalus rtalus "Bip01 L Foot" "Bip01 R Foot"
 
 aim pelvis        "Bip01 Pelvis"  lower_lumbar "Bip01 Spine"  side rfemurYZ lfemurYZ
 aim lower_lumbar  "Bip01 Spine"   upper_lumbar "Bip01 Spine1" side rfemurYZ lfemurYZ

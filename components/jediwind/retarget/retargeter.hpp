@@ -3,6 +3,7 @@
 
 #include <components/jediwind/ghoul2/transform.hpp>
 
+#include <array>
 #include <optional>
 #include <span>
 #include <string>
@@ -84,6 +85,13 @@ namespace Jediwind::Retarget
         std::string mTargetRoot; ///< Node receiving root translation (e.g. "Bip01").
         std::string mTargetRootReference; ///< Joint whose height scales root motion (e.g. "Bip01 Pelvis").
         RootTranslation mRootTranslation = RootTranslation::Vertical;
+        /// The floor root motion is measured from: a standing source sequence
+        /// (its first frame) and the left and right foot joints of each skeleton.
+        /// Without it, heights count from the source bind pose, whose floor
+        /// need not be the animations' floor.
+        std::string mGroundSequence;
+        std::array<std::string, 2> mSourceFeet;
+        std::array<std::string, 2> mTargetFeet;
         std::vector<BoneMapping> mBones;
 
         /// Parses the profile text format (see docs/jediwind/retargeting.md).
@@ -102,7 +110,13 @@ namespace Jediwind::Retarget
     class Retargeter
     {
     public:
-        Retargeter(const Profile& profile, const Skeleton& source, const Skeleton& target);
+        Retargeter(const Profile& profile, const Skeleton& source, const Skeleton& target,
+            std::span<const Matrix3x4> groundPose = {});
+        ///< `groundPose`: the source model pose of the profile's ground sequence
+        /// (empty: no ground correction).
+        /// How far the source animations' floor lies above the source bind
+        /// pose's floor (negative: below), as measured from the ground pose.
+        float getSourceGroundShift() const { return mSourceGroundShift; }
 
         /// Source animation for one instant, as model-space transforms of
         /// every source bone (same indexing as the source skeleton).
@@ -155,6 +169,7 @@ namespace Jediwind::Retarget
         int mSourceRoot = -1;
         int mTargetRoot = -1;
         float mRootScale = 1.f;
+        float mSourceGroundShift = 0.f;
         RootTranslation mRootTranslation = RootTranslation::None;
         std::vector<std::string> mUnresolved;
     };

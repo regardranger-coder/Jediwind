@@ -3,6 +3,7 @@
 #include <components/jediwind/binaryview.hpp>
 #include <components/misc/strings/algorithm.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -179,6 +180,12 @@ namespace Jediwind::Retarget
                 else
                     fail("root translation must be none, vertical or full");
             }
+            else if (t[0] == "ground" && t.size() == 6)
+            {
+                profile.mGroundSequence = t[1];
+                profile.mSourceFeet = { t[2], t[3] };
+                profile.mTargetFeet = { t[4], t[5] };
+            }
             else if (t[0] == "aim" && t.size() == 5)
                 profile.mBones.push_back({ t[1], t[2], MappingMode::Aim, t[3], t[4] });
             else if (t[0] == "aim" && t.size() == 8 && t[5] == "side")
@@ -200,7 +207,8 @@ namespace Jediwind::Retarget
         return profile;
     }
 
-    Retargeter::Retargeter(const Profile& profile, const Skeleton& source, const Skeleton& target)
+    Retargeter::Retargeter(
+        const Profile& profile, const Skeleton& source, const Skeleton& target, std::span<const Matrix3x4> groundPose)
         : mBasis(basisFromDegrees(profile.mBasisRotationZDegrees))
         , mBasisInverse(mBasis.inverse())
         , mSource(source)
@@ -339,6 +347,34 @@ namespace Jediwind::Retarget
                 mTargetRoot = *t;
                 // Limb-length compensation for root motion: scale by relative hip height.
                 mRootScale = mTarget.mBindModel[*ref].translation().z() / mSource.mBindModel[*s].translation().z();
+                // With a ground pose, heights count from the floor on both
+                // skeletons, and the source floor is the animations' floor:
+                // the retail Jedi Academy bind pose stands about 27 units above
+                // it, which read as a deep crouch (actors sank waist-deep).
+                if (!profile.mGroundSequence.empty() && groundPose.size() == mSource.mNames.size())
+                {
+                    const auto sl = mSource.find(profile.mSourceFeet[0]);
+                    const auto sr = mSource.find(profile.mSourceFeet[1]);
+                    const auto tl = mTarget.find(profile.mTargetFeet[0]);
+                    const auto tr = mTarget.find(profile.mTargetFeet[1]);
+                    if (sl && sr && tl && tr)
+                    {
+                        const auto floorOf = [](std::span<const Matrix3x4> model, int a, int b) {
+                            return std::min(model[a].translation().z(), model[b].translation().z());
+                        };
+                        const float sourceBindFloor = floorOf(mSource.mBindModel, *sl, *sr);
+                        const float targetBindFloor = floorOf(mTarget.mBindModel, *tl, *tr);
+                        const float sourceHip = mSource.mBindModel[*s].translation().z() - sourceBindFloor;
+                        const float targetHip = mTarget.mBindModel[*ref].translation().z() - targetBindFloor;
+                        if (sourceHip > 1e-3f && targetHip > 1e-3f)
+                        {
+                            mSourceGroundShift = floorOf(groundPose, *sl, *sr) - sourceBindFloor;
+                            mRootScale = targetHip / sourceHip;
+                        }
+                    }
+                    else
+                        mUnresolved.push_back("ground feet");
+                }
             }
             else
             {
@@ -422,6 +458,7 @@ namespace Jediwind::Retarget
             {
                 osg::Vec3f motion = transformVector(mBasis,
                     sourceModel[mSourceRoot].translation() - mSource.mBindModel[mSourceRoot].translation());
+                motion.z() -= mSourceGroundShift; // the basis turns about Z: heights are unchanged
                 motion *= mRootScale * boneWeight;
                 if (mRootTranslation == RootTranslation::Vertical)
                     motion = osg::Vec3f(0, 0, motion.z());

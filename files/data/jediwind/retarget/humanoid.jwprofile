@@ -6,6 +6,9 @@
 #   profile NAME
 #   basis-rotation-z DEGREES           source -> target axes (JA faces -Y, Morrowind +Y)
 #   root SOURCE TARGET REFERENCE MODE  MODE = none | vertical | full
+#   ground SEQUENCE SOURCE_LFOOT SOURCE_RFOOT TARGET_LFOOT TARGET_RFOOT
+#       root heights count from the floor these feet stand on (source: the
+#       first frame of SEQUENCE; target: its bind pose)
 #   aim SOURCE TARGET SOURCE_AIM TARGET_AIM [side SA SB [SC SD]]
 #       bone direction follows SOURCE -> SOURCE_AIM after rest-pose alignment;
 #       twist about it follows the source joint line SA -> SB; with SC -> SD
@@ -27,6 +30,9 @@ basis-rotation-z 180
 # Crouch height goes on the pelvis; "Bip01" stays under OpenMW control
 # (movement accumulation, root yaw).
 root pelvis "Bip01 Pelvis" "Bip01 Pelvis" vertical
+# Root motion counts from the floor of the animations (where BOTH_STAND1 stands),
+# not from the GLA bind pose, which stands about 27 units higher.
+ground BOTH_STAND1 ltalus rtalus "Bip01 L Foot" "Bip01 R Foot"
 
 aim pelvis        "Bip01 Pelvis"  lower_lumbar "Bip01 Spine"  side rfemurYZ lfemurYZ
 aim lower_lumbar  "Bip01 Spine"   upper_lumbar "Bip01 Spine1" side rfemurYZ lfemurYZ
