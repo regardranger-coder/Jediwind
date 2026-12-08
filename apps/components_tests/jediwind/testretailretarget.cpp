@@ -1017,7 +1017,7 @@ namespace
     // the torso). Hands are measured from between the shoulders, in arm
     // lengths, so characters of any size compare, over every BOTH_ sequence.
     // JEDIWIND_DEBUG_RETARGET=1 prints the 25 worst sequences, =frames every
-    // frame (with the head's place, which differs: see retargeting.md).
+    // frame (with the head joint's place).
     TEST_F(JediwindRetailRetarget, handsReachWhereJediAcademyHandsAre)
     {
         const Skeleton source = skeletonFromGla(*sGla);
