@@ -1,5 +1,10 @@
 #include "npcanimation.hpp"
 
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <limits>
+
 #include <osg/ComputeBoundsVisitor>
 #include <osg/Depth>
 #include <osg/MatrixTransform>
@@ -9,12 +14,14 @@
 #include <osgUtil/RenderBin>
 
 #include <components/debug/debuglog.hpp>
+#include <components/jediwind/combat/alignment.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/retarget/scenedriver.hpp>
 
 #include <components/misc/rng.hpp>
 
 #include <components/misc/resourcehelpers.hpp>
+#include <components/misc/strings/algorithm.hpp>
 
 #include <components/esm3/loadbody.hpp>
 #include <components/esm3/loadmgef.hpp>
@@ -24,6 +31,7 @@
 #include <components/sceneutil/depth.hpp>
 #include <components/sceneutil/keyframe.hpp>
 #include <components/sceneutil/lightcommon.hpp>
+#include <components/sceneutil/morphgeometry.hpp>
 #include <components/sceneutil/visitor.hpp>
 #include <components/settings/values.hpp>
 
@@ -816,6 +824,7 @@ namespace MWRender
         osg::Vec3f ret = Animation::runAnimation(timepassed);
 
         mHeadAnimationTime->update(timepassed);
+        updateJediwindCorruption();
 
         if (mFirstPersonNeckController)
         {
@@ -936,6 +945,8 @@ namespace MWRender
         }
 
         osg::Node* node = mObjectParts[type]->getNode();
+        if (group == -1) // the body's own parts, not what is worn or carried
+            applyJediwindCorruption(type, node);
         if (node->getNumChildrenRequiringUpdateTraversal() > 0)
         {
             std::shared_ptr<SceneUtil::ControllerSource> src;
@@ -981,6 +992,235 @@ namespace MWRender
         }
 
         return true;
+    }
+
+    namespace
+    {
+        // JEDIWIND_DEBUG_CORRUPTION=<0..1>: every NPC shows that much of the
+        // dark side's mark, to look at each race (docs/jediwind/testing.md).
+        float debugJediwindCorruption()
+        {
+            static const float value = [] {
+                const char* env = std::getenv("JEDIWIND_DEBUG_CORRUPTION");
+                return env ? std::clamp(static_cast<float>(std::atof(env)), 0.f, 1.f) : -1.f;
+            }();
+            return value;
+        }
+    }
+
+    namespace
+    {
+        /// Where a Morrowind head's eyes are painted on its texture. Heads blink
+        /// by a morph target that moves only the upper lids (four vertices a side
+        /// on the vanilla heads). The eye's opening in the mesh is ringed by those
+        /// upper lid vertices, the lower lid vertices they close onto and the two
+        /// corners between (in a triangle with each lid); its box on the texture
+        /// is where the eye is painted. Each eye: centre u, v and half-width,
+        /// half-height (texture space). Found from the mesh, so it holds for every
+        /// face (checked against all 131 vanilla human and elf heads).
+        struct EyeFinder : osg::NodeVisitor
+        {
+            EyeFinder()
+                : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN)
+            {
+            }
+
+            bool mFound = false;
+            osg::Vec4f mEyes[2];
+
+            void apply(osg::Drawable& drawable) override
+            {
+                auto* morph = dynamic_cast<SceneUtil::MorphGeometry*>(&drawable);
+                if (mFound || !morph || !morph->getSourceGeometry())
+                    return;
+                osg::ref_ptr<osg::Geometry> source = morph->getSourceGeometry();
+                const auto* verts = dynamic_cast<const osg::Vec3Array*>(source->getVertexArray());
+                const auto* uvs = dynamic_cast<const osg::Vec2Array*>(source->getTexCoordArray(0));
+                if (!verts || !uvs || uvs->size() != verts->size())
+                    return;
+                // Target 0 is the rest shape; of the others the blink is the small one highest on the face
+                // (the talk target moves the mouth, lower down).
+                const SceneUtil::MorphGeometry::MorphTargetList& targets = morph->getMorphTargetList();
+                int blink = -1;
+                float blinkHeight = -std::numeric_limits<float>::max();
+                for (size_t t = 1; t < targets.size(); ++t)
+                {
+                    const osg::Vec3Array* offsets = targets[t].getOffsets();
+                    if (!offsets)
+                        continue;
+                    int moved = 0;
+                    float height = 0.f;
+                    for (size_t i = 0; i < offsets->size() && i < verts->size(); ++i)
+                        if ((*offsets)[i].length2() > 0.0025f)
+                        {
+                            ++moved;
+                            height += (*verts)[i].z();
+                        }
+                    if (moved < 2 || moved > 40)
+                        continue;
+                    height /= moved;
+                    if (height > blinkHeight)
+                    {
+                        blinkHeight = height;
+                        blink = static_cast<int>(t);
+                    }
+                }
+                if (blink < 0)
+                    return;
+                const osg::Vec3Array* offsets = targets[blink].getOffsets();
+                // The triangles, as vertex indices.
+                std::vector<std::array<unsigned, 3>> triangles;
+                for (unsigned p = 0; p < source->getNumPrimitiveSets(); ++p)
+                {
+                    const osg::DrawElements* elements = source->getPrimitiveSet(p)->getDrawElements();
+                    if (!elements || elements->getMode() != GL_TRIANGLES)
+                        continue;
+                    for (unsigned i = 0; i + 2 < elements->getNumIndices(); i += 3)
+                        triangles.push_back({ elements->index(i), elements->index(i + 1), elements->index(i + 2) });
+                }
+                for (int side = 0; side < 2; ++side)
+                {
+                    const auto onSide = [&](size_t i) { return ((*verts)[i].x() < 0.f) == (side == 0); };
+                    // A vertex may be split along a texture seam: match by position.
+                    const auto near = [&](size_t i, const std::vector<osg::Vec3f>& group) {
+                        for (const osg::Vec3f& p : group)
+                            if (((*verts)[i] - p).length2() < 1e-4f)
+                                return true;
+                        return false;
+                    };
+                    // The upper lid: what the blink moves.
+                    std::vector<size_t> upper;
+                    std::vector<osg::Vec3f> upperAt;
+                    for (size_t i = 0; i < offsets->size() && i < verts->size(); ++i)
+                        if ((*offsets)[i].length2() > 0.0025f && onSide(i))
+                        {
+                            upper.push_back(i);
+                            upperAt.push_back((*verts)[i]);
+                        }
+                    if (upper.size() < 2)
+                        return;
+                    // The lower lid: where the upper lid closes to.
+                    std::vector<size_t> lower;
+                    std::vector<osg::Vec3f> lowerAt;
+                    for (size_t u : upper)
+                    {
+                        const osg::Vec3f closed = (*verts)[u] + (*offsets)[u];
+                        size_t best = verts->size();
+                        float bestDistance = std::numeric_limits<float>::max();
+                        for (size_t i = 0; i < verts->size(); ++i)
+                        {
+                            if (!onSide(i) || near(i, upperAt))
+                                continue;
+                            const float distance = ((*verts)[i] - closed).length2();
+                            if (distance < bestDistance)
+                            {
+                                bestDistance = distance;
+                                best = i;
+                            }
+                        }
+                        if (best < verts->size())
+                        {
+                            lower.push_back(best);
+                            lowerAt.push_back((*verts)[best]);
+                        }
+                    }
+                    // The corners: in a triangle with the upper lid and in one with the lower lid.
+                    std::vector<bool> byUpper(verts->size()), byLower(verts->size());
+                    for (const auto& triangle : triangles)
+                    {
+                        bool hasUpper = false, hasLower = false;
+                        for (unsigned i : triangle)
+                        {
+                            hasUpper = hasUpper || near(i, upperAt);
+                            hasLower = hasLower || near(i, lowerAt);
+                        }
+                        for (unsigned i : triangle)
+                        {
+                            byUpper[i] = byUpper[i] || hasUpper;
+                            byLower[i] = byLower[i] || hasLower;
+                        }
+                    }
+                    std::vector<size_t> loop = upper;
+                    loop.insert(loop.end(), lower.begin(), lower.end());
+                    for (size_t i = 0; i < verts->size(); ++i)
+                        if (byUpper[i] && byLower[i] && !near(i, upperAt) && !near(i, lowerAt))
+                            loop.push_back(i);
+                    // The opening on the texture: the loop's box, near the upper lid (a seam can put a copy of a
+                    // vertex elsewhere on the texture).
+                    osg::Vec2f lid;
+                    for (size_t u : upper)
+                        lid += (*uvs)[u];
+                    lid /= static_cast<float>(upper.size());
+                    osg::Vec2f low(std::numeric_limits<float>::max(), std::numeric_limits<float>::max());
+                    osg::Vec2f high(-low.x(), -low.y());
+                    for (size_t i : loop)
+                    {
+                        const osg::Vec2f& uv = (*uvs)[i];
+                        if (std::abs(uv.x() - lid.x()) > 0.08f || std::abs(uv.y() - lid.y()) > 0.06f)
+                            continue;
+                        low.x() = std::min(low.x(), uv.x());
+                        low.y() = std::min(low.y(), uv.y());
+                        high.x() = std::max(high.x(), uv.x());
+                        high.y() = std::max(high.y(), uv.y());
+                    }
+                    const osg::Vec2f half = (high - low) * 0.5f;
+                    if (half.x() <= 0.f || half.y() <= 0.f)
+                        return;
+                    mEyes[side] = osg::Vec4f((low.x() + high.x()) * 0.5f, (low.y() + high.y()) * 0.5f, half.x(), half.y());
+                }
+                mFound = true;
+            }
+        };
+    }
+
+    void NpcAnimation::applyJediwindCorruption(ESM::PartReferenceType type, osg::Node* node)
+    {
+        if (type == ESM::PRT_Weapon || type == ESM::PRT_Shield || getNpcType() == Type_Werewolf
+            || (!(mPtr == MWMechanics::getPlayer()) && debugJediwindCorruption() < 0.f))
+            return;
+        const ESM::Race* race = MWBase::Environment::get().getESMStore()->get<ESM::Race>().search(mNpc->mRace);
+        const bool beast = race && (race->mData.mFlags & ESM::Race::Beast);
+        // Hair greys too: some heads carry their ears on the hair mesh (Orcs), and a beast's "hair" is
+        // fur, scales or horns.
+        const bool patchy = beast && Misc::StringUtils::ciFind(mNpc->mRace.getRefIdString(), "khajiit") != std::string_view::npos;
+        // Faces other than the beasts' have their eyes painted in: found from the head's blink.
+        EyeFinder eyeFinder;
+        if (type == ESM::PRT_Head && !beast)
+            node->accept(eyeFinder);
+        const bool eyes = eyeFinder.mFound;
+        if (!mJediwindCorruption)
+        {
+            mJediwindCorruption = new osg::Uniform("jediwindCorruption", 0.f);
+            mJediwindCorruption->setDataVariance(osg::Object::DYNAMIC);
+        }
+        // The part's state set may be shared with other instances of the mesh.
+        osg::ref_ptr<osg::StateSet> stateset = node->getStateSet()
+            ? new osg::StateSet(*node->getStateSet(), osg::CopyOp::SHALLOW_COPY)
+            : new osg::StateSet;
+        stateset->addUniform(mJediwindCorruption);
+        stateset->addUniform(new osg::Uniform("jediwindCorruptionStyle", osg::Vec2f(patchy ? 1.f : 0.f, eyes ? 1.f : 0.f)));
+        if (eyes)
+        {
+            stateset->addUniform(new osg::Uniform("jediwindEyeLeft", eyeFinder.mEyes[0]));
+            stateset->addUniform(new osg::Uniform("jediwindEyeRight", eyeFinder.mEyes[1]));
+        }
+        node->setStateSet(stateset);
+        updateJediwindCorruption();
+    }
+
+    void NpcAnimation::updateJediwindCorruption()
+    {
+        if (!mJediwindCorruption)
+            return;
+        const MWMechanics::JediwindCombatState& combat
+            = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
+        float amount = combat.mAligned ? Jediwind::Combat::darkSideCorruption(combat.mAlignment) : 0.f;
+        if (debugJediwindCorruption() >= 0.f)
+            amount = debugJediwindCorruption();
+        float current = 0.f;
+        mJediwindCorruption->get(current);
+        if (current != amount)
+            mJediwindCorruption->set(amount);
     }
 
     void NpcAnimation::addPartGroup(int group, int priority, const std::vector<ESM::PartReference>& parts,

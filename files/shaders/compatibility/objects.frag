@@ -114,6 +114,69 @@ uniform sampler2D orthoDepthMap;
 varying vec3 orthoDepthMapCoord;
 #endif
 
+#if @diffuseMap
+// Jediwind: the dark side's mark on the player's body (NpcAnimation sets these
+// on the player's own skin, scales and fur; 0 everywhere else).
+uniform float jediwindCorruption; // 0 none .. 1 full
+uniform vec2 jediwindCorruptionStyle; // x: patchy fur (Khajiit), y: this part is a face with painted eyes
+uniform vec4 jediwindEyeLeft; // where they are: centre u, v, half-width, half-height (from the head's blink)
+uniform vec4 jediwindEyeRight;
+
+float jediwindHash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float jediwindNoise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(jediwindHash(i), jediwindHash(i + vec2(1.0, 0.0)), f.x),
+        mix(jediwindHash(i + vec2(0.0, 1.0)), jediwindHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+float jediwindLuma(vec3 c)
+{
+    return dot(c, vec3(0.3, 0.59, 0.11));
+}
+
+// The eyes painted into a Morrowind face texture: two ovals the engine finds
+// from the head's blink (NpcAnimation), soft at the rim so the lids stay skin.
+float jediwindEyeMask(vec2 uv)
+{
+    float l = length((uv - jediwindEyeLeft.xy) / jediwindEyeLeft.zw);
+    float r = length((uv - jediwindEyeRight.xy) / jediwindEyeRight.zw);
+    return 1.0 - smoothstep(0.6, 1.0, min(l, r));
+}
+
+// Skin and scales go ashen grey; fur goes grey in uneven patches with bare,
+// mangy spots; the eyes turn a sickly yellow.
+vec3 jediwindCorrupt(vec3 color, vec2 uv, float amount, vec2 style, out float eyes)
+{
+    float luma = jediwindLuma(color);
+    vec3 ash = luma * vec3(0.96, 0.97, 1.0);
+    vec3 result;
+    if (style.x > 0.5)
+    {
+        float n = 0.6 * jediwindNoise(uv * 7.0) + 0.4 * jediwindNoise(uv * 19.0 + 3.7);
+        float grey = smoothstep(0.42, 0.58, n);
+        float mange = smoothstep(0.72, 0.8, n);
+        vec3 fur = mix(mix(color, ash, 0.55), ash * 1.12 + 0.05, grey);
+        result = mix(fur, luma * vec3(0.62, 0.55, 0.55), mange * 0.8);
+    }
+    else
+        result = mix(color, ash * 0.92, 0.88);
+    eyes = 0.0;
+    if (style.y > 0.5)
+    {
+        eyes = jediwindEyeMask(uv) * smoothstep(0.2, 0.6, amount);
+        result = mix(result, min(vec3(1.0), vec3(1.0, 0.82, 0.12) * (0.25 + 1.3 * luma)), eyes);
+    }
+    return mix(color, result, amount);
+}
+#endif
+
 void main()
 {
 #if @particleOcclusion
@@ -161,6 +224,13 @@ vec2 screenCoords = gl_FragCoord.xy / screenRes;
 #endif
 
     gl_FragData[0].a = alphaTest(gl_FragData[0].a, alphaRef);
+
+#if @diffuseMap
+    float jediwindEyes = 0.0;
+    if (jediwindCorruption > 0.0)
+        gl_FragData[0].xyz = jediwindCorrupt(gl_FragData[0].xyz, diffuseMapUV, jediwindCorruption,
+            jediwindCorruptionStyle, jediwindEyes);
+#endif
 
 #if @normalMap
     vec4 normalTex = texture2D(normalMap, normalMapUV + offset);
@@ -236,6 +306,11 @@ vec2 screenCoords = gl_FragCoord.xy / screenRes;
 
     clampLightingResult(lighting);
     gl_FragData[0].xyz = gl_FragData[0].xyz * lighting + specular;
+
+#if @diffuseMap
+    // Corrupted eyes glow faintly, even in the dark.
+    gl_FragData[0].xyz += vec3(0.45, 0.36, 0.04) * jediwindEyes;
+#endif
 
 #if @envMap && !@preLightEnv
     gl_FragData[0].xyz += envEffect;

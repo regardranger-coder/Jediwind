@@ -8,6 +8,7 @@
 #include <components/esm3/esmreader.hpp>
 #include <components/esm3/esmwriter.hpp>
 #include <components/esm3/loadmgef.hpp>
+#include <components/jediwind/combat/alignment.hpp>
 
 #include "../mwworld/class.hpp"
 #include "../mwworld/esmstore.hpp"
@@ -18,6 +19,24 @@
 
 namespace MWMechanics
 {
+    float JediwindCombatState::forceCost(Jediwind::Combat::ForcePower power) const
+    {
+        const float cost = Jediwind::Combat::forcePowerCost(power);
+        return mAligned ? Jediwind::Combat::alignedForceCost(cost, power, mAlignment) : cost;
+    }
+
+    float JediwindCombatState::forceChannelCost(Jediwind::Combat::ForcePower power) const
+    {
+        const float cost = Jediwind::Combat::forceChannelCost(power);
+        return mAligned ? Jediwind::Combat::alignedForceCost(cost, power, mAlignment) : cost;
+    }
+
+    int JediwindCombatState::forcePowerLevel(Jediwind::Combat::ForcePower power, float mysticism) const
+    {
+        const int level = Jediwind::Combat::forcePowerLevel(power, mysticism);
+        return mAligned ? Jediwind::Combat::alignedForcePowerLevel(level, power, mAlignment) : level;
+    }
+
     CreatureStats::CreatureStats()
     {
         for (const ESM::Attribute& attribute : MWBase::Environment::get().getESMStore()->get<ESM::Attribute>())

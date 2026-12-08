@@ -491,7 +491,8 @@ namespace MWLua
             if (power == Jediwind::Combat::ForcePower::None)
                 throw std::runtime_error("getJediwindForcePowerLevel: unknown power '" + std::string(name) + "'");
             const MWWorld::Ptr ptr = object.ptr();
-            return Jediwind::Combat::forcePowerLevel(power, ptr.getClass().getSkill(ptr, ESM::Skill::Mysticism));
+            return ptr.getClass().getCreatureStats(ptr).getJediwindCombat().forcePowerLevel(
+                power, ptr.getClass().getSkill(ptr, ESM::Skill::Mysticism));
         };
 
         actor["getEncumbrance"] = [](const Object& object) -> float {

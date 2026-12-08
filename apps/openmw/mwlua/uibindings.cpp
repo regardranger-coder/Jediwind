@@ -17,6 +17,9 @@
 
 #include "../mwbase/environment.hpp"
 #include "../mwbase/windowmanager.hpp"
+#include "../mwmechanics/actorutil.hpp"
+#include "../mwmechanics/creaturestats.hpp"
+#include "../mwworld/class.hpp"
 
 namespace MWLua
 {
@@ -86,8 +89,15 @@ namespace MWLua
             });
         };
         api["_setJediwindAlignment"] = [luaManager = context.mLuaManager](int light, int dark) {
-            luaManager->addAction(
-                [light, dark] { MWBase::Environment::get().getWindowManager()->setJediwindAlignment(light, dark); });
+            luaManager->addAction([light, dark] {
+                MWBase::Environment::get().getWindowManager()->setJediwindAlignment(light, dark);
+                // The player's Force powers follow the rating (costs, mastery) and so does their body.
+                const MWWorld::Ptr player = MWMechanics::getPlayer();
+                MWMechanics::JediwindCombatState& combat
+                    = player.getClass().getCreatureStats(player).getJediwindCombat();
+                combat.mAlignment = static_cast<float>(light - dark);
+                combat.mAligned = true;
+            });
         };
         api["getJediwindSide"] = []() -> std::string {
             return std::string(MWBase::Environment::get().getWindowManager()->getJediwindSide());

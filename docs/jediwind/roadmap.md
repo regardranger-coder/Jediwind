@@ -21,7 +21,7 @@
 | 16 | Jediwind's HUD (light and dark side looks) and experience from kills, quests and skills | implemented, compiled, unit-tested (HUD art); in-world tested (both HUDs, kill and journal XP) |
 | 17 | The windows in the same light and dark looks, switched live; the side's emblem on every title and behind the inventory; a Force bar in the character window | implemented, compiled, unit-tested; in-world tested (screenshots: both sides' windows, title emblems, watermark, Force bar). Live switching mid-game not yet watched |
 | 18 | A Force Powers tab in the magic window (levels, costs, descriptions, click to select) and a legend in the map window | implemented, compiled, unit-tested (every power's strings); in-world tested (screenshots, both sides: the tab's powers, glyphs, levels, costs and greyed unknown powers; the legend). Selecting by click not yet tried |
-| 19 | Light and dark side alignment: points from deeds, the rating, an Alignment tab in the Stats window | implemented, compiled, unit-tested; in-world tested (the tab at three ratings, crimes giving dark side points). Later: alignment shaping Force powers (costs, which powers can be learned) and the side's look following the alignment |
+| 19 | Light and dark side alignment: points from deeds, the rating, an Alignment tab in the Stats window | implemented, compiled, unit-tested; in-world tested (the tab at three ratings, crimes giving dark side points). Alignment shaping the Force (costs, level 3 needs the side), the windows' look following it, and the dark side greying the player's body (yellow eyes, a Khajiit's patchy fur): implemented, compiled, unit-tested; in-world tested by screenshots |
 
 ## Next objective
 

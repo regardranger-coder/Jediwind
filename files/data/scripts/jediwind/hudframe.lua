@@ -4,13 +4,26 @@
 local storage = require('openmw.storage')
 local ui = require('openmw.ui')
 local util = require('openmw.util')
+local I = require('openmw.interfaces')
 
 local M = {}
 
 local settings = storage.playerSection('SettingsJediwindHud')
 
+-- 'light' or 'dark'. With the side setting on 'alignment' (the default),
+-- the dark side's look once the player walks the Dark Side
+-- (alignment.lua), else the light side's.
 function M.side()
-    return settings:get('side') == 'dark' and 'dark' or 'light'
+    local chosen = settings:get('side')
+    if chosen == 'light' or chosen == 'dark' then
+        return chosen
+    end
+    local alignment = I.JediwindAlignment
+    if alignment then
+        local _, _, _, side = alignment.get()
+        if side == 'dark' then return 'dark' end
+    end
+    return 'light'
 end
 
 local textures = {}

@@ -146,7 +146,7 @@ add_component_dir (jediwind/retarget
     )
 
 add_component_dir (jediwind/combat
-    saberstyle saberchain bladeclash saberlock specialmove acrobatics skills force guard
+    saberstyle saberchain bladeclash saberlock specialmove acrobatics skills force guard alignment
     )
 
 add_component_dir (jediwind/saber

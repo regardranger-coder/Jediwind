@@ -35,13 +35,14 @@ I.Settings.registerGroup {
             renderer = 'select',
             name = 'hudSide',
             description = 'hudSide_description',
-            default = 'light',
-            argument = { l10n = 'Jediwind', items = { 'light', 'dark' } },
+            default = 'alignment',
+            argument = { l10n = 'Jediwind', items = { 'alignment', 'light', 'dark' } },
         },
     },
 }
 
--- The windows follow the side chosen here.
+-- The windows follow the side chosen here (alignment.lua keeps them in step
+-- with the alignment when that is chosen).
 local function syncSide()
     if ui.getJediwindSide() ~= hf.side() then
         ui.setJediwindSide(hf.side())

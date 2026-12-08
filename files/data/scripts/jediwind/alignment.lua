@@ -14,6 +14,10 @@
 --     answering for crimes (paying a bounty or serving time) 1 per 100 gold
 --     of bounty cleared;
 --     finishing a quest of the Temple or the Imperial Cult 5.
+-- Alignment shapes the Force (the engine reads the rating sent here:
+-- Jediwind::Combat::alignedForceCost, alignedForcePowerLevel), marks a dark
+-- player's body (the engine's corruption shading) and, with the HUD's side
+-- setting on 'alignment', picks the windows' and HUD's look.
 -- Kept in the save. Other scripts read and add points through
 -- I.JediwindAlignment.
 local core = require('openmw.core')
@@ -22,6 +26,7 @@ local storage = require('openmw.storage')
 local types = require('openmw.types')
 local ui = require('openmw.ui')
 local I = require('openmw.interfaces')
+local hf = require('scripts.jediwind.hudframe')
 
 local l10n = core.l10n('Jediwind')
 
@@ -114,6 +119,11 @@ return {
     engineHandlers = {
         onFrame = function()
             push()
+            -- The windows' look follows the alignment when the side setting says so (hudframe.side).
+            local side = hf.side()
+            if ui.getJediwindSide() ~= side then
+                ui.setJediwindSide(side)
+            end
             -- A bounty that went down (paid, or served in jail) is answered for.
             local bounty = types.Player.getCrimeLevel(self)
             if lastBounty and bounty < lastBounty then

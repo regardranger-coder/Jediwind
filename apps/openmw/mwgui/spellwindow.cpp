@@ -156,9 +156,17 @@ namespace MWGui
         namespace Combat = Jediwind::Combat;
         const MWWorld::Ptr player = MWMechanics::getPlayer();
         const float mysticism = player.getClass().getSkill(player, ESM::Skill::Mysticism);
+        // Level and cost of each power (the player's alignment shapes both), two entries a power.
+        const MWMechanics::JediwindCombatState& combat
+            = player.getClass().getCreatureStats(player).getJediwindCombat();
         std::vector<int> levels;
         for (Combat::ForcePower power : Combat::allForcePowers())
-            levels.push_back(Combat::forcePowerLevel(power, mysticism));
+        {
+            levels.push_back(combat.forcePowerLevel(power, mysticism));
+            const float cost = Combat::isChannelledForcePower(power) ? combat.forceChannelCost(power)
+                                                                     : combat.forceCost(power);
+            levels.push_back(static_cast<int>(cost + 0.5f));
+        }
         const bool dark = Jediwind::Ui::themeSideDark();
         const int viewWidth = mForceView->getWidth();
         if (!rebuild && levels == mForceLevelsShown && dark == mForceSideShown && viewWidth == mForceWidthShown)
@@ -185,6 +193,7 @@ namespace MWGui
         for (Combat::ForcePower power : Combat::allForcePowers())
         {
             const int level = levels[index++];
+            const int cost = levels[index++];
             const std::string name(Combat::forcePowerName(power));
             const std::string glyph = "textures/jediwind/glyph_" + name + ".dds";
 
@@ -211,8 +220,7 @@ namespace MWGui
             if (level > 0)
             {
                 const bool channelled = Combat::isChannelledForcePower(power);
-                const float cost = channelled ? Combat::forceChannelCost(power) : Combat::forcePowerCost(power);
-                detail += "   " + std::to_string(static_cast<int>(cost + 0.5f)) + " "
+                detail += "   " + std::to_string(cost) + " "
                     + (channelled ? "#{Jediwind:forceCostPerSecond}" : "#{Jediwind:forceCost}");
             }
             MyGUI::TextBox* text = mForceView->createWidget<MyGUI::TextBox>("SandTextRight",

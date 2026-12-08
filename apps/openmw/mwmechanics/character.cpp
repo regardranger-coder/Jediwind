@@ -4415,7 +4415,7 @@ namespace MWMechanics
         const std::string who = jediwindName(mPtr);
         const bool isPlayer = mPtr == getPlayer();
         const float mysticism = mPtr.getClass().getSkill(mPtr, ESM::Skill::Mysticism);
-        const int level = forcePowerLevel(power, mysticism);
+        const int level = combat.forcePowerLevel(power, mysticism);
         if (level <= 0)
         {
             if (isPlayer)
@@ -4451,7 +4451,7 @@ namespace MWMechanics
             Log(Debug::Verbose) << "Jediwind: " << who << " is too busy for Force " << forcePowerName(power);
             return false;
         }
-        if (combat.mForce < forcePowerCost(power))
+        if (combat.mForce < combat.forceCost(power))
         {
             if (isPlayer)
                 playJediwindForceSound(sNoForceSound);
@@ -4491,7 +4491,7 @@ namespace MWMechanics
             mJediwindChannelLetGo = false;
             mJediwindForceTarget = MWWorld::Ptr();
         }
-        combat.mForce -= forcePowerCost(power);
+        combat.mForce -= combat.forceCost(power);
         combat.mForceRegenDelay = sForceRegenDelay;
         if (isPlayer)
             MWBase::Environment::get().getLuaManager()->jediwindForceUsed(forcePowerName(power)); // alignment.lua
@@ -4521,7 +4521,7 @@ namespace MWMechanics
         CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
         const std::string who = jediwindName(mPtr);
         const float mysticism = mPtr.getClass().getSkill(mPtr, ESM::Skill::Mysticism);
-        const int level = std::max(1, forcePowerLevel(power, mysticism));
+        const int level = std::max(1, stats.getJediwindCombat().forcePowerLevel(power, mysticism));
         MWBase::World* world = MWBase::Environment::get().getWorld();
         if (power == ForcePower::Heal)
         {
@@ -4817,7 +4817,7 @@ namespace MWMechanics
             {
                 mJediwindChannelTime += duration;
                 mJediwindChannelTick += duration;
-                const float cost = forceChannelCost(power) * duration;
+                const float cost = combat.forceChannelCost(power) * duration;
                 if (mJediwindChannelLetGo)
                 {
                     release("let go");

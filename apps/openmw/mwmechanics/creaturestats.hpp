@@ -18,6 +18,11 @@
 #include <components/esm/refid.hpp>
 #include <components/esm3/magiceffects.hpp>
 
+namespace Jediwind::Combat
+{
+    enum class ForcePower;
+}
+
 namespace ESM
 {
     struct CreatureStats;
@@ -58,6 +63,17 @@ namespace MWMechanics
         /// The player or one of their followers hurt this actor: its death is
         /// the player's kill (experience, scripts/jediwind/experience.lua).
         bool mHurtByPlayerSide = false;
+        /// The player's alignment rating (light less dark side points), sent by
+        /// scripts/jediwind/alignment.lua; others have none (mAligned false).
+        float mAlignment = 0.f;
+        bool mAligned = false;
+
+        /// A power's Force cost and level for this actor: the player's
+        /// alignment shapes them (Jediwind::Combat::alignedForceCost,
+        /// alignedForcePowerLevel); for others they are as listed.
+        float forceCost(Jediwind::Combat::ForcePower power) const;
+        float forceChannelCost(Jediwind::Combat::ForcePower power) const;
+        int forcePowerLevel(Jediwind::Combat::ForcePower power, float mysticism) const;
     };
     struct CorprusStats
     {

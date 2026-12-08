@@ -1,0 +1,45 @@
+#ifndef OPENMW_COMPONENTS_JEDIWIND_COMBAT_ALIGNMENT_H
+#define OPENMW_COMPONENTS_JEDIWIND_COMBAT_ALIGNMENT_H
+
+#include "force.hpp"
+
+namespace Jediwind::Combat
+{
+    /// Light and dark side alignment (scripts/jediwind/alignment.lua keeps the
+    /// points). The rating is light side points less dark side points; at
+    /// +sSideThreshold or more the player is of the light side, at
+    /// -sSideThreshold or less of the dark side. Jediwind's own design.
+    inline constexpr float sSideThreshold = 75.f;
+    /// The rating at which the effects below are full.
+    inline constexpr float sAlignmentRange = 150.f;
+
+    enum class ForceSide
+    {
+        Neutral,
+        Light,
+        Dark,
+    };
+
+    /// Heal, protect, absorb and mind trick are light side powers; grip,
+    /// lightning, drain and rage dark side ones; the rest belong to neither.
+    ForceSide forcePowerSide(ForcePower power);
+
+    /// The side a rating stands on.
+    ForceSide alignmentSide(float rating);
+
+    /// A power's Force cost for someone of that rating: a side's powers cost
+    /// up to a quarter less for those leaning to it (full at
+    /// sAlignmentRange) and up to a quarter more for those leaning away.
+    /// Neutral powers cost the same for all.
+    float alignedForceCost(float cost, ForcePower power, float rating);
+
+    /// A power's level for someone of that rating: a side's powers are
+    /// mastered (level 3) only by those of that side; others stop at 2.
+    int alignedForcePowerLevel(int level, ForcePower power, float rating);
+
+    /// How far the dark side has marked the body, 0 to 1: nothing above a
+    /// rating of -50, full at -150.
+    float darkSideCorruption(float rating);
+}
+
+#endif

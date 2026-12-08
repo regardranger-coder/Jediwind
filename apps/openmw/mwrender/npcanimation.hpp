@@ -94,6 +94,13 @@ namespace MWRender
         osg::ref_ptr<osg::MatrixTransform> mJediwindThrown;
         osg::Vec3f mJediwindThrownCenter;
         void removeJediwindThrownSaber();
+        // The dark side's mark on the player's body: the shader's corruption
+        // amount, shared by the player's skin, scale and fur parts (head, hair,
+        // bare body parts), and per part its style (patchy fur,
+        // painted eyes). Null for anyone but the player.
+        osg::ref_ptr<osg::Uniform> mJediwindCorruption;
+        void applyJediwindCorruption(ESM::PartReferenceType type, osg::Node* node);
+        void updateJediwindCorruption();
 
         void updateNpcBase();
 

@@ -105,6 +105,7 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testacrobatics.cpp
     jediwind/testskills.cpp
     jediwind/testforce.cpp
+    jediwind/testalignment.cpp
     jediwind/testeffectfile.cpp
     jediwind/testlightningbolt.cpp
     jediwind/testtheme.cpp
