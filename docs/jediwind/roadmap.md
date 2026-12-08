@@ -19,7 +19,7 @@
 | 14 | Interface theme: Jediwind's own look in place of Morrowind's | frames, colours, main menu and windows in world (screenshots); loading screens not yet captured |
 | 15 | Jedi Academy's default controls (saber, acrobatics, Force) and a hotbar in the manner of an MMO (1 through =) | implemented, compiled, unit-tested; not yet seen in world |
 | 16 | Jediwind's HUD (light and dark side looks) and experience from kills, quests and skills | implemented, compiled, unit-tested (HUD art); in-world tested (both HUDs, kill and journal XP) |
-| 17 | The windows in the same light and dark looks, switched live; the side's emblem on every title and behind the inventory; a Force bar in the character window | implemented, compiled; unit tests written, not yet run; not yet seen in world. Later: a Force Powers tab in the magic window, a map legend, then light/dark alignment in the manner of a party RPG |
+| 17 | The windows in the same light and dark looks, switched live; the side's emblem on every title and behind the inventory; a Force bar in the character window | implemented, compiled, unit-tested; in-world tested (screenshots: both sides' windows, title emblems, watermark, Force bar). Live switching mid-game not yet watched. Later: a Force Powers tab in the magic window, a map legend, then light/dark alignment in the manner of a party RPG |
 
 ## Next objective
 
