@@ -12,14 +12,14 @@
 | 7 | GLM mesh import, saber hilts first (rigid, `*default`) | decoder and OSG builder done (unit- and retail-tested: 18 hilts, 78 character models); skinned character meshes not started |
 | 8 | Lightsaber as a weapon type (blade, hum, glow, attach to Weapon Bone) | lightsaber items, hilts and blades in world (single saber and staff); weapon aim from the Jedi Academy hand tag in world (staff stance fixed); ignition, sounds (by log) and soft glow in world; an ordinary spear in the staff stance in world |
 | 9 | Directional saber combat (stance + swing direction → JA attack sequences), combos | done for the player in world (medium style); NPC AI attacks and the other styles not yet watched with combos |
-| 10 | Blade collision and parry/deflect | — |
+| 10 | Blade collision and parry/deflect | parry by stats with JA guard and bounce, in world both ways (by log); geometric blade clash not started |
 | 11 | RPG integration (skills, fatigue cost, Force as a magicka-like resource) | — |
 | 12 | Acrobatics and movement (flips, rolls, Force jump) through native movement control | — |
 | 13 | Force powers | — |
 
 ## Next objective
 
-1. Milestone 10: blade collision and parry/deflect (saber blade against saber blade and against Morrowind weapons).
+1. Milestone 10 part 2: blades that meet mid-swing clash (geometric test between the two blades).
 2. Look at the player in first person (`xbase_anim.1st.nif` binds and plays) and decide whether first person keeps Jedi Academy animation or stays native.
 
 Done in milestone 6b: `CharacterController` selection for every melee weapon (four saber styles by weapon type; stance, wind-up hold, chop/thrust/alternating slashes), the `[Jediwind]` settings (`melee weapons as sabers`, on by default, and `blend time`), a second twist reference for the arms, and level feet through the new `level` mapping (since replaced: feet now copy the source foot). Head tracking and spine yaw run before the driver writes, so they cannot fight the stance and needed no change.

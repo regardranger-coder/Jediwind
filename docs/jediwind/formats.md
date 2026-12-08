@@ -148,3 +148,18 @@ Retail examples: `single_1` uses `models/weapons2/saber_1/saber_1.glm`, `saberhu
 Each line is `NAME firstFrame numFrames loopFrame fps`. `//` starts a comment. `loopFrame` is `-1` (no loop) or a frame relative to the start of the sequence (retail uses only `0`). A negative `fps` means the sequence plays in reverse. If a name appears twice, the later line wins and an issue is recorded.
 
 Retail `_humanoid/animation.cfg`: 1417 sequences, 141 of them reversed. The largest `first + count` is exactly 21376, which equals the GLA frame count.
+
+### Saber reaction sequences (parries, bounces, knock-aways)
+
+What these families do was read from the poses themselves, with `jediwind-inspect blade <glm> <filter>`. That command prints the hand, the blade tip and the blade direction at the first, middle and last frame of each matching sequence. Quadrant tokens are in the swinging character's own frame: `BOTH_A2__L__R` starts with the hand on the character's left (+X) and ends on its right.
+
+| Family | Name | What the poses show |
+| --- | --- | --- |
+| P | `BOTH_P<r>_S<r>_<Q>`, r = 1 (single blade) or 7 (staff); Q = `T_`, `TL`, `TR`, `BL`, `BR` | a two-frame static guard covering Q (`P1_S1_T_` holds the blade level above the head) |
+| H | `BOTH_H<r>_S<r>_<Q>` | starts in the matching guard pose, recoils behind the body and ends in a ready pose |
+| K | `BOTH_K<r>_S<r>_<Q>` | from the ready pose, a sweep that ends with the blade flung wide |
+| V | `BOTH_V<r>_<Q>_S<r>` | starts with the blade at Q and ends in exactly the flung pose of the K sequence for the same side |
+| B | `BOTH_B<n>_<Q>___`, n = attack set 1-7, reversed in the file | a blade stopped mid-swing springs back to the start pose of a swing from Q: the last frame of `B2_T____` equals the first frame of `A2_T__B_`, and `B2__L___` ends where `A2__L__R` begins |
+| D | `BOTH_D<n>_<Q>___` | a swing's last few frames, ending where swings that end at Q end (`D2_B____` ends where `A2_T__B_` ends) |
+
+Jediwind uses P (the defender's guard) and B (the attacker's bounce). H, K, V and D are recorded here for later use.

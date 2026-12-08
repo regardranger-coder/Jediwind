@@ -25,6 +25,15 @@ namespace ESM
 
 namespace MWMechanics
 {
+
+    /// Jediwind saber combat messages between Npc::hit and the character
+    /// controllers (not saved; consumed on the next controller update).
+    struct JediwindCombatState
+    {
+        int mSwingFrom = -1; ///< Jediwind::Combat::Quadrant where the current swing started, -1 none
+        int mParriedFrom = -1; ///< this actor parried a swing from that quadrant (attacker's frame), -1 none
+        bool mBounced = false; ///< this actor's swing was parried
+    };
     struct CorprusStats
     {
         static constexpr int sWorseningPeriod = 24;
@@ -59,6 +68,7 @@ namespace MWMechanics
         bool mKnockdownOverOneFrame = false;
         bool mHitRecovery = false;
         bool mBlock = false;
+        JediwindCombatState mJediwindCombat;
         unsigned int mMovementFlags = 0;
 
         float mFallHeight = 0.f;
@@ -230,6 +240,7 @@ namespace MWMechanics
         bool getHitRecovery() const;
         void setBlock(bool value);
         bool getBlock() const;
+        JediwindCombatState& getJediwindCombat() { return mJediwindCombat; }
 
         std::multimap<ESM::RefId, ESM::RefNum>& getSummonedCreatureMap(); // <Effect, summoned creature>
 

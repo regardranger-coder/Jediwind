@@ -3,7 +3,12 @@
 
 #include <array>
 
+#include <components/debug/debuglog.hpp>
+#include <components/jediwind/combat/saberchain.hpp>
+#include <components/jediwind/combat/saberstyle.hpp>
+#include <components/jediwind/saber/saberloader.hpp>
 #include <components/misc/rng.hpp>
+#include <components/resource/resourcesystem.hpp>
 #include <components/settings/values.hpp>
 
 #include <components/sceneutil/positionattitudetransform.hpp>
@@ -175,6 +180,95 @@ namespace MWMechanics
             return true;
         }
         return false;
+    }
+
+    bool jediwindParryMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& defender,
+        const MWWorld::Ptr& weapon, float attackStrength)
+    {
+        // Like blockMeleeAttack, with the defender's ready melee weapon in place
+        // of a shield and its weapon skill in place of Block. The block angles,
+        // swing, standing-still and fatigue terms and the chance limits are
+        // Morrowind's own settings.
+        if (!Settings::jediwind().mMeleeAsSabers || !defender.getClass().hasInventoryStore(defender))
+            return false;
+        MWMechanics::CreatureStats& defenderStats = defender.getClass().getCreatureStats(defender);
+        if (defenderStats.getKnockedDown() || defenderStats.getHitRecovery() || defenderStats.isParalyzed()
+            || defenderStats.getDrawState() != DrawState::Weapon || defenderStats.getAttackingOrSpell())
+            return false;
+
+        MWWorld::InventoryStore& inv = defender.getClass().getInventoryStore(defender);
+        const MWWorld::ConstContainerStoreIterator held = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+        if (held == inv.end() || held->getType() != ESM::Weapon::sRecordId)
+            return false;
+        if (Jediwind::Combat::styleForWeaponType(held->get<ESM::Weapon>()->mBase->mData.mType)
+            == Jediwind::Combat::SaberStyle::None)
+            return false;
+        if (!defender.getRefData().getBaseNode())
+            return false;
+
+        const float angleDegrees = osg::RadiansToDegrees(signedAngleRadians(
+            (attacker.getRefData().getPosition().asVec3() - defender.getRefData().getPosition().asVec3()),
+            defender.getRefData().getBaseNode()->getAttitude() * osg::Vec3f(0, 1, 0), osg::Vec3f(0, 0, 1)));
+        const MWWorld::Store<ESM::GameSetting>& gmst
+            = MWBase::Environment::get().getESMStore()->get<ESM::GameSetting>();
+        if (angleDegrees < gmst.find("fCombatBlockLeftAngle")->mValue.getFloat()
+            || angleDegrees > gmst.find("fCombatBlockRightAngle")->mValue.getFloat())
+            return false;
+
+        const ESM::RefId parrySkill = held->getClass().getEquipmentSkill(*held);
+        float defenderTerm = defender.getClass().getSkill(defender, parrySkill)
+            + 0.2f * defenderStats.getAttribute(ESM::Attribute::Agility).getModified()
+            + 0.1f * defenderStats.getAttribute(ESM::Attribute::Luck).getModified();
+        defenderTerm *= attackStrength * gmst.find("fSwingBlockMult")->mValue.getFloat()
+            + gmst.find("fSwingBlockBase")->mValue.getFloat();
+        if (defender.getClass().getMovementSettings(defender).mPosition[1] <= 0)
+            defenderTerm *= gmst.find("fBlockStillBonus")->mValue.getFloat();
+        defenderTerm *= defenderStats.getFatigueTerm();
+
+        MWMechanics::CreatureStats& attackerStats = attacker.getClass().getCreatureStats(attacker);
+        const ESM::RefId attackSkill
+            = weapon.isEmpty() ? ESM::Skill::HandToHand : weapon.getClass().getEquipmentSkill(weapon);
+        float attackerTerm = attacker.getClass().getSkill(attacker, attackSkill)
+            + 0.2f * attackerStats.getAttribute(ESM::Attribute::Agility).getModified()
+            + 0.1f * attackerStats.getAttribute(ESM::Attribute::Luck).getModified();
+        attackerTerm *= attackerStats.getFatigueTerm();
+
+        const int chance = std::clamp(static_cast<int>(defenderTerm - attackerTerm),
+            gmst.find("iBlockMinChance")->mValue.getInteger(), gmst.find("iBlockMaxChance")->mValue.getInteger());
+        auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+        const bool parried = Misc::Rng::roll0to99(prng) < chance;
+        Log(Debug::Verbose) << "Jediwind: " << defender.getCellRef().getRefId().toDebugString()
+                            << (parried ? " parries " : " fails to parry ")
+                            << attacker.getCellRef().getRefId().toDebugString() << " (" << chance << "%)";
+        if (!parried)
+            return false;
+
+        const float normalizedEncumbrance = std::min(1.f, defender.getClass().getNormalizedEncumbrance(defender));
+        float fatigueLoss = gmst.find("fFatigueBlockBase")->mValue.getFloat()
+            + normalizedEncumbrance * gmst.find("fFatigueBlockMult")->mValue.getFloat();
+        if (!weapon.isEmpty())
+            fatigueLoss += weapon.getClass().getWeight(weapon) * attackStrength
+                * gmst.find("fWeaponFatigueBlockMult")->mValue.getFloat();
+        MWMechanics::DynamicStat<float> fatigue = defenderStats.getFatigue();
+        fatigue.setCurrent(fatigue.getCurrent() - fatigueLoss);
+        defenderStats.setFatigue(fatigue);
+
+        const std::string sound = Jediwind::Saber::findJediAcademyFile(
+            *MWBase::Environment::get().getResourceSystem()->getVFS(),
+            "sound/weapons/saber/saberblock" + std::to_string(1 + Misc::Rng::rollDice(9, prng)) + ".wav",
+            { ".wav", ".mp3" });
+        if (!sound.empty())
+            MWBase::Environment::get().getSoundManager()->playSound3D(
+                defender, VFS::Path::Normalized(sound), 1.f, 1.f);
+
+        JediwindCombatState& attackerCombat = attackerStats.getJediwindCombat();
+        attackerCombat.mBounced = true;
+        defenderStats.getJediwindCombat().mParriedFrom
+            = attackerCombat.mSwingFrom >= 0 ? attackerCombat.mSwingFrom : static_cast<int>(Jediwind::Combat::Quadrant::Top);
+
+        if (defender == getPlayer())
+            defender.getClass().skillUsageSucceeded(defender, parrySkill, ESM::Skill::Weapon_SuccessfulHit);
+        return true;
     }
 
     bool isNormalWeapon(const MWWorld::Ptr& weapon)

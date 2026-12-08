@@ -21,6 +21,7 @@
 
 #include <array>
 #include <unordered_set>
+#include <utility>
 
 #include <components/esm/records.hpp>
 #include <components/misc/mathutil.hpp>
@@ -3119,6 +3120,12 @@ namespace MWMechanics
         // While walking or running only the upper body swings; jumping, hit
         // reactions, death, ranged weapons, hand-to-hand and spells stay native.
         using namespace Jediwind::Combat;
+        // Controllers also run animated objects (no creature stats).
+        if (!mPtr.getClass().isActor())
+            return;
+        MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
+        const bool bounced = std::exchange(combat.mBounced, false);
+        const int parriedFrom = std::exchange(combat.mParriedFrom, -1);
         if (mJediwindUnsupported)
             return;
         const std::string_view current = mAnimation->getJediAcademySequence();
@@ -3166,6 +3173,24 @@ namespace MWMechanics
         mJediwindInactiveTime = 0.f;
         mAnimation->setJediAcademyUpperBodyOnly(!standing);
 
+        // A parry (Npc::hit -> MWMechanics::jediwindParryMeleeAttack) since the
+        // last update: our swing bounces back, or we take the guard pose.
+        if (bounced && (phase == SaberChain::Phase::Attacking || phase == SaberChain::Phase::Returning))
+        {
+            playJediwindStep(chain.bounce());
+            return;
+        }
+        if (parriedFrom >= 0 && phase != SaberChain::Phase::WindingUp && phase != SaberChain::Phase::Attacking)
+        {
+            const ChainStep guard = chain.parry(static_cast<Quadrant>(parriedFrom));
+            if (!guard.mSequence.empty())
+            {
+                mJediwindParryTime = 0.f;
+                playJediwindStep(guard);
+                return;
+            }
+        }
+
         // The current step ended (one-shots hold their last frame), or nothing of
         // ours is playing any more.
         const bool finished = !owned || current.empty() || mAnimation->isJediAcademyFinished();
@@ -3173,7 +3198,15 @@ namespace MWMechanics
         {
             case UpperBodyState::WeaponEquipped:
                 mJediwindSwingStarted = false;
-                if (phase == SaberChain::Phase::Attacking && finished)
+                if (phase == SaberChain::Phase::Parrying)
+                {
+                    // Hold the guard a moment, then settle back into the stance.
+                    constexpr float guardTime = 0.4f;
+                    mJediwindParryTime += duration;
+                    if (mJediwindParryTime >= guardTime)
+                        playJediwindStep(chain.ready());
+                }
+                else if (phase == SaberChain::Phase::Attacking && finished)
                     playJediwindStep(chain.finishSwing());
                 else if (phase == SaberChain::Phase::WindingUp)
                     playJediwindStep(chain.ready()); // the wind-up was abandoned
@@ -3206,6 +3239,7 @@ namespace MWMechanics
                             swingKindFromAttackType(mAttackType), mJediwindSlashCount++));
                     }
                     playJediwindStep(chain.release());
+                    combat.mSwingFrom = static_cast<int>(chain.getSwing().mFrom);
                 }
                 else if (phase == SaberChain::Phase::Attacking && finished)
                     playJediwindStep(chain.finishSwing());

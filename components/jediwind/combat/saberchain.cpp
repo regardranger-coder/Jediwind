@@ -66,6 +66,44 @@ namespace Jediwind::Combat
         return "T_";
     }
 
+    Quadrant mirrored(Quadrant quadrant)
+    {
+        switch (quadrant)
+        {
+            case Quadrant::TopRight:
+                return Quadrant::TopLeft;
+            case Quadrant::Right:
+                return Quadrant::Left;
+            case Quadrant::BottomRight:
+                return Quadrant::BottomLeft;
+            case Quadrant::BottomLeft:
+                return Quadrant::BottomRight;
+            case Quadrant::Left:
+                return Quadrant::Right;
+            case Quadrant::TopLeft:
+                return Quadrant::TopRight;
+            case Quadrant::Top:
+            case Quadrant::Bottom:
+                break;
+        }
+        return quadrant;
+    }
+
+    Quadrant parryQuadrant(Quadrant attackFrom)
+    {
+        switch (const Quadrant guard = mirrored(attackFrom))
+        {
+            case Quadrant::Left:
+                return Quadrant::TopLeft;
+            case Quadrant::Right:
+                return Quadrant::TopRight;
+            case Quadrant::Bottom:
+                return Quadrant::BottomLeft;
+            default:
+                return guard;
+        }
+    }
+
     Swing swingForDirection(float right, float forward, SwingKind fallback, unsigned slashIndex)
     {
         constexpr float deadZone = 0.3f;
@@ -146,6 +184,30 @@ namespace Jediwind::Combat
         name += quadrantToken(from);
         name += '_';
         name += quadrantToken(to);
+        return name;
+    }
+
+    std::string bounceSequence(SaberStyle style, Quadrant at)
+    {
+        const int set = setNumber(style);
+        if (set == 0)
+            return {};
+        std::string name = prefix('B', set);
+        name += quadrantToken(at);
+        name += "___";
+        return name;
+    }
+
+    std::string parrySequence(SaberStyle style, Quadrant guard)
+    {
+        if (setNumber(style) == 0)
+            return {};
+        const int ready = readyNumber(style);
+        std::string name = prefix('P', ready);
+        name += 'S';
+        name += std::to_string(ready);
+        name += '_';
+        name += quadrantToken(guard);
         return name;
     }
 
@@ -231,5 +293,30 @@ namespace Jediwind::Combat
         mPhase = Phase::Ready;
         mChainLength = 0;
         return { std::string(stanceSequence(mStyle)), true };
+    }
+
+    ChainStep SaberChain::bounce()
+    {
+        // Morrowind's hit can land after a short Jedi Academy swing has already
+        // turned into its return; the bounce cuts that return short.
+        if (mPhase != Phase::Attacking && mPhase != Phase::Returning)
+            return {};
+        mPhase = Phase::Attacking;
+        mSwing.mTo = mSwing.mFrom;
+        if (std::string b = bounceSequence(mStyle, mSwing.mFrom); has(b))
+            return { std::move(b), false };
+        return {};
+    }
+
+    ChainStep SaberChain::parry(Quadrant attackFrom)
+    {
+        if (mPhase == Phase::WindingUp || mPhase == Phase::Attacking)
+            return {};
+        std::string p = parrySequence(mStyle, parryQuadrant(attackFrom));
+        if (!has(p))
+            return {};
+        mPhase = Phase::Parrying;
+        mChainLength = 0;
+        return { std::move(p), false };
     }
 }

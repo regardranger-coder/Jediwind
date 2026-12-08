@@ -341,7 +341,8 @@ namespace MWClass
 
         MWMechanics::applyElementalShields(ptr, victim);
 
-        if (MWMechanics::blockMeleeAttack(ptr, victim, weapon, damage, attackStrength))
+        if (MWMechanics::blockMeleeAttack(ptr, victim, weapon, damage, attackStrength)
+            || MWMechanics::jediwindParryMeleeAttack(ptr, victim, weapon, attackStrength))
             damage = 0;
 
         MWMechanics::diseaseContact(victim, ptr);

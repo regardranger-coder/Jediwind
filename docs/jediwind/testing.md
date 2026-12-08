@@ -107,3 +107,12 @@ Player mode: `-Target player` places nobody; the player script arms the player, 
 ```
 
 Verified 2026-12-07: `BOTH_STAND2` and `BOTH_A2_T__B_` alternate on the player with the sword shown; the driver is bound to the on-screen hand and nothing overwrites its pose. First person not yet captured.
+
+Duel mode (milestone 10): in player mode, `-Opponent '<npc id>' -OpponentWeapon "'<weapon>'"` places that NPC, arms it and sets it on the player. The player keeps facing it and attacks on the usual timer. `-Weapon` and `-OpponentWeapon` both accept `'saber:<definition>[.<colour>]'`. `-Console 'cmd1;cmd2'` adds console commands to the scene script, here to raise the test character's skills so that parries are common (otherwise the default character parries at the 10% floor). Set `OPENMW_DEBUG_LEVEL=VERBOSE` to log each parry attempt.
+
+```powershell
+$env:OPENMW_DEBUG_LEVEL='VERBOSE'
+& J:\smoke\run-scene.ps1 -Start Balmora -Target player -Seq '' -Tag duel -ViewYaw 1.5708 -Distance 420 -Height 100 -Weapon "'saber:single_1.green'" -Opponent 'redoran guard male' -OpponentWeapon "'saber:single_1.red'" -Console 'player->setlongblade 100;player->setagility 100;player->setluck 100' -Shots '4,6.2,13' -Quit '17'
+```
+
+Verified 2026-12-07: both sides parry at 50% ("Jediwind: ... parries ..."), each parry followed by a `BOTH_B*` bounce on the attacker and a `BOTH_P1_S1_*` guard on the defender for the mirrored quadrant. No errors other than the missing weather meshes.

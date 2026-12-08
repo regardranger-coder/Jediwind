@@ -8,3 +8,4 @@
 - No DRM is bypassed. Only unencrypted retail data files are read, through the documented archive format.
 - `jediwind-inspect` (`ls`, `dump`, `glm` and the other commands) prints to the console only and writes no files, so studying a retail file never produces a copy of it.
 - The `.sab` reader follows the plain-text layout seen in the user's own files (documented in formats.md). Lightsaber items carry only a definition name: hilts, textures and sounds are read from the user's install when the item is shown or heard, and nothing from it is copied into saves or the repository.
+- The meaning of the parry, bounce and knock-away sequence families (formats.md) was read off the decoded retail poses with `jediwind-inspect blade`, not taken from any source code.

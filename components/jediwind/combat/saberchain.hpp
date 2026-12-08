@@ -26,6 +26,15 @@ namespace Jediwind::Combat
     /// The two-character token Jedi Academy sequence names use for a quadrant.
     std::string_view quadrantToken(Quadrant quadrant);
 
+    /// The same place seen by someone facing the swinger: left and right swap.
+    Quadrant mirrored(Quadrant quadrant);
+
+    /// Where a defender guards against a swing that starts at `attackFrom`
+    /// (attacker's frame): the mirrored start. Jedi Academy has guard poses
+    /// only for the top and the four corners, so a horizontal slash is met
+    /// high on its side and the (unused) bottom low on the left.
+    Quadrant parryQuadrant(Quadrant attackFrom);
+
     /// One saber swing: the blade travels from one quadrant to another. Jedi
     /// Academy has seven per style: top to bottom, the four diagonals and the
     /// two horizontals (nothing starts at the bottom).
@@ -52,6 +61,12 @@ namespace Jediwind::Combat
     std::string startSequence(SaberStyle style, Quadrant to); ///< ready pose -> swing start
     std::string returnSequence(SaberStyle style, Quadrant from); ///< swing end -> ready pose
     std::string transitionSequence(SaberStyle style, Quadrant from, Quadrant to); ///< BOTH_T<n>_<from>_<to>
+    /// BOTH_B<n>_<at>___: a blade stopped mid-swing springs back to where the
+    /// swing started (`at`, the swing's start quadrant).
+    std::string bounceSequence(SaberStyle style, Quadrant at);
+    /// BOTH_P<r>_S<r>_<guard>: guard pose covering `guard` (defender's frame);
+    /// r is 7 for the staff, 1 for the single-blade styles.
+    std::string parrySequence(SaberStyle style, Quadrant guard);
 
     /// How many swings can follow each other before the attacker must return
     /// to the ready pose. Jediwind design values: fast and staff 5, medium 3,
@@ -79,6 +94,7 @@ namespace Jediwind::Combat
             WindingUp, ///< start or transition playing/held, waiting for release
             Attacking, ///< swing playing/held
             Returning, ///< return to the ready pose playing
+            Parrying, ///< guard pose held after a parry
         };
 
         /// `exists` says whether the animation library has a sequence; missing
@@ -89,6 +105,8 @@ namespace Jediwind::Combat
         SaberStyle getStyle() const { return mStyle; }
         /// Swings in the current chain (0 at the ready pose).
         unsigned getChainLength() const { return mChainLength; }
+        /// The swing wound up or played last.
+        const Swing& getSwing() const { return mSwing; }
 
         /// Morrowind began winding up an attack that will become `next`.
         ChainStep windUp(Swing next);
@@ -98,6 +116,15 @@ namespace Jediwind::Combat
         ChainStep finishSwing();
         /// Back at the ready pose (or reset): loop the stance.
         ChainStep ready();
+
+        /// The swing (or its return) was parried: the blade springs back to where the swing
+        /// started, which becomes the end that returns and chains continue
+        /// from. Nothing happens outside a swing.
+        ChainStep bounce();
+        /// This actor parried a swing that started at `attackFrom` (attacker's
+        /// frame): hold the guard pose until ready() or the next wind-up. Not
+        /// while winding up or swinging (the attacker's own swing goes on).
+        ChainStep parry(Quadrant attackFrom);
 
     private:
         bool has(const std::string& sequence) const { return !sequence.empty() && mExists(sequence); }

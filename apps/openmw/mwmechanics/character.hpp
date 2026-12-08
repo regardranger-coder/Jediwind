@@ -240,6 +240,7 @@ namespace MWMechanics
         unsigned mJediwindSlashCount{ 0 };
         osg::Vec2f mJediwindMoveInput; ///< this frame's movement input (x right, y forward)
         float mJediwindInactiveTime{ 0.f }; ///< seconds the saber state has been inactive while still playing
+        float mJediwindParryTime{ 0.f }; ///< seconds the guard pose has been held after a parry
 
         void updateMagicEffects() const;
 

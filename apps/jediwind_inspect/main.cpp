@@ -7,6 +7,7 @@
 //   nif  <vfs path>              Morrowind NIF node hierarchy with bind transforms
 //   glm  <vfs path>              Ghoul2 mesh: surfaces, LOD0 geometry statistics, tags
 //   handaxes <glm> [tag]         which hand-tag axis is the saber blade (default *r_hand)
+//   blade <glm> <substring>      hand, blade tip and blade direction through matching sequences
 //   ls   <substring>             VFS paths containing the substring
 //   dump <vfs path> [offset] [n] n bytes (default 256) as hex, u32/i32 and f32 words
 //
@@ -331,6 +332,62 @@ namespace
         }
         return 0;
     }
+
+    // Where the saber is during sequences whose names contain `filter`: for the
+    // first, middle and last frame, the hand-tag position, the blade tip 40
+    // units along the blade (+Z of the tag's bone) and the blade direction, in
+    // character terms (fwd, left, up; JA characters face -Y, +X is their left).
+    int inspectBlade(const VFS::Manager& vfs, const std::string& path, const std::string& filter)
+    {
+        using namespace Jediwind::Ghoul2;
+        const auto glmBytes = readAll(vfs, path);
+        const GlmFile glm = GlmFile::parse(Jediwind::BinaryView(glmBytes.data(), glmBytes.size()), path);
+        const std::string glaPath = "jediacademy/models/players/_humanoid/_humanoid.gla";
+        const auto glaBytes = readAll(vfs, glaPath);
+        const auto gla = GlaFile::parse(Jediwind::BinaryView(glaBytes.data(), glaBytes.size()), glaPath);
+        const auto cfgText = readAll(vfs, "jediacademy/models/players/_humanoid/animation.cfg");
+        const auto config = AnimationConfig::parse(std::string_view(cfgText.data(), cfgText.size()));
+
+        const int tag = glm.findSurface("*r_hand");
+        if (tag < 0)
+            throw std::runtime_error("no surface *r_hand");
+        const auto& surface = glm.getLods()[0].mSurfaces[tag];
+        if (surface.mBoneReferences.size() != 1)
+            throw std::runtime_error("expected a tag weighted to one bone");
+        const int hand = surface.mBoneReferences[0];
+        const Matrix3x4 baseInverse = gla->getBones()[hand].mBasePose.inverse();
+        const osg::Vec3f tagOrigin = baseInverse.transformPoint(surface.mVertices[0].mPosition);
+
+        std::vector<BoneTransform> skin(gla->getBones().size());
+        std::vector<Matrix3x4> model(gla->getBones().size());
+        auto print = [](const char* label, const osg::Vec3f& v) {
+            std::cout << "  " << label << " " << std::setw(6) << -v.y() << " " << std::setw(6) << v.x() << " "
+                      << std::setw(6) << v.z();
+        };
+        std::cout << std::fixed << std::setprecision(1);
+        std::cout << "sequence frame: hand fwd left up / tip fwd left up / blade fwd left up\n";
+        for (const auto& sequence : config.getSequences())
+        {
+            if (sequence.mName.find(filter) == std::string::npos)
+                continue;
+            const int last = std::max(0, sequence.mFrameCount - 1);
+            for (int frame : { 0, last / 2, last })
+            {
+                const FrameSample sample = sampleSequence(sequence, frame);
+                gla->sampleSkin(sample.mFrameA, sample.mFrameB, sample.mBlend, skin);
+                gla->toModelSpace(skin, model);
+                const osg::Vec3f position = model[hand].transformPoint(tagOrigin);
+                osg::Vec3f blade = model[hand].transformPoint(osg::Vec3f(0, 0, 1)) - model[hand].translation();
+                blade.normalize();
+                std::cout << std::left << std::setw(26) << sequence.mName << std::right << std::setw(3) << frame;
+                print("hand", position);
+                print("tip", position + blade * 40.f);
+                print("dir", blade);
+                std::cout << "\n";
+            }
+        }
+        return 0;
+    }
 }
 
 int main(int argc, char** argv)
@@ -360,7 +417,7 @@ int main(int argc, char** argv)
     if (i + 1 >= args.size())
     {
         std::cerr << "usage: jediwind-inspect [--data DIR]... [--bsa FILE]... [--jedi-academy DIR] "
-                     "(gla|cfg|nif|glm|handaxes|ls|dump) VFS_PATH [FILTER|OFFSET [COUNT]]\n";
+                     "(gla|cfg|nif|glm|handaxes|blade|ls|dump) VFS_PATH [FILTER|OFFSET [COUNT]]\n";
         return 2;
     }
 
@@ -390,6 +447,8 @@ int main(int argc, char** argv)
             return inspectNif(vfs, path);
         if (command == "glm")
             return inspectGlm(vfs, path);
+        if (command == "blade")
+            return inspectBlade(vfs, path, filter);
         if (command == "handaxes")
             return inspectHandAxes(vfs, path, filter.empty() ? std::string("*r_hand") : filter);
         if (command == "ls")

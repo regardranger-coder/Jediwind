@@ -155,6 +155,24 @@ namespace
         }
     }
 
+    // Every bounce a parried swing can ask for and every guard pose a parry
+    // can ask for exists, for all four styles.
+    TEST_F(JediwindRetail, saberParrySequencesExist)
+    {
+        using namespace Jediwind::Combat;
+        using Q = Quadrant;
+        const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
+        const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
+        const Q starts[] = { Q::Top, Q::TopLeft, Q::TopRight, Q::BottomLeft, Q::BottomRight, Q::Left, Q::Right };
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+            for (Q from : starts)
+            {
+                EXPECT_NE(config.find(bounceSequence(style, from)), nullptr) << bounceSequence(style, from);
+                const std::string guard = parrySequence(style, parryQuadrant(from));
+                EXPECT_NE(config.find(guard), nullptr) << guard;
+            }
+    }
+
     // The decisive check for the transform convention: rigid limb segments
     // must keep their length in every frame if (and only if) the decoded
     // transform is applied as  model = C * BasePose.

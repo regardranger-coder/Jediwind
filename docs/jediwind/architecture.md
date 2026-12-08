@@ -48,6 +48,9 @@ files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed
 | `apps/openmw/mwlua/animationbindings.cpp`, `files/lua_api/openmw/animation.lua` | Lua API |
 | `apps/openmw/engine.cpp` | `JEDIWIND_AUTOSCREENSHOT` / `JEDIWIND_AUTOQUIT` diagnostics |
 | `components/sceneutil/skeleton.hpp` | `markBoneMatricesDirty()` so skinning sees poses written after the update traversal |
+| `apps/openmw/mwmechanics/combat.{hpp,cpp}`, `apps/openmw/mwclass/npc.cpp`, `apps/openmw/mwclass/creature.cpp` | `jediwindParryMeleeAttack`, called after the shield block |
+| `apps/openmw/mwmechanics/creaturestats.hpp` | `JediwindCombatState` (swing start, parry and bounce events; not saved) |
+| `apps/openmw/mwmechanics/character.{hpp,cpp}` | `updateJediwindCombat`: saber style, stance, swings and chains from the attack state; parry guard and bounce |
 
 ## VFS namespace
 
@@ -94,3 +97,14 @@ Rendering notes: blades are hidden while the scene manager runs its shader pass 
 Each blade is a thin white core tube plus a soft glow: three quads crossed at 60 degrees along the blade, 3 JA units to each side and reaching 2 units past the tip, drawn additively in the blade colour through a small generated texture (a Gaussian falloff across the width, fading in at the emitter and out past the tip). The texture is made in code, so no Jedi Academy effect image is read or copied. The glow is soft from every side except straight down the blade.
 
 With `OPENMW_DEBUG_LEVEL=VERBOSE` the saber logs its ignition, the time until the blades are fully extended, each sound it plays or could not play, and going out, so ignition can be checked from the log.
+
+## Parry (milestone 10, part 1)
+
+A melee hit that lands (after Morrowind's hit roll) can be parried by a defender who holds a melee weapon animated as a saber, has it drawn and is not attacking. `MWMechanics::jediwindParryMeleeAttack` runs right after Morrowind's shield block in `Npc::hit` and `Creature::hit`, so a shield block still comes first. The roll is Morrowind's block formula with the defender's weapon skill in place of Block: the same block angles, swing, standing-still and fatigue terms, and the `iBlockMinChance`/`iBlockMaxChance` limits. A parry costs the defender block fatigue, zeroes the damage (so there is no stagger), plays a random `sound/weapons/saber/saberblock<1-9>` from the Jedi Academy install, and trains the player's weapon skill.
+
+The two character controllers learn about it through `CreatureStats::getJediwindCombat()`. Each controller publishes the start quadrant of its swing when the swing is released. A parry sets `mBounced` on the attacker and `mParriedFrom` (that quadrant) on the defender, and each controller consumes its event on its next update:
+
+- The attacker's swing bounces (`SaberChain::bounce`): the B sequence springs the blade back to the swing's start, which becomes the end that the return or the next chained swing continues from. Jedi Academy swings are short (0.2-0.3 s), so Morrowind's hit often lands when the swing has already turned into its return; the bounce then cuts the return short.
+- The defender (`SaberChain::parry`) holds the guard pose P for the mirrored quadrant for 0.4 s, then settles back into the stance. A horizontal slash is met by the high guard on that side, since JA has no side guards.
+
+`updateJediwindCombat` returns at once for animated objects, which also have character controllers but no creature stats. A defender who is walking (so not in the saber stance) can still parry, but shows no guard pose. Parry attempts are logged at Verbose level ("parries" or "fails to parry", with the chance).

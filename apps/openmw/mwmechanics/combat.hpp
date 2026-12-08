@@ -23,6 +23,13 @@ namespace MWMechanics
     bool blockMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, const MWWorld::Ptr& weapon,
         float damage, float attackStrength);
 
+    /// Jediwind: can the defender parry the attack with its own melee weapon
+    /// (animated as a saber)? On success it costs the defender fatigue, plays a
+    /// Jedi Academy saber block sound, and tells both character controllers
+    /// (the defender guards, the attacker's blade bounces).
+    bool jediwindParryMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& defender,
+        const MWWorld::Ptr& weapon, float attackStrength);
+
     /// @return does normal weapon resistance and weakness apply to the weapon?
     bool isNormalWeapon(const MWWorld::Ptr& weapon);
 

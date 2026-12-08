@@ -21,6 +21,9 @@ namespace
         "BOTH_R1__R_S1",
         "BOTH_T1__R_T_",
         "BOTH_T1_BL__L",
+        "BOTH_B1__L___",
+        "BOTH_R1__L_S1",
+        "BOTH_P1_S1_TR",
     };
 
     bool exists(std::string_view name)
@@ -121,5 +124,81 @@ namespace
         const ChainStep back = chain.finishSwing();
         EXPECT_EQ(back.mSequence, "BOTH_SABERFAST_STANCE");
         EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Ready);
+    }
+
+    TEST(JediwindSaberChain, parryNamesAndGuardQuadrants)
+    {
+        EXPECT_EQ(bounceSequence(SaberStyle::Medium, Q::Top), "BOTH_B2_T____");
+        EXPECT_EQ(bounceSequence(SaberStyle::Fast, Q::Left), "BOTH_B1__L___");
+        EXPECT_EQ(bounceSequence(SaberStyle::Staff, Q::BottomRight), "BOTH_B7_BR___");
+        EXPECT_EQ(parrySequence(SaberStyle::Strong, Q::TopLeft), "BOTH_P1_S1_TL");
+        EXPECT_EQ(parrySequence(SaberStyle::Staff, Q::Top), "BOTH_P7_S7_T_");
+        EXPECT_EQ(bounceSequence(SaberStyle::None, Q::Top), "");
+        EXPECT_EQ(parrySequence(SaberStyle::None, Q::Top), "");
+
+        // The defender faces the attacker: the attacker's left is its right.
+        EXPECT_EQ(mirrored(Q::TopLeft), Q::TopRight);
+        EXPECT_EQ(mirrored(Q::Top), Q::Top);
+        EXPECT_EQ(parryQuadrant(Q::Top), Q::Top);
+        EXPECT_EQ(parryQuadrant(Q::TopLeft), Q::TopRight);
+        EXPECT_EQ(parryQuadrant(Q::BottomRight), Q::BottomLeft);
+        // No guard pose for the sides: horizontals are met high.
+        EXPECT_EQ(parryQuadrant(Q::Left), Q::TopRight);
+        EXPECT_EQ(parryQuadrant(Q::Right), Q::TopLeft);
+    }
+
+    TEST(JediwindSaberChain, parriedSwingBouncesBackToItsStart)
+    {
+        SaberChain chain(SaberStyle::Fast, exists);
+        EXPECT_EQ(chain.bounce().mSequence, ""); // not swinging
+        chain.windUp({ Q::Left, Q::Right });
+        chain.release();
+        EXPECT_EQ(chain.bounce().mSequence, "BOTH_B1__L___");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Attacking);
+        EXPECT_EQ(chain.getSwing().mTo, Q::Left);
+        // Returns from where the blade bounced to.
+        EXPECT_EQ(chain.finishSwing().mSequence, "BOTH_R1__L_S1");
+    }
+
+    TEST(JediwindSaberChain, parryDuringReturnStillBounces)
+    {
+        // Morrowind's hit can come after the short swing has turned into its return.
+        SaberChain chain(SaberStyle::Fast, exists);
+        chain.windUp({ Q::Left, Q::Right });
+        chain.release();
+        EXPECT_EQ(chain.finishSwing().mSequence, "BOTH_R1__R_S1");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Returning);
+        EXPECT_EQ(chain.bounce().mSequence, "BOTH_B1__L___");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Attacking);
+        EXPECT_EQ(chain.finishSwing().mSequence, "BOTH_R1__L_S1");
+    }
+
+    TEST(JediwindSaberChain, chainContinuesFromBouncedBlade)
+    {
+        SaberChain chain(SaberStyle::Fast, exists);
+        chain.windUp({ Q::Left, Q::Right });
+        chain.release();
+        chain.bounce();
+        // The blade already rests at the next swing's start: no transition.
+        EXPECT_EQ(chain.windUp({ Q::Left, Q::Right }).mSequence, "");
+        EXPECT_EQ(chain.getChainLength(), 2u);
+    }
+
+    TEST(JediwindSaberChain, parryHoldsGuardUntilReady)
+    {
+        SaberChain chain(SaberStyle::Medium, exists);
+        // An attack from the attacker's top left is met at our top right.
+        EXPECT_EQ(chain.parry(Q::TopLeft).mSequence, "BOTH_P1_S1_TR");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Parrying);
+        EXPECT_EQ(chain.finishSwing().mSequence, "BOTH_STAND2");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Ready);
+
+        // Our own swing goes on: no guard while winding up or swinging.
+        chain.windUp({ Q::Top, Q::Bottom });
+        EXPECT_EQ(chain.parry(Q::TopLeft).mSequence, "");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::WindingUp);
+        chain.release();
+        EXPECT_EQ(chain.parry(Q::TopLeft).mSequence, "");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Attacking);
     }
 }
