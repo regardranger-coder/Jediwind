@@ -54,6 +54,14 @@ namespace Jediwind::Ghoul2
         mPosition = next;
     }
 
+    void SequencePlayer::setProgress(float fraction)
+    {
+        if (!mSequence)
+            return;
+        const double last = std::max(mSequence->mFrameCount, 1) - 1;
+        mPosition = std::clamp(static_cast<double>(fraction), 0.0, 1.0) * last;
+    }
+
     FrameSample SequencePlayer::current() const
     {
         return mSequence ? sampleSequence(*mSequence, mPosition) : FrameSample{};

@@ -4,7 +4,9 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+#include <algorithm>
 #include <chrono>
+#include <sstream>
 #include <future>
 #include <system_error>
 
@@ -344,30 +346,53 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
                 mScreenCaptureHandler->setFramesToCapture(1);
                 mScreenCaptureHandler->captureNextFrame(*mViewer);
             }
-            // JEDIWIND_SCREENSHOT_ON_CLASH="6": a screenshot two frames after
-            // each blade clash (sparks and bounce under way), at most 6.
+            // JEDIWIND_SCREENSHOT_ON_CLASH="6": screenshots after each blade
+            // clash or lock, at most 6 in all. JEDIWIND_CLASH_SHOT_TIMES
+            // ("0.03,0.6,1.2") says when, in seconds after the clash; the
+            // default is one shot about two frames in (sparks and bounce).
             static const int clashShots = [] {
                 const char* env = std::getenv("JEDIWIND_SCREENSHOT_ON_CLASH");
                 return env ? std::stoi(env) : 0;
             }();
+            static const std::vector<float> clashShotTimes = [] {
+                std::vector<float> times;
+                if (const char* env = std::getenv("JEDIWIND_CLASH_SHOT_TIMES"))
+                {
+                    std::stringstream list(env);
+                    std::string item;
+                    while (std::getline(list, item, ','))
+                        if (!item.empty())
+                            times.push_back(std::stof(item));
+                }
+                if (times.empty())
+                    times.push_back(0.03f);
+                std::sort(times.begin(), times.end());
+                return times;
+            }();
             static int clashShotsTaken = 0;
             static std::uint64_t clashesSeen = 0;
-            static int framesUntilClashShot = -1;
+            static double clashBurstStart = -1.0;
+            static std::size_t clashBurstNext = 0;
             if (clashShots > 0)
             {
                 const std::uint64_t clashes = Jediwind::Combat::clashCount();
-                if (clashes != clashesSeen && framesUntilClashShot < 0 && clashShotsTaken < clashShots)
-                    framesUntilClashShot = 2;
+                if (clashes != clashesSeen && clashBurstStart < 0.0 && clashShotsTaken < clashShots)
+                {
+                    clashBurstStart = running;
+                    clashBurstNext = 0;
+                }
                 clashesSeen = clashes;
-                if (framesUntilClashShot == 0)
+                if (clashBurstStart >= 0.0 && clashShotsTaken < clashShots
+                    && running - clashBurstStart >= clashShotTimes[clashBurstNext])
                 {
                     ++clashShotsTaken;
+                    ++clashBurstNext;
                     Log(Debug::Info) << "Jediwind: clash screenshot at " << running << " s";
                     mScreenCaptureHandler->setFramesToCapture(1);
                     mScreenCaptureHandler->captureNextFrame(*mViewer);
                 }
-                if (framesUntilClashShot >= 0)
-                    --framesUntilClashShot;
+                if (clashBurstStart >= 0.0 && (clashBurstNext >= clashShotTimes.size() || clashShotsTaken >= clashShots))
+                    clashBurstStart = -1.0;
             }
             if (quitAfter >= 0.f && running >= quitAfter && !mStateManager->hasQuitRequest())
             {

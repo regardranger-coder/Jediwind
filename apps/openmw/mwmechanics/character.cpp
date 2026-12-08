@@ -3133,7 +3133,7 @@ namespace MWMechanics
 
     bool CharacterController::isJediwindSwinging() const
     {
-        return !mJediwindClashed && !mJediwindSequence.empty() && mJediwindChain
+        return !mJediwindClashed && !mJediwindLocked && !mJediwindBreaking && !mJediwindSequence.empty() && mJediwindChain
             && mJediwindChain->getPhase() == Jediwind::Combat::SaberChain::Phase::Attacking;
     }
 
@@ -3181,6 +3181,7 @@ namespace MWMechanics
         if (!isJediwindBladeSwinging())
             return false;
         mJediwindBladeSwing = false;
+        mJediwindClashed = true; // a swing that has landed no longer clashes or locks
         mReadyToHit = false;
         MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
         combat.mBladeHit = true;
@@ -3200,6 +3201,69 @@ namespace MWMechanics
         Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " swings and misses";
     }
 
+    Jediwind::Combat::SaberStyle CharacterController::getJediwindLockStyle() const
+    {
+        using namespace Jediwind::Combat;
+        const bool standing = mMovementState == CharState_None || mMovementState == CharState_TurnLeft
+            || mMovementState == CharState_TurnRight;
+        if (!jediwindBladeHitsApply() || !standing || mJediwindLocked || mJediwindBreaking || isDead()
+            || isKnockedDown() || isKnockedOut() || mHitState != CharState_None || mJumpState != JumpState_None)
+            return SaberStyle::None;
+        return styleForWeaponType(mWeaponType);
+    }
+
+    bool CharacterController::startJediwindLock(const std::string& sequence)
+    {
+        if (!mAnimation->hasJediAcademySequence(sequence))
+            return false;
+        mJediwindLocked = true;
+        mJediwindBreaking = false;
+        mJediwindClashed = true;
+        mJediwindBladeSwing = false;
+        mReadyToHit = false;
+        mJediwindAttackPresses = 0;
+        if (mJediwindChain)
+            mJediwindChain->ready();
+        // Held and scrubbed by setJediwindLockProgress (speed 0).
+        if (mAnimation->playJediAcademy(sequence, 0.f, false, true))
+        {
+            mJediwindSequence = sequence;
+            mAnimation->setJediAcademyUpperBodyOnly(false);
+            mAnimation->setJediAcademyProgress(0.5f);
+        }
+        return true;
+    }
+
+    void CharacterController::setJediwindLockProgress(float progress)
+    {
+        if (mJediwindLocked)
+            mAnimation->setJediAcademyProgress(progress);
+    }
+
+    void CharacterController::endJediwindLock(const std::string& breakSequence)
+    {
+        if (!mJediwindLocked)
+            return;
+        mJediwindLocked = false;
+        if (!breakSequence.empty() && mAnimation->playJediAcademy(breakSequence, 1.f, false, true))
+        {
+            mJediwindSequence = breakSequence;
+            mJediwindBreaking = true;
+        }
+        else if (mJediwindChain)
+            playJediwindStep(mJediwindChain->ready());
+    }
+
+    void CharacterController::jediwindLockHit(const MWWorld::Ptr& loser, const osg::Vec3f& where)
+    {
+        MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
+        combat.mBladeHit = true;
+        combat.mUnblockable = true;
+        mPtr.getClass().hit(mPtr, 1.f, ESM::Weapon::AT_Slash, loser, where, true);
+        combat.mBladeHit = false;
+        combat.mUnblockable = false;
+    }
+
     void CharacterController::updateJediwindCombatSteps(float duration)
     {
         // Jediwind: melee weapons are animated as lightsabers. The weapon type picks a
@@ -3217,6 +3281,22 @@ namespace MWMechanics
         MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
         const bool bounced = std::exchange(combat.mBounced, false);
         const int parriedFrom = std::exchange(combat.mParriedFrom, -1);
+        // Attack presses (rising edges of the attack flag) push a saber lock.
+        const bool attackHeld = mPtr.getClass().getCreatureStats(mPtr).getAttackingOrSpell();
+        if (attackHeld && !mJediwindAttackHeld)
+            ++mJediwindAttackPresses;
+        mJediwindAttackHeld = attackHeld;
+        if (mJediwindLocked)
+            return; // MWMechanics::Actors drives the struggle pose
+        if (mJediwindBreaking)
+        {
+            if (!isDead() && !mAnimation->getJediAcademySequence().empty() && !mAnimation->isJediAcademyFinished())
+                return;
+            mJediwindBreaking = false;
+            if (mJediwindChain)
+                playJediwindStep(mJediwindChain->ready());
+            return;
+        }
         if (mJediwindUnsupported)
             return;
         const std::string_view current = mAnimation->getJediAcademySequence();

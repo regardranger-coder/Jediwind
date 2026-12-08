@@ -21,6 +21,7 @@ components/jediwind/
   effects/effectinstance    CPU particles of one playing effect, drawn additively; built-in clash fallback
   effects/effectloader      VFS lookup of effect files, their textures and sounds
   combat/bladeclash         blade lines, segment distance, swept contact
+  combat/saberlock          lock kinds, pose and break names, lock power, the struggle
   retarget/retargeter       Skeleton, Profile (text format), Retargeter (immutable binding), Pose
   retarget/ghoul2source     GLA -> Skeleton, GlaSampler (per-actor scratch buffers)
   retarget/nifskeleton      NIF NiNode tree -> Skeleton
@@ -45,17 +46,17 @@ files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed
 | `files/data/CMakeLists.txt` | installs the `.jwprofile` files |
 | root `CMakeLists.txt` | `BUILD_JEDIWIND_INSPECT` |
 | `apps/components_tests/CMakeLists.txt` | Jediwind tests |
-| `apps/openmw/mwrender/animation.{hpp,cpp}` | per-actor driver, `playJediAcademy`/`stopJediAcademy`, update at the start of `runAnimation` |
+| `apps/openmw/mwrender/animation.{hpp,cpp}` | per-actor driver, `playJediAcademy`/`stopJediAcademy`, `setJediAcademyProgress`, update at the start of `runAnimation` |
 | `apps/openmw/mwrender/npcanimation.{hpp,cpp}` | records the actor's skeleton model for binding; weapon aim and grip transforms; lightsaber attach, ignition update and extinguish on sheathe |
 | `components/resource/scenemanager.cpp` | loads `.jwsaber` model paths through `Jediwind::Saber::loadSaberModel` |
 | `files/data/builtin.omwscripts`, `files/data/CMakeLists.txt` | `scripts/jediwind/sabers.lua` |
 | `apps/openmw/mwlua/animationbindings.cpp`, `files/lua_api/openmw/animation.lua` | Lua API |
-| `apps/openmw/engine.cpp` | `JEDIWIND_AUTOSCREENSHOT` / `JEDIWIND_AUTOQUIT` / `JEDIWIND_SCREENSHOT_ON_CLASH` diagnostics |
+| `apps/openmw/engine.cpp` | `JEDIWIND_AUTOSCREENSHOT` / `JEDIWIND_AUTOQUIT` / `JEDIWIND_SCREENSHOT_ON_CLASH` / `JEDIWIND_CLASH_SHOT_TIMES` diagnostics |
 | `components/sceneutil/skeleton.hpp` | `markBoneMatricesDirty()` so skinning sees poses written after the update traversal |
-| `apps/openmw/mwmechanics/combat.{hpp,cpp}`, `apps/openmw/mwclass/npc.cpp`, `apps/openmw/mwclass/creature.cpp` | `jediwindParryMeleeAttack`, called after the shield block; `Npc::hit` skips the reach check for blade hits |
+| `apps/openmw/mwmechanics/combat.{hpp,cpp}`, `apps/openmw/mwclass/npc.cpp`, `apps/openmw/mwclass/creature.cpp` | `jediwindParryMeleeAttack`, called after the shield block; `Npc::hit` skips the reach check for blade hits, and block and parry for lock breaks |
 | `apps/openmw/mwmechanics/creaturestats.hpp` | `JediwindCombatState` (swing start, parry and bounce events; not saved) |
 | `apps/openmw/mwmechanics/character.{hpp,cpp}` | `updateJediwindCombat`: saber style, stance, swings and chains from the attack state; parry guard and bounce ; blade swings skip `evaluateHit` and the hit key, `jediwindBladeHit`, misses |
-| `apps/openmw/mwmechanics/actors.{hpp,cpp}` | `updateJediwindClashes` after the controller updates; blade hits on bodies |
+| `apps/openmw/mwmechanics/actors.{hpp,cpp}` | `updateJediwindClashes` after the controller updates; blade hits on bodies; saber locks (`tryStartJediwindLock`, `updateJediwindLocks`) |
 | `apps/openmw/mwrender/animation.hpp`, `npcanimation.{hpp,cpp}` | `getJediwindBlade`: the held weapon as a world-space line |
 | `apps/openmw/mwbase/world.hpp`, `mwworld/worldimp.{hpp,cpp}`, `mwrender/renderingmanager.{hpp,cpp}` | `spawnJediwindEffect`, passed down to the effect manager |
 | `apps/openmw/mwrender/effectmanager.{hpp,cpp}` | `addJediwindEffect`: plays, updates and removes Jedi Academy effects |
@@ -154,3 +155,15 @@ With sabers on, a melee swing lands where its blade touches someone, as in Jedi 
 - One hit per swing. Verbose logging records `blade of X hits Y at x y z` and `X swings and misses`.
 
 Open: weapon skill no longer changes whether a blade that touches lands, only the defender's parry roll against it. Whether skill should also scale damage or swing speed is undecided.
+
+## Saber locks (milestone 10, part 4)
+
+Two swings that meet head-on may lock the blades together. The two fighters then struggle, and the winner breaks through and cuts the loser.
+
+- **Starting** (`Actors::tryStartJediwindLock`, from the blade-against-blade pass). Both actors must be NPCs or the player, standing, in the saber animation with a lockable style, and facing each other within 60°. Then a 30% roll decides (`JEDIWIND_LOCK_CHANCE` overrides it for testing). A lock replaces the bounce; the clash effect and sound still play. Swings that both started high (top or a top corner) give a top lock (`T`), any other a circle lock (`S`). Each actor turns to face the other.
+- **Poses.** `BOTH_LK_<own>_<other>_<T|S>_L_<n>` (`Jediwind::Combat::lockSequence`): `S` is a single-blade style, `ST` the staff. Same-family pairs use n = 1 and 2 for the two sides; mixed pairs each use their own n = 1. The pose is held at speed 0 and scrubbed (`Animation::setJediAcademyProgress`). Its first frame has the blade pushed forward and its last has it pushed back over the shoulder, read off `jediwind-inspect blade` for `BOTH_LK_S_S_T_L_1`: hand 20 units forward at frame 0, 2 at frame 44, blade tilted back.
+- **Struggle** (`Jediwind::Combat::SaberLock`, Jediwind design values). The position runs from -1 to +1. Each second it drifts by 0.5 × the power advantage, where power is weapon skill + Strength/5 + Luck/10, times the fatigue term (`lockPower`). Each attack press (a rising edge of the attack flag, the player's button or the AI's attack) pushes it 0.15 toward the presser. Reaching ±1 wins. After 3 s the side ahead wins; a dead heat goes to the stronger side. A saberblock sound plays every 0.45 s.
+- **Ending.** The winner plays `..._SB_1_W` and the loser `..._SB_1_L` (`lockBreakSequence`), then both return to their stances. The winner's cut is a full-strength slash at the loser's chest that cannot be blocked or parried (`JediwindCombatState::mUnblockable`). A lock ends undecided, with no break poses, if either fighter dies, is knocked down or paralysed, or is pulled more than 250 units away.
+- While locked, the controller only counts attack presses. Morrowind's own attacks go on underneath but cannot hit: blade hits need a live swing, and dice hits are off for saber users.
+
+The legacy names `BOTH_BF1LOCK`, `BOTH_BF2LOCK`, `BOTH_CWCIRCLELOCK` and `BOTH_CCWCIRCLELOCK` share frames with `BOTH_LK_S_S_T_L_2`, `_T_L_1`, `_S_L_1` and `_S_L_2`. The plain breaks (`_B_1_W`/`_L`) are not used yet, and single-against-single pairs have none.

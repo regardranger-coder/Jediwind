@@ -3,6 +3,7 @@
 
 #include <deque>
 #include <optional>
+#include <utility>
 
 #include <components/esm3/loadweap.hpp>
 #include <components/jediwind/combat/saberchain.hpp>
@@ -249,6 +250,10 @@ namespace MWMechanics
         /// The released swing lands by blade contact (MWMechanics::Actors), not
         /// at Morrowind's hit key; cleared when it hits, clashes or ends.
         bool mJediwindBladeSwing{ false };
+        bool mJediwindLocked{ false }; ///< in a saber lock (MWMechanics::Actors drives the pose)
+        bool mJediwindBreaking{ false }; ///< a lock break is playing
+        bool mJediwindAttackHeld{ false }; ///< last frame's attack flag, for counting presses
+        unsigned mJediwindAttackPresses{ 0 }; ///< attack presses since the lock last asked
         /// A blade swing ended without touching anyone: Morrowind's miss.
         void endJediwindBladeSwing();
 
@@ -351,6 +356,21 @@ namespace MWMechanics
         bool jediwindBladeHit(const MWWorld::Ptr& victim, const osg::Vec3f& contact);
         /// A blade swing that can still hit someone.
         bool isJediwindBladeSwinging() const { return mJediwindBladeSwing && mReadyToHit && isJediwindSwinging(); }
+
+        /// Jediwind saber locks (MWMechanics::Actors). This actor's saber style while the saber
+        /// animation drives it standing, ready to fight (None otherwise).
+        Jediwind::Combat::SaberStyle getJediwindLockStyle() const;
+        bool isJediwindLocked() const { return mJediwindLocked; }
+        /// Enters the lock: the swing is over, `sequence` is held and scrubbed.
+        bool startJediwindLock(const std::string& sequence); ///< false: the pose is missing, nothing changed
+        /// Shows the struggle: 0 pushing forward .. 1 pushed back.
+        void setJediwindLockProgress(float progress);
+        /// Leaves the lock playing `breakSequence` (empty: straight back to the stance).
+        void endJediwindLock(const std::string& breakSequence);
+        /// The lock's winner cuts the loser: a full-strength hit that cannot be blocked or parried.
+        void jediwindLockHit(const MWWorld::Ptr& loser, const osg::Vec3f& where);
+        /// Attack presses since the last call (the lock's push input).
+        unsigned takeJediwindAttackPresses() { return std::exchange(mJediwindAttackPresses, 0u); }
         bool isKnockedDown() const;
         bool isKnockedOut() const;
         bool isRecovery() const;

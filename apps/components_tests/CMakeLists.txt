@@ -99,6 +99,7 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testsaberstyle.cpp
     jediwind/testsaberchain.cpp
     jediwind/testbladeclash.cpp
+    jediwind/testsaberlock.cpp
     jediwind/testeffectfile.cpp
     jediwind/testglmfile.cpp
     jediwind/testsaber.cpp

@@ -476,6 +476,8 @@ namespace MWRender
         std::string_view getJediAcademySequence() const;
         /// Jediwind: the current one-shot sequence reached its end.
         bool isJediAcademyFinished() const;
+        /// Jumps the current Jedi Academy sequence to `fraction` (0..1) of its length.
+        void setJediAcademyProgress(float fraction);
         /// Jediwind: the actor can play this sequence.
         bool hasJediAcademySequence(std::string_view sequence);
         /// Jediwind: drive only the upper body; legs fade back to native.

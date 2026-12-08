@@ -1,6 +1,7 @@
 #include "actors.hpp"
 
 #include <array>
+#include <cstdlib>
 #include <optional>
 
 #include <components/esm3/esmreader.hpp>
@@ -1253,7 +1254,181 @@ namespace MWMechanics
         ctrl.setVisibility(visibilityRatio);
     }
 
-    void Actors::updateJediwindClashes()
+    namespace
+    {
+        // Jediwind saber lock design values.
+        constexpr float sJediwindLockChance = 0.3f; ///< of a head-on swing clash
+        constexpr float sJediwindLockFacing = 0.5f; ///< cosine: each must face the other within 60 degrees
+        constexpr float sJediwindLockBreakOffDistance = 250.f; ///< pulled further apart, the lock ends undecided
+        constexpr float sJediwindLockSoundInterval = 0.45f;
+
+        float jediwindLockPower(const MWWorld::Ptr& ptr)
+        {
+            const MWWorld::Class& cls = ptr.getClass();
+            const CreatureStats& stats = cls.getCreatureStats(ptr);
+            float skill = 0.f;
+            if (cls.hasInventoryStore(ptr))
+            {
+                const MWWorld::InventoryStore& inv = cls.getInventoryStore(ptr);
+                const MWWorld::ConstContainerStoreIterator held = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+                if (held != inv.end())
+                    skill = cls.getSkill(ptr, held->getClass().getEquipmentSkill(*held));
+            }
+            return Jediwind::Combat::lockPower(skill, stats.getAttribute(ESM::Attribute::Strength).getModified(),
+                stats.getAttribute(ESM::Attribute::Luck).getModified(), stats.getFatigueTerm());
+        }
+
+        bool jediwindFaces(const MWWorld::Ptr& ptr, const MWWorld::Ptr& other)
+        {
+            const osg::Vec3f pos = ptr.getRefData().getPosition().asVec3();
+            osg::Vec3f toOther = other.getRefData().getPosition().asVec3() - pos;
+            toOther.z() = 0.f;
+            if (toOther.normalize() <= 0.f)
+                return false;
+            const float yaw = ptr.getRefData().getPosition().rot[2];
+            return osg::Vec3f(std::sin(yaw), std::cos(yaw), 0.f) * toOther >= sJediwindLockFacing;
+        }
+
+        void jediwindFace(const MWWorld::Ptr& ptr, const MWWorld::Ptr& other)
+        {
+            const osg::Vec3f toOther
+                = other.getRefData().getPosition().asVec3() - ptr.getRefData().getPosition().asVec3();
+            const ESM::Position& position = ptr.getRefData().getPosition();
+            MWBase::Environment::get().getWorld()->rotateObject(ptr,
+                osg::Vec3f(position.rot[0], position.rot[1], std::atan2(toOther.x(), toOther.y())),
+                MWBase::RotationFlag_none);
+        }
+
+        void playJediwindLockSound(const MWWorld::Ptr& ptr)
+        {
+            auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+            const std::string sound = Jediwind::Effects::findEffectSound(
+                *MWBase::Environment::get().getResourceSystem()->getVFS(),
+                "sound/weapons/saber/saberblock" + std::to_string(1 + Misc::Rng::rollDice(9, prng)) + ".wav");
+            if (!sound.empty())
+                MWBase::Environment::get().getSoundManager()->playSound3D(ptr, VFS::Path::Normalized(sound), 1.f, 1.f);
+        }
+    }
+
+    CharacterController* Actors::findCharacterController(const MWWorld::Ptr& ptr)
+    {
+        const auto it = mIndex.find(ptr.mRef);
+        if (it == mIndex.end() || it->second->isInvalid())
+            return nullptr;
+        return &it->second->getCharacterController();
+    }
+
+    bool Actors::tryStartJediwindLock(const MWWorld::Ptr& first, CharacterController& firstController,
+        const MWWorld::Ptr& second, CharacterController& secondController)
+    {
+        using namespace Jediwind::Combat;
+        const SaberStyle firstStyle = firstController.getJediwindLockStyle();
+        const SaberStyle secondStyle = secondController.getJediwindLockStyle();
+        if (lockFamily(firstStyle).empty() || lockFamily(secondStyle).empty())
+        {
+            Log(Debug::Verbose) << "Jediwind: no saber lock: "
+                                << (lockFamily(firstStyle).empty() ? first : second)
+                                       .getCellRef()
+                                       .getRefId()
+                                       .toDebugString()
+                                << " is not standing ready in the saber animation";
+            return false;
+        }
+        if (!jediwindFaces(first, second) || !jediwindFaces(second, first))
+        {
+            Log(Debug::Verbose) << "Jediwind: no saber lock: the fighters do not face each other";
+            return false;
+        }
+        auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+        // JEDIWIND_LOCK_CHANCE (0..1) overrides the chance for testing.
+        static const float chance = [] {
+            const char* value = std::getenv("JEDIWIND_LOCK_CHANCE");
+            return value != nullptr ? std::clamp(static_cast<float>(std::atof(value)), 0.f, 1.f) : sJediwindLockChance;
+        }();
+        if (Misc::Rng::rollProbability(prng) >= chance)
+            return false;
+
+        const auto swingFrom = [](const MWWorld::Ptr& ptr) {
+            const int from = ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mSwingFrom;
+            return from >= 0 ? static_cast<Quadrant>(from) : Quadrant::Top;
+        };
+        const LockKind kind = lockKind(swingFrom(first), swingFrom(second));
+        if (!firstController.startJediwindLock(lockSequence(firstStyle, secondStyle, kind, false)))
+            return false;
+        if (!secondController.startJediwindLock(lockSequence(secondStyle, firstStyle, kind, true)))
+        {
+            firstController.endJediwindLock({});
+            return false;
+        }
+        jediwindFace(first, second);
+        jediwindFace(second, first);
+        mJediwindLocks.push_back({ first, second, SaberLock(jediwindLockPower(first), jediwindLockPower(second)),
+            firstStyle, secondStyle, kind });
+        return true;
+    }
+
+    void Actors::updateJediwindLocks(float duration)
+    {
+        using namespace Jediwind::Combat;
+        for (auto it = mJediwindLocks.begin(); it != mJediwindLocks.end();)
+        {
+            JediwindLock& lock = *it;
+            CharacterController* first = findCharacterController(lock.mFirst);
+            CharacterController* second = findCharacterController(lock.mSecond);
+            const auto canFight = [](const MWWorld::Ptr& ptr) {
+                const CreatureStats& stats = ptr.getClass().getCreatureStats(ptr);
+                return !stats.isDead() && !stats.getKnockedDown() && !stats.isParalyzed();
+            };
+            const bool together = first != nullptr && second != nullptr && first->isJediwindLocked()
+                && second->isJediwindLocked() && canFight(lock.mFirst) && canFight(lock.mSecond)
+                && (lock.mFirst.getRefData().getPosition().asVec3() - lock.mSecond.getRefData().getPosition().asVec3())
+                        .length2()
+                    < sJediwindLockBreakOffDistance * sJediwindLockBreakOffDistance;
+            if (!together)
+            {
+                // Broken off: nobody wins.
+                if (first != nullptr)
+                    first->endJediwindLock({});
+                if (second != nullptr)
+                    second->endJediwindLock({});
+                Log(Debug::Verbose) << "Jediwind: saber lock broken off";
+                it = mJediwindLocks.erase(it);
+                continue;
+            }
+
+            lock.mContest.update(duration, first->takeJediwindAttackPresses(), second->takeJediwindAttackPresses());
+            first->setJediwindLockProgress(lock.mContest.firstPoseProgress());
+            second->setJediwindLockProgress(lock.mContest.secondPoseProgress());
+            lock.mSoundTimer -= duration;
+            if (lock.mSoundTimer <= 0.f)
+            {
+                lock.mSoundTimer = sJediwindLockSoundInterval;
+                playJediwindLockSound(lock.mFirst);
+            }
+
+            const std::optional<int> winner = lock.mContest.getWinner();
+            if (!winner)
+            {
+                ++it;
+                continue;
+            }
+            const bool firstWon = *winner == 0;
+            first->endJediwindLock(lockBreakSequence(lock.mFirstStyle, lock.mSecondStyle, lock.mKind, firstWon));
+            second->endJediwindLock(lockBreakSequence(lock.mSecondStyle, lock.mFirstStyle, lock.mKind, !firstWon));
+            const MWWorld::Ptr& winnerPtr = firstWon ? lock.mFirst : lock.mSecond;
+            const MWWorld::Ptr& loserPtr = firstWon ? lock.mSecond : lock.mFirst;
+            Log(Debug::Verbose) << "Jediwind: " << winnerPtr.getCellRef().getRefId().toDebugString()
+                                << " wins the saber lock against " << loserPtr.getCellRef().getRefId().toDebugString()
+                                << " after " << lock.mContest.getTime() << " s";
+            const osg::Vec3f halfExtents = MWBase::Environment::get().getWorld()->getHalfExtents(loserPtr);
+            const osg::Vec3f chest
+                = loserPtr.getRefData().getPosition().asVec3() + osg::Vec3f(0.f, 0.f, halfExtents.z() * 1.4f);
+            (firstWon ? first : second)->jediwindLockHit(loserPtr, chest);
+            it = mJediwindLocks.erase(it);
+        }
+    }
+
+    void Actors::updateJediwindClashes(float duration)
     {
         // Runs after every character controller has posed its actor this
         // frame, so the blades are where they are drawn. Each blade remembers
@@ -1261,6 +1436,7 @@ namespace MWMechanics
         // fast swing cannot pass through another blade unnoticed.
         if (!Settings::jediwind().mMeleeAsSabers)
             return;
+        updateJediwindLocks(duration);
         struct Blade
         {
             CharacterController* mController;
@@ -1300,15 +1476,20 @@ namespace MWMechanics
                     a.mPrevious, a.mCurrent, b.mPrevious, b.mCurrent, contactDistance, samples);
                 if (!contact)
                     continue;
-                if (aSwinging)
-                    a.mController->jediwindClash();
-                if (bSwinging)
-                    b.mController->jediwindClash();
+                // Head-on swings may lock instead of bouncing (see tryStartJediwindLock).
+                const bool locked = tryStartJediwindLock(a.mPtr, *a.mController, b.mPtr, *b.mController);
+                if (!locked)
+                {
+                    if (aSwinging)
+                        a.mController->jediwindClash();
+                    if (bSwinging)
+                        b.mController->jediwindClash();
+                }
                 Log(Debug::Verbose) << "Jediwind: blades of " << a.mPtr.getCellRef().getRefId().toDebugString()
                                     << (aSwinging ? " (swinging)" : "") << " and "
                                     << b.mPtr.getCellRef().getRefId().toDebugString()
-                                    << (bSwinging ? " (swinging)" : "") << " clash at " << contact->x() << " "
-                                    << contact->y() << " " << contact->z();
+                                    << (bSwinging ? " (swinging)" : "") << (locked ? " lock" : " clash") << " at "
+                                    << contact->x() << " " << contact->y() << " " << contact->z();
                 // The clash effect: Jedi Academy's saber_clash.efx from the
                 // mounted archives (a mod archive's copy wins), or the
                 // built-in flash and sparks when none is found. Its Sound
@@ -1848,7 +2029,7 @@ namespace MWMechanics
                     luaControls->mJump = false;
             }
 
-            updateJediwindClashes();
+            updateJediwindClashes(duration);
 
             for (auto it = mActors.begin(); it != mActors.end();)
             {
@@ -2446,6 +2627,7 @@ namespace MWMechanics
 
     void Actors::clear()
     {
+        mJediwindLocks.clear();
         mIndex.clear();
         mActors.clear();
         mDeathCount.clear();

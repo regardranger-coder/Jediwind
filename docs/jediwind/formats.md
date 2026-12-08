@@ -183,3 +183,15 @@ What these families do was read from the poses themselves, with `jediwind-inspec
 | D | `BOTH_D<n>_<Q>___` | a swing's last few frames, ending where swings that end at Q end (`D2_B____` ends where `A2_T__B_` ends) |
 
 Jediwind uses P (the defender's guard) and B (the attacker's bounce). H, K, V and D are recorded here for later use.
+
+### Saber lock sequences
+
+Read off the names and checked with `jediwind-inspect blade`: `BOTH_LK_<own>_<other>_<kind>_<part>`. `own` and `other` are the two weapon families (`S` single blade, `DL` dual blades, `ST` staff), and `kind` is `T` (blades crossed high) or `S` (bound low, circling). `part` is one of:
+
+| Part | Meaning (Jediwind's reading) | Use |
+| --- | --- | --- |
+| `L_1`, `L_2` | the struggle pose of each side; frame 0 pushes forward, the last frame is pushed back (`LK_S_S_T_L_1`: hand 20 units forward at frame 0, 2 at frame 44) | held and scrubbed by the lock's position |
+| `SB_1_W`, `SB_1_L` | the winner breaks through, the loser is thrown back | lock end |
+| `B_1_W`, `B_1_L` | a plainer break (not present for `S_S`) | not used yet |
+
+Same-family pairs have `L_1` and `L_2`; mixed pairs have only `L_1` from each side. Several names share frames (for example `LK_S_S_S_SB_1_W` with `LK_S_DL_S_SB_1_W`). The older names `BOTH_BF1LOCK`, `BOTH_BF2LOCK`, `BOTH_CWCIRCLELOCK` and `BOTH_CCWCIRCLELOCK` alias the `S_S` struggle poses, and `BOTH_BF1BREAK`, `BOTH_BF2BREAK`, `BOTH_CWCIRCLEBREAK` and `BOTH_CCWCIRCLEBREAK` have frames of their own. Lock poses run at 20 or 30 fps, 1.03 to 1.55 s, and none loops.

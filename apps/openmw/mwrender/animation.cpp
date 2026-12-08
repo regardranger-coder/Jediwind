@@ -1392,6 +1392,12 @@ namespace MWRender
         return mJediwindDriver && mJediwindDriver->isSequenceFinished();
     }
 
+    void Animation::setJediAcademyProgress(float fraction)
+    {
+        if (mJediwindDriver)
+            mJediwindDriver->setProgress(fraction);
+    }
+
     bool Animation::hasJediAcademySequence(std::string_view sequence)
     {
         return ensureJediwindDriver() && mJediwindDriver->hasSequence(sequence);

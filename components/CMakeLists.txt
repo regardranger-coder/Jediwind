@@ -146,7 +146,7 @@ add_component_dir (jediwind/retarget
     )
 
 add_component_dir (jediwind/combat
-    saberstyle saberchain bladeclash
+    saberstyle saberchain bladeclash saberlock
     )
 
 add_component_dir (jediwind/saber

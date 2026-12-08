@@ -76,6 +76,8 @@ namespace Jediwind::Retarget
         /// A one-shot sequence reached its end (and holds its last frame if
         /// it was played with `hold`).
         bool isSequenceFinished() const { return mSequence && mPlayer.isFinished(); }
+        /// Jumps the current sequence to `fraction` (0..1) of its length.
+        void setProgress(float fraction) { mPlayer.setProgress(fraction); }
         /// The animation library has this sequence.
         bool hasSequence(std::string_view sequence) const { return mLibrary->mConfig->find(sequence) != nullptr; }
         std::string_view getSequenceName() const;

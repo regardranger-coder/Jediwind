@@ -9,6 +9,8 @@
 
 #include "actor.hpp"
 
+#include <components/jediwind/combat/saberlock.hpp>
+
 namespace ESM
 {
     class ESMReader;
@@ -179,8 +181,28 @@ namespace MWMechanics
 
         void updateVisibility(const MWWorld::Ptr& ptr, CharacterController& ctrl) const;
 
-        /// Jediwind: blades that meet mid-swing bounce (see architecture.md, Blade clash).
-        void updateJediwindClashes();
+        /// Jediwind: blades that meet mid-swing bounce or lock, blades that reach a body hit it
+        /// (see architecture.md, Blade clash, Blade hits, Saber locks).
+        void updateJediwindClashes(float duration);
+
+        /// Jediwind: two actors locked blade against blade.
+        struct JediwindLock
+        {
+            MWWorld::Ptr mFirst;
+            MWWorld::Ptr mSecond;
+            Jediwind::Combat::SaberLock mContest;
+            Jediwind::Combat::SaberStyle mFirstStyle;
+            Jediwind::Combat::SaberStyle mSecondStyle;
+            Jediwind::Combat::LockKind mKind;
+            float mSoundTimer = 0.f;
+        };
+        std::vector<JediwindLock> mJediwindLocks;
+        /// Advances the locks; ends those that are won or broken off.
+        void updateJediwindLocks(float duration);
+        CharacterController* findCharacterController(const MWWorld::Ptr& ptr);
+        /// Two swings met head-on: maybe start a lock between them (false: they bounce).
+        bool tryStartJediwindLock(const MWWorld::Ptr& first, CharacterController& firstController,
+            const MWWorld::Ptr& second, CharacterController& secondController);
 
         void adjustMagicEffects(const MWWorld::Ptr& creature, float duration) const;
 

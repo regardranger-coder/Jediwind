@@ -5,6 +5,7 @@
 #include "fixtures.hpp"
 
 #include <components/jediwind/combat/saberchain.hpp>
+#include <components/jediwind/combat/saberlock.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
@@ -172,6 +173,26 @@ namespace
                 const std::string guard = parrySequence(style, parryQuadrant(from));
                 EXPECT_NE(config.find(guard), nullptr) << guard;
             }
+    }
+
+    // Every saber lock pose and break the controller can ask for exists.
+    TEST_F(JediwindRetail, saberLockSequencesExist)
+    {
+        using namespace Jediwind::Combat;
+        const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
+        const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
+        const SaberStyle styles[] = { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff };
+        for (SaberStyle own : styles)
+            for (SaberStyle other : styles)
+                for (LockKind kind : { LockKind::Top, LockKind::Circle })
+                {
+                    for (bool second : { false, true })
+                        EXPECT_NE(config.find(lockSequence(own, other, kind, second)), nullptr)
+                            << lockSequence(own, other, kind, second);
+                    for (bool won : { false, true })
+                        EXPECT_NE(config.find(lockBreakSequence(own, other, kind, won)), nullptr)
+                            << lockBreakSequence(own, other, kind, won);
+                }
     }
 
     // The decisive check for the transform convention: rigid limb segments

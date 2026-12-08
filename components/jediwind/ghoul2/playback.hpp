@@ -42,6 +42,8 @@ namespace Jediwind::Ghoul2
         double getPosition() const { return mPosition; }
         const AnimationSequence* getSequence() const { return mSequence; }
         void setSpeed(float speed) { mSpeed = speed; }
+        /// Jumps to `fraction` (0..1, clamped) of the way through the sequence.
+        void setProgress(float fraction);
 
     private:
         const AnimationSequence* mSequence = nullptr;
