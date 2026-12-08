@@ -95,6 +95,10 @@ namespace MWBase
         virtual void jediwindActorKilled(const MWWorld::Ptr& victim) = 0;
         /// Jediwind: the player picked a Force power in the magic window (event JediwindSelectForcePower).
         virtual void jediwindSelectForcePower(std::string_view power) = 0;
+        /// Jediwind: the player committed a crime, seen or not (event JediwindCrime: type, value, victim).
+        virtual void jediwindCrime(std::string_view type, int value, const MWWorld::Ptr& victim) = 0;
+        /// Jediwind: the player used a Force power (event JediwindForceUsed: power).
+        virtual void jediwindForceUsed(std::string_view power) = 0;
         virtual void onDialogueResponse(
             const MWWorld::Ptr& actor, const ESM::DialInfo& info, const ESM::Dialogue& record)
             = 0;

@@ -317,6 +317,15 @@ The numbers are Jediwind's own design, in `components/jediwind/combat/force.hpp`
 - **Kills.** A landed hit (`Npc::onHit`, `Creature::onHit`) by the player or anyone siding with the player marks the victim (`JediwindCombatState::mHurtByPlayerSide`, `MWMechanics::noteJediwindHurt`); so does a death from a damage spell they cast (`Actors::adjustMagicEffects`). When a marked actor dies, `Actors::notifyDied` sends the player a `JediwindKill` event with the victim (`LuaManager::jediwindActorKilled`).
 - **Save.** The XP and the paid quest stages are kept by the script. An older save starts from its level and progress.
 
+## Alignment
+
+`scripts/jediwind/alignment.lua` keeps light side and dark side points, which only grow; the alignment rating is light less dark, and the alignment is Light Side at +75 or more, Dark Side at -75 or less, Neutral between.
+
+- **Dark side.** The engine reports every crime the player commits, seen or not (`MechanicsManager::commitCrime` calls `LuaManager::jediwindCrime`, event `JediwindCrime` with the crime's type, its value and the victim): murder 10, assault 2, pickpocketing 2, theft 1 plus 1 per 200 gold of the goods (at most 5), picking an owned lock 1. Each dark power the player uses (grip, lightning, drain, rage) gives 1 (`CharacterController` sends `JediwindForceUsed` when a power's Force is spent). Finishing a Morag Tong or Thieves Guild quest gives 5.
+- **Light side.** Slaying a daedra or an undead creature gives 1 (`JediwindKill`, as for experience). A bounty that goes down (paid, or served in jail) gives 1 per 100 gold. Finishing a Temple or Imperial Cult quest gives 5. Factions are told by the quest id's prefix (`sLightQuests`, `sDarkQuests`).
+- **Display.** The script sends the points to the engine (`ui._setJediwindAlignment`, `WindowManager::setJediwindAlignment`). The Stats window has two tabs, Character and Alignment (`StatsWindow::showAlignmentTab`). The Alignment page, after the user's template, has three panels (placed by `StatsWindow::layoutAlignmentPage` for the window's size): the points, rating and alignment with a gauge from the light side's blue through white to the dark side's red and a marker at the rating (range ±150); the player, rendered as the inventory shows them (an `InventoryPreview` of its own, made while the tab is open), between the two side emblems, the leaned-to emblem lit and the backdrop tinted blue or red; and a description of how alignment works.
+- Messages ("+10 Dark Side (murder)") can be turned off on the Jediwind settings page. The points are kept in the save; other scripts read and add them through `I.JediwindAlignment`.
+
 ## Interface theme
 
 `[Jediwind] interface theme` (on by default; read at start) gives the interface Jediwind's own look, in one of two sides (`[Jediwind] interface side`): the light side's bronze frames, gold lines and accents and blue for what is chosen, or the dark side's black iron, ember red lines and deep red for what is chosen; corners are cut at 45 degrees on both. Everything is drawn in code (`components/jediwind/ui/theme.{hpp,cpp}`); no image file is added and nothing comes from another game's art.

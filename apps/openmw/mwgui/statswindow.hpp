@@ -6,6 +6,28 @@
 #include <components/esm/attr.hpp>
 #include <components/esm/refid.hpp>
 
+#include <memory>
+
+namespace osg
+{
+    class Group;
+}
+
+namespace Resource
+{
+    class ResourceSystem;
+}
+
+namespace MWRender
+{
+    class InventoryPreview;
+}
+
+namespace MyGUIPlatform
+{
+    class OSGTexture;
+}
+
 namespace MWGui
 {
     class StatsWindow : public WindowPinnableBase, public NoDrop, public StatsListener
@@ -17,7 +39,11 @@ namespace MWGui
         static int getIdealHeight() { return 750; }
         static int getIdealWidth() { return 600; }
 
-        StatsWindow(DragAndDrop* drag);
+        StatsWindow(DragAndDrop* drag, osg::Group* previewParent, Resource::ResourceSystem* resourceSystem);
+        ~StatsWindow() override;
+
+        /// Jediwind: light and dark side points (alignment.lua sends them).
+        void setJediwindAlignment(int light, int dark);
 
         /// automatically updates all the data in the stats window, but only if it has changed.
         void onFrame(float dt) override;
@@ -85,6 +111,35 @@ namespace MWGui
         ESM::RefId mBirthSignId;
         int mReputation, mBounty;
         int mForceShown = -1, mForceMaxShown = -1; ///< Jediwind: last Force shown
+
+        // Jediwind: the Alignment tab
+        MyGUI::Button* mCharacterTab = nullptr;
+        MyGUI::Button* mAlignmentTab = nullptr;
+        MyGUI::Widget* mAlignmentPage = nullptr;
+        MyGUI::Widget* mAlignmentGauge = nullptr;
+        MyGUI::Widget* mAlignmentMarker = nullptr;
+        std::vector<MyGUI::Widget*> mAlignmentSegments;
+        MyGUI::Widget* mAlignmentLeft = nullptr;
+        MyGUI::Widget* mAlignmentMiddle = nullptr;
+        MyGUI::Widget* mAlignmentRight = nullptr;
+        float mAlignmentLean = 0.f; ///< +1 light .. -1 dark, for the marker
+        MyGUI::ImageBox* mAlignmentTint = nullptr;
+        MyGUI::ImageBox* mAlignmentLightEmblem = nullptr;
+        MyGUI::ImageBox* mAlignmentDarkEmblem = nullptr;
+        MyGUI::ImageBox* mAlignmentAvatar = nullptr;
+        osg::Group* mPreviewParent = nullptr;
+        Resource::ResourceSystem* mResourceSystem = nullptr;
+        std::unique_ptr<MWRender::InventoryPreview> mAlignmentPreview;
+        std::unique_ptr<MyGUIPlatform::OSGTexture> mAlignmentPreviewTexture;
+        bool mShowAlignment = false;
+        int mAlignmentLight = 0;
+        int mAlignmentDark = 0;
+
+        void showAlignmentTab(bool alignment);
+        void onStatsTabClicked(MyGUI::Widget* sender);
+        void updateAlignment();
+        void updateAlignmentPreviewSize();
+        void layoutAlignmentPage();
         std::vector<MyGUI::Widget*> mSkillWidgets; //< Skills and other information
         std::set<ESM::RefId> mExpelled;
 

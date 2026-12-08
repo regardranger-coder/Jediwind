@@ -365,7 +365,8 @@ namespace MWGui
         mMap->renderGlobalMap();
         trackWindow(mMap, makeMapWindowSettingValues());
 
-        auto statsWindow = std::make_unique<StatsWindow>(mDragAndDrop.get());
+        auto statsWindow = std::make_unique<StatsWindow>(
+            mDragAndDrop.get(), mViewer->getSceneData()->asGroup(), mResourceSystem);
         mStatsWindow = statsWindow.get();
         mWindows.push_back(std::move(statsWindow));
         trackWindow(mStatsWindow, makeStatsWindowSettingValues());
@@ -1770,6 +1771,12 @@ namespace MWGui
         MyGUIPlatform::OSGTexture::refilterAll([](std::string_view path) {
             return Jediwind::Ui::dependsOnSide(Jediwind::Ui::classifyThemeTexture(path));
         });
+    }
+
+    void WindowManager::setJediwindAlignment(int light, int dark)
+    {
+        if (mStatsWindow)
+            mStatsWindow->setJediwindAlignment(light, dark);
     }
 
     std::string_view WindowManager::getJediwindSide() const

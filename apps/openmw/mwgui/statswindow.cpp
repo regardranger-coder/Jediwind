@@ -1,5 +1,8 @@
 #include "statswindow.hpp"
 
+#include <cstdlib>
+#include <string_view>
+
 #include <MyGUI_Button.h>
 #include <MyGUI_Gui.h>
 #include <MyGUI_ImageBox.h>
@@ -34,9 +37,15 @@
 
 #include "tooltips.hpp"
 
+#include "../mwrender/characterpreview.hpp"
+
+#include <osg/Texture2D>
+
+#include <components/myguiplatform/myguitexture.hpp>
+
 namespace MWGui
 {
-    StatsWindow::StatsWindow(DragAndDrop* drag)
+    StatsWindow::StatsWindow(DragAndDrop* drag, osg::Group* previewParent, Resource::ResourceSystem* resourceSystem)
         : WindowPinnableBase("openmw_stats_window.layout")
         , NoDrop(drag, mMainWidget)
         , mSkillView(nullptr)
@@ -44,7 +53,50 @@ namespace MWGui
         , mBounty(0)
         , mChanged(true)
         , mMinFullWidth(mMainWidget->getSize().width)
+        , mPreviewParent(previewParent)
+        , mResourceSystem(resourceSystem)
     {
+        getWidget(mCharacterTab, "CharacterTab");
+        getWidget(mAlignmentTab, "AlignmentTab");
+        getWidget(mAlignmentPage, "AlignmentPage");
+        getWidget(mAlignmentGauge, "AlignmentGauge");
+        getWidget(mAlignmentTint, "AlignmentTint");
+        getWidget(mAlignmentLightEmblem, "AlignmentLightEmblem");
+        getWidget(mAlignmentDarkEmblem, "AlignmentDarkEmblem");
+        getWidget(mAlignmentAvatar, "AlignmentAvatar");
+        mCharacterTab->eventMouseButtonClick += MyGUI::newDelegate(this, &StatsWindow::onStatsTabClicked);
+        mAlignmentTab->eventMouseButtonClick += MyGUI::newDelegate(this, &StatsWindow::onStatsTabClicked);
+        getWidget(mAlignmentLeft, "AlignmentLeft");
+        getWidget(mAlignmentMiddle, "AlignmentMiddle");
+        getWidget(mAlignmentRight, "AlignmentRight");
+        // The gauge: thirteen segments from the light side's blue through white to the dark side's red,
+        // and a marker at the rating (placed by layoutAlignmentPage).
+        constexpr int segments = 13;
+        for (int i = 0; i < segments; ++i)
+        {
+            const float t = i / static_cast<float>(segments - 1); // 0 light .. 1 dark
+            const MyGUI::Colour blue(0.18f, 0.36f, 0.95f);
+            const MyGUI::Colour white(0.92f, 0.90f, 0.84f);
+            const MyGUI::Colour red(0.90f, 0.12f, 0.10f);
+            const MyGUI::Colour& from = t < 0.5f ? blue : white;
+            const MyGUI::Colour& to = t < 0.5f ? white : red;
+            const float u = t < 0.5f ? t * 2.f : (t - 0.5f) * 2.f;
+            auto* segment = mAlignmentGauge->createWidget<MyGUI::ImageBox>(
+                "ImageBox", MyGUI::IntCoord(0, 0, 1, 1), MyGUI::Align::Default);
+            segment->setImageTexture("white");
+            segment->setColour(MyGUI::Colour(from.red + (to.red - from.red) * u,
+                from.green + (to.green - from.green) * u, from.blue + (to.blue - from.blue) * u));
+            segment->setNeedMouseFocus(false);
+            mAlignmentSegments.push_back(segment);
+        }
+        auto* marker = mAlignmentGauge->getParent()->createWidget<MyGUI::ImageBox>(
+            "ImageBox", MyGUI::IntCoord(0, 0, 3, 24), MyGUI::Align::Default);
+        marker->setImageTexture("white");
+        marker->setColour(MyGUI::Colour(1.f, 0.86f, 0.45f));
+        marker->setNeedMouseFocus(false);
+        mAlignmentMarker = marker;
+        mAlignmentLightEmblem->setColour(MyGUI::Colour(0.80f, 0.88f, 1.f));
+        mAlignmentDarkEmblem->setColour(MyGUI::Colour(1.f, 0.25f, 0.18f));
 
         const MWWorld::ESMStore& store = *MWBase::Environment::get().getESMStore();
         MyGUI::Widget* attributeView = getWidget("AttributeView");
@@ -90,6 +142,12 @@ namespace MWGui
         }
 
         onWindowResize(t);
+
+        // Jediwind: start on the Character tab (needs the panes above). Test harness: JEDIWIND_DEBUG_UI
+        // containing "alignment" opens on the Alignment tab.
+        const char* debugUi = std::getenv("JEDIWIND_DEBUG_UI");
+        showAlignmentTab(debugUi != nullptr && std::string_view(debugUi).find("alignment") != std::string_view::npos);
+        updateAlignment();
     }
 
     void StatsWindow::onMouseWheel(MyGUI::Widget* /*sender*/, int rel)
@@ -101,10 +159,144 @@ namespace MWGui
                 MyGUI::IntPoint(0, static_cast<int>(mSkillView->getViewOffset().top + rel * 0.3)));
     }
 
+    StatsWindow::~StatsWindow() = default;
+
+    void StatsWindow::onStatsTabClicked(MyGUI::Widget* sender)
+    {
+        showAlignmentTab(sender == mAlignmentTab);
+    }
+
+    void StatsWindow::showAlignmentTab(bool alignment)
+    {
+        mShowAlignment = alignment;
+        mCharacterTab->setStateSelected(!alignment);
+        mAlignmentTab->setStateSelected(alignment);
+        mAlignmentPage->setVisible(alignment);
+        mLeftPane->setVisible(!alignment);
+        if (alignment)
+        {
+            mRightPane->setVisible(false);
+            // The player as the inventory shows them, rendered for this page.
+            mAlignmentPreview = std::make_unique<MWRender::InventoryPreview>(
+                mPreviewParent, mResourceSystem, MWMechanics::getPlayer());
+            mAlignmentPreviewTexture = std::make_unique<MyGUIPlatform::OSGTexture>(
+                mAlignmentPreview->getTexture(), mAlignmentPreview->getTextureStateSet());
+            mAlignmentPreview->rebuild();
+            mAlignmentAvatar->setRenderItemTexture(mAlignmentPreviewTexture.get());
+            layoutAlignmentPage();
+            mAlignmentPreview->update();
+            updateAlignment();
+        }
+        else
+        {
+            mAlignmentAvatar->setRenderItemTexture(nullptr);
+            mAlignmentPreviewTexture.reset();
+            mAlignmentPreview.reset();
+            onWindowResize(mMainWidget->castType<MyGUI::Window>());
+        }
+    }
+
+    void StatsWindow::updateAlignmentPreviewSize()
+    {
+        if (!mAlignmentPreview)
+            return;
+        const MyGUI::IntSize size = mAlignmentAvatar->getSize();
+        const float scale = MWBase::Environment::get().getWindowManager()->getScalingFactor();
+        const int width = std::min(mAlignmentPreview->getTextureWidth(), static_cast<int>(size.width * scale));
+        const int height = std::min(mAlignmentPreview->getTextureHeight(), static_cast<int>(size.height * scale));
+        mAlignmentPreview->setViewport(std::max(width, 1), std::max(height, 1));
+        const float top = height / static_cast<float>(mAlignmentPreview->getTextureHeight());
+        const float right = width / static_cast<float>(mAlignmentPreview->getTextureWidth());
+        // The widget is Y-down, the render is Y-up.
+        mAlignmentAvatar->getSubWidgetMain()->_setUVSet(MyGUI::FloatRect(0.f, top, right, 0.f));
+    }
+
+    void StatsWindow::setJediwindAlignment(int light, int dark)
+    {
+        mAlignmentLight = light;
+        mAlignmentDark = dark;
+        updateAlignment();
+    }
+
+    void StatsWindow::updateAlignment()
+    {
+        // Matches alignment.lua: Light Side from a rating of +75, Dark Side from -75.
+        constexpr int threshold = 75;
+        constexpr float gaugeRange = 150.f;
+        const int rating = mAlignmentLight - mAlignmentDark;
+        setText("AlignmentLight", MyGUI::utility::toString(mAlignmentLight));
+        setText("AlignmentDark", MyGUI::utility::toString(mAlignmentDark));
+        setText("AlignmentRating", (rating > 0 ? "+" : "") + MyGUI::utility::toString(rating));
+        MyGUI::TextBox* name;
+        getWidget(name, "AlignmentName");
+        const float lean = std::clamp(rating / gaugeRange, -1.f, 1.f); // +1 light .. -1 dark
+        if (rating >= threshold)
+            name->setCaptionWithReplacing("#{Jediwind:alignmentLight}");
+        else if (rating <= -threshold)
+            name->setCaptionWithReplacing("#{Jediwind:alignmentDark}");
+        else
+            name->setCaptionWithReplacing("#{Jediwind:alignmentNeutral}");
+        mAlignmentLean = lean;
+        layoutAlignmentPage(); // the marker
+        // The light of the side leaned to; the other emblem fades.
+        const float lightness = std::max(0.f, lean);
+        const float darkness = std::max(0.f, -lean);
+        mAlignmentTint->setColour(lean >= 0 ? MyGUI::Colour(0.25f, 0.45f, 1.f) : MyGUI::Colour(1.f, 0.15f, 0.1f));
+        mAlignmentTint->setAlpha(0.05f + 0.2f * std::abs(lean));
+        mAlignmentLightEmblem->setAlpha(0.25f + 0.75f * lightness);
+        mAlignmentDarkEmblem->setAlpha(0.25f + 0.75f * darkness);
+    }
+
+    void StatsWindow::layoutAlignmentPage()
+    {
+        // Three panels across the page: points and gauge, the player, the description.
+        const MyGUI::IntSize page = mAlignmentPage->getSize();
+        constexpr int margin = 8;
+        constexpr int gap = 6;
+        const int height = std::max(page.height - 6, 60);
+        const int left = std::clamp(page.width * 30 / 100, 200, 300);
+        const int right = std::clamp(page.width * 28 / 100, 150, 320);
+        const int middle = std::max(page.width - left - right - 2 * margin - 2 * gap, 60);
+        mAlignmentLeft->setCoord(margin, 0, left, height);
+        mAlignmentMiddle->setCoord(margin + left + gap, 0, middle, height);
+        mAlignmentRight->setCoord(margin + left + gap + middle + gap, 0, right, height);
+
+        // The gauge's segments and the marker (left is light, right is dark).
+        const MyGUI::IntSize gauge = mAlignmentGauge->getSize();
+        const int count = static_cast<int>(mAlignmentSegments.size());
+        for (int i = 0; i < count; ++i)
+        {
+            const int x0 = gauge.width * i / count;
+            const int x1 = gauge.width * (i + 1) / count;
+            mAlignmentSegments[i]->setCoord(x0 + 1, 1, std::max(x1 - x0 - 2, 1), std::max(gauge.height - 2, 1));
+        }
+        const MyGUI::IntCoord gaugeCoord = mAlignmentGauge->getCoord();
+        const int markerX = gaugeCoord.left + static_cast<int>((0.5f - 0.5f * mAlignmentLean) * gaugeCoord.width) - 1;
+        mAlignmentMarker->setCoord(markerX, gaugeCoord.top - 4, 3, gaugeCoord.height + 8);
+
+        // The middle: the tint fills it, the emblems in its upper corners, the player standing in the centre.
+        const int innerWidth = middle - 4;
+        const int innerHeight = height - 4;
+        mAlignmentTint->setCoord(2, 2, innerWidth, innerHeight);
+        const int emblem = std::max(std::min(innerWidth * 2 / 5, innerHeight * 2 / 5), 16);
+        mAlignmentLightEmblem->setCoord(2 + innerWidth / 20, 2 + innerHeight / 20, emblem, emblem);
+        mAlignmentDarkEmblem->setCoord(
+            2 + innerWidth - innerWidth / 20 - emblem, 2 + innerHeight / 20, emblem, emblem);
+        const int avatarHeight = innerHeight - 4;
+        const int avatarWidth = std::min(innerWidth - 4, avatarHeight * 3 / 4);
+        mAlignmentAvatar->setCoord(2 + (innerWidth - avatarWidth) / 2, 4, avatarWidth, avatarHeight);
+        updateAlignmentPreviewSize();
+    }
+
     void StatsWindow::onWindowResize(MyGUI::Window* window)
     {
+        layoutAlignmentPage();
+        if (mShowAlignment)
+            return;
+        // Below the Character and Alignment tabs.
+        constexpr int tabsHeight = 30;
         int windowWidth = window->getSize().width;
-        int windowHeight = window->getSize().height;
+        int windowHeight = window->getSize().height - tabsHeight;
 
         // initial values defined in openmw_stats_window.layout, if custom options are not present in .layout, a default
         // is loaded
@@ -124,19 +316,20 @@ namespace MWGui
         mRightPane->setVisible(windowWidth >= minLeftOffsetWidth);
         if (!mRightPane->getVisible())
         {
-            mLeftPane->setCoord(MyGUI::IntCoord(0, 0, windowWidth - leftOffsetWidth, windowHeight));
+            mLeftPane->setCoord(MyGUI::IntCoord(0, tabsHeight, windowWidth - leftOffsetWidth, windowHeight));
         }
         // if there's some space for right pane
         else if (windowWidth < mMinFullWidth)
         {
-            mLeftPane->setCoord(MyGUI::IntCoord(0, 0, minLeftWidth, windowHeight));
-            mRightPane->setCoord(MyGUI::IntCoord(minLeftWidth, 0, windowWidth - minLeftWidth, windowHeight));
+            mLeftPane->setCoord(MyGUI::IntCoord(0, tabsHeight, minLeftWidth, windowHeight));
+            mRightPane->setCoord(MyGUI::IntCoord(minLeftWidth, tabsHeight, windowWidth - minLeftWidth, windowHeight));
         }
         // if there's enough space for both panes
         else
         {
-            mLeftPane->setCoord(MyGUI::IntCoord(0, 0, static_cast<int>(leftPaneRatio * windowWidth), windowHeight));
-            mRightPane->setCoord(MyGUI::IntCoord(static_cast<int>(leftPaneRatio * windowWidth), 0,
+            mLeftPane->setCoord(
+                MyGUI::IntCoord(0, tabsHeight, static_cast<int>(leftPaneRatio * windowWidth), windowHeight));
+            mRightPane->setCoord(MyGUI::IntCoord(static_cast<int>(leftPaneRatio * windowWidth), tabsHeight,
                 static_cast<int>(rightPaneRatio * windowWidth), windowHeight));
         }
 

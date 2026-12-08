@@ -140,6 +140,8 @@ namespace MWBase
         /// ("light" or "dark"), redrawing what is loaded, and keep it in the settings.
         virtual void setJediwindSide(std::string_view side) = 0;
         virtual std::string_view getJediwindSide() const = 0;
+        /// Jediwind: light and dark side points for the Stats window's Alignment tab.
+        virtual void setJediwindAlignment(int light, int dark) = 0;
 
         virtual bool isConsoleMode() const = 0;
         virtual bool isPostProcessorHudVisible() const = 0;

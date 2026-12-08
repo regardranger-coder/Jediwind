@@ -24,6 +24,7 @@
 
 #include "../mwbase/dialoguemanager.hpp"
 #include "../mwbase/environment.hpp"
+#include "../mwbase/luamanager.hpp"
 #include "../mwbase/soundmanager.hpp"
 #include "../mwbase/statemanager.hpp"
 #include "../mwbase/windowmanager.hpp"
@@ -1152,6 +1153,33 @@ namespace MWMechanics
         // Only player can commit crime
         if (player != getPlayer())
             return false;
+
+        // Jediwind: crimes weigh on the player's alignment, seen or not (alignment.lua).
+        {
+            std::string_view kind;
+            switch (type)
+            {
+                case OT_Theft:
+                    kind = "theft";
+                    break;
+                case OT_Assault:
+                    kind = "assault";
+                    break;
+                case OT_Murder:
+                    kind = "murder";
+                    break;
+                case OT_Trespassing:
+                    kind = "trespass";
+                    break;
+                case OT_SleepingInOwnedBed:
+                    kind = "sleeping";
+                    break;
+                case OT_Pickpocket:
+                    kind = "pickpocket";
+                    break;
+            }
+            MWBase::Environment::get().getLuaManager()->jediwindCrime(kind, arg, victim);
+        }
 
         if (type == OT_Assault)
             victimAware = true;

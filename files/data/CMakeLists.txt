@@ -142,6 +142,7 @@ set(BUILTIN_DATA_FILES
     scripts/jediwind/hotbar.lua
     scripts/jediwind/experience.lua
     scripts/jediwind/hud.lua
+    scripts/jediwind/alignment.lua
     scripts/jediwind/hudframe.lua
     scripts/omw/console/local.lua
     scripts/omw/console/player.lua

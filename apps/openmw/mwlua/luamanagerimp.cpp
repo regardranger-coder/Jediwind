@@ -508,6 +508,31 @@ namespace MWLua
         });
     }
 
+    void LuaManager::jediwindCrime(std::string_view type, int value, const MWWorld::Ptr& victim)
+    {
+        if (mPlayer.isEmpty())
+            return;
+        mLua.protectedCall([&](LuaUtil::LuaView& view) {
+            sol::table data = view.newTable();
+            data["type"] = std::string(type);
+            data["value"] = value;
+            if (!victim.isEmpty())
+                data["victim"] = LObject(victim);
+            sendLocalEvent(mPlayer, "JediwindCrime", data);
+        });
+    }
+
+    void LuaManager::jediwindForceUsed(std::string_view power)
+    {
+        if (mPlayer.isEmpty())
+            return;
+        mLua.protectedCall([&](LuaUtil::LuaView& view) {
+            sol::table data = view.newTable();
+            data["power"] = std::string(power);
+            sendLocalEvent(mPlayer, "JediwindForceUsed", data);
+        });
+    }
+
     void LuaManager::onDialogueResponse(
         const MWWorld::Ptr& actor, const ESM::DialInfo& info, const ESM::Dialogue& record)
     {

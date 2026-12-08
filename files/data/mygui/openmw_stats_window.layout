@@ -3,7 +3,101 @@
 <MyGUI type="Layout">
     <Widget type="Window" skin="MW_Window_Pinnable" layer="Windows" position="0 0 500 342" name="_Main">
         <Property key="MinSize" value="244 114"/>
-        <Widget type="Widget" skin="" name="LeftPane" position="0 0 220 342">
+        <!-- Jediwind: Character and Alignment tabs -->
+        <Widget type="HBox" position="8 4 300 23" align="Left Top" name="StatsTabs">
+            <Widget type="AutoSizedButton" skin="MW_Button" position="0 0 60 23" name="CharacterTab">
+                <Property key="Caption" value="#{Jediwind:statsTabCharacter}"/>
+                <Property key="NeedKey" value="false"/>
+            </Widget>
+            <Widget type="AutoSizedButton" skin="MW_Button" position="0 0 60 23" name="AlignmentTab">
+                <Property key="Caption" value="#{Jediwind:statsTabAlignment}"/>
+                <Property key="NeedKey" value="false"/>
+            </Widget>
+            <Widget type="Spacer"/>
+        </Widget>
+
+        <!-- Jediwind: the Alignment page (StatsWindow::updateAlignment) -->
+        <Widget type="Widget" skin="" position="0 30 484 276" align="Stretch" name="AlignmentPage">
+            <Property key="Visible" value="false"/>
+
+            <!-- Points, rating and the gauge (200 wide as laid out here) -->
+            <Widget type="Widget" skin="MW_Box" position="8 0 200 268" align="Default" name="AlignmentLeft">
+                <Widget type="TextBox" skin="HeaderText" position="8 6 184 22" align="Left Top HStretch">
+                    <Property key="Caption" value="#{Jediwind:alignmentTitle}"/>
+                    <Property key="TextAlign" value="Left VCenter"/>
+                </Widget>
+                <Widget type="Widget" skin="MW_HLine" position="6 22 188 10" align="Left Top HStretch"/>
+                <Widget type="TextBox" skin="NormalText" position="10 38 180 18" align="Left Top HStretch">
+                    <Property key="Caption" value="#{Jediwind:alignmentLightPoints}"/>
+                    <Property key="TextAlign" value="Left VCenter"/>
+                </Widget>
+                <Widget type="TextBox" skin="SandTextRight" position="10 38 180 18" align="Left Top HStretch" name="AlignmentLight">
+                    <Property key="TextAlign" value="Right VCenter"/>
+                </Widget>
+                <Widget type="TextBox" skin="NormalText" position="10 58 180 18" align="Left Top HStretch">
+                    <Property key="Caption" value="#{Jediwind:alignmentDarkPoints}"/>
+                    <Property key="TextAlign" value="Left VCenter"/>
+                </Widget>
+                <Widget type="TextBox" skin="SandTextRight" position="10 58 180 18" align="Left Top HStretch" name="AlignmentDark">
+                    <Property key="TextAlign" value="Right VCenter"/>
+                </Widget>
+                <Widget type="Widget" skin="MW_HLine" position="6 76 188 10" align="Left Top HStretch"/>
+                <Widget type="TextBox" skin="NormalText" position="10 94 180 18" align="Left Top HStretch">
+                    <Property key="Caption" value="#{Jediwind:alignmentRating}"/>
+                    <Property key="TextAlign" value="Left VCenter"/>
+                </Widget>
+                <Widget type="TextBox" skin="SandTextRight" position="10 94 180 18" align="Left Top HStretch" name="AlignmentRating">
+                    <Property key="TextAlign" value="Right VCenter"/>
+                </Widget>
+                <Widget type="TextBox" skin="NormalText" position="10 114 180 18" align="Left Top HStretch">
+                    <Property key="Caption" value="#{Jediwind:alignmentName}"/>
+                    <Property key="TextAlign" value="Left VCenter"/>
+                </Widget>
+                <Widget type="TextBox" skin="SandTextRight" position="10 114 180 18" align="Left Top HStretch" name="AlignmentName">
+                    <Property key="TextAlign" value="Right VCenter"/>
+                </Widget>
+                <Widget type="Widget" skin="MW_Box" position="8 146 184 18" align="Left Top HStretch">
+                    <Widget type="Widget" skin="" position="2 2 180 14" align="Stretch" name="AlignmentGauge"/>
+                </Widget>
+            </Widget>
+
+            <!-- The player between the two emblems, lit by the side they lean to (placed in code) -->
+            <Widget type="Widget" skin="MW_Box" position="214 0 120 268" align="Default" name="AlignmentMiddle">
+                <Widget type="ImageBox" skin="ImageBox" position="2 2 116 264" align="Default" name="AlignmentTint">
+                    <Property key="ImageTexture" value="white"/>
+                    <Property key="NeedMouse" value="false"/>
+                </Widget>
+                <Widget type="ImageBox" skin="ImageBox" position="4 4 48 48" align="Default" name="AlignmentLightEmblem">
+                    <Property key="ImageTexture" value="textures/jediwind/emblem_light.dds"/>
+                    <Property key="NeedMouse" value="false"/>
+                </Widget>
+                <Widget type="ImageBox" skin="ImageBox" position="68 4 48 48" align="Default" name="AlignmentDarkEmblem">
+                    <Property key="ImageTexture" value="textures/jediwind/emblem_dark.dds"/>
+                    <Property key="NeedMouse" value="false"/>
+                </Widget>
+                <Widget type="ImageBox" skin="ImageBox" position="10 4 100 260" align="Default" name="AlignmentAvatar">
+                    <Property key="NeedMouse" value="false"/>
+                </Widget>
+            </Widget>
+
+            <!-- What the alignment is (150 wide as laid out here) -->
+            <Widget type="Widget" skin="MW_Box" position="340 0 150 268" align="Default" name="AlignmentRight">
+                <Widget type="TextBox" skin="HeaderText" position="8 6 134 22" align="Left Top HStretch">
+                    <Property key="Caption" value="#{Jediwind:alignmentAbout}"/>
+                    <Property key="TextAlign" value="Left VCenter"/>
+                </Widget>
+                <Widget type="Widget" skin="MW_HLine" position="6 22 138 10" align="Left Top HStretch"/>
+                <Widget type="EditBox" skin="MW_TextBoxEdit" position="6 36 138 226" align="Stretch" name="AlignmentText">
+                    <Property key="MultiLine" value="true"/>
+                    <Property key="WordWrap" value="true"/>
+                    <Property key="ReadOnly" value="true"/>
+                    <Property key="VisibleVScroll" value="false"/>
+                    <Property key="Caption" value="#{Jediwind:alignmentDescription}"/>
+                </Widget>
+            </Widget>
+        </Widget>
+
+        <Widget type="Widget" skin="" name="LeftPane" position="0 30 220 312">
             <UserString key="LeftOffsetWidth" value="24"/>
             <UserString key="LeftPaneRatio" value="0.44"/>
 
@@ -139,7 +233,7 @@
 
         </Widget>
 
-        <Widget type="Widget" skin="" name="RightPane" position="220 0 280 342">
+        <Widget type="Widget" skin="" name="RightPane" position="220 30 280 312">
 
             <!-- Player skills, factions, birthsign and reputation -->
             <Widget type="Widget" skin="MW_Box" position="8 8 248 292" align="Left Stretch" name="Skills">

@@ -32,6 +32,24 @@ namespace
             EXPECT_NE(strings.find(std::string("\n") + key + ": \""), std::string::npos) << key;
     }
 
+    TEST(JediwindForce, alignmentHasItsStrings)
+    {
+        // The Stats window's Alignment tab and alignment.lua's messages.
+        std::ifstream file(std::filesystem::path{ OPENMW_PROJECT_SOURCE_DIR } / "files" / "data" / "l10n" / "Jediwind"
+            / "en.yaml");
+        ASSERT_TRUE(file);
+        std::stringstream text;
+        text << file.rdbuf();
+        const std::string strings = text.str();
+        for (const char* key : { "statsTabCharacter", "statsTabAlignment", "alignmentTitle", "alignmentLightPoints",
+                 "alignmentDarkPoints", "alignmentRating", "alignmentName", "alignmentLight", "alignmentDark",
+                 "alignmentNeutral", "alignmentAbout", "alignmentDescription", "alignmentGroup", "alignmentMessages",
+                 "alignmentMessages_description", "alignmentLightGained", "alignmentDarkGained",
+                 "alignmentReasonMurder", "alignmentReasonAssault", "alignmentReasonPickpocket", "alignmentReasonTheft",
+                 "alignmentReasonTrespass", "alignmentReasonAtonement", "alignmentReasonQuest" })
+            EXPECT_NE(strings.find(std::string("\n") + key + ": \""), std::string::npos) << key;
+    }
+
     TEST(JediwindForce, namesRoundTrip)
     {
         EXPECT_EQ(allForcePowers().size(), 14u);

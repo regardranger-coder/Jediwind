@@ -85,6 +85,10 @@ namespace MWLua
                 MWBase::Environment::get().getWindowManager()->setJediwindSide(side);
             });
         };
+        api["_setJediwindAlignment"] = [luaManager = context.mLuaManager](int light, int dark) {
+            luaManager->addAction(
+                [light, dark] { MWBase::Environment::get().getWindowManager()->setJediwindAlignment(light, dark); });
+        };
         api["getJediwindSide"] = []() -> std::string {
             return std::string(MWBase::Environment::get().getWindowManager()->getJediwindSide());
         };

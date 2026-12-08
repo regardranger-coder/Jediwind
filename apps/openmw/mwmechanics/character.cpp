@@ -4493,6 +4493,8 @@ namespace MWMechanics
         }
         combat.mForce -= forcePowerCost(power);
         combat.mForceRegenDelay = sForceRegenDelay;
+        if (isPlayer)
+            MWBase::Environment::get().getLuaManager()->jediwindForceUsed(forcePowerName(power)); // alignment.lua
         if (power == ForcePower::Jump)
         {
             mJediwindJump = forceJumpSequences(direction);

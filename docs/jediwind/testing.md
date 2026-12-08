@@ -78,7 +78,7 @@ The engine reads three diagnostic environment variables:
 |---|---|
 | `JEDIWIND_DEBUG_SEQUENCE=NAME` | every supported actor loops that JA sequence |
 | `JEDIWIND_AUTOSCREENSHOT=7,7.5` | screenshots N seconds after the game starts running |
-| `JEDIWIND_DEBUG_UI=force,legend` | the magic window opens on its Force Powers tab (`force`) and the map window with its legend shown (`legend`), for screenshots |
+| `JEDIWIND_DEBUG_UI=force,legend,alignment` | the magic window opens on its Force Powers tab (`force`), the map window with its legend shown (`legend`) and the Stats window on its Alignment tab (`alignment`), for screenshots |
 | `JEDIWIND_MENU_SCREENSHOT=4` | on the main menu (start without `--skip-menu`): one screenshot after N seconds, then quit |
 | `JEDIWIND_AUTOQUIT=8` | quits N seconds after the game starts running |
 | `JEDIWIND_DEBUG_DRIVER=1` | once a second per driven actor: sequence, weight, whether weapons are shown, whether the driver is bound to the on-screen hand node, and whether the hand and upper arm still hold its last write (nothing overwrote them) |

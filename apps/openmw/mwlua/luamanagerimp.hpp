@@ -112,6 +112,8 @@ namespace MWLua
         void actorDied(const MWWorld::Ptr& actor) override;
         void jediwindActorKilled(const MWWorld::Ptr& victim) override;
         void jediwindSelectForcePower(std::string_view power) override;
+        void jediwindCrime(std::string_view type, int value, const MWWorld::Ptr& victim) override;
+        void jediwindForceUsed(std::string_view power) override;
         void onDialogueResponse(
             const MWWorld::Ptr& actor, const ESM::DialInfo& info, const ESM::Dialogue& record) override;
 
