@@ -179,6 +179,9 @@ namespace MWMechanics
 
         void updateVisibility(const MWWorld::Ptr& ptr, CharacterController& ctrl) const;
 
+        /// Jediwind: blades that meet mid-swing bounce (see architecture.md, Blade clash).
+        void updateJediwindClashes();
+
         void adjustMagicEffects(const MWWorld::Ptr& creature, float duration) const;
 
         void calculateRestoration(const MWWorld::Ptr& ptr, float duration) const;

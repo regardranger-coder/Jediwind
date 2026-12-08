@@ -42,6 +42,14 @@ namespace OpenMW
         addOption("jedi-academy-autodetect", bpo::value<bool>()->implicit_value(true)->default_value(true),
             "Jediwind: look for a Steam installation of Jedi Academy when jedi-academy is not set");
 
+        addOption("jedi-academy-archive",
+            bpo::value<Files::MaybeQuotedPathContainer>()
+                ->default_value(Files::MaybeQuotedPathContainer(), "")
+                ->multitoken()
+                ->composing(),
+            "Jediwind: extra Jedi Academy PK3 archives (mods) mounted under 'jediacademy/' after the installation's "
+            "own, so their files win; later archives have higher priority");
+
         addOption("start", bpo::value<std::string>()->default_value(""), "set initial cell");
 
         addOption("content", bpo::value<StringsVector>()->default_value(StringsVector(), "")->multitoken()->composing(),

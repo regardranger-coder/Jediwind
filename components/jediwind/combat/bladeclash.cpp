@@ -1,0 +1,104 @@
+#include "bladeclash.hpp"
+
+#include <algorithm>
+#include <atomic>
+
+namespace Jediwind::Combat
+{
+    std::optional<BladeSegment> segmentAlongY(const osg::BoundingBox& box)
+    {
+        if (!box.valid())
+            return std::nullopt;
+        const osg::Vec3f center = box.center();
+        return BladeSegment{ osg::Vec3f(center.x(), box.yMin(), center.z()),
+            osg::Vec3f(center.x(), box.yMax(), center.z()) };
+    }
+
+    float segmentDistance(const BladeSegment& a, const BladeSegment& b, osg::Vec3f* onA, osg::Vec3f* onB)
+    {
+        // Minimise |(a0 + s*da) - (b0 + t*db)| over s, t in [0, 1]: solve the
+        // unclamped system, clamp s, recompute t for it, clamp t, and
+        // recompute s for the clamped t.
+        const osg::Vec3f da = a.mTip - a.mBase;
+        const osg::Vec3f db = b.mTip - b.mBase;
+        const osg::Vec3f r = a.mBase - b.mBase;
+        const float aa = da * da;
+        const float bb = db * db;
+        const float ab = da * db;
+        const float ar = da * r;
+        const float br = db * r;
+        constexpr float epsilon = 1e-8f;
+        float s = 0.f;
+        float t = 0.f;
+        if (aa <= epsilon && bb <= epsilon)
+        {
+            // Both are points.
+        }
+        else if (aa <= epsilon)
+            t = std::clamp(br / bb, 0.f, 1.f);
+        else if (bb <= epsilon)
+            s = std::clamp(-ar / aa, 0.f, 1.f);
+        else
+        {
+            const float denominator = aa * bb - ab * ab;
+            s = denominator > epsilon ? std::clamp((ab * br - ar * bb) / denominator, 0.f, 1.f) : 0.f;
+            t = (ab * s + br) / bb;
+            if (t < 0.f)
+            {
+                t = 0.f;
+                s = std::clamp(-ar / aa, 0.f, 1.f);
+            }
+            else if (t > 1.f)
+            {
+                t = 1.f;
+                s = std::clamp((ab - ar) / aa, 0.f, 1.f);
+            }
+        }
+        const osg::Vec3f pa = a.mBase + da * s;
+        const osg::Vec3f pb = b.mBase + db * t;
+        if (onA)
+            *onA = pa;
+        if (onB)
+            *onB = pb;
+        return (pa - pb).length();
+    }
+
+    BladeSegment blend(const BladeSegment& from, const BladeSegment& to, float t)
+    {
+        return { from.mBase + (to.mBase - from.mBase) * t, from.mTip + (to.mTip - from.mTip) * t };
+    }
+
+    std::optional<osg::Vec3f> sweptContact(const BladeSegment& previousA, const BladeSegment& currentA,
+        const BladeSegment& previousB, const BladeSegment& currentB, float contactDistance, int steps)
+    {
+        steps = std::max(1, steps);
+        for (int i = 1; i <= steps; ++i)
+        {
+            const float t = static_cast<float>(i) / static_cast<float>(steps);
+            osg::Vec3f onA;
+            osg::Vec3f onB;
+            if (segmentDistance(blend(previousA, currentA, t), blend(previousB, currentB, t), &onA, &onB)
+                < contactDistance)
+                return (onA + onB) * 0.5f;
+        }
+        return std::nullopt;
+    }
+}
+
+namespace Jediwind::Combat
+{
+    namespace
+    {
+        std::atomic<std::uint64_t> sClashes{ 0 };
+    }
+
+    std::uint64_t clashCount()
+    {
+        return sClashes.load(std::memory_order_relaxed);
+    }
+
+    void countClash()
+    {
+        sClashes.fetch_add(1, std::memory_order_relaxed);
+    }
+}

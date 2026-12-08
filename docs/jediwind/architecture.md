@@ -17,6 +17,10 @@ components/jediwind/
   saber/saberdefinition     .sab saber definition parser (hilt, sounds, blade count, length, colour)
   saber/sabermodel          saber scene: hilt in Morrowind weapon axes, hidden blades (core + glow)
   saber/saberloader         `.jwsaber` model paths, VFS lookup of definitions, hilts, textures, sounds
+  effects/effectfile        `.efx` subset reader: Particle, Tail and Sound primitives, curves, lists
+  effects/effectinstance    CPU particles of one playing effect, drawn additively; built-in clash fallback
+  effects/effectloader      VFS lookup of effect files, their textures and sounds
+  combat/bladeclash         blade lines, segment distance, swept contact
   retarget/retargeter       Skeleton, Profile (text format), Retargeter (immutable binding), Pose
   retarget/ghoul2source     GLA -> Skeleton, GlaSampler (per-actor scratch buffers)
   retarget/nifskeleton      NIF NiNode tree -> Skeleton
@@ -35,9 +39,9 @@ files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed
 | File | Change |
 |---|---|
 | `components/CMakeLists.txt` | new component dirs, `pk3archive` in vfs |
-| `apps/openmw/options.cpp` | `jedi-academy`, `jedi-academy-autodetect` |
+| `apps/openmw/options.cpp` | `jedi-academy`, `jedi-academy-autodetect`, `jedi-academy-archive` |
 | `apps/openmw/main.cpp` | forwards the options to the engine |
-| `apps/openmw/engine.{hpp,cpp}` | `setJediAcademy`; mounts PK3s in `prepareEngine` before the regular archives |
+| `apps/openmw/engine.{hpp,cpp}` | `setJediAcademy`; mounts PK3s in `prepareEngine` before the regular archives, then the `jedi-academy-archive` mod archives |
 | `files/data/CMakeLists.txt` | installs the `.jwprofile` files |
 | root `CMakeLists.txt` | `BUILD_JEDIWIND_INSPECT` |
 | `apps/components_tests/CMakeLists.txt` | Jediwind tests |
@@ -46,11 +50,15 @@ files/data/jediwind/retarget/*.jwprofile   built-in retarget profiles (installed
 | `components/resource/scenemanager.cpp` | loads `.jwsaber` model paths through `Jediwind::Saber::loadSaberModel` |
 | `files/data/builtin.omwscripts`, `files/data/CMakeLists.txt` | `scripts/jediwind/sabers.lua` |
 | `apps/openmw/mwlua/animationbindings.cpp`, `files/lua_api/openmw/animation.lua` | Lua API |
-| `apps/openmw/engine.cpp` | `JEDIWIND_AUTOSCREENSHOT` / `JEDIWIND_AUTOQUIT` diagnostics |
+| `apps/openmw/engine.cpp` | `JEDIWIND_AUTOSCREENSHOT` / `JEDIWIND_AUTOQUIT` / `JEDIWIND_SCREENSHOT_ON_CLASH` diagnostics |
 | `components/sceneutil/skeleton.hpp` | `markBoneMatricesDirty()` so skinning sees poses written after the update traversal |
 | `apps/openmw/mwmechanics/combat.{hpp,cpp}`, `apps/openmw/mwclass/npc.cpp`, `apps/openmw/mwclass/creature.cpp` | `jediwindParryMeleeAttack`, called after the shield block |
 | `apps/openmw/mwmechanics/creaturestats.hpp` | `JediwindCombatState` (swing start, parry and bounce events; not saved) |
 | `apps/openmw/mwmechanics/character.{hpp,cpp}` | `updateJediwindCombat`: saber style, stance, swings and chains from the attack state; parry guard and bounce |
+| `apps/openmw/mwmechanics/actors.{hpp,cpp}` | `updateJediwindClashes` after the controller updates |
+| `apps/openmw/mwrender/animation.hpp`, `npcanimation.{hpp,cpp}` | `getJediwindBlade`: the held weapon as a world-space line |
+| `apps/openmw/mwbase/world.hpp`, `mwworld/worldimp.{hpp,cpp}`, `mwrender/renderingmanager.{hpp,cpp}` | `spawnJediwindEffect`, passed down to the effect manager |
+| `apps/openmw/mwrender/effectmanager.{hpp,cpp}` | `addJediwindEffect`: plays, updates and removes Jedi Academy effects |
 
 ## VFS namespace
 
@@ -108,3 +116,27 @@ The two character controllers learn about it through `CreatureStats::getJediwind
 - The defender (`SaberChain::parry`) holds the guard pose P for the mirrored quadrant for 0.4 s, then settles back into the stance. A horizontal slash is met by the high guard on that side, since JA has no side guards.
 
 `updateJediwindCombat` returns at once for animated objects, which also have character controllers but no creature stats. A defender who is walking (so not in the saber stance) can still parry, but shows no guard pose. Parry attempts are logged at Verbose level ("parries" or "fails to parry", with the chance).
+
+## Blade clash (milestone 10, part 2)
+
+Blades that meet mid-swing stop each other. `MWMechanics::Actors::updateJediwindClashes` runs every frame after all character controllers have posed their actors, so the blades are where they are drawn.
+
+- **The blade line.** `NpcAnimation::getJediwindBlade` measures the bounds of the `Jediwind Grip` node, grip offset included, in the frame of the aim node above it. Weapons point along +Y there, so the blade is the line through the middle of the box from its -Y end to its +Y end (`Jediwind::Combat::segmentAlongY`), which is then taken into world space. Hidden saber blades take no part in the bounds, so an unlit saber is only its hilt. `CharacterController::getJediwindBlade` gives the line only while the saber animation drives the actor.
+- **Swept test.** Each controller remembers last frame's line. For every pair of actors where at least one is in a swing that has not clashed or been parried yet, the motion from last frame to this one is sampled at 6 points (`Jediwind::Combat::sweptContact`), so a 0.2 s swing cannot pass through another blade between frames. Blades touch when their axes come within 5 Morrowind units: a lit saber's glow reaches about 6.5 units on each side, its core about 1.
+- **On contact,** each swinging actor bounces (`SaberChain::bounce`) and its swing's hit, still to come at Morrowind's hit key, is dropped. A blade that is not swinging (a stance or guard) simply stops the swing. The clash effect's sound plays on the swinging actor (JA `saberbounce<1-3>` if the effect names none), the clash effect plays at the contact point (below), and Verbose logging records the clash and where it happened.
+- **One clash per swing.** A parried or clashed swing is not tested again until the next swing is released, so a stat parry and a geometric clash never stack.
+
+In first person the player's weapon belongs to the first-person arms, so its line follows the camera rather than the third-person body.
+
+### Clash effect
+
+A clash plays Jedi Academy's `effects/saber/saber_clash.efx`, read once from the mounted archives and cached. A mod archive mounted with `jedi-academy-archive` overrides the retail copy, so the TFU effects pack replaces it just by being listed. If no archive has the file, a built-in effect is drawn instead: a white flare and a burst of spark streaks with generated textures.
+
+- **Reading.** `Jediwind::Effects::parseEffectFile` reads the subset described in [formats.md](formats.md#effects-efx). Blocks and keys it does not draw are skipped and logged at Verbose level.
+- **Simulation.** `EffectInstance` spawns every primitive's particles at once (after their `delay`) and moves them on the CPU each frame: velocity, gravity along the effect axis, and the alpha, size, length and colour curves. The effect axis is world up. Jedi Academy distances, speeds and sizes are multiplied by 2.15. Spawn `origin` offsets are not applied, so everything starts at the contact point.
+- **Drawing.** Each Particle is three crossed quads; each Tail is two crossed quads stretched behind its velocity. Colours are premultiplied by alpha and blended `GL_ONE, GL_ONE`, as the effects' own shader scripts ask. They use emissive vertex colour, depth test without depth writes, no culling and the transparent bin. Textures are the shader names resolved as image files (`.jpg`, `.tga`, `.png`). Shader scripts themselves are not read.
+- **Lifetime.** `MWRender::EffectManager` updates each instance and removes it when its last particle dies (under half a second for the clash). The Sound primitive is played by `updateJediwindClashes`, which picks one of its sounds.
+
+### Mod archives
+
+`jedi-academy-archive=<path to .pk3>` (repeatable, in `openmw.cfg`) mounts extra Jedi Academy archives under `jediacademy/`, after the installation's own and in the order given, so their files win. Nothing is copied into the Jedi Academy installation. Unreadable archives are logged and skipped.

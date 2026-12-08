@@ -20,6 +20,12 @@ namespace Resource
     class ResourceSystem;
 }
 
+namespace Jediwind::Effects
+{
+    struct EffectFile;
+    class EffectInstance;
+}
+
 namespace MWRender
 {
     class EffectAnimationTime;
@@ -37,6 +43,11 @@ namespace MWRender
         void addEffect(VFS::Path::NormalizedView model, std::string_view textureOverride,
             const osg::Vec3f& worldPosition, float scale, bool isMagicVFX = true, bool useAmbientLight = true,
             std::string_view effectId = {}, bool loop = false);
+
+        /// Jediwind: plays a Jedi Academy effect's Particle and Tail primitives at a world position
+        /// (effect axis world up, textures from the Jedi Academy archives). Removed when its last
+        /// particle dies.
+        void addJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition);
 
         void removeEffect(std::string_view effectId);
 
@@ -56,6 +67,14 @@ namespace MWRender
         };
 
         std::vector<Effect> mEffects;
+
+        struct JediwindEffect
+        {
+            osg::ref_ptr<osg::PositionAttitudeTransform> mTransform;
+            std::unique_ptr<Jediwind::Effects::EffectInstance> mInstance;
+        };
+        std::vector<JediwindEffect> mJediwindEffects;
+        unsigned mJediwindEffectSeed = 0;
 
         osg::ref_ptr<osg::Group> mParentNode;
         Resource::ResourceSystem* mResourceSystem;

@@ -151,6 +151,7 @@ namespace MWRender
         void setPitchFactor(float factor) override { mPitchFactor = factor; }
 
         bool getWeaponsShown() const override { return mShowWeapons; }
+        std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const override;
         void showWeapons(bool showWeapon) override;
 
         bool updateCarriedLeftVisible(const int weaptype) const override;

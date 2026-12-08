@@ -146,11 +146,15 @@ add_component_dir (jediwind/retarget
     )
 
 add_component_dir (jediwind/combat
-    saberstyle saberchain
+    saberstyle saberchain bladeclash
     )
 
 add_component_dir (jediwind/saber
     saberdefinition sabermodel saberloader
+    )
+
+add_component_dir (jediwind/effects
+    effectfile effectinstance effectloader
     )
 
 add_component_dir (resource

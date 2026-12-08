@@ -6,6 +6,9 @@
 #include <components/resource/scenemanager.hpp>
 
 #include <components/sceneutil/controller.hpp>
+#include <components/jediwind/effects/effectinstance.hpp>
+#include <components/jediwind/effects/effectloader.hpp>
+#include <components/jediwind/saber/sabermodel.hpp>
 
 #include "animation.hpp"
 #include "util.hpp"
@@ -73,6 +76,24 @@ namespace MWRender
         mEffects.push_back(std::move(effect));
     }
 
+
+    void EffectManager::addJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition)
+    {
+        const Jediwind::Effects::EffectTextureLoader loadTexture = Jediwind::Effects::makeEffectTextureLoader(
+            *mResourceSystem->getVFS(), *mResourceSystem->getImageManager());
+        JediwindEffect playing;
+        playing.mInstance = std::make_unique<Jediwind::Effects::EffectInstance>(effect, loadTexture,
+            osg::Vec3f(0, 0, 1), Jediwind::Saber::sJediAcademyToMorrowind, ++mJediwindEffectSeed);
+        playing.mTransform = new osg::PositionAttitudeTransform;
+        playing.mTransform->setNodeMask(Mask_Effect);
+        playing.mTransform->setPosition(worldPosition);
+        playing.mTransform->addChild(playing.mInstance->getNode());
+        // Built in code, so it has not been through the scene manager's shader pass.
+        mResourceSystem->getSceneManager()->recreateShaders(playing.mInstance->getNode());
+        mParentNode->addChild(playing.mTransform);
+        mJediwindEffects.push_back(std::move(playing));
+    }
+
     void EffectManager::removeEffect(std::string_view effectId)
     {
         mEffects.erase(std::remove_if(mEffects.begin(), mEffects.end(),
@@ -111,6 +132,15 @@ namespace MWRender
                                return remove;
                            }),
             mEffects.end());
+
+        mJediwindEffects.erase(std::remove_if(mJediwindEffects.begin(), mJediwindEffects.end(),
+                                   [dt, this](JediwindEffect& effect) {
+                                       if (effect.mInstance->update(dt))
+                                           return false;
+                                       mParentNode->removeChild(effect.mTransform);
+                                       return true;
+                                   }),
+            mJediwindEffects.end());
     }
 
     void EffectManager::clear()
@@ -120,6 +150,9 @@ namespace MWRender
             mParentNode->removeChild(effect.mTransform);
         }
         mEffects.clear();
+        for (const auto& effect : mJediwindEffects)
+            mParentNode->removeChild(effect.mTransform);
+        mJediwindEffects.clear();
     }
 
 }

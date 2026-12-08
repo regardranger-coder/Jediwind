@@ -21,6 +21,7 @@
 #include <components/misc/strings/format.hpp>
 
 #include <components/jediwind/installation.hpp>
+#include <components/jediwind/combat/bladeclash.hpp>
 #include <components/vfs/manager.hpp>
 #include <components/vfs/registerarchives.hpp>
 
@@ -343,6 +344,31 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
                 mScreenCaptureHandler->setFramesToCapture(1);
                 mScreenCaptureHandler->captureNextFrame(*mViewer);
             }
+            // JEDIWIND_SCREENSHOT_ON_CLASH="6": a screenshot two frames after
+            // each blade clash (sparks and bounce under way), at most 6.
+            static const int clashShots = [] {
+                const char* env = std::getenv("JEDIWIND_SCREENSHOT_ON_CLASH");
+                return env ? std::stoi(env) : 0;
+            }();
+            static int clashShotsTaken = 0;
+            static std::uint64_t clashesSeen = 0;
+            static int framesUntilClashShot = -1;
+            if (clashShots > 0)
+            {
+                const std::uint64_t clashes = Jediwind::Combat::clashCount();
+                if (clashes != clashesSeen && framesUntilClashShot < 0 && clashShotsTaken < clashShots)
+                    framesUntilClashShot = 2;
+                clashesSeen = clashes;
+                if (framesUntilClashShot == 0)
+                {
+                    ++clashShotsTaken;
+                    Log(Debug::Info) << "Jediwind: clash screenshot at " << running << " s";
+                    mScreenCaptureHandler->setFramesToCapture(1);
+                    mScreenCaptureHandler->captureNextFrame(*mViewer);
+                }
+                if (framesUntilClashShot >= 0)
+                    --framesUntilClashShot;
+            }
             if (quitAfter >= 0.f && running >= quitAfter && !mStateManager->hasQuitRequest())
             {
                 Log(Debug::Info) << "Jediwind: automatic quit at " << running << " s";
@@ -501,6 +527,11 @@ void OMW::Engine::setJediAcademy(const std::filesystem::path& path, bool autodet
 {
     mJediAcademyPath = path;
     mJediAcademyAutodetect = autodetect;
+}
+
+void OMW::Engine::setJediAcademyArchives(std::vector<std::filesystem::path> archives)
+{
+    mJediAcademyArchives = std::move(archives);
 }
 
 // Set resource dir
@@ -798,6 +829,8 @@ void OMW::Engine::prepareEngine()
             Jediwind::registerJediAcademyArchives(*mVFS, *jaBase);
         else
             Log(Debug::Info) << "Jedi Academy assets not found; Jediwind features that need them are disabled";
+        // Mods after the installation, so their files win (JA's own rule).
+        Jediwind::registerJediAcademyModArchives(*mVFS, mJediAcademyArchives);
     }
 
     VFS::registerArchives(mVFS.get(), mFileCollections, mArchives, true, &mEncoder.get()->getStatelessEncoder());

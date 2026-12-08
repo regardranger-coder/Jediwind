@@ -1,0 +1,190 @@
+#include <components/jediwind/effects/effectfile.hpp>
+#include <components/jediwind/effects/effectinstance.hpp>
+
+#include <osg/Geometry>
+
+#include <gtest/gtest.h>
+
+namespace
+{
+    using namespace Jediwind::Effects;
+
+    // Written for these tests in the layout of Jedi Academy effect files.
+    constexpr std::string_view sSample = "repeatDelay\t250\r\n"
+                                         "\r\n"
+                                         "Tail\r\n"
+                                         "{\r\n"
+                                         "\tspawnFlags\torgOnSphere axisFromSphere\r\n"
+                                         "\tcount\t\t3 5\r\n"
+                                         "\tlife\t\t100 300\r\n"
+                                         "\tradius\t\t4\r\n"
+                                         "\tvelocity\t10 0 0 20 0 0\r\n"
+                                         "\talpha\r\n"
+                                         "\t{\r\n"
+                                         "\t\tend\t0\r\n"
+                                         "\t\tparm\t40\r\n"
+                                         "\t\tflags\tnonlinear\r\n"
+                                         "\t}\r\n"
+                                         "\tlength\r\n"
+                                         "\t{\r\n"
+                                         "\t\tstart\t2\r\n"
+                                         "\t\tend\t6 9\r\n"
+                                         "\t}\r\n"
+                                         "\tshaders\r\n"
+                                         "\t[\r\n"
+                                         "\t\tgfx/test/streak\r\n"
+                                         "\t]\r\n"
+                                         "}\r\n"
+                                         "\r\n"
+                                         "Particle\r\n"
+                                         "{\r\n"
+                                         "\tname\t\tBig Flash\r\n"
+                                         "\tspawnFlags\trgbComponentInterpolation\r\n"
+                                         "\tgravity\t\t-100 -200\r\n"
+                                         "\trgb\r\n"
+                                         "\t{\r\n"
+                                         "\t\tstart\t0.5 0.25 0 1 1 1\r\n"
+                                         "\t}\r\n"
+                                         "}\r\n"
+                                         "\r\n"
+                                         "Sound\r\n"
+                                         "{\r\n"
+                                         "\tsounds\r\n"
+                                         "\t[\r\n"
+                                         "\t\tsound/test/a.wav\r\n"
+                                         "\t\tsound/test/b.wav\r\n"
+                                         "\t]\r\n"
+                                         "}\r\n";
+
+    TEST(JediwindEffectFile, readsPrimitivesRangesCurvesAndLists)
+    {
+        std::vector<EffectParseIssue> issues;
+        const EffectFile file = parseEffectFile(sSample, &issues);
+        EXPECT_TRUE(issues.empty()) << issues.front().mMessage;
+        EXPECT_EQ(file.mRepeatDelay, 250.f);
+        ASSERT_EQ(file.mPrimitives.size(), 3u);
+
+        const Primitive& tail = file.mPrimitives[0];
+        EXPECT_EQ(tail.mType, PrimitiveType::Tail);
+        EXPECT_TRUE(tail.mOrgOnSphere);
+        EXPECT_TRUE(tail.mAxisFromSphere);
+        EXPECT_FALSE(tail.mRgbComponentInterpolation);
+        EXPECT_EQ(tail.mCount, (Range{ 3.f, 5.f }));
+        EXPECT_EQ(tail.mLife, (Range{ 100.f, 300.f }));
+        EXPECT_EQ(tail.mRadius, (Range{ 4.f, 4.f }));
+        EXPECT_EQ(tail.mVelocity, (VecRange{ osg::Vec3f(10, 0, 0), osg::Vec3f(20, 0, 0) }));
+        EXPECT_EQ(tail.mAlpha.mStart, (Range{ 1.f, 1.f })); // missing start keeps the default
+        EXPECT_EQ(tail.mAlpha.mEnd, (Range{ 0.f, 0.f }));
+        EXPECT_EQ(tail.mAlpha.mInterpolation, Interpolation::NonLinear);
+        EXPECT_EQ(tail.mAlpha.mParm, 40.f);
+        EXPECT_EQ(tail.mLength.mEnd, (Range{ 6.f, 9.f }));
+        EXPECT_EQ(tail.mLength.mInterpolation, Interpolation::Linear); // an end without flags runs linearly
+        EXPECT_EQ(tail.mSize.mInterpolation, Interpolation::Constant);
+        EXPECT_EQ(tail.mShaders, std::vector<std::string>{ "gfx/test/streak" });
+
+        const Primitive& particle = file.mPrimitives[1];
+        EXPECT_EQ(particle.mType, PrimitiveType::Particle);
+        EXPECT_EQ(particle.mName, "Big Flash");
+        EXPECT_TRUE(particle.mRgbComponentInterpolation);
+        EXPECT_EQ(particle.mCount, (Range{ 1.f, 1.f }));
+        EXPECT_EQ(particle.mGravity, (Range{ -100.f, -200.f }));
+        EXPECT_EQ(particle.mRgb.mStart, (VecRange{ osg::Vec3f(0.5f, 0.25f, 0), osg::Vec3f(1, 1, 1) }));
+        EXPECT_EQ(particle.mRgb.mInterpolation, Interpolation::Constant);
+
+        const Primitive& sound = file.mPrimitives[2];
+        EXPECT_EQ(sound.mType, PrimitiveType::Sound);
+        EXPECT_EQ(sound.mSounds.size(), 2u);
+        EXPECT_EQ(pickSound(file, 0.f), "sound/test/a.wav");
+        EXPECT_EQ(pickSound(file, 1.f), "sound/test/b.wav");
+    }
+
+    TEST(JediwindEffectFile, skipsAndReportsWhatItDoesNotDraw)
+    {
+        constexpr std::string_view text = "Light {\n"
+                                          "  rgb\n"
+                                          "  {\n"
+                                          "    start 1 1 1\n"
+                                          "  }\n"
+                                          "}\n"
+                                          "Particle {\n"
+                                          "  rotation 0 360 // spin\n"
+                                          "  wobble\n"
+                                          "  {\n"
+                                          "    start 3\n"
+                                          "  }\n"
+                                          "  life 20\n"
+                                          "}\n";
+        std::vector<EffectParseIssue> issues;
+        const EffectFile file = parseEffectFile(text, &issues);
+        ASSERT_EQ(file.mPrimitives.size(), 2u);
+        EXPECT_EQ(file.mPrimitives[0].mType, PrimitiveType::Unsupported);
+        EXPECT_EQ(file.mPrimitives[0].mTypeName, "Light");
+        EXPECT_EQ(file.mPrimitives[1].mType, PrimitiveType::Particle);
+        EXPECT_EQ(file.mPrimitives[1].mLife, (Range{ 20.f, 20.f })); // read after the skipped block
+        EXPECT_EQ(issues.size(), 3u); // Light, rotation, wobble
+        EXPECT_EQ(issues[1].mLine, 8u);
+    }
+
+    TEST(JediwindEffectFile, interpolationFactors)
+    {
+        EXPECT_EQ(interpolationFactor(Interpolation::Constant, 0.f, 0.7f), 0.f);
+        EXPECT_FLOAT_EQ(interpolationFactor(Interpolation::Linear, 0.f, 0.25f), 0.25f);
+        EXPECT_EQ(interpolationFactor(Interpolation::NonLinear, 60.f, 0.5f), 0.f);
+        EXPECT_FLOAT_EQ(interpolationFactor(Interpolation::NonLinear, 60.f, 0.8f), 0.5f);
+        EXPECT_FLOAT_EQ(interpolationFactor(Interpolation::Linear, 0.f, 2.f), 1.f);
+    }
+
+    TEST(JediwindEffectInstance, burstsLivesAndDies)
+    {
+        const EffectFile file = builtinClashEffect();
+        unsigned texturesAsked = 0;
+        const EffectTextureLoader loader = [&](std::string_view) -> osg::ref_ptr<osg::Texture2D> {
+            ++texturesAsked;
+            return nullptr;
+        };
+        EffectInstance effect(file, loader, osg::Vec3f(0, 0, 1), 2.15f, 7);
+        EXPECT_EQ(texturesAsked, 0u); // the built-in effect names no textures
+        ASSERT_EQ(effect.getNode()->getNumChildren(), 2u);
+        EXPECT_GE(effect.getLiveParticleCount(), 15u); // one flare and at least fourteen sparks
+
+        const auto vertexCount = [&](unsigned child) {
+            const auto* geometry = effect.getNode()->getChild(child)->asGeometry();
+            return geometry->getVertexArray()->getNumElements();
+        };
+        EXPECT_EQ(vertexCount(0), 18u); // flare: three crossed quads
+        EXPECT_GT(vertexCount(1), 0u);
+
+        // Sparks fly outwards from the contact point.
+        EXPECT_TRUE(effect.update(0.1f));
+        const osg::BoundingSphere bound = effect.getNode()->getChild(1)->asGeometry()->getBound();
+        EXPECT_GT(bound.radius(), 20.f);
+
+        // Nothing lives past the longest life (0.4 s).
+        EXPECT_FALSE(effect.update(0.35f));
+        EXPECT_EQ(effect.getLiveParticleCount(), 0u);
+        EXPECT_EQ(vertexCount(0), 0u);
+        EXPECT_EQ(vertexCount(1), 0u);
+    }
+
+    TEST(JediwindEffectInstance, delayedParticlesWaitAndGravityPullsAlongTheAxis)
+    {
+        EffectFile file;
+        Primitive ember;
+        ember.mType = PrimitiveType::Particle;
+        ember.mLife = { 1000.f, 1000.f };
+        ember.mDelay = { 100.f, 100.f };
+        ember.mGravity = { -100.f, -100.f };
+        file.mPrimitives.push_back(ember);
+
+        EffectInstance effect(file, [](std::string_view) { return nullptr; }, osg::Vec3f(0, 0, 1), 1.f, 1);
+        const auto* geometry = effect.getNode()->getChild(0)->asGeometry();
+        EXPECT_EQ(geometry->getVertexArray()->getNumElements(), 0u); // not yet shown
+        EXPECT_TRUE(effect.update(0.05f));
+        EXPECT_EQ(geometry->getVertexArray()->getNumElements(), 0u);
+        EXPECT_TRUE(effect.update(0.55f)); // 0.5 s after appearing
+        const osg::BoundingSphere bound = geometry->getBound();
+        EXPECT_GT(bound.radius(), 0.f);
+        EXPECT_LT(bound.center().z(), -10.f); // fell along -x of the effect (world -Z)
+        EXPECT_NEAR(bound.center().x(), 0.f, 1e-3f);
+    }
+}

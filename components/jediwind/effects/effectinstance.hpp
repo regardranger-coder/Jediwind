@@ -1,0 +1,99 @@
+#ifndef OPENMW_COMPONENTS_JEDIWIND_EFFECTS_EFFECTINSTANCE_H
+#define OPENMW_COMPONENTS_JEDIWIND_EFFECTS_EFFECTINSTANCE_H
+
+#include "effectfile.hpp"
+
+#include <osg/Group>
+#include <osg/Texture2D>
+#include <osg/Vec3f>
+#include <osg/Vec4f>
+
+#include <functional>
+#include <random>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace osg
+{
+    class Geometry;
+}
+
+namespace Jediwind::Effects
+{
+    /// The texture for a shader name of an effect; null draws a soft round
+    /// glow generated in code instead.
+    using EffectTextureLoader = std::function<osg::ref_ptr<osg::Texture2D>(std::string_view shader)>;
+
+    /// One playing copy of an effect file's Particle and Tail primitives,
+    /// simulated on the CPU and drawn additively around the origin of its
+    /// node (place the node with a transform). Sound primitives are left to
+    /// the caller (pickSound()).
+    ///
+    /// The effect's x axis is `axis` (unit length, world frame); its y and z
+    /// axes are any two directions across it. Distances, speeds and gravity
+    /// are multiplied by `unitScale`. Spawn origins are not applied: every
+    /// particle starts at the node's origin (or on its spawn sphere).
+    class EffectInstance
+    {
+    public:
+        EffectInstance(const EffectFile& file, const EffectTextureLoader& loadTexture, const osg::Vec3f& axis,
+            float unitScale, unsigned seed);
+        EffectInstance(const EffectInstance&) = delete;
+        EffectInstance& operator=(const EffectInstance&) = delete;
+
+        osg::Group* getNode() const { return mNode.get(); }
+
+        /// Advances by `dt` seconds and rebuilds the geometry. False once
+        /// every particle has died (the node is then empty).
+        bool update(float dt);
+
+        /// Particles still to come or alive.
+        std::size_t getLiveParticleCount() const;
+
+    private:
+        struct Particle
+        {
+            float mDelay = 0.f; ///< seconds before it appears
+            float mAge = 0.f; ///< seconds since it appeared
+            float mLife = 0.f; ///< seconds
+            osg::Vec3f mPosition;
+            osg::Vec3f mVelocity;
+            osg::Vec3f mGravity;
+            float mAlpha[2] = { 1.f, 1.f };
+            float mSize[2] = { 1.f, 1.f };
+            float mLength[2] = { 1.f, 1.f };
+            osg::Vec3f mRgb[2];
+            float mIntensity = 1.f;
+        };
+
+        struct Emitter
+        {
+            const Primitive* mPrimitive = nullptr;
+            std::vector<Particle> mParticles;
+            osg::ref_ptr<osg::Geometry> mGeometry;
+        };
+
+        float random() { return std::uniform_real_distribution<float>(0.f, 1.f)(mRandom); }
+        osg::Vec3f randomVec() { return osg::Vec3f(random(), random(), random()); }
+        osg::Vec3f randomDirection();
+        void spawn(Emitter& emitter, float unitScale);
+        void rebuild(Emitter& emitter);
+
+        EffectFile mFile; ///< owned copy; emitters point into it
+        osg::Vec3f mAxes[3]; ///< effect x, y and z in the node's frame
+        std::mt19937 mRandom;
+        std::vector<Emitter> mEmitters;
+        osg::ref_ptr<osg::Group> mNode;
+    };
+
+    /// A sound of the file's first Sound primitive picked by `u` (0..1), or
+    /// empty.
+    std::string pickSound(const EffectFile& file, float u);
+
+    /// The clash effect drawn when no effect file is found: a short white
+    /// flare and a burst of spark streaks, with generated textures.
+    EffectFile builtinClashEffect();
+}
+
+#endif

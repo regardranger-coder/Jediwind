@@ -9,6 +9,7 @@
 #include "../mwworld/movementdirection.hpp"
 #include "../mwworld/ptr.hpp"
 
+#include <components/jediwind/combat/bladeclash.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/sceneutil/animblendrules.hpp>
 #include <components/sceneutil/controller.hpp>
@@ -20,6 +21,7 @@
 #include <osg/observer_ptr>
 
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -496,6 +498,9 @@ namespace MWRender
 
         virtual bool useShieldAnimations() const { return false; }
         virtual bool getWeaponsShown() const { return false; }
+        /// Jediwind: the drawn weapon as a line in world space (butt to far end,
+        /// lit saber blades included), or nullopt.
+        virtual std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const { return std::nullopt; }
         virtual void showWeapons(bool showWeapon) {}
         virtual bool getCarriedLeftShown() const { return false; }
         virtual void showCarriedLeft(bool show) {}

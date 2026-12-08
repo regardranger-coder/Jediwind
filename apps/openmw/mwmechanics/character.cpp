@@ -3109,6 +3109,37 @@ namespace MWMechanics
         mJediwindSequence = step.mSequence;
     }
 
+    std::optional<Jediwind::Combat::BladeSegment> CharacterController::getJediwindBlade() const
+    {
+        if (mJediwindSequence.empty() || !mJediwindChain
+            || mJediwindChain->getStyle() == Jediwind::Combat::SaberStyle::None)
+            return std::nullopt;
+        return mAnimation->getJediwindBlade();
+    }
+
+    std::optional<Jediwind::Combat::BladeSegment> CharacterController::exchangeJediwindBlade(
+        const std::optional<Jediwind::Combat::BladeSegment>& current)
+    {
+        return std::exchange(mJediwindPreviousBlade, current);
+    }
+
+    bool CharacterController::isJediwindSwinging() const
+    {
+        return !mJediwindClashed && !mJediwindSequence.empty() && mJediwindChain
+            && mJediwindChain->getPhase() == Jediwind::Combat::SaberChain::Phase::Attacking;
+    }
+
+    void CharacterController::jediwindClash()
+    {
+        if (!mJediwindChain)
+            return;
+        mJediwindClashed = true;
+        // The swing ends against the other blade: its hit (still to come at
+        // Morrowind's hit key) is dropped.
+        mReadyToHit = false;
+        playJediwindStep(mJediwindChain->bounce());
+    }
+
     void CharacterController::updateJediwindCombat(float duration)
     {
         // Jediwind: melee weapons are animated as lightsabers. The weapon type picks a
@@ -3177,6 +3208,7 @@ namespace MWMechanics
         // last update: our swing bounces back, or we take the guard pose.
         if (bounced && (phase == SaberChain::Phase::Attacking || phase == SaberChain::Phase::Returning))
         {
+            mJediwindClashed = true;
             playJediwindStep(chain.bounce());
             return;
         }
@@ -3240,6 +3272,7 @@ namespace MWMechanics
                     }
                     playJediwindStep(chain.release());
                     combat.mSwingFrom = static_cast<int>(chain.getSwing().mFrom);
+                    mJediwindClashed = false;
                 }
                 else if (phase == SaberChain::Phase::Attacking && finished)
                     playJediwindStep(chain.finishSwing());

@@ -1013,6 +1013,12 @@ namespace MWRender
         mEffectManager->addEffect(model, texture, worldPosition, scale, isMagicVFX, useAmbientLight, effectId, loop);
     }
 
+    void RenderingManager::spawnJediwindEffect(
+        const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition)
+    {
+        mEffectManager->addJediwindEffect(effect, worldPosition);
+    }
+
     void RenderingManager::removeEffect(std::string_view effectId)
     {
         mEffectManager->removeEffect(effectId);

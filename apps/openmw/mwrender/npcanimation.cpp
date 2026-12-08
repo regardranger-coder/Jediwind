@@ -748,6 +748,24 @@ namespace MWRender
             grip->setMatrix(osg::Matrix::translate(mJediwindGripOffset * mJediwindGripBlend));
     }
 
+    std::optional<Jediwind::Combat::BladeSegment> NpcAnimation::getJediwindBlade() const
+    {
+        osg::ref_ptr<osg::MatrixTransform> grip;
+        if (!mShowWeapons || !mJediwindGrip.lock(grip) || grip->getNumParents() != 1)
+            return std::nullopt;
+        // Bounds of the grip (its own offset included) are in the aim node's
+        // frame; hidden saber blades take no part in them.
+        osg::ComputeBoundsVisitor bounds;
+        grip->accept(bounds);
+        const std::optional<Jediwind::Combat::BladeSegment> local
+            = Jediwind::Combat::segmentAlongY(bounds.getBoundingBox());
+        const osg::NodePathList paths = grip->getParent(0)->getParentalNodePaths();
+        if (!local || paths.empty())
+            return std::nullopt;
+        const osg::Matrix world = osg::computeLocalToWorld(paths[0]);
+        return Jediwind::Combat::BladeSegment{ local->mBase * world, local->mTip * world };
+    }
+
     osg::Vec3f NpcAnimation::runAnimation(float timepassed)
     {
         osg::Vec3f ret = Animation::runAnimation(timepassed);

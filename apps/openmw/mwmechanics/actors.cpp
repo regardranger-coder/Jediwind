@@ -9,7 +9,11 @@
 #include <components/debug/debuglog.hpp>
 #include <components/misc/mathutil.hpp>
 #include <components/misc/resourcehelpers.hpp>
+#include <components/jediwind/combat/bladeclash.hpp>
+#include <components/jediwind/effects/effectloader.hpp>
+#include <components/jediwind/saber/saberloader.hpp>
 #include <components/misc/rng.hpp>
+#include <components/resource/resourcesystem.hpp>
 #include <components/sceneutil/positionattitudetransform.hpp>
 #include <components/settings/values.hpp>
 
@@ -1249,6 +1253,89 @@ namespace MWMechanics
         ctrl.setVisibility(visibilityRatio);
     }
 
+    void Actors::updateJediwindClashes()
+    {
+        // Runs after every character controller has posed its actor this
+        // frame, so the blades are where they are drawn. Each blade remembers
+        // last frame's position, and the motion in between is sampled so a
+        // fast swing cannot pass through another blade unnoticed.
+        if (!Settings::jediwind().mMeleeAsSabers)
+            return;
+        struct Blade
+        {
+            CharacterController* mController;
+            MWWorld::Ptr mPtr;
+            Jediwind::Combat::BladeSegment mPrevious;
+            Jediwind::Combat::BladeSegment mCurrent;
+        };
+        std::vector<Blade> blades;
+        for (Actor& actor : mActors)
+        {
+            if (actor.isInvalid())
+                continue;
+            CharacterController& controller = actor.getCharacterController();
+            const std::optional<Jediwind::Combat::BladeSegment> current = controller.getJediwindBlade();
+            const std::optional<Jediwind::Combat::BladeSegment> previous = controller.exchangeJediwindBlade(current);
+            if (current)
+                blades.push_back({ &controller, actor.getPtr(), previous.value_or(*current), *current });
+        }
+
+        // Blade axes closer than this touch (Morrowind units; a lit saber's
+        // glow is about 6.5 units wide on each side, its core about 1).
+        constexpr float contactDistance = 5.f;
+        constexpr int samples = 6;
+        constexpr float neighbourhood = 400.f; // skip pairs whose blades are further apart
+        for (std::size_t i = 0; i < blades.size(); ++i)
+            for (std::size_t j = i + 1; j < blades.size(); ++j)
+            {
+                Blade& a = blades[i];
+                Blade& b = blades[j];
+                const bool aSwinging = a.mController->isJediwindSwinging();
+                const bool bSwinging = b.mController->isJediwindSwinging();
+                if (!aSwinging && !bSwinging)
+                    continue;
+                if ((a.mCurrent.mBase - b.mCurrent.mBase).length2() > neighbourhood * neighbourhood)
+                    continue;
+                const std::optional<osg::Vec3f> contact = Jediwind::Combat::sweptContact(
+                    a.mPrevious, a.mCurrent, b.mPrevious, b.mCurrent, contactDistance, samples);
+                if (!contact)
+                    continue;
+                if (aSwinging)
+                    a.mController->jediwindClash();
+                if (bSwinging)
+                    b.mController->jediwindClash();
+                Log(Debug::Verbose) << "Jediwind: blades of " << a.mPtr.getCellRef().getRefId().toDebugString()
+                                    << (aSwinging ? " (swinging)" : "") << " and "
+                                    << b.mPtr.getCellRef().getRefId().toDebugString()
+                                    << (bSwinging ? " (swinging)" : "") << " clash at " << contact->x() << " "
+                                    << contact->y() << " " << contact->z();
+                // The clash effect: Jedi Academy's saber_clash.efx from the
+                // mounted archives (a mod archive's copy wins), or the
+                // built-in flash and sparks when none is found. Its Sound
+                // primitive picks the clash sound.
+                static const Jediwind::Effects::EffectFile clashEffect = [] {
+                    std::optional<Jediwind::Effects::EffectFile> loaded = Jediwind::Effects::loadEffectFile(
+                        *MWBase::Environment::get().getResourceSystem()->getVFS(), Jediwind::Effects::sSaberClashEffect);
+                    if (!loaded)
+                        Log(Debug::Info) << "Jediwind: no " << Jediwind::Effects::sSaberClashEffect
+                                         << ", clashes use the built-in effect";
+                    return loaded ? std::move(*loaded) : Jediwind::Effects::builtinClashEffect();
+                }();
+                auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+                std::string soundName = Jediwind::Effects::pickSound(clashEffect, Misc::Rng::rollProbability(prng));
+                if (soundName.empty())
+                    soundName
+                        = "sound/weapons/saber/saberbounce" + std::to_string(1 + Misc::Rng::rollDice(3, prng)) + ".wav";
+                const std::string sound = Jediwind::Effects::findEffectSound(
+                    *MWBase::Environment::get().getResourceSystem()->getVFS(), soundName);
+                if (!sound.empty())
+                    MWBase::Environment::get().getSoundManager()->playSound3D(
+                        aSwinging ? a.mPtr : b.mPtr, VFS::Path::Normalized(sound), 1.f, 1.f);
+                MWBase::Environment::get().getWorld()->spawnJediwindEffect(clashEffect, *contact);
+                Jediwind::Combat::countClash();
+            }
+    }
+
     void Actors::removeActor(const MWWorld::Ptr& ptr, bool keepActive)
     {
         const auto iter = mIndex.find(ptr.mRef);
@@ -1725,6 +1812,8 @@ namespace MWMechanics
                 if (luaControls && player.getClass().getMovementSettings(player).mPosition[2] < 1)
                     luaControls->mJump = false;
             }
+
+            updateJediwindClashes();
 
             for (auto it = mActors.begin(); it != mActors.end();)
             {

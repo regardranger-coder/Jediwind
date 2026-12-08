@@ -149,6 +149,7 @@ namespace OMW
         std::vector<std::string> mArchives;
         std::filesystem::path mJediAcademyPath;
         bool mJediAcademyAutodetect = true;
+        std::vector<std::filesystem::path> mJediAcademyArchives; ///< extra PK3s (mods), mounted after the installation
         std::filesystem::path mResDir;
         osg::ref_ptr<osgViewer::Viewer> mViewer;
         osg::ref_ptr<osgViewer::ScreenCaptureHandler> mScreenCaptureHandler;
@@ -214,6 +215,7 @@ namespace OMW
 
         /// Jediwind: Jedi Academy installation to mount (may be empty).
         void setJediAcademy(const std::filesystem::path& path, bool autodetect);
+        void setJediAcademyArchives(std::vector<std::filesystem::path> archives);
 
         /// Set resource dir
         void setResourceDir(const std::filesystem::path& parResDir);

@@ -18,6 +18,11 @@
 #include <span>
 #include <unordered_map>
 
+namespace Jediwind::Effects
+{
+    struct EffectFile;
+}
+
 namespace osg
 {
     class Group;
@@ -200,6 +205,7 @@ namespace MWRender
             bool loop = false);
 
         void removeEffect(std::string_view effectId);
+        void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition);
 
         /// Clear all savegame-specific data
         void clear();

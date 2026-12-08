@@ -98,6 +98,8 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testretailrotation.cpp
     jediwind/testsaberstyle.cpp
     jediwind/testsaberchain.cpp
+    jediwind/testbladeclash.cpp
+    jediwind/testeffectfile.cpp
     jediwind/testglmfile.cpp
     jediwind/testsaber.cpp
 

@@ -3607,6 +3607,11 @@ namespace MWWorld
         mRendering->removeEffect(effectId);
     }
 
+    void World::spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos)
+    {
+        mRendering->spawnJediwindEffect(effect, worldPos);
+    }
+
     struct ResetActorsVisitor
     {
         World& mWorld;

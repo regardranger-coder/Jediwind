@@ -162,4 +162,24 @@ namespace Jediwind
         }
         return mounted;
     }
+
+    std::size_t registerJediAcademyModArchives(VFS::Manager& vfs, const std::vector<std::filesystem::path>& archives)
+    {
+        std::size_t mounted = 0;
+        for (const auto& path : archives)
+        {
+            try
+            {
+                vfs.addArchive(std::make_unique<VFS::Pk3Archive>(path));
+                Log(Debug::Info) << "Mounted Jedi Academy mod archive " << path << " under '"
+                                 << VFS::Pk3Archive::sDefaultMountPrefix << "'";
+                ++mounted;
+            }
+            catch (const std::exception& e)
+            {
+                Log(Debug::Error) << "Skipping Jedi Academy mod archive " << path << ": " << e.what();
+            }
+        }
+        return mounted;
+    }
 }

@@ -29,6 +29,11 @@ namespace osg
     class Stats;
 }
 
+namespace Jediwind::Effects
+{
+    struct EffectFile;
+}
+
 namespace Loading
 {
     class Listener;
@@ -531,6 +536,9 @@ namespace MWBase
             = 0;
 
         virtual void removeEffect(std::string_view effectId) = 0;
+
+        /// Jediwind: plays the Particle and Tail primitives of a Jedi Academy effect at `worldPos`.
+        virtual void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos) = 0;
 
         /// @see MWWorld::WeatherManager::isInStorm
         virtual bool isInStorm() const = 0;

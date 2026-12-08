@@ -241,6 +241,8 @@ namespace MWMechanics
         osg::Vec2f mJediwindMoveInput; ///< this frame's movement input (x right, y forward)
         float mJediwindInactiveTime{ 0.f }; ///< seconds the saber state has been inactive while still playing
         float mJediwindParryTime{ 0.f }; ///< seconds the guard pose has been held after a parry
+        bool mJediwindClashed{ false }; ///< the current swing has met a blade or been parried
+        std::optional<Jediwind::Combat::BladeSegment> mJediwindPreviousBlade;
 
         void updateMagicEffects() const;
 
@@ -324,6 +326,17 @@ namespace MWMechanics
         bool isAttackPreparing() const;
         bool isCastingSpell() const;
         bool isReadyToBlock() const;
+
+        /// Jediwind blade clashes (MWMechanics::Actors): the held weapon as a
+        /// world-space line while the saber animation drives this actor.
+        std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const;
+        /// Remembers this frame's blade and returns the previous frame's.
+        std::optional<Jediwind::Combat::BladeSegment> exchangeJediwindBlade(
+            const std::optional<Jediwind::Combat::BladeSegment>& current);
+        /// In a swing that has not clashed or been parried yet.
+        bool isJediwindSwinging() const;
+        /// Our swing met another blade: bounce, and the swing's hit is cancelled.
+        void jediwindClash();
         bool isKnockedDown() const;
         bool isKnockedOut() const;
         bool isRecovery() const;

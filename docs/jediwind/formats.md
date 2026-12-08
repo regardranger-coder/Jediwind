@@ -143,6 +143,26 @@ Plain text, read from the user's install. `//` line and `/* */` block comments; 
 Retail examples: `single_1` uses `models/weapons2/saber_1/saber_1.glm`, `saberhum4`, length 40; `dual_1` is a `SABER_STAFF` with `numBlades 2`, length 32, hilt `saber_dual_1.glm`. Other keys are kept but unused.
 
 **Weapon axes.** Morrowind weapon meshes point along +Y with the grip at the origin (`w_longsword_silver.nif`: blade y 10 to 60, grip and pommel y −16 to 10; `w_spear_iron.nif`: y −62 to 44). Jedi Academy hilts point along +Z with the origin at the grip, so a hilt is turned −90° about X.
+## Effects (`.efx`)
+
+Plain text, as in the user's retail `effects/**/*.efx` and the TFU effects pack. Each non-empty line is one key and its values; `//` starts a comment. A top-level word on a line of its own followed by `{` opens a primitive block (Jediwind draws `Particle` and `Tail` and plays `Sound`; other kinds are skipped); `repeatDelay <ms>` may appear at the top level. Inside a block, a word followed by `{` opens a curve and a word followed by `[` opens a list with one entry per line. Keys are case-insensitive. A single number gives both ends of a range; two numbers give its minimum and maximum. Vectors take three numbers, or six for a minimum and a maximum corner.
+
+| Key | Jediwind's reading |
+|---|---|
+| `count` | particles spawned, picked in the range (default 1) |
+| `life`, `delay` | milliseconds |
+| `spawnFlags` | `orgOnSphere`: start on a sphere of `radius`; `axisFromSphere`: velocity x points out of that sphere; `rgbComponentInterpolation`: pick each colour component on its own |
+| `origin` | read but not applied (particles start at the effect's position) |
+| `velocity`, `gravity` | units per second (squared); x is the effect's axis, and gravity pulls along it |
+| `intensity` | brightness multiplier |
+| `alpha`, `size`, `length`, `rgb` | curves: `start`, `end`, `flags linear` / `nonlinear`, `parm` |
+| `shaders`, `sounds` | lists of texture and sound names; one is picked |
+| `name` | free text |
+
+Curves: without `end` the start value holds. With `end` and no `flags` the value runs linearly over the life. `nonlinear` holds the start value until `parm` percent of the life, then runs linearly to the end. This is Jediwind's interpretation and has not been compared with the original game. Other flags are drawn as linear. `size` is a sprite's full width; a Tail's `length` is how far it stretches behind its head. Shader names are resolved as image files, and the shader scripts are not read. Every one of them seen so far blends additively.
+
+The retail and TFU `saber_clash.efx` both have two Tails, sparks flying outwards from a sphere and slower embers that fall under gravity, plus one Particle flare and a Sound primitive. The TFU copy adds more sparks, red embers (`gfx/effects/spark_red`) and a larger flare texture (`gfx/effects/saber_clash`), and its sound list names `saberhitwall1-3`.
+
 ## animation.cfg
 
 Each line is `NAME firstFrame numFrames loopFrame fps`. `//` starts a comment. `loopFrame` is `-1` (no loop) or a frame relative to the start of the sequence (retail uses only `0`). A negative `fps` means the sequence plays in reverse. If a name appears twice, the later line wins and an issue is recorded.

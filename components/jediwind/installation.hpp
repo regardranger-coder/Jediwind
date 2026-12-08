@@ -32,6 +32,11 @@ namespace Jediwind
     /// Morrowind content always wins. Unreadable archives are logged and
     /// skipped: Morrowind must stay playable. Returns the number mounted.
     std::size_t registerJediAcademyArchives(VFS::Manager& vfs, const std::filesystem::path& base);
+
+    /// Adds extra PK3 archives (Jedi Academy mods) under "jediacademy/", in the
+    /// given order, after registerJediAcademyArchives: their files win over
+    /// the installation's. Missing or unreadable archives are logged and skipped.
+    std::size_t registerJediAcademyModArchives(VFS::Manager& vfs, const std::vector<std::filesystem::path>& archives);
 }
 
 #endif

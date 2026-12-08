@@ -1,0 +1,323 @@
+#include "effectinstance.hpp"
+
+#include <components/sceneutil/depth.hpp>
+
+#include <osg/BlendFunc>
+#include <osg/Geometry>
+#include <osg/Material>
+#include <osg/Math>
+
+#include <algorithm>
+#include <cmath>
+
+namespace Jediwind::Effects
+{
+    namespace
+    {
+        /// White, alpha and brightness falling off from the centre.
+        osg::ref_ptr<osg::Texture2D> glowTexture()
+        {
+            static const osg::ref_ptr<osg::Texture2D> texture = [] {
+                constexpr int size = 32;
+                osg::ref_ptr<osg::Image> image = new osg::Image;
+                image->allocateImage(size, size, 1, GL_RGBA, GL_UNSIGNED_BYTE);
+                for (int y = 0; y < size; ++y)
+                    for (int x = 0; x < size; ++x)
+                    {
+                        const float u = ((static_cast<float>(x) + 0.5f) / size) * 2.f - 1.f;
+                        const float v = ((static_cast<float>(y) + 0.5f) / size) * 2.f - 1.f;
+                        const float glow = std::exp(-(u * u + v * v) * 4.f) * std::max(0.f, 1.f - (u * u + v * v));
+                        const auto value = static_cast<unsigned char>(std::lround(255.f * glow));
+                        unsigned char* pixel = image->data(x, y);
+                        pixel[0] = pixel[1] = pixel[2] = pixel[3] = value;
+                    }
+                osg::ref_ptr<osg::Texture2D> result = new osg::Texture2D(image);
+                result->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);
+                result->setWrap(osg::Texture::WRAP_T, osg::Texture::CLAMP_TO_EDGE);
+                return result;
+            }();
+            return texture;
+        }
+
+        /// Two unit vectors across `axis`, completing a right-handed frame.
+        void across(const osg::Vec3f& axis, osg::Vec3f& first, osg::Vec3f& second)
+        {
+            const osg::Vec3f helper = std::abs(axis.z()) < 0.9f ? osg::Vec3f(0, 0, 1) : osg::Vec3f(1, 0, 0);
+            first = helper ^ axis;
+            first.normalize();
+            second = axis ^ first;
+        }
+
+        float lerp(const float (&values)[2], float factor)
+        {
+            return values[0] + (values[1] - values[0]) * factor;
+        }
+
+        void addQuad(osg::Vec3Array& vertices, osg::Vec2Array& texCoords, osg::Vec4Array& colors,
+            const osg::Vec3f& centre, const osg::Vec3f& halfU, const osg::Vec3f& halfV, const osg::Vec4f& color)
+        {
+            const osg::Vec3f corners[4]
+                = { centre - halfU - halfV, centre + halfU - halfV, centre + halfU + halfV, centre - halfU + halfV };
+            const osg::Vec2f uvs[4] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
+            for (const int index : { 0, 1, 2, 0, 2, 3 })
+            {
+                vertices.push_back(corners[index]);
+                texCoords.push_back(uvs[index]);
+                colors.push_back(color);
+            }
+        }
+    }
+
+    EffectInstance::EffectInstance(const EffectFile& file, const EffectTextureLoader& loadTexture,
+        const osg::Vec3f& axis, float unitScale, unsigned seed)
+        : mFile(file)
+        , mRandom(seed)
+        , mNode(new osg::Group)
+    {
+        mAxes[0] = axis;
+        mAxes[0].normalize();
+        across(mAxes[0], mAxes[1], mAxes[2]);
+
+        osg::StateSet* state = mNode->getOrCreateStateSet();
+        osg::ref_ptr<osg::Material> material = new osg::Material;
+        material->setColorMode(osg::Material::EMISSION);
+        material->setAmbient(osg::Material::FRONT_AND_BACK, osg::Vec4f(0, 0, 0, 1));
+        material->setDiffuse(osg::Material::FRONT_AND_BACK, osg::Vec4f(0, 0, 0, 1));
+        material->setSpecular(osg::Material::FRONT_AND_BACK, osg::Vec4f(0, 0, 0, 1));
+        state->setAttributeAndModes(material);
+        // Jedi Academy draws these with blendFunc GL_ONE GL_ONE; colours are premultiplied by alpha.
+        state->setAttributeAndModes(new osg::BlendFunc(GL_ONE, GL_ONE));
+        // AutoDepth follows the renderer's reversed-Z setting; a plain osg::Depth would fail every test there.
+        state->setAttributeAndModes(new SceneUtil::AutoDepth(osg::Depth::LEQUAL, 0.0, 1.0, false));
+        state->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
+        state->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
+
+        for (const Primitive& primitive : mFile.mPrimitives)
+        {
+            if (primitive.mType != PrimitiveType::Particle && primitive.mType != PrimitiveType::Tail)
+                continue;
+            Emitter emitter;
+            emitter.mPrimitive = &primitive;
+            spawn(emitter, unitScale);
+
+            osg::ref_ptr<osg::Texture2D> texture;
+            if (!primitive.mShaders.empty())
+            {
+                const std::size_t pick = std::min(primitive.mShaders.size() - 1,
+                    static_cast<std::size_t>(random() * static_cast<float>(primitive.mShaders.size())));
+                texture = loadTexture(primitive.mShaders[pick]);
+            }
+
+            emitter.mGeometry = new osg::Geometry;
+            emitter.mGeometry->setDataVariance(osg::Object::DYNAMIC);
+            emitter.mGeometry->setUseDisplayList(false);
+            emitter.mGeometry->setUseVertexBufferObjects(true);
+            emitter.mGeometry->setVertexArray(new osg::Vec3Array);
+            emitter.mGeometry->setTexCoordArray(0, new osg::Vec2Array, osg::Array::BIND_PER_VERTEX);
+            emitter.mGeometry->setColorArray(new osg::Vec4Array, osg::Array::BIND_PER_VERTEX);
+            osg::ref_ptr<osg::Vec3Array> normals = new osg::Vec3Array;
+            normals->push_back(osg::Vec3f(0, 0, 1));
+            emitter.mGeometry->setNormalArray(normals, osg::Array::BIND_OVERALL);
+            emitter.mGeometry->addPrimitiveSet(new osg::DrawArrays(GL_TRIANGLES, 0, 0));
+            emitter.mGeometry->getOrCreateStateSet()->setTextureAttributeAndModes(
+                0, texture != nullptr ? texture : glowTexture());
+            mNode->addChild(emitter.mGeometry);
+            mEmitters.push_back(std::move(emitter));
+        }
+
+        for (Emitter& emitter : mEmitters)
+            rebuild(emitter);
+    }
+
+    osg::Vec3f EffectInstance::randomDirection()
+    {
+        const float z = random() * 2.f - 1.f;
+        const float angle = random() * 2.f * osg::PIf;
+        const float r = std::sqrt(std::max(0.f, 1.f - z * z));
+        return osg::Vec3f(r * std::cos(angle), r * std::sin(angle), z);
+    }
+
+    void EffectInstance::spawn(Emitter& emitter, float unitScale)
+    {
+        const Primitive& primitive = *emitter.mPrimitive;
+        const int count = std::max(0, static_cast<int>(std::lround(primitive.mCount.pick(random()))));
+        emitter.mParticles.reserve(count);
+        for (int i = 0; i < count; ++i)
+        {
+            Particle particle;
+            particle.mDelay = primitive.mDelay.pick(random()) / 1000.f;
+            particle.mLife = std::max(0.001f, primitive.mLife.pick(random()) / 1000.f);
+
+            // Velocity components are along the effect's axes, or along the
+            // direction out of the spawn sphere and two across it.
+            osg::Vec3f axes[3] = { mAxes[0], mAxes[1], mAxes[2] };
+            if (primitive.mOrgOnSphere)
+            {
+                const osg::Vec3f out = randomDirection();
+                particle.mPosition = out * (primitive.mRadius.pick(random()) * unitScale);
+                if (primitive.mAxisFromSphere)
+                {
+                    axes[0] = out;
+                    across(out, axes[1], axes[2]);
+                }
+            }
+            const osg::Vec3f velocity = primitive.mVelocity.pick(randomVec()) * unitScale;
+            particle.mVelocity = axes[0] * velocity.x() + axes[1] * velocity.y() + axes[2] * velocity.z();
+            particle.mGravity = mAxes[0] * (primitive.mGravity.pick(random()) * unitScale);
+
+            particle.mAlpha[0] = primitive.mAlpha.mStart.pick(random());
+            particle.mAlpha[1] = primitive.mAlpha.mEnd.pick(random());
+            particle.mSize[0] = primitive.mSize.mStart.pick(random()) * unitScale;
+            particle.mSize[1] = primitive.mSize.mEnd.pick(random()) * unitScale;
+            particle.mLength[0] = primitive.mLength.mStart.pick(random()) * unitScale;
+            particle.mLength[1] = primitive.mLength.mEnd.pick(random()) * unitScale;
+            for (int end = 0; end < 2; ++end)
+            {
+                const VecRange& range = end == 0 ? primitive.mRgb.mStart : primitive.mRgb.mEnd;
+                if (primitive.mRgbComponentInterpolation)
+                    particle.mRgb[end] = range.pick(randomVec());
+                else
+                {
+                    const float u = random();
+                    particle.mRgb[end] = range.pick(osg::Vec3f(u, u, u));
+                }
+            }
+            particle.mIntensity = primitive.mIntensity.pick(random());
+            emitter.mParticles.push_back(particle);
+        }
+    }
+
+    bool EffectInstance::update(float dt)
+    {
+        for (Emitter& emitter : mEmitters)
+        {
+            for (Particle& particle : emitter.mParticles)
+            {
+                float step = dt;
+                if (particle.mDelay > 0.f)
+                {
+                    const float wait = std::min(particle.mDelay, step);
+                    particle.mDelay -= wait;
+                    step -= wait;
+                }
+                particle.mAge += step;
+                particle.mVelocity += particle.mGravity * step;
+                particle.mPosition += particle.mVelocity * step;
+            }
+            emitter.mParticles.erase(std::remove_if(emitter.mParticles.begin(), emitter.mParticles.end(),
+                                         [](const Particle& particle) { return particle.mAge >= particle.mLife; }),
+                emitter.mParticles.end());
+            rebuild(emitter);
+        }
+        return getLiveParticleCount() > 0;
+    }
+
+    std::size_t EffectInstance::getLiveParticleCount() const
+    {
+        std::size_t count = 0;
+        for (const Emitter& emitter : mEmitters)
+            count += emitter.mParticles.size();
+        return count;
+    }
+
+    void EffectInstance::rebuild(Emitter& emitter)
+    {
+        const Primitive& primitive = *emitter.mPrimitive;
+        auto* vertices = static_cast<osg::Vec3Array*>(emitter.mGeometry->getVertexArray());
+        auto* texCoords = static_cast<osg::Vec2Array*>(emitter.mGeometry->getTexCoordArray(0));
+        auto* colors = static_cast<osg::Vec4Array*>(emitter.mGeometry->getColorArray());
+        vertices->clear();
+        texCoords->clear();
+        colors->clear();
+
+        for (const Particle& particle : emitter.mParticles)
+        {
+            if (particle.mDelay > 0.f)
+                continue;
+            const float age = particle.mAge / particle.mLife;
+            const auto factor = [age](const auto& curve) {
+                return interpolationFactor(curve.mInterpolation, curve.mParm, age);
+            };
+            const float alpha = std::clamp(lerp(particle.mAlpha, factor(primitive.mAlpha)), 0.f, 1.f);
+            const float size = std::max(0.f, lerp(particle.mSize, factor(primitive.mSize)));
+            const float rgbFactor = factor(primitive.mRgb);
+            const osg::Vec3f rgb = particle.mRgb[0] + (particle.mRgb[1] - particle.mRgb[0]) * rgbFactor;
+            const float brightness = alpha * particle.mIntensity;
+            const osg::Vec4f color(rgb.x() * brightness, rgb.y() * brightness, rgb.z() * brightness, 1.f);
+            if (brightness <= 0.f || size <= 0.f)
+                continue;
+
+            const float half = size * 0.5f;
+            if (primitive.mType == PrimitiveType::Particle)
+            {
+                // Three crossed sprites read as a round flare from any side.
+                addQuad(*vertices, *texCoords, *colors, particle.mPosition, mAxes[1] * half, mAxes[2] * half, color);
+                addQuad(*vertices, *texCoords, *colors, particle.mPosition, mAxes[0] * half, mAxes[1] * half, color);
+                addQuad(*vertices, *texCoords, *colors, particle.mPosition, mAxes[0] * half, mAxes[2] * half, color);
+                continue;
+            }
+
+            // Tail: the head at the particle, stretched back along its velocity.
+            osg::Vec3f direction = particle.mVelocity;
+            if (direction.normalize() <= 0.f)
+                direction = mAxes[0];
+            const float length = std::max(size, lerp(particle.mLength, factor(primitive.mLength)));
+            osg::Vec3f first;
+            osg::Vec3f second;
+            across(direction, first, second);
+            const osg::Vec3f centre = particle.mPosition - direction * (length * 0.5f);
+            addQuad(*vertices, *texCoords, *colors, centre, first * half, direction * (length * 0.5f), color);
+            addQuad(*vertices, *texCoords, *colors, centre, second * half, direction * (length * 0.5f), color);
+        }
+
+        static_cast<osg::DrawArrays*>(emitter.mGeometry->getPrimitiveSet(0))->setCount(
+            static_cast<GLsizei>(vertices->size()));
+        vertices->dirty();
+        texCoords->dirty();
+        colors->dirty();
+        emitter.mGeometry->dirtyBound();
+    }
+
+    std::string pickSound(const EffectFile& file, float u)
+    {
+        for (const Primitive& primitive : file.mPrimitives)
+        {
+            if (primitive.mType != PrimitiveType::Sound || primitive.mSounds.empty())
+                continue;
+            const std::size_t pick = std::min(primitive.mSounds.size() - 1,
+                static_cast<std::size_t>(std::clamp(u, 0.f, 1.f) * static_cast<float>(primitive.mSounds.size())));
+            return primitive.mSounds[pick];
+        }
+        return {};
+    }
+
+    EffectFile builtinClashEffect()
+    {
+        EffectFile file;
+
+        Primitive flare;
+        flare.mType = PrimitiveType::Particle;
+        flare.mTypeName = "Particle";
+        flare.mLife = { 140.f, 160.f };
+        flare.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::Linear };
+        flare.mSize = { { 22.f, 28.f }, { 4.f, 4.f }, Interpolation::Linear };
+        flare.mRgb.mStart = flare.mRgb.mEnd = { osg::Vec3f(1.f, 0.95f, 0.8f), osg::Vec3f(1.f, 0.95f, 0.8f) };
+        file.mPrimitives.push_back(flare);
+
+        Primitive sparks;
+        sparks.mType = PrimitiveType::Tail;
+        sparks.mTypeName = "Tail";
+        sparks.mOrgOnSphere = true;
+        sparks.mAxisFromSphere = true;
+        sparks.mCount = { 14.f, 20.f };
+        sparks.mLife = { 200.f, 400.f };
+        sparks.mRadius = { 2.f, 2.f };
+        sparks.mVelocity = { osg::Vec3f(150.f, 0.f, 0.f), osg::Vec3f(250.f, 0.f, 0.f) };
+        sparks.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::NonLinear, 50.f };
+        sparks.mSize = { { 0.6f, 0.9f }, { 0.6f, 0.9f } };
+        sparks.mLength = { { 4.f, 4.f }, { 14.f, 24.f }, Interpolation::Linear };
+        sparks.mRgb.mStart = sparks.mRgb.mEnd = { osg::Vec3f(1.f, 0.85f, 0.55f), osg::Vec3f(1.f, 0.85f, 0.55f) };
+        file.mPrimitives.push_back(sparks);
+        return file;
+    }
+}

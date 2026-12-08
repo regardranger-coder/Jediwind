@@ -11,6 +11,7 @@
 #include <components/jediwind/ghoul2/glmfile.hpp>
 #include <components/jediwind/ghoul2/glmheader.hpp>
 #include <components/jediwind/ghoul2/playback.hpp>
+#include <components/jediwind/effects/effectloader.hpp>
 #include <components/jediwind/installation.hpp>
 #include <components/jediwind/saber/saberdefinition.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
@@ -421,5 +422,40 @@ namespace
             ++hilts;
         }
         EXPECT_GE(hilts, 15u);
+    }
+
+    TEST_F(JediwindRetail, saberClashEffectLoadsAndEveryEffectFileParses)
+    {
+        using namespace Jediwind::Effects;
+        const std::optional<EffectFile> clash = loadEffectFile(*sVfs, sSaberClashEffect);
+        ASSERT_TRUE(clash.has_value());
+        std::size_t drawn = 0;
+        for (const Primitive& primitive : clash->mPrimitives)
+        {
+            if (primitive.mType != PrimitiveType::Particle && primitive.mType != PrimitiveType::Tail)
+                continue;
+            ++drawn;
+            for (const std::string& shader : primitive.mShaders)
+                EXPECT_FALSE(Jediwind::Saber::findJediAcademyFile(*sVfs, shader, { ".jpg", ".tga", ".png" }).empty())
+                    << shader;
+        }
+        EXPECT_GE(drawn, 2u);
+        const std::string sound = pickSound(*clash, 0.f);
+        ASSERT_FALSE(sound.empty());
+        EXPECT_FALSE(findEffectSound(*sVfs, sound).empty()) << sound;
+
+        // The reader never gives up on a file: every retail effect yields its blocks.
+        std::size_t files = 0;
+        std::size_t primitives = 0;
+        for (const auto& path : sVfs->getRecursiveDirectoryIterator("jediacademy/effects/"))
+        {
+            if (!path.value().ends_with(".efx"))
+                continue;
+            const std::vector<char> bytes = readFile(*sVfs, path.value());
+            primitives += parseEffectFile(std::string_view(bytes.data(), bytes.size())).mPrimitives.size();
+            ++files;
+        }
+        EXPECT_GE(files, 100u);
+        EXPECT_GE(primitives, files);
     }
 }
