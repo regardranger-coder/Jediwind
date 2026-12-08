@@ -9,6 +9,7 @@
 #include <components/esm3/loadweap.hpp>
 #include <components/jediwind/combat/acrobatics.hpp>
 #include <components/jediwind/combat/saberchain.hpp>
+#include <components/jediwind/combat/skills.hpp>
 #include <components/jediwind/combat/specialmove.hpp>
 
 #include "../mwworld/ptr.hpp"
@@ -318,6 +319,10 @@ namespace MWMechanics
         bool startJediwindSpecial(bool inAir = false);
         /// The kick's foot lands: the actor in reach in the kick's direction takes it.
         void landJediwindKick();
+        /// The player's Jedi Academy move trains its Morrowind skill.
+        void trainJediwindMove(Jediwind::Combat::TrainedMove move);
+        /// Playback speed of the saber's swings for the held weapon, its skill and fatigue.
+        float getJediwindSwingSpeed() const;
         /// Jumps, flips and landings for a saber wielder; true while they own the animation.
         bool updateJediwindJump(Jediwind::Combat::SaberStyle style, bool standing);
         /// A blade swing ended without touching anyone: Morrowind's miss.

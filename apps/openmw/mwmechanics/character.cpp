@@ -3177,7 +3177,13 @@ namespace MWMechanics
             return; // keep holding the current pose
         // One-shots (starts, swings, transitions, returns) hold their last
         // frame so the saber never fades to native between steps.
-        if (!mAnimation->playJediAcademy(step.mSequence, 1.f, step.mLoop, !step.mLoop))
+        // Swings, starts, transitions and returns play at the fighter's swing
+        // speed; looping stances at their own pace.
+        const float speed = step.mLoop ? 1.f : getJediwindSwingSpeed();
+        if (speed != 1.f)
+            Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " plays "
+                                << step.mSequence << " at speed " << speed;
+        if (!mAnimation->playJediAcademy(step.mSequence, speed, step.mLoop, !step.mLoop))
         {
             mJediwindUnsupported = true;
             mJediwindSequence.clear();
@@ -3517,8 +3523,11 @@ namespace MWMechanics
                 play(mJediwindJump.mStart, false);
                 mJediwindJumpPhase = JediwindJumpPhase::TakeOff;
                 if (flip)
+                {
                     Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " flips "
                                         << mJediwindJump.mStart;
+                    trainJediwindMove(jumpAerial(direction, acrobatics) ? TrainedMove::Aerial : TrainedMove::Flip);
+                }
                 return true;
             }
             if (mUpperBodyState == UpperBodyState::AttackWindUp && !mJediwindSpecialAttack && startJediwindSpecial(true))
@@ -3666,6 +3675,27 @@ namespace MWMechanics
         }
         Log(Debug::Verbose) << "Jediwind: kick of " << who << " hits " << victim.getCellRef().getRefId().toDebugString()
                             << (victimStats.getKnockedDown() ? " and knocks it down" : "");
+        trainJediwindMove(TrainedMove::KickHit);
+    }
+
+    void CharacterController::trainJediwindMove(Jediwind::Combat::TrainedMove move)
+    {
+        using namespace Jediwind::Combat;
+        if (mPtr != getPlayer())
+            return;
+        const bool acrobatics = trainedSkill(move) == TrainedSkill::Acrobatics;
+        mPtr.getClass().skillUsageSucceeded(mPtr, acrobatics ? ESM::Skill::Acrobatics : ESM::Skill::HandToHand,
+            acrobatics ? ESM::Skill::Acrobatics_Jump : ESM::Skill::Weapon_SuccessfulHit, trainingFactor(move));
+    }
+
+    float CharacterController::getJediwindSwingSpeed() const
+    {
+        if (mWeapon.isEmpty() || mWeapon.getType() != ESM::Weapon::sRecordId)
+            return 1.f;
+        const MWWorld::Class& cls = mPtr.getClass();
+        return Jediwind::Combat::swingSpeed(mWeapon.get<ESM::Weapon>()->mBase->mData.mSpeed,
+            cls.getSkill(mPtr, mWeapon.getClass().getEquipmentSkill(mWeapon)),
+            cls.getCreatureStats(mPtr).getFatigueTerm());
     }
 
     bool CharacterController::updateJediwindKnockdown(float duration)
@@ -3805,6 +3835,7 @@ namespace MWMechanics
         stats.setFatigue(fatigue);
         Jediwind::Combat::countClash(); // diagnostics: JEDIWIND_SCREENSHOT_ON_CLASH shoots acrobatics too
         Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " rolls " << sequence;
+        trainJediwindMove(TrainedMove::Roll);
         return true;
     }
 
@@ -3825,9 +3856,6 @@ namespace MWMechanics
             return rayCasting->castRay(chest, chest + direction * sWallReach, { mPtr }, {}, mask).mHit;
         };
         const WallMove move = chooseWallMove(wallAt(-right), wallAt(right), wallAt(forward), mJediwindMoveInput.y());
-        Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " wall check: left "
-                            << wallAt(-right) << " right " << wallAt(right) << " ahead " << wallAt(forward) << " forward "
-                            << mJediwindMoveInput.y();
         const std::string sequence = wallMoveSequence(move);
         if (sequence.empty() || !mAnimation->playJediAcademy(sequence, 1.f, false, true))
             return false;
@@ -3842,6 +3870,7 @@ namespace MWMechanics
         Jediwind::Combat::countClash(); // diagnostics: JEDIWIND_SCREENSHOT_ON_CLASH shoots acrobatics too
         Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " wall move "
                             << sequence;
+        trainJediwindMove(TrainedMove::WallMove);
         return true;
     }
 

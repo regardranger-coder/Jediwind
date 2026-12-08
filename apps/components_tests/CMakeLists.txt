@@ -102,6 +102,7 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testsaberlock.cpp
     jediwind/testspecialmove.cpp
     jediwind/testacrobatics.cpp
+    jediwind/testskills.cpp
     jediwind/testeffectfile.cpp
     jediwind/testglmfile.cpp
     jediwind/testsaber.cpp
