@@ -90,6 +90,10 @@ namespace MWRender
         void wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon);
         void updateJediwindGrip(float duration);
         JediwindSaber mJediwindSaber;
+        // A thrown saber: a copy of the weapon in the world, the one in the hand hidden.
+        osg::ref_ptr<osg::MatrixTransform> mJediwindThrown;
+        osg::Vec3f mJediwindThrownCenter;
+        void removeJediwindThrownSaber();
 
         void updateNpcBase();
 
@@ -152,6 +156,7 @@ namespace MWRender
 
         bool getWeaponsShown() const override { return mShowWeapons; }
         std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const override;
+        void setJediwindThrownSaber(const osg::Vec3f* position, float spin) override;
         void showWeapons(bool showWeapon) override;
 
         bool updateCarriedLeftVisible(const int weaptype) const override;

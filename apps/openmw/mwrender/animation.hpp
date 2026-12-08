@@ -503,6 +503,10 @@ namespace MWRender
         /// Jediwind: the drawn weapon as a line in world space (butt to far end,
         /// lit saber blades included), or nullopt.
         virtual std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const { return std::nullopt; }
+        /// Jediwind: a thrown saber, drawn at `position` (world space, the
+        /// saber's middle) and turned `spin` radians about the vertical while
+        /// the hand is empty; nullptr puts it back in the hand.
+        virtual void setJediwindThrownSaber(const osg::Vec3f* position, float spin) {}
         virtual void showWeapons(bool showWeapon) {}
         virtual bool getCarriedLeftShown() const { return false; }
         virtual void showCarriedLeft(bool show) {}

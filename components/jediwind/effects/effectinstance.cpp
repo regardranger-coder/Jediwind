@@ -320,4 +320,67 @@ namespace Jediwind::Effects
         file.mPrimitives.push_back(sparks);
         return file;
     }
+
+    EffectFile builtinLightningEffect()
+    {
+        EffectFile file;
+        const osg::Vec3f blue(0.55f, 0.7f, 1.f);
+        const osg::Vec3f white(0.9f, 0.95f, 1.f);
+
+        Primitive flare;
+        flare.mType = PrimitiveType::Particle;
+        flare.mTypeName = "Particle";
+        flare.mLife = { 120.f, 180.f };
+        flare.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::Linear };
+        flare.mSize = { { 40.f, 55.f }, { 20.f, 26.f }, Interpolation::Linear };
+        flare.mRgb.mStart = flare.mRgb.mEnd = { white, blue };
+        file.mPrimitives.push_back(flare);
+
+        Primitive crackle;
+        crackle.mType = PrimitiveType::Tail;
+        crackle.mTypeName = "Tail";
+        crackle.mOrgOnSphere = true;
+        crackle.mAxisFromSphere = true;
+        crackle.mCount = { 14.f, 20.f };
+        crackle.mLife = { 120.f, 220.f };
+        crackle.mRadius = { 10.f, 22.f };
+        crackle.mVelocity = { osg::Vec3f(90.f, 0.f, 0.f), osg::Vec3f(180.f, 0.f, 0.f) };
+        crackle.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::Linear };
+        crackle.mSize = { { 1.5f, 2.5f }, { 0.8f, 1.2f } };
+        crackle.mLength = { { 18.f, 30.f }, { 8.f, 12.f }, Interpolation::Linear };
+        crackle.mRgb.mStart = crackle.mRgb.mEnd = { blue, white };
+        file.mPrimitives.push_back(crackle);
+        return file;
+    }
+
+    EffectFile builtinDrainEffect()
+    {
+        EffectFile file;
+        const osg::Vec3f red(0.9f, 0.15f, 0.1f);
+        const osg::Vec3f dark(0.5f, 0.05f, 0.05f);
+
+        Primitive glow;
+        glow.mType = PrimitiveType::Particle;
+        glow.mTypeName = "Particle";
+        glow.mLife = { 300.f, 400.f };
+        glow.mAlpha = { { 0.6f, 0.7f }, { 0.f, 0.f }, Interpolation::Linear };
+        glow.mSize = { { 20.f, 26.f }, { 30.f, 34.f }, Interpolation::Linear };
+        glow.mRgb.mStart = glow.mRgb.mEnd = { red, dark };
+        file.mPrimitives.push_back(glow);
+
+        Primitive motes;
+        motes.mType = PrimitiveType::Particle;
+        motes.mTypeName = "Particle";
+        motes.mOrgOnSphere = true;
+        motes.mAxisFromSphere = true;
+        motes.mCount = { 5.f, 8.f };
+        motes.mLife = { 300.f, 500.f };
+        motes.mRadius = { 10.f, 16.f };
+        motes.mVelocity = { osg::Vec3f(30.f, 0.f, 0.f), osg::Vec3f(60.f, 0.f, 0.f) };
+        motes.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::Linear };
+        motes.mSize = { { 2.f, 3.f }, { 1.f, 1.f }, Interpolation::Linear };
+        motes.mRgb.mStart = motes.mRgb.mEnd = { red, red };
+        file.mPrimitives.push_back(motes);
+        return file;
+    }
 }

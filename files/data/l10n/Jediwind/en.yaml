@@ -1,14 +1,74 @@
 forcePowers: "Jediwind: Force powers"
 
+# Power names (HUD) and level marks.
+power_push: "Push"
+power_pull: "Pull"
+power_jump: "Jump"
+power_heal: "Heal"
+power_speed: "Speed"
+power_sense: "Sense"
+power_mindtrick: "Mind Trick"
+power_protect: "Protect"
+power_absorb: "Absorb"
+power_grip: "Grip"
+power_lightning: "Lightning"
+power_drain: "Drain"
+power_rage: "Rage"
+power_saberthrow: "Saber Throw"
+level_0: "(not known)"
+level_1: "I"
+level_2: "II"
+level_3: "III"
+
+JediwindForceUse_name: "Use selected Force power"
+JediwindForceUse_description: |
+    Uses the Force power shown next to the Force bar. Press a held power's key again to let go.
+JediwindForceNext_name: "Next Force power"
+JediwindForceNext_description: |
+    Selects the next Force power you know.
+JediwindForcePrevious_name: "Previous Force power"
+JediwindForcePrevious_description: |
+    Selects the previous Force power you know.
+
 JediwindForcePush_name: "Force Push"
 JediwindForcePush_description: |
-    Throws everyone in front of you back, and may knock them down. Costs 20 Force.
+    Throws whoever is in front of you back (everyone from level II), and may knock them down. Costs 20 Force.
 JediwindForcePull_name: "Force Pull"
 JediwindForcePull_description: |
-    Drags everyone in front of you towards you, and may knock them down. Costs 20 Force.
+    Drags whoever is in front of you towards you (everyone from level II), and may knock them down. Costs 20 Force.
 JediwindForceJump_name: "Force Jump"
 JediwindForceJump_description: |
     Leaps high, the way you are moving. Costs 15 Force.
 JediwindForceHeal_name: "Force Heal"
 JediwindForceHeal_description: |
     Restores some health. Costs 35 Force.
+JediwindForceSpeed_name: "Force Speed"
+JediwindForceSpeed_description: |
+    Makes you faster for a while. Costs 25 Force.
+JediwindForceSense_name: "Force Sense"
+JediwindForceSense_description: |
+    Lets you see in the dark and sense creatures nearby for a while. Costs 10 Force.
+JediwindForceMindtrick_name: "Mind Trick"
+JediwindForceMindtrick_description: |
+    Calms whoever is in front of you for a while (everyone at level III). Needs Mysticism 25. Costs 25 Force.
+JediwindForceProtect_name: "Force Protect"
+JediwindForceProtect_description: |
+    Shields you and resists lightning for a while. Needs Mysticism 25. Costs 30 Force.
+JediwindForceAbsorb_name: "Force Absorb"
+JediwindForceAbsorb_description: |
+    Absorbs spells and other Force users' powers for a while, turning powers into Force. Needs Mysticism 25. Costs 30 Force.
+JediwindForceGrip_name: "Force Grip"
+JediwindForceGrip_description: |
+    Holds the one in front of you; from level II it also chokes. Needs Mysticism 25. Costs 10 Force and 8 a second.
+JediwindForceLightning_name: "Force Lightning"
+JediwindForceLightning_description: |
+    Strikes whoever is in front of you with lightning (everyone from level II). Needs Mysticism 25. Costs 10 Force and 12 a second.
+JediwindForceDrain_name: "Force Drain"
+JediwindForceDrain_description: |
+    Takes health from the one in front of you and gives it to you. Needs Mysticism 25. Costs 5 Force and 5 a second.
+JediwindForceRage_name: "Force Rage"
+JediwindForceRage_description: |
+    Makes you stronger, faster and surer for a while. Needs Mysticism 25. Costs 40 Force.
+JediwindForceSaberthrow_name: "Saber Throw"
+JediwindForceSaberthrow_description: |
+    Throws your saber at whoever is ahead; it comes back to your hand. Needs a drawn saber. Costs 20 Force.

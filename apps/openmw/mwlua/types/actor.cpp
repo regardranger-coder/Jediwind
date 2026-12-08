@@ -445,6 +445,13 @@ namespace MWLua
                 },
                 "useJediwindForcePowerAction");
         };
+        actor["getJediwindForcePowerLevel"] = [](const Object& object, std::string_view name) -> int {
+            const Jediwind::Combat::ForcePower power = Jediwind::Combat::forcePowerFromName(name);
+            if (power == Jediwind::Combat::ForcePower::None)
+                throw std::runtime_error("getJediwindForcePowerLevel: unknown power '" + std::string(name) + "'");
+            const MWWorld::Ptr ptr = object.ptr();
+            return Jediwind::Combat::forcePowerLevel(power, ptr.getClass().getSkill(ptr, ESM::Skill::Mysticism));
+        };
 
         actor["getEncumbrance"] = [](const Object& object) -> float {
             const MWWorld::Ptr ptr = object.ptr();

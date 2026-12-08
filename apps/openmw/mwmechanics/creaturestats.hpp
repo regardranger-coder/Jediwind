@@ -47,6 +47,9 @@ namespace MWMechanics
         float mShoveX = 0.f;
         float mShoveY = 0.f;
         float mShoveTime = 0.f;
+        // Held by a Force grip for mGripTime more seconds (the gripper keeps it topped up).
+        float mGripTime = 0.f;
+        bool mResistPush = false; ///< hold against a push or pull: play Jedi Academy's resist gesture
     };
     struct CorprusStats
     {

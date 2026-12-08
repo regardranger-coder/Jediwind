@@ -94,6 +94,14 @@ namespace Jediwind::Effects
     /// The clash effect drawn when no effect file is found: a short white
     /// flare and a burst of spark streaks, with generated textures.
     EffectFile builtinClashEffect();
+
+    /// Where Force lightning strikes: a blue-white flare and crackling
+    /// streaks. Jediwind's own (Jedi Academy draws its bolts with an
+    /// `Electricity` primitive, which Jediwind does not draw yet).
+    EffectFile builtinLightningEffect();
+
+    /// A Force drain or grip on its victim: a slow red glow and motes.
+    EffectFile builtinDrainEffect();
 }
 
 #endif

@@ -311,14 +311,55 @@ namespace MWMechanics
         bool mJediwindForceReleased{ false }; ///< the power has taken effect
         Jediwind::Combat::WallVelocity mJediwindForceJumpVelocity; ///< a Force jump's flight
         float mJediwindAiForceTime{ 0.f }; ///< since an NPC last considered a power
+        int mJediwindForceLevel{ 0 }; ///< level of the power in progress
+        bool mJediwindForceNoSaber{ false }; ///< the gesture is made with nothing drawn (stopped at its end)
+        // A held power (grip, lightning, drain).
+        enum class JediwindChannelPhase
+        {
+            Start,
+            Hold,
+            Release,
+        };
+        JediwindChannelPhase mJediwindChannelPhase{ JediwindChannelPhase::Start };
+        float mJediwindChannelTime{ 0.f }; ///< held so far
+        float mJediwindChannelTick{ 0.f }; ///< since the last stagger, sound and effect on the victims
+        bool mJediwindChannelLetGo{ false }; ///< the key was pressed again
+        MWWorld::Ptr mJediwindForceTarget; ///< a grip's or drain's victim
+        // A thrown saber.
+        struct JediwindThrownSaber
+        {
+            bool mActive = false;
+            bool mReturning = false;
+            osg::Vec3f mPosition;
+            osg::Vec3f mDirection;
+            float mTravelled = 0.f;
+            float mRange = 0.f;
+            float mTime = 0.f;
+            float mSpin = 0.f;
+            float mDamage = 0.f;
+            std::vector<MWWorld::Ptr> mHit; ///< hit on this way out or back
+        };
+        JediwindThrownSaber mJediwindThrow;
+        bool mJediwindGripped{ false }; ///< held by someone's grip
+        bool mJediwindResisting{ false }; ///< playing the resist gesture
         /// Refills the Force pool, starts asked-for or AI powers and plays the
         /// one in progress; true while a power owns the animation.
         bool updateJediwindForce(float duration, Jediwind::Combat::SaberStyle style, bool standing);
         /// Starts a power if the actor can and has the Force for it.
-        bool startJediwindForcePower(Jediwind::Combat::ForcePower power, bool standing);
+        bool startJediwindForcePower(Jediwind::Combat::ForcePower power, Jediwind::Combat::SaberStyle style, bool standing);
         /// The gesture reaches the point where the power acts.
         void releaseJediwindForcePower(Jediwind::Combat::ForcePower power);
+        /// A held power, each frame: Force, damage, effects; false once over.
+        bool updateJediwindChannel(float duration, bool interrupted);
+        /// The thrown saber, each frame; false once it is back.
+        bool updateJediwindSaberThrow(float duration, bool interrupted);
+        void endJediwindSaberThrow();
+        /// Ends a gesture: back to the saber stance, or to Morrowind's own animation.
+        void finishJediwindForceGesture(bool interrupted);
+        /// Being gripped, or resisting a push; true while it owns the animation.
+        bool updateJediwindForceVictim(float duration);
         void playJediwindForceSound(std::string_view path);
+        void playJediwindForceSoundOn(const MWWorld::Ptr& actor, std::string_view path);
         /// A saber wielder's jump (Jediwind acrobatics): take-off or flip, air hold, landing.
         enum class JediwindJumpPhase
         {

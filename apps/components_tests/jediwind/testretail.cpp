@@ -263,9 +263,18 @@ namespace
         using namespace Jediwind::Combat;
         const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
         const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
-        std::vector<std::string> names;
-        for (ForcePower power : { ForcePower::Push, ForcePower::Pull, ForcePower::Heal })
-            names.push_back(forcePowerSequence(power));
+        std::vector<std::string> names{ std::string(sSaberCatchSequence), std::string(sResistPushSequence),
+            std::string(sGrippedSequence) };
+        for (ForcePower power : allForcePowers())
+            for (int level = 1; level <= 3; ++level)
+            {
+                const std::string start = forcePowerSequence(power, Direction::Up, level);
+                if (!start.empty())
+                    names.push_back(start);
+                const ForceChannelSequences channel = forceChannelSequences(power, level);
+                if (!channel.mHold.empty())
+                    names.insert(names.end(), { channel.mStart, channel.mHold, channel.mRelease });
+            }
         for (Direction direction :
             { Direction::Up, Direction::Forward, Direction::Back, Direction::Left, Direction::Right })
         {
@@ -278,8 +287,11 @@ namespace
             ASSERT_FALSE(name.empty());
             EXPECT_NE(config.find(name), nullptr) << name;
         }
-        std::vector<std::string> sounds{ std::string(sNoForceSound) };
-        for (ForcePower power : { ForcePower::Push, ForcePower::Pull, ForcePower::Jump, ForcePower::Heal })
+        std::vector<std::string> sounds{ std::string(sNoForceSound), std::string(sDrainedSound),
+            std::string(sAbsorbHitSound), std::string(sSaberSpinSound) };
+        for (int variant = 0; variant < 3; ++variant)
+            sounds.push_back(lightningHitSound(variant));
+        for (ForcePower power : allForcePowers())
             sounds.push_back(forcePowerSound(power));
         for (const std::string& sound : sounds)
             EXPECT_FALSE(Jediwind::Saber::findJediAcademyFile(*sVfs, sound, { ".wav", ".mp3" }).empty()) << sound;

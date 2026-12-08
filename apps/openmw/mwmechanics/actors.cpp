@@ -11,6 +11,7 @@
 #include <components/misc/mathutil.hpp>
 #include <components/misc/resourcehelpers.hpp>
 #include <components/jediwind/combat/bladeclash.hpp>
+#include <components/jediwind/combat/force.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
 #include <components/misc/rng.hpp>
@@ -888,6 +889,21 @@ namespace MWMechanics
                 stat = stats.getMagicka();
                 stat.setCurrent(static_cast<float>(stat.getCurrent() + magicka * restoreHours));
                 stats.setMagicka(stat);
+            }
+        }
+
+        // Jediwind: resting or waiting refills the Force pool at its own rate
+        // for the real time the hours stand for (an hour always fills it).
+        {
+            JediwindCombatState& combat = stats.getJediwindCombat();
+            if (combat.mForce >= 0.f)
+            {
+                const float timeScale = MWBase::Environment::get().getWorld()->getTimeManager()->getGameTimeScale();
+                const float seconds = static_cast<float>(hours * 3600.0) / (timeScale > 0.f ? timeScale : 1.f);
+                const float willpower = stats.getAttribute(ESM::Attribute::Willpower).getModified();
+                combat.mForce = std::min(std::max(combat.mForceMax, combat.mForce),
+                    combat.mForce + Jediwind::Combat::forceRestoredByRest(willpower, seconds));
+                combat.mForceRegenDelay = 0.f;
             }
         }
 

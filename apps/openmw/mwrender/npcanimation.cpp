@@ -257,6 +257,7 @@ namespace MWRender
 
     NpcAnimation::~NpcAnimation()
     {
+        removeJediwindThrownSaber();
         mAmmunition.reset();
     }
 
@@ -764,6 +765,50 @@ namespace MWRender
             return std::nullopt;
         const osg::Matrix world = osg::computeLocalToWorld(paths[0]);
         return Jediwind::Combat::BladeSegment{ local->mBase * world, local->mTip * world };
+    }
+
+    void NpcAnimation::setJediwindThrownSaber(const osg::Vec3f* position, float spin)
+    {
+        if (position == nullptr)
+        {
+            removeJediwindThrownSaber();
+            return;
+        }
+        osg::ref_ptr<osg::MatrixTransform> grip;
+        if (!mJediwindThrown)
+        {
+            // The weapon (with its lit blades) is copied into the world; the
+            // node graph is copied, geometry and state are shared.
+            if (!mJediwindGrip.lock(grip) || grip->getNumChildren() == 0 || mInsert->getNumParents() == 0)
+                return;
+            osg::Node* weapon = grip->getChild(0);
+            osg::ComputeBoundsVisitor bounds;
+            weapon->accept(bounds);
+            mJediwindThrownCenter = bounds.getBoundingBox().valid() ? bounds.getBoundingBox().center() : osg::Vec3f();
+            osg::ref_ptr<osg::Node> copy = static_cast<osg::Node*>(weapon->clone(osg::CopyOp::DEEP_COPY_NODES));
+            mJediwindThrown = new osg::MatrixTransform;
+            mJediwindThrown->setName("Jediwind Thrown Saber");
+            mJediwindThrown->setDataVariance(osg::Object::DYNAMIC);
+            mJediwindThrown->addChild(copy);
+            // The actor's own node sits in the world frame (the cell's node).
+            mInsert->getParent(0)->addChild(mJediwindThrown);
+            grip->setNodeMask(0);
+        }
+        // The weapon lies along its +Y axis; spin it flat about the vertical.
+        mJediwindThrown->setMatrix(osg::Matrix::translate(-mJediwindThrownCenter)
+            * osg::Matrix::rotate(spin, osg::Vec3f(0.f, 0.f, 1.f)) * osg::Matrix::translate(*position));
+    }
+
+    void NpcAnimation::removeJediwindThrownSaber()
+    {
+        if (!mJediwindThrown)
+            return;
+        while (mJediwindThrown->getNumParents() > 0)
+            mJediwindThrown->getParent(0)->removeChild(mJediwindThrown);
+        mJediwindThrown = nullptr;
+        osg::ref_ptr<osg::MatrixTransform> grip;
+        if (mJediwindGrip.lock(grip))
+            grip->setNodeMask(~0u);
     }
 
     osg::Vec3f NpcAnimation::runAnimation(float timepassed)
