@@ -78,6 +78,16 @@ namespace MWLua
         };
         api["_isHudVisible"] = []() -> bool { return MWBase::Environment::get().getWindowManager()->isHudVisible(); };
         api["_getDefaultFontSize"] = []() -> int { return Settings::gui().mFontSize; };
+        api["setJediwindSide"] = [luaManager = context.mLuaManager](std::string_view side) {
+            if (side != "light" && side != "dark")
+                throw std::runtime_error("Jediwind side must be 'light' or 'dark'");
+            luaManager->addAction([side = std::string(side)] {
+                MWBase::Environment::get().getWindowManager()->setJediwindSide(side);
+            });
+        };
+        api["getJediwindSide"] = []() -> std::string {
+            return std::string(MWBase::Environment::get().getWindowManager()->getJediwindSide());
+        };
         api["showMessage"]
             = [luaManager = context.mLuaManager](std::string_view message, const sol::optional<sol::table>& options) {
                   MWGui::ShowInDialogueMode mode = MWGui::ShowInDialogueMode_IfPossible;

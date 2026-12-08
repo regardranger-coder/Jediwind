@@ -84,6 +84,7 @@ namespace MWGui
         FactionList mFactions; ///< Stores a list of factions and the current rank
         ESM::RefId mBirthSignId;
         int mReputation, mBounty;
+        int mForceShown = -1, mForceMaxShown = -1; ///< Jediwind: last Force shown
         std::vector<MyGUI::Widget*> mSkillWidgets; //< Skills and other information
         std::set<ESM::RefId> mExpelled;
 

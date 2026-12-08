@@ -23,13 +23,28 @@ namespace Jediwind::Ui
             return a * (1.f - t) + b * t;
         }
 
-        // The palette. Gunmetal and deep navy panels, cyan light, amber accents.
-        constexpr Rgb sPanel{ 0.028f, 0.042f, 0.068f };
-        constexpr Rgb sSteel{ 0.10f, 0.135f, 0.18f };
-        constexpr Rgb sSteelLight{ 0.21f, 0.27f, 0.34f };
-        constexpr Rgb sCyan{ 0.34f, 0.80f, 1.f };
-        constexpr Rgb sAmber{ 1.f, 0.66f, 0.22f };
-        constexpr Rgb sIce{ 0.84f, 0.95f, 1.f };
+        // The palette, by side (setThemeSide), after the user's light and dark
+        // mockups. Light: bronze frames and gold light lines around warm dark
+        // panels, blue for what is chosen. Dark: black iron and ember red.
+        struct Palette
+        {
+            Rgb panel; ///< window and box fill
+            Rgb steel; ///< frame metal
+            Rgb steelLight; ///< lit frame metal
+            Rgb line; ///< light lines along frames
+            Rgb accent; ///< ticks, cut corners, title ends, the wordmark's glow
+            Rgb select; ///< pressed and chosen buttons and tabs
+            Rgb ice; ///< bright highlights (stars, the crosshair's dot, the wordmark's core)
+        };
+        constexpr Palette sLightPalette{ { 0.050f, 0.043f, 0.036f }, { 0.30f, 0.20f, 0.09f }, { 0.60f, 0.44f, 0.21f },
+            { 0.95f, 0.78f, 0.45f }, { 1.f, 0.90f, 0.62f }, { 0.20f, 0.40f, 0.86f }, { 1.f, 0.95f, 0.84f } };
+        constexpr Palette sDarkPalette{ { 0.055f, 0.030f, 0.030f }, { 0.13f, 0.11f, 0.11f }, { 0.34f, 0.30f, 0.30f },
+            { 1.f, 0.22f, 0.14f }, { 1.f, 0.48f, 0.26f }, { 0.62f, 0.08f, 0.06f }, { 1.f, 0.87f, 0.83f } };
+        bool sDarkSide = false;
+        const Palette& P()
+        {
+            return sDarkSide ? sDarkPalette : sLightPalette;
+        }
 
         float smoothstep(float edge0, float edge1, float x)
         {
@@ -174,30 +189,30 @@ namespace Jediwind::Ui
             switch (kind)
             {
                 case ThemeKind::ThinBorder:
-                    return { mix(sSteel, sCyan, line * 0.9f), 0.9f };
+                    return { mix(P().steel, P().line, line * 0.9f), 0.9f };
                 case ThemeKind::ButtonFrame:
-                    return { mix(sPanel, sCyan, line * 0.7f), 0.75f + 0.2f * line };
+                    return { mix(P().panel, P().line, line * 0.7f), 0.75f + 0.2f * line };
                 case ThemeKind::ThickBorder:
                 {
-                    Rgb colour = c > 0.7f ? sSteelLight : mix(sPanel, sSteel, c);
-                    colour = mix(colour, sCyan, line);
+                    Rgb colour = c > 0.7f ? P().steelLight : mix(P().panel, P().steel, c);
+                    colour = mix(colour, P().line, line);
                     // Amber ticks on the centre line, a whole number of them per tile.
                     if (length >= 24 && c < 0.4f)
                     {
                         const float period = static_cast<float>(length) / std::round(static_cast<float>(length) / 32.f);
                         if (std::fmod(along, period) < 3.f)
-                            colour = mix(colour, sAmber, 0.85f);
+                            colour = mix(colour, P().accent, 0.85f);
                     }
                     return { colour, 0.96f };
                 }
                 case ThemeKind::HeadBlock:
                     if (part == ThemePart::Left || part == ThemePart::Right)
-                        return { mix(sPanel, sAmber, std::exp(-std::pow(c * 1.4f, 2.f))), 0.92f };
-                    return { mix(sPanel, sCyan, line * 0.85f), 0.9f };
+                        return { mix(P().panel, P().accent, std::exp(-std::pow(c * 1.4f, 2.f))), 0.92f };
+                    return { mix(P().panel, P().line, line * 0.85f), 0.9f };
                 case ThemeKind::ButtonUp:
-                    return { mix(sSteel, sCyan, line * 0.55f), 0.9f };
+                    return { mix(P().steel, P().line, line * 0.55f), 0.9f };
                 case ThemeKind::ButtonDown:
-                    return { mix(sSteel, sAmber, line * 0.8f), 0.95f };
+                    return { mix(P().select, P().line, line * 0.8f), 0.95f };
                 default:
                     return {};
             }
@@ -210,9 +225,9 @@ namespace Jediwind::Ui
                 case ThemeKind::ThickBorder:
                 case ThemeKind::HeadBlock:
                 case ThemeKind::ButtonDown:
-                    return sAmber;
+                    return P().accent;
                 default:
-                    return sCyan;
+                    return P().line;
             }
         }
 
@@ -246,19 +261,19 @@ namespace Jediwind::Ui
                         case ThemePart::Middle:
                         case ThemePart::Whole:
                         {
-                            Rgb colour = sPanel;
+                            Rgb colour = P().panel;
                             float alpha = 0.88f;
                             if (kind == ThemeKind::HeadBlock)
                             {
                                 // A title strip: lighter at the top, faint scan lines.
-                                colour = mix(sSteel, sPanel, v) * ((y % 2 == 0) ? 1.f : 0.88f);
+                                colour = mix(P().steel, P().panel, v) * ((y % 2 == 0) ? 1.f : 0.88f);
                                 alpha = 0.92f;
                             }
                             else if (kind == ThemeKind::ButtonUp)
-                                colour = mix(sSteelLight, sSteel, v);
+                                colour = mix(P().steelLight, P().steel, v);
                             else if (kind == ThemeKind::ButtonDown)
                             {
-                                colour = mix(mix(sSteel, sCyan, 0.35f), sSteel, v);
+                                colour = mix(P().select, P().select * 0.55f, v);
                                 alpha = 0.95f;
                             }
                             canvas.over(x, y, colour, alpha);
@@ -341,8 +356,8 @@ namespace Jediwind::Ui
             const int h = canvas.height();
             for (int y = 0; y < h; ++y)
                 for (int x = 0; x < w; ++x)
-                    canvas.over(x, y, sPanel, 0.92f);
-            drawBoxOutline(canvas, sCyan, 0.6f);
+                    canvas.over(x, y, P().panel, 0.92f);
+            drawBoxOutline(canvas, P().line, 0.6f);
             // A chevron pointing up, turned for the other directions.
             float pts[3][2] = { { 0.28f, 0.62f }, { 0.5f, 0.38f }, { 0.72f, 0.62f } };
             for (auto& p : pts)
@@ -362,8 +377,8 @@ namespace Jediwind::Ui
                 p[1] = py * static_cast<float>(h);
             }
             const float width = std::max(1.2f, 0.1f * static_cast<float>(std::min(w, h)));
-            drawLine(canvas, pts[0][0], pts[0][1], pts[1][0], pts[1][1], width, sCyan, 1.f);
-            drawLine(canvas, pts[1][0], pts[1][1], pts[2][0], pts[2][1], width, sCyan, 1.f);
+            drawLine(canvas, pts[0][0], pts[0][1], pts[1][0], pts[1][1], width, P().line, 1.f);
+            drawLine(canvas, pts[1][0], pts[1][1], pts[2][0], pts[2][1], width, P().line, 1.f);
         }
 
         void drawThumb(Canvas& canvas, bool vertical)
@@ -375,9 +390,9 @@ namespace Jediwind::Ui
                 {
                     const float t = vertical ? (static_cast<float>(x) + 0.5f) / static_cast<float>(w)
                                              : (static_cast<float>(y) + 0.5f) / static_cast<float>(h);
-                    canvas.over(x, y, mix(sSteelLight, sSteel, t), 0.95f);
+                    canvas.over(x, y, mix(P().steelLight, P().steel, t), 0.95f);
                 }
-            drawBoxOutline(canvas, sCyan, 0.85f);
+            drawBoxOutline(canvas, P().line, 0.85f);
         }
 
         void drawCrosshair(Canvas& canvas)
@@ -390,11 +405,11 @@ namespace Jediwind::Ui
             const float r1 = 0.2f * size;
             const float r2 = 0.42f * size;
             const float width = std::max(1.f, 0.05f * size);
-            drawLine(canvas, cx - r2, cy, cx - r1, cy, width, sCyan, 0.95f);
-            drawLine(canvas, cx + r1, cy, cx + r2, cy, width, sCyan, 0.95f);
-            drawLine(canvas, cx, cy - r2, cx, cy - r1, width, sCyan, 0.95f);
-            drawLine(canvas, cx, cy + r1, cx, cy + r2, width, sCyan, 0.95f);
-            drawLine(canvas, cx, cy, cx, cy, width * 1.2f, sIce, 1.f);
+            drawLine(canvas, cx - r2, cy, cx - r1, cy, width, P().line, 0.95f);
+            drawLine(canvas, cx + r1, cy, cx + r2, cy, width, P().line, 0.95f);
+            drawLine(canvas, cx, cy - r2, cx, cy - r1, width, P().line, 0.95f);
+            drawLine(canvas, cx, cy + r1, cx, cy + r2, width, P().line, 0.95f);
+            drawLine(canvas, cx, cy, cx, cy, width * 1.2f, P().ice, 1.f);
         }
 
         void drawMenuPlate(Canvas& canvas, ThemePart state)
@@ -407,16 +422,16 @@ namespace Jediwind::Ui
             const float left = w * 0.03f;
             const float right = w * 0.97f;
             const float chamfer = (bottom - top) * 0.45f;
-            Rgb fill = sPanel;
+            Rgb fill = P().panel;
             float fillAlpha = 0.6f;
             if (state == ThemePart::Over)
             {
-                fill = mix(sPanel, sCyan, 0.2f);
+                fill = mix(P().panel, P().line, 0.2f);
                 fillAlpha = 0.78f;
             }
             else if (state == ThemePart::Pressed)
             {
-                fill = mix(sPanel, sCyan, 0.38f);
+                fill = mix(P().panel, P().line, 0.38f);
                 fillAlpha = 0.88f;
             }
             for (int y = 0; y < canvas.height(); ++y)
@@ -433,14 +448,14 @@ namespace Jediwind::Ui
                     canvas.over(x, y, fill, fillAlpha);
                     // Light lines along the top and bottom, fading to the ends.
                     if (py - top < 1.5f || bottom - py < 1.5f)
-                        canvas.over(x, y, sCyan, 0.9f * (1.f - std::pow(std::abs(u * 2.f - 1.f), 3.f)));
+                        canvas.over(x, y, P().line, 0.9f * (1.f - std::pow(std::abs(u * 2.f - 1.f), 3.f)));
                     if (state == ThemePart::Over || state == ThemePart::Pressed)
                     {
                         // Amber end caps.
                         const float fromLeft = (px - left) + (py - top) - chamfer;
                         const float fromRight = (right - px) + (bottom - py) - chamfer;
                         if (fromLeft < 3.f || fromRight < 3.f)
-                            canvas.over(x, y, sAmber, 0.95f);
+                            canvas.over(x, y, P().accent, 0.95f);
                     }
                 }
         }
@@ -505,20 +520,20 @@ namespace Jediwind::Ui
                     float d = reach;
                     for (const Stroke& s : strokes)
                         d = std::min(d, segmentDistance(px, py, s.ax, s.ay, s.bx, s.by));
-                    canvas.add(x, y, sCyan, 0.32f * std::exp(-std::pow(d / glow, 2.f)));
+                    canvas.add(x, y, P().line, 0.32f * std::exp(-std::pow(d / glow, 2.f)));
                 }
             for (const Stroke& s : strokes)
-                drawLine(canvas, s.ax, s.ay, s.bx, s.by, width, sIce, 1.f);
+                drawLine(canvas, s.ax, s.ay, s.bx, s.by, width, P().ice, 1.f);
             // An underline that fades to the sides, with an amber mark in its middle.
             const float lineY = originY + 6.f * scale + 2.2f * scale;
             const float half = textWidth * 0.62f;
             for (int x = static_cast<int>(centreX - half); x <= static_cast<int>(centreX + half); ++x)
             {
                 const float u = std::abs((static_cast<float>(x) - centreX) / half);
-                canvas.over(x, static_cast<int>(lineY), sCyan, 0.85f * (1.f - u * u));
+                canvas.over(x, static_cast<int>(lineY), P().line, 0.85f * (1.f - u * u));
             }
             drawLine(canvas, centreX - 2.f * scale, lineY + 0.5f, centreX + 2.f * scale, lineY + 0.5f,
-                std::max(2.f, 0.35f * scale), sAmber, 1.f, 0.8f * scale);
+                std::max(2.f, 0.35f * scale), P().accent, 1.f, 0.8f * scale);
         }
 
         void drawBackdrop(Canvas& canvas, bool title, unsigned seed)
@@ -556,10 +571,10 @@ namespace Jediwind::Ui
                     }
                     const float rim = std::exp(-std::pow((distance - planetR) / (fh * 0.012f), 2.f));
                     const float rimSide = std::clamp(0.35f + (-dx - dy * 1.6f) / (planetR * 1.6f), 0.f, 1.f);
-                    colour = colour + sCyan * (rim * rimSide * 0.9f);
+                    colour = colour + P().line * (rim * rimSide * 0.9f);
                     if (distance > planetR)
                         colour = colour
-                            + sCyan * (0.18f * rimSide * std::exp(-(distance - planetR) / (fh * 0.06f)));
+                            + P().line * (0.18f * rimSide * std::exp(-(distance - planetR) / (fh * 0.06f)));
 
                     // Vignette.
                     const float ex = (static_cast<float>(x) / fw) * 2.f - 1.f;
@@ -579,7 +594,7 @@ namespace Jediwind::Ui
                 if (pdx * pdx + pdy * pdy < planetR * planetR)
                     continue;
                 const float brightness = std::pow(hashUnit(static_cast<std::uint32_t>(i), 37u, seed), 3.f);
-                const Rgb starColour = mix(sIce, { 1.f, 0.85f, 0.7f }, hashUnit(static_cast<std::uint32_t>(i), 41u, seed) * 0.5f);
+                const Rgb starColour = mix(P().ice, { 1.f, 0.85f, 0.7f }, hashUnit(static_cast<std::uint32_t>(i), 41u, seed) * 0.5f);
                 const float radius = 0.6f + 1.2f * brightness;
                 const int r = static_cast<int>(std::ceil(radius * 2.f));
                 for (int oy = -r; oy <= r; ++oy)
@@ -951,6 +966,11 @@ namespace Jediwind::Ui
                 result.mKind = ThemeKind::HudFrame;
             else if (stem == "emblem_light" || stem == "emblem_dark")
                 result.mKind = ThemeKind::HudEmblem;
+            else if (stem == "emblem_window" || stem == "emblem_watermark")
+            {
+                result.mKind = ThemeKind::HudEmblem;
+                result.mSideEmblem = stem == "emblem_window" ? 1 : 2;
+            }
             else if (stem == "hud_bar")
                 result.mKind = ThemeKind::HudBar;
             else if (stem.starts_with("glyph_"))
@@ -1054,6 +1074,38 @@ namespace Jediwind::Ui
         return result;
     }
 
+    void setThemeSide(bool dark)
+    {
+        sDarkSide = dark;
+    }
+
+    bool themeSideDark()
+    {
+        return sDarkSide;
+    }
+
+    bool dependsOnSide(const ThemeTexture& texture)
+    {
+        switch (texture.mKind)
+        {
+            case ThemeKind::ThinBorder:
+            case ThemeKind::ThickBorder:
+            case ThemeKind::HeadBlock:
+            case ThemeKind::ButtonFrame:
+            case ThemeKind::ButtonUp:
+            case ThemeKind::ButtonDown:
+            case ThemeKind::ScrollArrow:
+            case ThemeKind::ScrollThumb:
+            case ThemeKind::Crosshair:
+            case ThemeKind::MenuPlate:
+                return true;
+            case ThemeKind::HudEmblem:
+                return texture.mSideEmblem != 0;
+            default:
+                return false;
+        }
+    }
+
     bool isHudTexture(const ThemeTexture& texture)
     {
         switch (texture.mKind)
@@ -1127,7 +1179,23 @@ namespace Jediwind::Ui
                 drawHudFrame(canvas, texture.mDark);
                 break;
             case ThemeKind::HudEmblem:
-                drawHudEmblem(canvas, texture.mDark);
+                drawHudEmblem(canvas, texture.mSideEmblem != 0 ? sDarkSide : texture.mDark);
+                if (texture.mSideEmblem != 0)
+                {
+                    // In the side's colours: the accent for titles, a faint line colour for watermarks.
+                    ThemeImage image = canvas.image();
+                    const Rgb colour = texture.mSideEmblem == 1 ? P().accent : P().line;
+                    const float alpha = texture.mSideEmblem == 1 ? 1.f : 0.10f;
+                    for (std::size_t i = 0; i + 3 < image.mPixels.size(); i += 4)
+                    {
+                        const float light = image.mPixels[i] / 255.f;
+                        image.mPixels[i] = static_cast<std::uint8_t>(std::lround(255.f * std::min(1.f, colour.r * light)));
+                        image.mPixels[i + 1] = static_cast<std::uint8_t>(std::lround(255.f * std::min(1.f, colour.g * light)));
+                        image.mPixels[i + 2] = static_cast<std::uint8_t>(std::lround(255.f * std::min(1.f, colour.b * light)));
+                        image.mPixels[i + 3] = static_cast<std::uint8_t>(std::lround(image.mPixels[i + 3] * alpha));
+                    }
+                    return image;
+                }
                 break;
             case ThemeKind::HudGlyph:
                 drawHudGlyph(canvas, texture.mGlyph);
@@ -1144,45 +1212,45 @@ namespace Jediwind::Ui
     const std::vector<std::pair<std::string_view, std::string_view>>& themeFontColours()
     {
         static const std::vector<std::pair<std::string_view, std::string_view>> colours = {
-            { "FontColor_color_normal", "196,212,228" },
-            { "FontColor_color_normal_over", "255,214,140" },
+            { "FontColor_color_normal", "224,210,178" },
+            { "FontColor_color_normal_over", "255,226,150" },
             { "FontColor_color_normal_pressed", "255,255,255" },
-            { "FontColor_color_active", "255,176,64" },
-            { "FontColor_color_active_over", "255,214,140" },
+            { "FontColor_color_active", "244,196,96" },
+            { "FontColor_color_active_over", "255,226,150" },
             { "FontColor_color_active_pressed", "255,255,255" },
-            { "FontColor_color_disabled", "104,116,132" },
-            { "FontColor_color_disabled_over", "140,152,168" },
-            { "FontColor_color_disabled_pressed", "160,172,188" },
-            { "FontColor_color_link", "96,200,255" },
-            { "FontColor_color_link_over", "170,230,255" },
+            { "FontColor_color_disabled", "120,108,92" },
+            { "FontColor_color_disabled_over", "150,138,120" },
+            { "FontColor_color_disabled_pressed", "170,158,140" },
+            { "FontColor_color_link", "130,180,255" },
+            { "FontColor_color_link_over", "190,215,255" },
             { "FontColor_color_link_pressed", "255,255,255" },
-            { "FontColor_color_answer", "255,190,96" },
-            { "FontColor_color_answer_over", "255,224,160" },
+            { "FontColor_color_answer", "244,190,110" },
+            { "FontColor_color_answer_over", "255,226,170" },
             { "FontColor_color_answer_pressed", "255,255,255" },
-            { "FontColor_color_header", "255,184,72" },
-            { "FontColor_color_notify", "220,236,250" },
-            { "FontColor_color_big_normal", "196,212,228" },
-            { "FontColor_color_big_normal_over", "255,214,140" },
+            { "FontColor_color_header", "240,196,110" },
+            { "FontColor_color_notify", "236,228,210" },
+            { "FontColor_color_big_normal", "224,210,178" },
+            { "FontColor_color_big_normal_over", "255,226,150" },
             { "FontColor_color_big_normal_pressed", "255,255,255" },
-            { "FontColor_color_big_link", "96,200,255" },
-            { "FontColor_color_big_link_over", "170,230,255" },
+            { "FontColor_color_big_link", "130,180,255" },
+            { "FontColor_color_big_link_over", "190,215,255" },
             { "FontColor_color_big_link_pressed", "255,255,255" },
-            { "FontColor_color_big_answer", "255,190,96" },
-            { "FontColor_color_big_answer_over", "255,224,160" },
+            { "FontColor_color_big_answer", "244,190,110" },
+            { "FontColor_color_big_answer_over", "255,226,170" },
             { "FontColor_color_big_answer_pressed", "255,255,255" },
-            { "FontColor_color_big_header", "255,184,72" },
-            { "FontColor_color_big_notify", "220,236,250" },
-            { "FontColor_color_background", "6,12,22" },
-            { "FontColor_color_focus", "90,200,255" },
+            { "FontColor_color_big_header", "240,196,110" },
+            { "FontColor_color_big_notify", "236,228,210" },
+            { "FontColor_color_background", "12,10,9" },
+            { "FontColor_color_focus", "240,200,120" },
             { "FontColor_color_health", "226,64,72" },
             { "FontColor_color_magic", "64,142,255" },
             { "FontColor_color_fatigue", "72,214,150" },
-            { "FontColor_color_misc", "0,204,255" },
-            { "FontColor_color_weapon_fill", "255,176,64" },
-            { "FontColor_color_magic_fill", "90,200,255" },
+            { "FontColor_color_misc", "240,200,120" },
+            { "FontColor_color_weapon_fill", "244,196,96" },
+            { "FontColor_color_magic_fill", "130,180,255" },
             { "FontColor_color_positive", "110,226,150" },
             { "FontColor_color_negative", "236,88,88" },
-            { "FontColor_color_count", "230,236,244" },
+            { "FontColor_color_count", "236,228,210" },
         };
         return colours;
     }

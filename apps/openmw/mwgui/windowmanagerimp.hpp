@@ -162,6 +162,9 @@ namespace MWGui
 
         bool isGuiMode() const override;
 
+        void setJediwindSide(std::string_view side) override;
+        std::string_view getJediwindSide() const override;
+
         bool isConsoleMode() const override;
         bool isPostProcessorHudVisible() const override;
         bool isSettingsWindowVisible() const override;

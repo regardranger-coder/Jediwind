@@ -27,6 +27,10 @@ namespace Settings
         /// hides its health, magicka and fatigue bars and weapon and spell boxes and
         /// moves the minimap to the top right. Takes effect on the next start.
         SettingValue<bool> mJediwindHud{ mIndex, "Jediwind", "jediwind hud" };
+        /// The side the interface theme and HUD are drawn in: light (bronze and gold)
+        /// or dark (black iron and ember red). Changed live from the Jediwind settings page.
+        SettingValue<std::string> mInterfaceSide{ mIndex, "Jediwind", "interface side",
+            makeEnumSanitizerString({ "light", "dark" }) };
     };
 }
 

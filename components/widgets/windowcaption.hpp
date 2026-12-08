@@ -24,6 +24,7 @@ namespace Gui
         MyGUI::Widget* mLeft;
         MyGUI::Widget* mRight;
         MyGUI::Widget* mClient;
+        MyGUI::Widget* mEmblem = nullptr; ///< Jediwind: optional, just before the title
 
         void align();
     };

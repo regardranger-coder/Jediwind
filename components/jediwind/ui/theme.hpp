@@ -72,6 +72,9 @@ namespace Jediwind::Ui
         bool mTitle = false; ///< backdrop carries the Jediwind wordmark (main menu)
         unsigned mSeed = 0; ///< backdrop variation (each loading screen differs)
         bool mDark = false; ///< HUD frame and emblem: the dark side's
+        /// Emblem in the current side's colours: 1 for window titles
+        /// (emblem_window), 2 for faint watermarks (emblem_watermark); 0 white.
+        int mSideEmblem = 0;
         int mGlyph = 0; ///< HUD glyph: index into hudGlyphNames()
     };
 
@@ -79,6 +82,16 @@ namespace Jediwind::Ui
     /// "textures/menu_thick_border_top.dds" or "splash/splash_bonelord.tga".
     /// Kind None: the theme leaves the texture alone.
     ThemeTexture classifyThemeTexture(std::string_view path);
+
+    /// Which side's look the window art is drawn in: light (bronze, gold, blue
+    /// for what is chosen) or dark (black iron, ember red). Set before textures
+    /// load; when it changes, redraw what dependsOnSide().
+    void setThemeSide(bool dark);
+    bool themeSideDark();
+
+    /// Whether a texture looks different on the other side (loading screen
+    /// backdrops do too, but are left until the next start: they are slow to draw).
+    bool dependsOnSide(const ThemeTexture& texture);
 
     /// The HUD's own textures: textures/jediwind/hud_frame_<light|dark>.dds,
     /// emblem_<light|dark>.dds, glyph_<power>.dds (a name from hudGlyphNames())

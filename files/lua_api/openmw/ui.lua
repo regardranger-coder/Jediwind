@@ -49,6 +49,18 @@
 -- ui.showMessage("Hello world", params)
 
 ---
+-- Jediwind: draw the interface theme's windows and the HUD's art in the light
+-- side's look (bronze and gold) or the dark side's (black iron and ember red).
+-- Loaded textures are redrawn; the choice is kept in the settings ([Jediwind] interface side).
+-- @function [parent=#ui] setJediwindSide
+-- @param #string side 'light' or 'dark'
+
+---
+-- Jediwind: the side the interface is drawn in, 'light' or 'dark'.
+-- @function [parent=#ui] getJediwindSide
+-- @return #string
+
+---
 -- Predefined colors for console output
 -- @field [parent=#ui] #CONSOLE_COLOR CONSOLE_COLOR
 

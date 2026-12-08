@@ -8,7 +8,7 @@
             <UserString key="LeftPaneRatio" value="0.44"/>
 
             <!-- Player health stats -->
-            <Widget type="Widget" skin="MW_Box" position="8 8 212 62" align="Left Top HStretch">
+            <Widget type="Widget" skin="MW_Box" position="8 8 212 80" align="Left Top HStretch">
                 <!-- Health -->
                 <Widget type="Widget" skin="" position="4 4 204 18" name="Health" align="Left Top HStretch">
                     <Property key="NeedMouse" value="true"/>
@@ -66,10 +66,30 @@
                         </Widget>
                     </Widget>
                 </Widget>
+
+                <!-- Jediwind: Force -->
+                <Widget type="Widget" skin="" position="4 58 204 18" name="Force" align="Left Top HStretch">
+                    <Property key="NeedMouse" value="true"/>
+                    <UserString key="ToolTipType" value="Layout"/>
+                    <UserString key="ToolTipLayout" value="HealthToolTip"/>
+                    <UserString key="ImageTexture_HealthImage" value="textures/jediwind/emblem_window.dds"/>
+
+                    <Widget type="TextBox" skin="NormalText" position="0 0 70 18" name="Force_str" align="Left Top HStretch">
+                        <Property key="Caption" value="#{Jediwind:hudForce}"/>
+                        <Property key="NeedMouse" value="false"/>
+                    </Widget>
+
+                    <Widget type="ProgressBar" skin="MW_Progress_Purple" position="74 0 130 18" name="JBar" align="Right Top">
+                        <Property key="NeedMouse" value="false"/>
+                        <Widget type="TextBox" skin="ProgressText" position="0 0 130 14" name="JBarT" align="Right VCenter">
+                            <Property key="NeedMouse" value="false"/>
+                        </Widget>
+                    </Widget>
+                </Widget>
             </Widget>
 
             <!-- Player level, race and class -->
-            <Widget type="Widget" skin="MW_Box" position="8 78 212 62" align="Top HStretch">
+            <Widget type="Widget" skin="MW_Box" position="8 96 212 62" align="Top HStretch">
                 <Widget type="HBox" position="4 4 204 18" align="Top HStretch">
                     <Widget type="AutoSizedTextBox" skin="NormalText" position="0 0 200 18" name="Level_str" align="Left Top">
                         <Property key="Caption" value="#{sLevel}"/>
@@ -112,9 +132,9 @@
                 </Widget>
             </Widget>
 
-            <Widget type="Widget" skin="MW_Box" position="8 148 212 152" align="Left Top Stretch">
+            <Widget type="Widget" skin="MW_Box" position="8 166 212 134" align="Left Top Stretch">
                 <!-- TODO: this should be a scroll view -->
-                <Widget type="Widget" skin="" position="4 4 204 144" align="Left Top Stretch" name="AttributeView" />
+                <Widget type="Widget" skin="" position="4 4 204 126" align="Left Top Stretch" name="AttributeView" />
             </Widget>
 
         </Widget>

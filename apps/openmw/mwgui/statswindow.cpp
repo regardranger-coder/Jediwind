@@ -353,6 +353,23 @@ namespace MWGui
         }
         std::string detailText = detail.str();
 
+        // Jediwind: the Force, as the HUD shows it
+        {
+            const auto& combat = player.getClass().getCreatureStats(player).getJediwindCombat();
+            const int force = static_cast<int>(std::max(0.f, combat.mForce));
+            const int forceMax = static_cast<int>(combat.mForceMax);
+            if (force != mForceShown || forceMax != mForceMaxShown)
+            {
+                mForceShown = force;
+                mForceMaxShown = forceMax;
+                setBar("JBar", "JBarT", force, forceMax);
+                MyGUI::Widget* w;
+                getWidget(w, "Force");
+                w->setUserString("Caption_HealthDescription",
+                    "#{Jediwind:forceDescription}\n" + std::to_string(force) + " / " + std::to_string(forceMax));
+            }
+        }
+
         // level progress
         MyGUI::Widget* levelWidget;
         for (int i = 0; i < 2; ++i)

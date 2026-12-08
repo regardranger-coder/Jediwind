@@ -24,6 +24,12 @@
 
         <Widget type="Widget" skin="" position="228 0 350 223" align="Left Top" name="RightPane">
 
+            <!-- Jediwind: a faint emblem of the side behind the items (blank without the interface theme) -->
+            <Widget type="ImageBox" skin="ImageBox" position="95 50 160 160" align="Center" name="Watermark">
+                <Property key="ImageTexture" value="textures/jediwind/emblem_watermark.dds"/>
+                <Property key="NeedMouse" value="false"/>
+            </Widget>
+
             <!-- Items in inventory -->
             <Widget type="ItemView" skin="MW_ItemView" position="0 38 350 185" name="ItemView" align="Left Top Stretch">
             </Widget>

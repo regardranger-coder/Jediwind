@@ -18,7 +18,8 @@
 | 13 | Force powers | part 1: push, pull, jump and heal, player keys, NPC use in fights (in world). Part 2: speed, sense, mind trick, protect, absorb, grip, lightning, drain, rage and saber throw, levels 1-3, push resist, powers with nothing drawn, power selection on the HUD (all in world for the player, by log and screenshots: grip, lightning, drain, saber throw, the five timed powers, mind trick, push resist, HUD selection); NPC use of the new powers seen only by log (the guard's push resisted); level 1-2 and "no saber" gestures not watched. Jedi Academy's team powers and light/dark alignment are left out. Lightning draws its own bolts from the hand (in world, screenshots) |
 | 14 | Interface theme: Jediwind's own look in place of Morrowind's | frames, colours, main menu and windows in world (screenshots); loading screens not yet captured |
 | 15 | Jedi Academy's default controls (saber, acrobatics, Force) and a hotbar in the manner of an MMO (1 through =) | implemented, compiled, unit-tested; not yet seen in world |
-| 16 | Jediwind's HUD (light and dark side looks) and experience from kills, quests and skills | implemented, compiled, unit-tested (HUD art); not yet seen in world. Next: the inventory, map, character and magic windows in the same look, then light/dark alignment |
+| 16 | Jediwind's HUD (light and dark side looks) and experience from kills, quests and skills | implemented, compiled, unit-tested (HUD art); in-world tested (both HUDs, kill and journal XP) |
+| 17 | The windows in the same light and dark looks, switched live; the side's emblem on every title and behind the inventory; a Force bar in the character window | implemented, compiled; unit tests written, not yet run; not yet seen in world. Later: a Force Powers tab in the magic window, a map legend, then light/dark alignment in the manner of a party RPG |
 
 ## Next objective
 

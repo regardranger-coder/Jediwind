@@ -8,9 +8,13 @@
 --   bottom centre level and experience (experience.lua)
 --   bottom right  saber style, weapon and spell
 -- The hotbar with the emblem is hotbar.lua's, at the top centre.
+-- The side also picks the look of the windows (the interface theme); the
+-- engine redraws them when it changes, with or without this HUD.
+local async = require('openmw.async')
 local camera = require('openmw.camera')
 local core = require('openmw.core')
 local self = require('openmw.self')
+local storage = require('openmw.storage')
 local types = require('openmw.types')
 local ui = require('openmw.ui')
 local util = require('openmw.util')
@@ -36,6 +40,15 @@ I.Settings.registerGroup {
         },
     },
 }
+
+-- The windows follow the side chosen here.
+local function syncSide()
+    if ui.getJediwindSide() ~= hf.side() then
+        ui.setJediwindSide(hf.side())
+    end
+end
+syncSide()
+storage.playerSection('SettingsJediwindHud'):subscribe(async:callback(syncSide))
 
 if not core.jediwindHud then
     return {}

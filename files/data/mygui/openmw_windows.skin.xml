@@ -451,6 +451,11 @@
         <Child type="Widget" skin="HB_ALL" offset="0 0 30 20" align="Default" name="Left"/>
         <Child type="TextBox" skin="SandText" offset="30 0 28 20" align="Left VStretch" name="Client"/>
         <Child type="Widget" skin="HB_ALL" offset="0 0 30 20" align="Right" name="Right"/>
+        <!-- Jediwind: the side's emblem before the title (blank without the interface theme) -->
+        <Child type="ImageBox" skin="ImageBox" offset="0 1 18 18" align="Left Top" name="Emblem">
+            <Property key="ImageTexture" value="textures/jediwind/emblem_window.dds"/>
+            <Property key="NeedMouse" value="false"/>
+        </Child>
     </Resource>
 
 <!-- WINDOW DEFINITION -->

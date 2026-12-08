@@ -212,6 +212,11 @@
                 </Widget>
             </Widget>
             <Widget type="Widget" skin="HB_ALL" position="0 0 30 20" align="Right" name="Right"/>
+            <!-- Jediwind: the side's emblem before the title (hidden without the interface theme) -->
+            <Widget type="ImageBox" skin="ImageBox" position="0 1 18 18" align="Left Top" name="Emblem">
+                <Property key="ImageTexture" value="textures/jediwind/emblem_window.dds"/>
+                <Property key="NeedMouse" value="false"/>
+            </Widget>
         </Widget>
     </Resource>
 

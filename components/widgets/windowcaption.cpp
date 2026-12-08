@@ -2,6 +2,8 @@
 
 #include <stdexcept>
 
+#include <components/settings/values.hpp>
+
 namespace Gui
 {
 
@@ -20,6 +22,7 @@ namespace Gui
         assignWidget(mRight, "Right");
 
         assignWidget(mClient, "Client");
+        assignWidget(mEmblem, "Emblem");
         if (!mClient)
             throw std::runtime_error("WindowCaption needs an EditBox Client widget in its skin");
     }
@@ -50,8 +53,21 @@ namespace Gui
 
         int barwidth = (getWidth() - caption->getWidth()) / 2;
         caption->setPosition(barwidth, caption->getTop());
+        int leftWidth = barwidth;
+        if (mEmblem)
+        {
+            // Just before the text (the client pads it by 12), the left bar stopping short of it.
+            const bool room = barwidth >= mEmblem->getWidth() + 8 && Settings::jediwind().mInterfaceTheme.get();
+            mEmblem->setVisible(room && textSize.width > 0);
+            if (mEmblem->getVisible())
+            {
+                const int x = barwidth + 10 - mEmblem->getWidth();
+                mEmblem->setPosition(x, mEmblem->getTop());
+                leftWidth = x - 2;
+            }
+        }
         if (mLeft)
-            mLeft->setCoord(0, mLeft->getTop(), barwidth, mLeft->getHeight());
+            mLeft->setCoord(0, mLeft->getTop(), leftWidth, mLeft->getHeight());
         if (mRight)
             mRight->setCoord(barwidth + caption->getWidth(), mRight->getTop(), barwidth, mRight->getHeight());
     }

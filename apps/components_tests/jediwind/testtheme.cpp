@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <sstream>
 #include <string>
 
@@ -71,7 +72,7 @@ namespace
         const auto top = drawThemeTexture(classifyThemeTexture("textures/menu_thin_border_top.dds"), 32, 5);
         ASSERT_TRUE(top);
         EXPECT_GT(brightness(top->pixel(10, 2)), brightness(top->pixel(10, 0)));
-        EXPECT_GT(top->pixel(10, 2)[2], top->pixel(10, 2)[0]); // cyan: more blue than red
+        EXPECT_GT(top->pixel(10, 2)[0], top->pixel(10, 2)[2]); // the light side's gold: more red than blue
         EXPECT_GT(top->pixel(10, 0)[3], 200); // the band is nearly opaque
     }
 
@@ -227,5 +228,51 @@ namespace
         EXPECT_EQ(frame.pixel(0, 0)[3], 0);
         EXPECT_EQ(frame.pixel(24, 0)[3], 255);
         EXPECT_GT(frame.pixel(24, 2)[0], frame.pixel(24, 45)[0]);
+    }
+
+    TEST(JediwindThemeTest, windowArtTakesTheSidesColours)
+    {
+        const ThemeTexture border = classifyThemeTexture("textures/menu_thin_border_top.dds");
+        EXPECT_TRUE(dependsOnSide(border));
+        EXPECT_FALSE(dependsOnSide(classifyThemeTexture("textures/jediwind/hud_frame_dark.dds")));
+        EXPECT_FALSE(themeSideDark());
+
+        const auto light = drawThemeTexture(border, 32, 5);
+        setThemeSide(true);
+        const auto dark = drawThemeTexture(border, 32, 5);
+        setThemeSide(false);
+        ASSERT_TRUE(light && dark);
+        // Gold has much more green than the dark side's ember red.
+        const auto gold = light->pixel(10, 2);
+        const auto ember = dark->pixel(10, 2);
+        EXPECT_GT(gold[1] * 2, gold[0]);
+        EXPECT_LT(ember[1] * 2, ember[0]);
+    }
+
+    TEST(JediwindThemeTest, windowEmblemsFollowTheSide)
+    {
+        const ThemeTexture title = classifyThemeTexture("textures/jediwind/emblem_window.dds");
+        const ThemeTexture watermark = classifyThemeTexture("textures/jediwind/emblem_watermark.dds");
+        EXPECT_EQ(title.mKind, ThemeKind::HudEmblem);
+        EXPECT_EQ(title.mSideEmblem, 1);
+        EXPECT_EQ(watermark.mSideEmblem, 2);
+        EXPECT_TRUE(dependsOnSide(title));
+        EXPECT_TRUE(dependsOnSide(watermark));
+        EXPECT_FALSE(dependsOnSide(classifyThemeTexture("textures/jediwind/emblem_light.dds")));
+
+        const auto [width, height] = hudTextureSize(title);
+        const auto titleImage = drawThemeTexture(title, width, height);
+        const auto watermarkImage = drawThemeTexture(watermark, width, height);
+        ASSERT_TRUE(titleImage && watermarkImage);
+        int titleAlpha = 0;
+        int watermarkAlpha = 0;
+        for (std::size_t i = 3; i < titleImage->mPixels.size(); i += 4)
+        {
+            titleAlpha = std::max<int>(titleAlpha, titleImage->mPixels[i]);
+            watermarkAlpha = std::max<int>(watermarkAlpha, watermarkImage->mPixels[i]);
+        }
+        EXPECT_GT(titleAlpha, 200); // the title's emblem is solid
+        EXPECT_GT(watermarkAlpha, 0); // the watermark is there but faint
+        EXPECT_LT(watermarkAlpha, 40);
     }
 }

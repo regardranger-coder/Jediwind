@@ -1,5 +1,6 @@
 #include "myguitexture.hpp"
 
+#include <set>
 #include <stdexcept>
 
 #include <osg/Image>
@@ -19,11 +20,31 @@ namespace MyGUIPlatform
             static OSGTexture::ImageFilter filter;
             return filter;
         }
+
+        std::set<OSGTexture*>& filteredTextures()
+        {
+            static std::set<OSGTexture*> textures;
+            return textures;
+        }
     }
 
     void OSGTexture::setImageFilter(ImageFilter filter)
     {
         imageFilter() = std::move(filter);
+    }
+
+    void OSGTexture::refilterAll(const std::function<bool(std::string_view path)>& which)
+    {
+        if (!imageFilter())
+            return;
+        for (OSGTexture* texture : filteredTextures())
+        {
+            if (!texture->mTexture || !texture->mOriginal || !which(texture->mPath))
+                continue;
+            if (osg::ref_ptr<osg::Image> replacement = imageFilter()(texture->mPath, *texture->mOriginal))
+                if (replacement->s() == texture->mWidth && replacement->t() == texture->mHeight)
+                    texture->mTexture->setImage(replacement);
+        }
     }
 
     OSGTexture::OSGTexture(const std::string& name, Resource::ImageManager* imageManager)
@@ -49,7 +70,10 @@ namespace MyGUIPlatform
     {
     }
 
-    OSGTexture::~OSGTexture() {}
+    OSGTexture::~OSGTexture()
+    {
+        filteredTextures().erase(this);
+    }
 
     void OSGTexture::createManual(int width, int height, MyGUI::TextureUsage usage, MyGUI::PixelFormat format)
     {
@@ -97,6 +121,8 @@ namespace MyGUIPlatform
 
     void OSGTexture::destroy()
     {
+        filteredTextures().erase(this);
+        mOriginal = nullptr;
         mTexture = nullptr;
         mFormat = MyGUI::PixelFormat::Unknow;
         mUsage = MyGUI::TextureUsage::Default;
@@ -115,7 +141,12 @@ namespace MyGUIPlatform
         if (imageFilter() && image)
         {
             if (osg::ref_ptr<osg::Image> replacement = imageFilter()(path.value(), *image))
+            {
+                mOriginal = image;
+                mPath = path.value();
+                filteredTextures().insert(this);
                 image = replacement;
+            }
         }
         mTexture = new osg::Texture2D(image);
         mTexture->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);

@@ -136,6 +136,11 @@ namespace MWBase
 
         virtual bool isGuiMode() const = 0;
 
+        /// Jediwind: draw the interface theme and HUD art in the light or dark side's look
+        /// ("light" or "dark"), redrawing what is loaded, and keep it in the settings.
+        virtual void setJediwindSide(std::string_view side) = 0;
+        virtual std::string_view getJediwindSide() const = 0;
+
         virtual bool isConsoleMode() const = 0;
         virtual bool isPostProcessorHudVisible() const = 0;
         virtual bool isSettingsWindowVisible() const = 0;

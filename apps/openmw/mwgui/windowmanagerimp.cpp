@@ -219,7 +219,9 @@ namespace MWGui
 
         // Jediwind's interface theme: draw its own frames, bars and backdrops in place of the
         // matching Morrowind textures, at their size so the skins still line up. The HUD's
-        // own art (textures/jediwind/, no such files) is drawn at its own size either way.
+        // own art (textures/jediwind/, no such files) is drawn at its own size either way;
+        // the windows' title emblems and watermark only with the theme (else blank).
+        Jediwind::Ui::setThemeSide(Settings::jediwind().mInterfaceSide.get() == "dark");
         MyGUIPlatform::OSGTexture::setImageFilter(
                 [theme = Settings::jediwind().mInterfaceTheme.get()](
                     std::string_view path, const osg::Image& original) -> osg::ref_ptr<osg::Image> {
@@ -229,10 +231,12 @@ namespace MWGui
                         return nullptr;
                     const auto [width, height]
                         = hud ? Jediwind::Ui::hudTextureSize(texture) : std::pair{ original.s(), original.t() };
-                    const std::optional<Jediwind::Ui::ThemeImage> drawn
+                    std::optional<Jediwind::Ui::ThemeImage> drawn
                         = Jediwind::Ui::drawThemeTexture(texture, width, height);
                     if (!drawn)
                         return nullptr;
+                    if (texture.mSideEmblem != 0 && !theme)
+                        std::fill(drawn->mPixels.begin(), drawn->mPixels.end(), std::uint8_t(0));
                     osg::ref_ptr<osg::Image> image = new osg::Image;
                     image->allocateImage(drawn->mWidth, drawn->mHeight, 1, GL_RGBA, GL_UNSIGNED_BYTE);
                     std::copy(drawn->mPixels.begin(), drawn->mPixels.end(), image->data());
@@ -1754,6 +1758,23 @@ namespace MWGui
     {
         mForceHidden = (GuiWindow)(mForceHidden & ~wnd);
         updateVisible();
+    }
+
+    void WindowManager::setJediwindSide(std::string_view side)
+    {
+        const bool dark = side == "dark";
+        Settings::jediwind().mInterfaceSide.set(dark ? "dark" : "light");
+        if (dark == Jediwind::Ui::themeSideDark())
+            return;
+        Jediwind::Ui::setThemeSide(dark);
+        MyGUIPlatform::OSGTexture::refilterAll([](std::string_view path) {
+            return Jediwind::Ui::dependsOnSide(Jediwind::Ui::classifyThemeTexture(path));
+        });
+    }
+
+    std::string_view WindowManager::getJediwindSide() const
+    {
+        return Jediwind::Ui::themeSideDark() ? "dark" : "light";
     }
 
     bool WindowManager::isGuiMode() const

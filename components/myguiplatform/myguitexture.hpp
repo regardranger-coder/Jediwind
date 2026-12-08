@@ -6,6 +6,7 @@
 #include <osg/ref_ptr>
 
 #include <functional>
+#include <string>
 #include <string_view>
 
 namespace osg
@@ -38,12 +39,20 @@ namespace MyGUIPlatform
         int mWidth;
         int mHeight;
 
+        // The loaded image and its path, kept for refilterAll.
+        osg::ref_ptr<osg::Image> mOriginal;
+        std::string mPath;
+
     public:
         /// Replaces an image as a texture file is loaded (Jediwind's interface theme). Gets the
         /// normalized path and the loaded image; returns the replacement, or null to keep it.
         using ImageFilter
             = std::function<osg::ref_ptr<osg::Image>(std::string_view path, const osg::Image& original)>;
         static void setImageFilter(ImageFilter filter);
+
+        /// Runs the image filter again on loaded textures whose path `which` picks
+        /// (Jediwind: the theme's side changed) and swaps in the new images.
+        static void refilterAll(const std::function<bool(std::string_view path)>& which);
 
         OSGTexture(const std::string& name, Resource::ImageManager* imageManager);
         OSGTexture(osg::Texture2D* texture, osg::StateSet* injectState = nullptr);
