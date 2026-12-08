@@ -338,6 +338,18 @@ namespace
 
 namespace MWMechanics
 {
+    namespace
+    {
+        /// Movement input as one of nine directions: 3 * (right sign + 1) +
+        /// (forward sign + 1), so 4 is no direction.
+        int jediwindDirectionCode(const osg::Vec2f& input)
+        {
+            constexpr float deadZone = 0.3f;
+            const int x = input.x() > deadZone ? 1 : (input.x() < -deadZone ? -1 : 0);
+            const int y = input.y() > deadZone ? 1 : (input.y() < -deadZone ? -1 : 0);
+            return 3 * (x + 1) + (y + 1);
+        }
+    }
 
     std::string CharacterController::chooseRandomGroup(const std::string& prefix, int* num) const
     {
@@ -1292,7 +1304,7 @@ namespace MWMechanics
                 // Jediwind: the blade decides who is hit, when it touches them. Jedi Academy
                 // swings are not charged: the style sets their strength.
                 mAttackStrength
-                    = Jediwind::Combat::styleAttackStrength(Jediwind::Combat::styleForWeaponType(mWeaponType));
+                    = Jediwind::Combat::styleAttackStrength(jediwindStyle());
                 mJediwindBladeSwing = true;
                 mAttackSuccess = true;
                 mAttackVictim = MWWorld::Ptr();
@@ -1565,7 +1577,16 @@ namespace MWMechanics
             mAnimation->disable(mCurrentWeapon);
             mUpperBodyState = UpperBodyState::WeaponEquipped;
         }
-        if (getAttackingOrSpell())
+        // Jediwind: after a held swing, the player's attack waits in the ready pose
+        // until a movement key is pressed (a new direction) or attack is let go.
+        {
+            const int direction = jediwindDirectionCode(mJediwindMoveInput);
+            const bool newPress = direction != 4 && direction != mJediwindPrevDirection;
+            mJediwindPrevDirection = direction;
+            if (mJediwindAwaitDirection && (!getAttackingOrSpell() || newPress))
+                mJediwindAwaitDirection = false;
+        }
+        if (getAttackingOrSpell() && !mJediwindAwaitDirection)
         {
             mResetIdleOnAttackEnd = true;
             if (mUpperBodyState == UpperBodyState::WeaponEquipped
@@ -3272,11 +3293,18 @@ namespace MWMechanics
             endJediwindBladeSwing();
     }
 
+    Jediwind::Combat::SaberStyle CharacterController::jediwindStyle() const
+    {
+        const int choice = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat().mSaberStyleChoice;
+        return Jediwind::Combat::chosenSaberStyle(Jediwind::Combat::styleForWeaponType(mWeaponType),
+            static_cast<Jediwind::Combat::SaberStyle>(choice));
+    }
+
     bool CharacterController::jediwindBladeHitsApply() const
     {
         return Settings::jediwind().mMeleeAsSabers && !mJediwindUnsupported && !mJediwindSequence.empty()
             && mPtr.getClass().isNpc()
-            && Jediwind::Combat::styleForWeaponType(mWeaponType) != Jediwind::Combat::SaberStyle::None;
+            && jediwindStyle() != Jediwind::Combat::SaberStyle::None;
     }
 
     namespace
@@ -3324,7 +3352,7 @@ namespace MWMechanics
         if (!jediwindBladeHitsApply() || !standing || mJediwindLocked || mJediwindBreaking || isDead()
             || isKnockedDown() || isKnockedOut() || mHitState != CharState_None || mJumpState != JumpState_None)
             return SaberStyle::None;
-        return styleForWeaponType(mWeaponType);
+        return jediwindStyle();
     }
 
     bool CharacterController::startJediwindLock(const std::string& sequence)
@@ -3392,6 +3420,7 @@ namespace MWMechanics
 
         SpecialInput input;
         input.mSneaking = stats.getStance(CreatureStats::Stance_Sneak);
+        input.mAltAttack = mJediwindAltAttack;
         input.mRight = mJediwindMoveInput.x();
         input.mForward = mJediwindMoveInput.y();
         input.mFatigue = stats.getFatigue().getCurrent();
@@ -3854,6 +3883,10 @@ namespace MWMechanics
     bool CharacterController::updateJediwindRoll(float duration, Jediwind::Combat::SaberStyle style)
     {
         using namespace Jediwind::Combat;
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        const bool sneaking = stats.getStance(CreatureStats::Stance_Sneak);
+        const bool crouchPressed = sneaking && !mJediwindSneakBefore;
+        mJediwindSneakBefore = sneaking;
         if (mJediwindRoll != Direction::Up)
         {
             // A roll plays to its end unless the actor is hit, knocked down or killed.
@@ -3866,16 +3899,14 @@ namespace MWMechanics
                 playJediwindStep(mJediwindChain->ready());
             return false;
         }
-        // Sneak + jump + a direction, on the ground with a saber ready.
-        const bool pressed = mJediwindJumpInput && !mJediwindJumpInputBefore;
-        if (!pressed || style == SaberStyle::None || !mJediwindChain || mJumpState != JumpState_None || isDead()
+        // Jedi Academy: crouch pressed while moving rolls that way, on the ground with a saber ready.
+        const Direction direction = inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
+        if (!crouchPressed || direction == Direction::Up || style == SaberStyle::None || !mJediwindChain || mJumpState != JumpState_None || isDead()
             || isKnockedDown() || isKnockedOut() || mHitState != CharState_None || mJediwindUnsupported
             || mUpperBodyState != UpperBodyState::WeaponEquipped)
             return false;
-        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
-        if (!stats.getStance(CreatureStats::Stance_Sneak) || stats.getFatigue().getCurrent() < sRollFatigue)
+        if (stats.getFatigue().getCurrent() < sRollFatigue)
             return false;
-        const Direction direction = inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
         const std::string sequence = rollSequence(direction, mPtr.getClass().getSkill(mPtr, ESM::Skill::Acrobatics));
         if (sequence.empty() || !mAnimation->playJediAcademy(sequence, 1.f, false, true))
             return false;
@@ -4403,10 +4434,13 @@ namespace MWMechanics
         // Busy: knocked down, hit, in a swing, special move, roll, wall move,
         // lock or the air; with no saber, also anything drawn.
         const bool down = isDead() || isKnockedDown() || isKnockedOut() || mHitState != CharState_None;
+        // Jedi Academy: holding jump turns the jump into a Force jump (scripts/jediwind/controls.lua).
+        const bool midJump = power == ForcePower::Jump && mJumpState == JumpState_InAir
+            && mJediwindWall == WallMove::None && mJediwindForcePower == ForcePower::None;
         const bool occupied = mJediwindLocked || mJediwindBreaking || mJediwindSpecial != SpecialMove::None
             || mJediwindSpecialAttack || mJediwindRoll != Direction::Up || mJediwindWall != WallMove::None
-            || mJumpState != JumpState_None || mJediwindJumpPhase != JediwindJumpPhase::None || mJediwindGripped
-            || mJediwindResisting;
+            || (!midJump && (mJumpState != JumpState_None || mJediwindJumpPhase != JediwindJumpPhase::None))
+            || mJediwindGripped || mJediwindResisting;
         const bool handsBusy = saber ? (mJediwindUnsupported || mUpperBodyState != UpperBodyState::WeaponEquipped)
                                      : (mUpperBodyState != UpperBodyState::None || !mPtr.getClass().isNpc());
         const std::string sequence = forcePowerSequence(power, Direction::Up, level);
@@ -4428,9 +4462,10 @@ namespace MWMechanics
         Direction direction = Direction::Up;
         if (power == ForcePower::Jump)
         {
-            if (!MWBase::Environment::get().getWorld()->isOnGround(mPtr))
+            if (!midJump && !MWBase::Environment::get().getWorld()->isOnGround(mPtr))
                 return false;
             direction = inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
+            mJediwindJumpPhase = JediwindJumpPhase::None; // the Force jump takes over a jump in progress
         }
         const std::string played = power == ForcePower::Jump ? forcePowerSequence(power, direction) : sequence;
         if (gesture)
@@ -5046,6 +5081,7 @@ namespace MWMechanics
         const bool bounced = std::exchange(combat.mBounced, false);
         const int parriedFrom = std::exchange(combat.mParriedFrom, -1);
         mJediwindSinceRelease += duration;
+        const bool kataRequest = std::exchange(combat.mKataRequest, false);
         // Attack presses (rising edges of the attack flag) push a saber lock.
         const bool attackHeld = mPtr.getClass().getCreatureStats(mPtr).getAttackingOrSpell();
         if (attackHeld && !mJediwindAttackHeld)
@@ -5084,10 +5120,10 @@ namespace MWMechanics
         if (updateJediwindWallMove(duration))
             return;
         if (updateJediwindRoll(duration,
-                Settings::jediwind().mMeleeAsSabers ? styleForWeaponType(mWeaponType) : SaberStyle::None))
+                Settings::jediwind().mMeleeAsSabers ? jediwindStyle() : SaberStyle::None))
             return;
         if (updateJediwindForce(duration,
-                Settings::jediwind().mMeleeAsSabers ? styleForWeaponType(mWeaponType) : SaberStyle::None,
+                Settings::jediwind().mMeleeAsSabers ? jediwindStyle() : SaberStyle::None,
                 mMovementState == CharState_None || mMovementState == CharState_TurnLeft
                     || mMovementState == CharState_TurnRight))
             return;
@@ -5129,7 +5165,7 @@ namespace MWMechanics
         const bool standing = mMovementState == CharState_None || mMovementState == CharState_TurnLeft
             || mMovementState == CharState_TurnRight;
         const SaberStyle style
-            = Settings::jediwind().mMeleeAsSabers ? styleForWeaponType(mWeaponType) : SaberStyle::None;
+            = Settings::jediwind().mMeleeAsSabers ? jediwindStyle() : SaberStyle::None;
         if (!mJediwindChain || mJediwindChain->getStyle() != style)
             mJediwindChain.emplace(
                 style, [this](std::string_view name) { return mAnimation->hasJediAcademySequence(name); });
@@ -5187,6 +5223,22 @@ namespace MWMechanics
             }
         }
 
+        // Jedi Academy's kata: the alternate attack with attack held (Lua asks;
+        // types.Actor.requestJediwindKata), from anything but a swing in flight.
+        if (kataRequest && phase != SaberChain::Phase::Attacking)
+        {
+            mJediwindAltAttack = true;
+            const bool started = startJediwindSpecial(false);
+            mJediwindAltAttack = false;
+            if (started)
+            {
+                // The attack still held waits for a new direction after the kata.
+                if (attackHeld && mPtr == getPlayer())
+                    mJediwindAwaitDirection = true;
+                return;
+            }
+        }
+
         // The current step ended (one-shots hold their last frame), or nothing of
         // ours is playing any more.
         const bool finished = !owned || current.empty() || mAnimation->isJediAcademyFinished();
@@ -5239,6 +5291,7 @@ namespace MWMechanics
                             swingKindFromAttackType(mAttackType), mJediwindSlashCount++));
                     }
                     playJediwindStep(chain.release());
+                    mJediwindSwingDirection = jediwindDirectionCode(mJediwindMoveInput);
                     // The defender reads this opening against the last one (Jediwind::Combat::guardRead).
                     combat.mPreviousSwingFrom
                         = combat.mSwingFrom >= 0 && mJediwindSinceRelease < sGuardMemory ? combat.mSwingFrom : -1;
@@ -5248,18 +5301,28 @@ namespace MWMechanics
                 }
                 else if (phase == SaberChain::Phase::Attacking && finished)
                 {
-                    // The swing is over: Morrowind's attack ends with it. Attack still held: the
-                    // next swing chains on in the direction held now, through Jedi Academy's
-                    // transition, while the style allows; otherwise return to the ready pose.
+                    // The swing is over: Morrowind's attack ends with it. Attack still held and a
+                    // new direction taken during the swing: the next swing chains on in it,
+                    // through Jedi Academy's transition, while the style allows. Otherwise
+                    // return to the ready pose; the player's held attack then waits there
+                    // for a movement-key press (NPCs press attack for each swing).
                     mJediwindEndNativeAttack = true;
-                    if (attackHeld && chain.canChain())
+                    const int direction = jediwindDirectionCode(mJediwindMoveInput);
+                    const bool isPlayer = mPtr == getPlayer();
+                    const bool newDirection = direction != 4 && direction != mJediwindSwingDirection;
+                    if (attackHeld && chain.canChain() && (!isPlayer || newDirection))
                     {
+                        mJediwindSwingDirection = direction;
                         playJediwindStep(chain.windUp(swingForDirection(mJediwindMoveInput.x(),
                             mJediwindMoveInput.y(), swingKindFromAttackType(mAttackType), mJediwindSlashCount++)));
                         mJediwindWindUpSeen = true;
                     }
                     else
+                    {
                         playJediwindStep(chain.finishSwing());
+                        if (attackHeld && isPlayer)
+                            mJediwindAwaitDirection = true;
+                    }
                 }
                 else if (phase == SaberChain::Phase::Returning && finished)
                     playJediwindStep(chain.ready());

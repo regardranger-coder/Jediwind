@@ -26,6 +26,61 @@ namespace Jediwind::Combat
         }
     }
 
+    namespace
+    {
+        bool singleBlade(SaberStyle style)
+        {
+            return style == SaberStyle::Fast || style == SaberStyle::Medium || style == SaberStyle::Strong;
+        }
+    }
+
+    SaberStyle chosenSaberStyle(SaberStyle weaponStyle, SaberStyle choice)
+    {
+        return singleBlade(weaponStyle) && singleBlade(choice) ? choice : weaponStyle;
+    }
+
+    SaberStyle nextSaberStyle(SaberStyle current)
+    {
+        switch (current)
+        {
+            case SaberStyle::Fast:
+                return SaberStyle::Medium;
+            case SaberStyle::Medium:
+                return SaberStyle::Strong;
+            case SaberStyle::Strong:
+                return SaberStyle::Fast;
+            default:
+                return SaberStyle::Medium;
+        }
+    }
+
+    std::string_view saberStyleName(SaberStyle style)
+    {
+        switch (style)
+        {
+            case SaberStyle::Fast:
+                return "fast";
+            case SaberStyle::Medium:
+                return "medium";
+            case SaberStyle::Strong:
+                return "strong";
+            case SaberStyle::Staff:
+                return "staff";
+            case SaberStyle::None:
+                break;
+        }
+        return "none";
+    }
+
+    SaberStyle saberStyleFromName(std::string_view name)
+    {
+        for (SaberStyle style :
+            { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+            if (name == saberStyleName(style))
+                return style;
+        return SaberStyle::None;
+    }
+
     SwingKind swingKindFromAttackType(std::string_view attackType)
     {
         if (attackType == "chop")

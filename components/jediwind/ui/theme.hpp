@@ -40,6 +40,12 @@ namespace Jediwind::Ui
         Crosshair,
         MenuPlate, ///< main menu buttons (their captions are drawn as text over them)
         Backdrop, ///< main menu background and loading screens
+        // Jediwind's own HUD art (scripts/jediwind/hud.lua), under textures/jediwind/;
+        // no such file exists: the theme draws it at its own size.
+        HudFrame, ///< 48 x 48 frame atlas, sliced 16 / 16 / 16 by the HUD (light: bronze; dark: iron and ember)
+        HudEmblem, ///< 128 x 128 emblem, white to be tinted (light: a winged sun; dark: an angular sigil)
+        HudGlyph, ///< 64 x 64 Force power glyph, white to be tinted
+        HudBar, ///< 4 x 16 glossy bar fill, white to be tinted
     };
 
     /// Which part of a frame a texture is, or the arrow's direction, or the plate's state.
@@ -65,12 +71,25 @@ namespace Jediwind::Ui
         ThemePart mPart = ThemePart::Whole;
         bool mTitle = false; ///< backdrop carries the Jediwind wordmark (main menu)
         unsigned mSeed = 0; ///< backdrop variation (each loading screen differs)
+        bool mDark = false; ///< HUD frame and emblem: the dark side's
+        int mGlyph = 0; ///< HUD glyph: index into hudGlyphNames()
     };
 
     /// Classifies a normalized VFS path (lower case, '/' separators), e.g.
     /// "textures/menu_thick_border_top.dds" or "splash/splash_bonelord.tga".
     /// Kind None: the theme leaves the texture alone.
     ThemeTexture classifyThemeTexture(std::string_view path);
+
+    /// The HUD's own textures: textures/jediwind/hud_frame_<light|dark>.dds,
+    /// emblem_<light|dark>.dds, glyph_<power>.dds (a name from hudGlyphNames())
+    /// and hud_bar.dds. Drawn whether or not the interface theme is on.
+    bool isHudTexture(const ThemeTexture& texture);
+
+    /// The size the HUD's own textures are drawn at; {0, 0} for any other kind.
+    std::pair<int, int> hudTextureSize(const ThemeTexture& texture);
+
+    /// Force power names with a HUD glyph, in glyph index order.
+    const std::vector<std::string_view>& hudGlyphNames();
 
     /// Draws the theme's version of a texture at the size of the original, so skins
     /// that address it in pixels still line up. Empty for kind None or a zero size.

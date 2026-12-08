@@ -246,7 +246,9 @@ namespace MWMechanics
         const int read = attackerSwing.mSwingFrom >= 0 ? Jediwind::Combat::guardRead(previousFrom, swingFrom) : 0;
         Jediwind::Combat::SaberStyle attackerStyle = Jediwind::Combat::SaberStyle::None;
         if (!weapon.isEmpty() && weapon.getType() == ESM::Weapon::sRecordId)
-            attackerStyle = Jediwind::Combat::styleForWeaponType(weapon.get<ESM::Weapon>()->mBase->mData.mType);
+            attackerStyle = Jediwind::Combat::chosenSaberStyle(
+                Jediwind::Combat::styleForWeaponType(weapon.get<ESM::Weapon>()->mBase->mData.mType),
+                static_cast<Jediwind::Combat::SaberStyle>(attackerSwing.mSaberStyleChoice));
         const int style = Jediwind::Combat::styleParryModifier(attackerStyle);
         const int chance = Jediwind::Combat::saberParryChance(defenderTerm, attackerTerm, read, style);
         auto& prng = MWBase::Environment::get().getWorld()->getPrng();

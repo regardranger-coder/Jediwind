@@ -176,4 +176,56 @@ namespace
             EXPECT_FALSE(menuCaptionKey(id).empty()) << id;
         EXPECT_TRUE(menuCaptionKey("unknown").empty());
     }
+
+    TEST(JediwindThemeTest, classifiesTheHudsOwnArt)
+    {
+        const ThemeTexture light = classifyThemeTexture("textures/jediwind/hud_frame_light.dds");
+        EXPECT_EQ(light.mKind, ThemeKind::HudFrame);
+        EXPECT_FALSE(light.mDark);
+        EXPECT_TRUE(classifyThemeTexture("textures/jediwind/hud_frame_dark.dds").mDark);
+        EXPECT_EQ(classifyThemeTexture("textures/jediwind/emblem_dark.dds").mKind, ThemeKind::HudEmblem);
+        EXPECT_EQ(classifyThemeTexture("textures/jediwind/hud_bar.dds").mKind, ThemeKind::HudBar);
+        EXPECT_EQ(classifyThemeTexture("textures/jediwind/glyph_unknown.dds").mKind, ThemeKind::None);
+        EXPECT_FALSE(isHudTexture(classifyThemeTexture("textures/menu_bar_gray.dds")));
+        for (std::size_t i = 0; i < hudGlyphNames().size(); ++i)
+        {
+            const ThemeTexture glyph
+                = classifyThemeTexture("textures/jediwind/glyph_" + std::string(hudGlyphNames()[i]) + ".dds");
+            EXPECT_EQ(glyph.mKind, ThemeKind::HudGlyph);
+            EXPECT_EQ(glyph.mGlyph, static_cast<int>(i));
+        }
+        EXPECT_EQ(hudGlyphNames().size(), 14u);
+    }
+
+    TEST(JediwindThemeTest, drawsTheHudsArtAtItsOwnSize)
+    {
+        auto coverage = [](const ThemeImage& image) {
+            int opaque = 0;
+            for (int y = 0; y < image.mHeight; ++y)
+                for (int x = 0; x < image.mWidth; ++x)
+                    opaque += image.pixel(x, y)[3] > 128 ? 1 : 0;
+            return static_cast<float>(opaque) / static_cast<float>(image.mWidth * image.mHeight);
+        };
+        std::vector<std::string> paths = { "hud_frame_light", "hud_frame_dark", "emblem_light", "emblem_dark", "hud_bar" };
+        for (std::string_view name : hudGlyphNames())
+            paths.push_back("glyph_" + std::string(name));
+        for (const std::string& stem : paths)
+        {
+            const ThemeTexture texture = classifyThemeTexture("textures/jediwind/" + stem + ".dds");
+            const auto [width, height] = hudTextureSize(texture);
+            ASSERT_GT(width, 0) << stem;
+            const std::optional<ThemeImage> image = drawThemeTexture(texture, width, height);
+            ASSERT_TRUE(image) << stem;
+            EXPECT_EQ(image->mWidth, width) << stem;
+            const float covered = coverage(*image);
+            EXPECT_GT(covered, 0.02f) << stem; // something is drawn
+            if (stem.starts_with("glyph_") || stem.starts_with("emblem_"))
+                EXPECT_LT(covered, 0.6f) << stem; // a symbol, not a block
+        }
+        // Frames are solid at their edge, cut at the corner, and lit along the top.
+        const ThemeImage frame = *drawThemeTexture(classifyThemeTexture("textures/jediwind/hud_frame_light.dds"), 48, 48);
+        EXPECT_EQ(frame.pixel(0, 0)[3], 0);
+        EXPECT_EQ(frame.pixel(24, 0)[3], 255);
+        EXPECT_GT(frame.pixel(24, 2)[0], frame.pixel(24, 45)[0]);
+    }
 }

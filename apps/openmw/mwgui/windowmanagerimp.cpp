@@ -218,22 +218,27 @@ namespace MWGui
             resourceSystem->getVFS(), mScalingFactor, resourcePath, logpath / "MyGUI.log");
 
         // Jediwind's interface theme: draw its own frames, bars and backdrops in place of the
-        // matching Morrowind textures, at their size so the skins still line up.
-        if (Settings::jediwind().mInterfaceTheme)
-            MyGUIPlatform::OSGTexture::setImageFilter(
-                [](std::string_view path, const osg::Image& original) -> osg::ref_ptr<osg::Image> {
-                    const std::optional<Jediwind::Ui::ThemeImage> drawn = Jediwind::Ui::drawThemeTexture(
-                        Jediwind::Ui::classifyThemeTexture(path), original.s(), original.t());
+        // matching Morrowind textures, at their size so the skins still line up. The HUD's
+        // own art (textures/jediwind/, no such files) is drawn at its own size either way.
+        MyGUIPlatform::OSGTexture::setImageFilter(
+                [theme = Settings::jediwind().mInterfaceTheme.get()](
+                    std::string_view path, const osg::Image& original) -> osg::ref_ptr<osg::Image> {
+                    const Jediwind::Ui::ThemeTexture texture = Jediwind::Ui::classifyThemeTexture(path);
+                    const bool hud = Jediwind::Ui::isHudTexture(texture);
+                    if (!hud && !theme)
+                        return nullptr;
+                    const auto [width, height]
+                        = hud ? Jediwind::Ui::hudTextureSize(texture) : std::pair{ original.s(), original.t() };
+                    const std::optional<Jediwind::Ui::ThemeImage> drawn
+                        = Jediwind::Ui::drawThemeTexture(texture, width, height);
                     if (!drawn)
                         return nullptr;
                     osg::ref_ptr<osg::Image> image = new osg::Image;
                     image->allocateImage(drawn->mWidth, drawn->mHeight, 1, GL_RGBA, GL_UNSIGNED_BYTE);
                     std::copy(drawn->mPixels.begin(), drawn->mPixels.end(), image->data());
-                    image->setOrigin(original.getOrigin());
+                    image->setOrigin(hud ? osg::Image::TOP_LEFT : original.getOrigin());
                     return image;
                 });
-        else
-            MyGUIPlatform::OSGTexture::setImageFilter(nullptr);
 
         mGui = std::make_unique<MyGUI::Gui>();
         mGui->initialise({});

@@ -100,6 +100,7 @@ namespace MWGui
         mMainWidget->eventMouseLostFocus += MyGUI::newDelegate(this, &HUD::onWorldMouseLostFocus);
 
         mSpellIcons = std::make_unique<SpellIcons>();
+        layoutJediwind();
     }
 
     HUD::~HUD()
@@ -293,6 +294,8 @@ namespace MWGui
     void HUD::onFrame(float dt)
     {
         LocalMapBase::onFrame(dt);
+        if (MyGUI::RenderManager::getInstance().getViewSize() != mJediwindViewSize)
+            layoutJediwind();
 
         mCellNameTimer -= dt;
         mWeaponSpellTimer -= dt;
@@ -543,6 +546,36 @@ namespace MWGui
 
         mEffectBox->setPosition(
             (viewSize.width - mEffectBoxBaseRight) - mEffectBox->getWidth() + effectsDx, mEffectBox->getTop());
+        layoutJediwind();
+    }
+
+    void HUD::layoutJediwind()
+    {
+        if (!Settings::jediwind().mJediwindHud)
+            return;
+        const MyGUI::IntSize& view = MyGUI::RenderManager::getInstance().getViewSize();
+        mJediwindViewSize = view;
+        // Drawn by the scripts instead: the bars (with the Force) at the bottom
+        // left, the weapon and spell at the bottom right.
+        for (const char* name : { "HealthFrame", "MagickaFrame", "FatigueFrame" })
+        {
+            MyGUI::Widget* frame = nullptr;
+            getWidget(frame, name);
+            frame->setVisible(false);
+        }
+        mWeapBox->setVisible(false);
+        mSpellBox->setVisible(false);
+        // The scripts frame the minimap at the top right (16 px of frame around it).
+        constexpr int margin = 26;
+        mMinimapBox->setPosition(view.width - mMinimapBox->getWidth() - margin, margin);
+        mCellNameBox->setCoord(view.width - 400 - margin, margin + mMinimapBox->getHeight() + 18, 400, 24);
+        mEffectBox->setPosition(view.width - mMinimapBox->getWidth() - margin - 24 - mEffectBox->getWidth(), margin);
+        // Under the hotbar, at the top centre.
+        mEnemyHealth->setCoord((view.width - 220) / 2, 112, 220, 12);
+        // Above the boxes at the bottom right.
+        mWeaponSpellBox->setCoord(view.width - 520, view.height - 160, 500, 24);
+        mWeaponSpellBox->setTextAlign(MyGUI::Align::Right);
+        mSneakBox->setPosition(view.width - mSneakBox->getWidth() - 24, view.height - 210);
     }
 
     void HUD::updateEnemyHealthBar()

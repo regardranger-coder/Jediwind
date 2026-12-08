@@ -21,13 +21,21 @@ namespace
         EXPECT_EQ(chooseSpecialMove(SaberStyle::Medium, input), SpecialMove::None); // a plain attack
 
         input.mSneaking = true;
-        EXPECT_EQ(chooseSpecialMove(SaberStyle::Strong, input), SpecialMove::Kata);
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Strong, input), SpecialMove::None); // crouching still: no kata
         input.mForward = 1.f;
         EXPECT_EQ(chooseSpecialMove(SaberStyle::Fast, input), SpecialMove::Lunge);
         EXPECT_EQ(chooseSpecialMove(SaberStyle::Medium, input), SpecialMove::None); // only the fast style lunges
         input.mForward = 0.f;
         input.mRight = 1.f;
         EXPECT_EQ(chooseSpecialMove(SaberStyle::Fast, input), SpecialMove::None);
+
+        // Attack and alternate attack together: the kata, whatever else is held.
+        input = rested();
+        input.mAltAttack = true;
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Strong, input), SpecialMove::Kata);
+        input.mForward = 1.f;
+        input.mSneaking = true;
+        EXPECT_EQ(chooseSpecialMove(SaberStyle::Fast, input), SpecialMove::Kata);
 
         input = rested();
         input.mForward = -1.f;
@@ -44,9 +52,11 @@ namespace
     TEST(JediwindSpecialMove, fatigueGatesTheMoves)
     {
         SpecialInput input = rested();
-        input.mSneaking = true;
+        input.mAltAttack = true;
         input.mFatigue = 29.f;
         EXPECT_EQ(chooseSpecialMove(SaberStyle::Medium, input), SpecialMove::None); // the kata costs 30
+        input.mAltAttack = false;
+        input.mSneaking = true;
         input.mForward = 1.f;
         EXPECT_EQ(chooseSpecialMove(SaberStyle::Fast, input), SpecialMove::Lunge); // the lunge 15
         input.mFatigue = 14.f;

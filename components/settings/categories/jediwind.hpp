@@ -22,6 +22,11 @@ namespace Settings
         /// Jediwind's own interface look (dark panels, light lines, cut corners, new colours
         /// and main menu) in place of Morrowind's. Takes effect on the next start.
         SettingValue<bool> mInterfaceTheme{ mIndex, "Jediwind", "interface theme" };
+        SettingValue<bool> mJediAcademyControls{ mIndex, "Jediwind", "jedi academy controls" };
+        /// Jediwind's own HUD (scripts/jediwind/hud.lua and hotbar.lua): the engine
+        /// hides its health, magicka and fatigue bars and weapon and spell boxes and
+        /// moves the minimap to the top right. Takes effect on the next start.
+        SettingValue<bool> mJediwindHud{ mIndex, "Jediwind", "jediwind hud" };
     };
 }
 

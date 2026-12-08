@@ -18,6 +18,7 @@
 #include <osgViewer/Renderer>
 #include <osgViewer/Viewer>
 
+#include <components/settings/values.hpp>
 #include <components/vfs/manager.hpp>
 
 #include "cachestats.hpp"
@@ -34,7 +35,18 @@ namespace Resource
         constexpr float maxStatsHeight = 420.0f;
         constexpr std::size_t pageSize
             = static_cast<std::size_t>((maxStatsHeight - 2 * backgroundMargin) / characterSize);
-        constexpr int statsHandlerKey = osgGA::GUIEventAdapter::KEY_F4;
+        // Jediwind: with Jedi Academy's controls F3 and F4 are Force speed and
+        // sight, so the profiler and the resource stats move to F5 and F6.
+        int statsHandlerKey()
+        {
+            return Settings::jediwind().mJediAcademyControls ? osgGA::GUIEventAdapter::KEY_F6
+                                                              : osgGA::GUIEventAdapter::KEY_F4;
+        }
+        int profilerKey()
+        {
+            return Settings::jediwind().mJediAcademyControls ? osgGA::GUIEventAdapter::KEY_F5
+                                                              : osgGA::GUIEventAdapter::KEY_F3;
+        }
         const VFS::Path::Normalized fontName("Fonts/DejaVuLGCSansMono.ttf");
 
         bool collectStatRendering = false;
@@ -274,7 +286,7 @@ namespace Resource
         _characterSize = characterSize;
         _font.clear();
 
-        setKeyEventTogglesOnScreenStats(osgGA::GUIEventAdapter::KEY_F3);
+        setKeyEventTogglesOnScreenStats(profilerKey());
         setupStatCollection();
     }
 
@@ -341,7 +353,7 @@ namespace Resource
         {
             case (osgGA::GUIEventAdapter::KEYDOWN):
             {
-                if (ea.getKey() == statsHandlerKey)
+                if (ea.getKey() == statsHandlerKey())
                 {
                     osgViewer::View* const view = dynamic_cast<osgViewer::View*>(&aa);
                     if (view == nullptr)
@@ -588,7 +600,7 @@ namespace Resource
 
     void StatsHandler::getUsage(osg::ApplicationUsage& usage) const
     {
-        usage.addKeyboardMouseBinding(statsHandlerKey, "On screen resource usage stats.");
+        usage.addKeyboardMouseBinding(statsHandlerKey(), "On screen resource usage stats.");
     }
 
     void collectStatistics(osgViewer::ViewerBase& viewer)

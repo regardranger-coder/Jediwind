@@ -606,6 +606,289 @@ namespace Jediwind::Ui
                 drawWordmark(canvas, "JEDIWIND", fw * 0.5f, fh * 0.26f, fw / 90.f);
         }
 
+        // ---- The HUD's own art (scripts/jediwind/hud.lua) ----
+
+        constexpr Rgb sBronzeDark{ 0.27f, 0.17f, 0.07f };
+        constexpr Rgb sBronze{ 0.60f, 0.43f, 0.20f };
+        constexpr Rgb sBronzeLight{ 0.95f, 0.80f, 0.48f };
+        constexpr Rgb sIronDark{ 0.08f, 0.07f, 0.075f };
+        constexpr Rgb sIron{ 0.25f, 0.23f, 0.24f };
+        constexpr Rgb sIronLight{ 0.50f, 0.47f, 0.48f };
+        constexpr Rgb sEmber{ 1.f, 0.14f, 0.08f };
+        constexpr Rgb sWhite{ 1.f, 1.f, 1.f };
+
+        void drawDisc(Canvas& canvas, float cx, float cy, float r, const Rgb& colour, float alpha, float glow = 0.f)
+        {
+            const float reach = r + 2.5f * glow + 1.f;
+            for (int y = static_cast<int>(cy - reach); y <= static_cast<int>(cy + reach); ++y)
+                for (int x = static_cast<int>(cx - reach); x <= static_cast<int>(cx + reach); ++x)
+                {
+                    const float d = std::hypot(static_cast<float>(x) + 0.5f - cx, static_cast<float>(y) + 0.5f - cy) - r;
+                    if (glow > 0.f && d > 0.f)
+                        canvas.add(x, y, colour, alpha * 0.45f * std::exp(-std::pow(d / glow, 2.f)));
+                    canvas.over(x, y, colour, alpha * smoothstep(0.6f, -0.6f, d));
+                }
+        }
+
+        void drawRivet(Canvas& canvas, float cx, float cy, float r, const Rgb& base, const Rgb& light)
+        {
+            for (int y = static_cast<int>(cy - r - 1); y <= static_cast<int>(cy + r + 1); ++y)
+                for (int x = static_cast<int>(cx - r - 1); x <= static_cast<int>(cx + r + 1); ++x)
+                {
+                    const float dx = static_cast<float>(x) + 0.5f - cx;
+                    const float dy = static_cast<float>(y) + 0.5f - cy;
+                    const float d = std::hypot(dx, dy);
+                    const float lit = std::clamp(0.5f - (dx + dy) / (2.f * r), 0.f, 1.f);
+                    canvas.over(x, y, mix(base * 0.5f, light, lit), smoothstep(r + 0.6f, r - 0.6f, d));
+                }
+        }
+
+        /// Polyline through points (x, y pairs), each segment a glowing line.
+        void drawPath(Canvas& canvas, std::initializer_list<float> points, float width, float glow)
+        {
+            const std::vector<float> p(points);
+            for (std::size_t i = 0; i + 3 < p.size(); i += 2)
+                drawLine(canvas, p[i], p[i + 1], p[i + 2], p[i + 3], width, sWhite, 1.f, glow);
+        }
+
+        /// Arc around (cx, cy) from angle a0 to a1 (radians; y down, 0 points right).
+        void drawArc(Canvas& canvas, float cx, float cy, float r, float a0, float a1, float width, float glow)
+        {
+            const int steps = std::max(4, static_cast<int>(std::abs(a1 - a0) * r / 3.f));
+            for (int i = 0; i < steps; ++i)
+            {
+                const float t0 = a0 + (a1 - a0) * i / steps;
+                const float t1 = a0 + (a1 - a0) * (i + 1) / steps;
+                drawLine(canvas, cx + r * std::cos(t0), cy + r * std::sin(t0), cx + r * std::cos(t1),
+                    cy + r * std::sin(t1), width, sWhite, 1.f, glow);
+            }
+        }
+
+        /// A frame for the HUD's panels: a bevelled metal band lit from the top
+        /// left around a dark panel, corners cut, a rivet in each corner. Light:
+        /// bronze with a gold hairline; dark: black iron with an ember line.
+        void drawHudFrame(Canvas& canvas, bool dark)
+        {
+            const float w = static_cast<float>(canvas.width());
+            const float h = static_cast<float>(canvas.height());
+            const Rgb metalDark = dark ? sIronDark : sBronzeDark;
+            const Rgb metal = dark ? sIron : sBronze;
+            const Rgb metalLight = dark ? sIronLight : sBronzeLight;
+            const Rgb panel = dark ? Rgb{ 0.05f, 0.028f, 0.028f } : Rgb{ 0.035f, 0.045f, 0.07f };
+            auto inset = [&](float px, float py, bool& lit) {
+                const float top = py, left = px, bottom = h - py, right = w - px;
+                const float nearest = std::min(std::min(top, left), std::min(bottom, right));
+                lit = nearest == top || nearest == left;
+                const float cut = (std::min(px, w - px) + std::min(py, h - py) - 3.f) * 0.7071f;
+                return std::min(nearest, cut);
+            };
+            for (int y = 0; y < canvas.height(); ++y)
+                for (int x = 0; x < canvas.width(); ++x)
+                {
+                    bool lit = false;
+                    const float d = inset(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f, lit);
+                    if (d < 0.f)
+                        continue;
+                    if (d < 1.f)
+                        canvas.over(x, y, Rgb{ 0.02f, 0.015f, 0.01f }, 1.f);
+                    else if (d < 5.f)
+                    {
+                        const float across = (d - 1.f) / 4.f;
+                        const float ridge = std::clamp(1.f - std::abs(across - 0.35f) * 1.6f, 0.f, 1.f);
+                        Rgb c = mix(metalDark, metal, ridge);
+                        c = mix(c, metalLight, (lit ? 0.65f : 0.15f) * ridge * ridge);
+                        canvas.over(x, y, c, 1.f);
+                    }
+                    else if (d < 6.f)
+                        canvas.over(x, y, Rgb{ 0.01f, 0.008f, 0.006f }, 1.f);
+                    else
+                    {
+                        canvas.over(x, y, panel, 0.92f);
+                        if (!dark && d < 7.f)
+                            canvas.over(x, y, sBronzeLight, 0.35f);
+                    }
+                    if (dark && d >= 5.f && d < 12.f)
+                        canvas.add(x, y, sEmber, 0.85f * std::exp(-std::pow((d - 6.5f) / 1.3f, 2.f)));
+                }
+            const Rgb rivet = dark ? sIronLight : sBronze;
+            const Rgb rivetLight = dark ? Rgb{ 0.8f, 0.75f, 0.75f } : sBronzeLight;
+            for (const float cy : { 3.f, h - 3.f })
+                for (const float cx : { 8.f, w - 8.f })
+                    drawRivet(canvas, cx, cy, 1.6f, rivet, rivetLight);
+        }
+
+        /// Light side: a sun with twelve rays and a swept wing to each side.
+        /// Dark side: an angular sigil, a long diamond under a hooked bar and two
+        /// horns. Both Jediwind's own designs, drawn white to be tinted.
+        void drawHudEmblem(Canvas& canvas, bool dark)
+        {
+            const float s = static_cast<float>(canvas.width()) / 128.f;
+            const float glow = 3.f * s;
+            if (!dark)
+            {
+                drawDisc(canvas, 64 * s, 52 * s, 11 * s, sWhite, 1.f, glow);
+                for (int i = 0; i < 12; ++i)
+                {
+                    const float a = -1.5708f + i * 0.5236f;
+                    if (i >= 5 && i <= 7)
+                        continue; // none straight down
+                    const float r1 = (i % 2 == 0 ? 31.f : 25.f) * s;
+                    drawLine(canvas, 64 * s + 16 * s * std::cos(a), 52 * s + 16 * s * std::sin(a),
+                        64 * s + r1 * std::cos(a), 52 * s + r1 * std::sin(a), (i % 2 == 0 ? 3.2f : 2.2f) * s, sWhite,
+                        1.f, glow);
+                }
+                for (const float side : { -1.f, 1.f })
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        // A feather: a curve from beside the sun up and out, shorter lower down.
+                        const float x0 = 64 + side * (20 + k * 2), y0 = 66 + k * 7.f;
+                        const float cx = 64 + side * (46 - k * 2), cy = 70 + k * 6.f;
+                        const float x1 = 64 + side * (60 - k * 6), y1 = 34 + k * 15.f;
+                        float px = x0, py = y0;
+                        for (int i = 1; i <= 12; ++i)
+                        {
+                            const float t = i / 12.f;
+                            const float qx = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1;
+                            const float qy = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1;
+                            drawLine(canvas, px * s, py * s, qx * s, qy * s, (3.4f - k * 0.5f) * (1.f - 0.5f * t) * s,
+                                sWhite, 1.f, glow);
+                            px = qx;
+                            py = qy;
+                        }
+                    }
+                drawPath(canvas, { 64 * s, 98 * s, 70 * s, 106 * s, 64 * s, 114 * s, 58 * s, 106 * s, 64 * s, 98 * s },
+                    2.4f * s, glow);
+            }
+            else
+            {
+                drawPath(canvas,
+                    { 64 * s, 22 * s, 80 * s, 60 * s, 64 * s, 112 * s, 48 * s, 60 * s, 64 * s, 22 * s }, 3.4f * s,
+                    glow);
+                drawPath(canvas, { 34 * s, 66 * s, 24 * s, 52 * s, 104 * s, 52 * s, 94 * s, 66 * s }, 3.4f * s, glow);
+                drawPath(canvas, { 56 * s, 38 * s, 42 * s, 12 * s }, 3.f * s, glow);
+                drawPath(canvas, { 72 * s, 38 * s, 86 * s, 12 * s }, 3.f * s, glow);
+                drawDisc(canvas, 64 * s, 66 * s, 5 * s, sWhite, 1.f, glow);
+            }
+        }
+
+        const std::vector<std::string_view> sGlyphNames = { "push", "pull", "jump", "heal", "speed", "sense",
+            "mindtrick", "protect", "absorb", "grip", "lightning", "drain", "rage", "saberthrow" };
+
+        /// A plain symbol for each Force power (Jediwind's own), on a 64 x 64 grid.
+        void drawHudGlyph(Canvas& canvas, int glyph)
+        {
+            const float w = 3.4f;
+            const float g = 2.2f;
+            const float pi = 3.14159265f;
+            switch (glyph)
+            {
+                case 0: // push: an arrow outwards through widening waves
+                    drawPath(canvas, { 8, 32, 30, 32 }, w, g);
+                    drawPath(canvas, { 22, 24, 30, 32, 22, 40 }, w, g);
+                    for (const float r : { 12.f, 20.f, 28.f })
+                        drawArc(canvas, 26, 32, r, -0.75f, 0.75f, w * 0.8f, g);
+                    break;
+                case 1: // pull: waves closing in on an arrow pointing back
+                    drawPath(canvas, { 56, 32, 30, 32 }, w, g);
+                    drawPath(canvas, { 38, 24, 30, 32, 38, 40 }, w, g);
+                    for (const float r : { 12.f, 20.f, 28.f })
+                        drawArc(canvas, 18, 32, r, -0.75f, 0.75f, w * 0.8f, g);
+                    break;
+                case 2: // jump: an arrow up from the ground
+                    drawPath(canvas, { 32, 50, 32, 12 }, w, g);
+                    drawPath(canvas, { 22, 22, 32, 12, 42, 22 }, w, g);
+                    drawPath(canvas, { 14, 56, 50, 56 }, w, g);
+                    break;
+                case 3: // heal: a cross
+                    drawPath(canvas, { 32, 12, 32, 52 }, 8.f, g);
+                    drawPath(canvas, { 12, 32, 52, 32 }, 8.f, g);
+                    break;
+                case 4: // speed: double chevron with trailing lines
+                    drawPath(canvas, { 24, 16, 38, 32, 24, 48 }, w, g);
+                    drawPath(canvas, { 36, 16, 50, 32, 36, 48 }, w, g);
+                    drawPath(canvas, { 6, 24, 16, 24 }, w * 0.7f, g);
+                    drawPath(canvas, { 4, 32, 18, 32 }, w * 0.7f, g);
+                    drawPath(canvas, { 6, 40, 16, 40 }, w * 0.7f, g);
+                    break;
+                case 5: // sense: an eye
+                    drawArc(canvas, 32, 54, 30, -pi * 0.78f, -pi * 0.22f, w, g);
+                    drawArc(canvas, 32, 10, 30, pi * 0.22f, pi * 0.78f, w, g);
+                    drawDisc(canvas, 32, 32, 6.f, sWhite, 1.f, g);
+                    break;
+                case 6: // mind trick: a spiral
+                {
+                    float px = 32, py = 32;
+                    for (int i = 1; i <= 80; ++i)
+                    {
+                        const float t = i * 4.f * pi / 80.f;
+                        const float r = 2.f + 1.95f * t;
+                        const float qx = 32 + r * std::cos(t), qy = 32 + r * std::sin(t);
+                        drawLine(canvas, px, py, qx, qy, w * 0.85f, sWhite, 1.f, g);
+                        px = qx;
+                        py = qy;
+                    }
+                    break;
+                }
+                case 7: // protect: a shield
+                    drawPath(canvas, { 14, 12, 50, 12, 50, 32, 32, 54, 14, 32, 14, 12 }, w, g);
+                    drawPath(canvas, { 32, 18, 32, 44 }, w * 0.7f, g);
+                    break;
+                case 8: // absorb: a ring taking in four arrows
+                    drawArc(canvas, 32, 32, 24, 0.f, 2.f * pi, w, g);
+                    for (int i = 0; i < 4; ++i)
+                    {
+                        const float a = pi * 0.25f + i * pi * 0.5f;
+                        const float c = std::cos(a), s = std::sin(a);
+                        drawLine(canvas, 32 + 18 * c, 32 + 18 * s, 32 + 8 * c, 32 + 8 * s, w * 0.8f, sWhite, 1.f, g);
+                    }
+                    drawDisc(canvas, 32, 32, 4.f, sWhite, 1.f, g);
+                    break;
+                case 9: // grip: three hooked claws over a ring
+                    drawArc(canvas, 32, 44, 10, 0.f, 2.f * pi, w, g);
+                    drawPath(canvas, { 20, 36, 14, 14, 22, 8 }, w, g);
+                    drawPath(canvas, { 32, 32, 32, 8, 40, 6 }, w, g);
+                    drawPath(canvas, { 44, 36, 50, 14, 42, 8 }, w, g);
+                    break;
+                case 10: // lightning: a forked bolt
+                    drawPath(canvas, { 42, 4, 22, 32, 36, 32, 20, 60 }, w, g);
+                    drawPath(canvas, { 30, 44, 42, 50 }, w * 0.6f, g);
+                    break;
+                case 11: // drain: three streams into a point
+                    drawPath(canvas, { 10, 10, 32, 46 }, w * 0.8f, g);
+                    drawPath(canvas, { 32, 6, 32, 46 }, w * 0.8f, g);
+                    drawPath(canvas, { 54, 10, 32, 46 }, w * 0.8f, g);
+                    drawDisc(canvas, 32, 50, 6.f, sWhite, 1.f, g);
+                    break;
+                case 12: // rage: a flame
+                    drawPath(canvas,
+                        { 32, 6, 44, 26, 40, 30, 50, 42, 42, 58, 22, 58, 14, 42, 24, 30, 20, 26, 32, 6 }, w, g);
+                    drawPath(canvas, { 32, 30, 38, 44, 32, 52, 26, 44, 32, 30 }, w * 0.7f, g);
+                    break;
+                case 13: // saber throw: a blade in a turning arc
+                    drawPath(canvas, { 20, 44, 48, 16 }, w, g);
+                    drawPath(canvas, { 12, 52, 20, 44 }, w * 1.8f, g);
+                    drawArc(canvas, 32, 32, 26, pi * 0.3f, pi * 1.4f, w * 0.7f, g);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        /// A glossy fill, white to be tinted: lit along the top, darker below.
+        void drawHudBar(Canvas& canvas)
+        {
+            const int h = canvas.height();
+            for (int y = 0; y < h; ++y)
+            {
+                const float t = (static_cast<float>(y) + 0.5f) / static_cast<float>(h);
+                float v = 0.62f + 0.38f * (1.f - t);
+                if (t > 0.12f && t < 0.3f)
+                    v = 1.f;
+                for (int x = 0; x < canvas.width(); ++x)
+                    canvas.over(x, y, sWhite * v, 1.f);
+            }
+        }
+
         ThemePart partFromSuffix(std::string_view suffix)
         {
             std::string s(suffix);
@@ -660,6 +943,26 @@ namespace Jediwind::Ui
             for (const char c : stem)
                 seed = (seed ^ static_cast<unsigned char>(c)) * 16777619u;
             result.mSeed = seed;
+            return result;
+        }
+        if (directory == "textures/jediwind")
+        {
+            if (stem == "hud_frame_light" || stem == "hud_frame_dark")
+                result.mKind = ThemeKind::HudFrame;
+            else if (stem == "emblem_light" || stem == "emblem_dark")
+                result.mKind = ThemeKind::HudEmblem;
+            else if (stem == "hud_bar")
+                result.mKind = ThemeKind::HudBar;
+            else if (stem.starts_with("glyph_"))
+            {
+                const auto found = std::find(sGlyphNames.begin(), sGlyphNames.end(), stem.substr(6));
+                if (found != sGlyphNames.end())
+                {
+                    result.mKind = ThemeKind::HudGlyph;
+                    result.mGlyph = static_cast<int>(found - sGlyphNames.begin());
+                }
+            }
+            result.mDark = stem.ends_with("_dark");
             return result;
         }
         if (directory != "textures")
@@ -751,6 +1054,42 @@ namespace Jediwind::Ui
         return result;
     }
 
+    bool isHudTexture(const ThemeTexture& texture)
+    {
+        switch (texture.mKind)
+        {
+            case ThemeKind::HudFrame:
+            case ThemeKind::HudEmblem:
+            case ThemeKind::HudGlyph:
+            case ThemeKind::HudBar:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    std::pair<int, int> hudTextureSize(const ThemeTexture& texture)
+    {
+        switch (texture.mKind)
+        {
+            case ThemeKind::HudFrame:
+                return { 48, 48 };
+            case ThemeKind::HudEmblem:
+                return { 128, 128 };
+            case ThemeKind::HudGlyph:
+                return { 64, 64 };
+            case ThemeKind::HudBar:
+                return { 4, 16 };
+            default:
+                return { 0, 0 };
+        }
+    }
+
+    const std::vector<std::string_view>& hudGlyphNames()
+    {
+        return sGlyphNames;
+    }
+
     std::optional<ThemeImage> drawThemeTexture(const ThemeTexture& texture, int width, int height)
     {
         if (texture.mKind == ThemeKind::None || width <= 0 || height <= 0)
@@ -783,6 +1122,18 @@ namespace Jediwind::Ui
                 break;
             case ThemeKind::Backdrop:
                 drawBackdrop(canvas, texture.mTitle, texture.mSeed);
+                break;
+            case ThemeKind::HudFrame:
+                drawHudFrame(canvas, texture.mDark);
+                break;
+            case ThemeKind::HudEmblem:
+                drawHudEmblem(canvas, texture.mDark);
+                break;
+            case ThemeKind::HudGlyph:
+                drawHudGlyph(canvas, texture.mGlyph);
+                break;
+            case ThemeKind::HudBar:
+                drawHudBar(canvas);
                 break;
             case ThemeKind::None:
                 return std::nullopt;

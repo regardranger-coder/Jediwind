@@ -486,6 +486,17 @@ namespace MWLua
         mLuaEvents.addLocalEvent({ getId(actor), "Died", {} });
     }
 
+    void LuaManager::jediwindActorKilled(const MWWorld::Ptr& victim)
+    {
+        if (victim.isEmpty() || mPlayer.isEmpty())
+            return;
+        mLua.protectedCall([&](LuaUtil::LuaView& view) {
+            sol::table data = view.newTable();
+            data["victim"] = LObject(victim);
+            sendLocalEvent(mPlayer, "JediwindKill", data);
+        });
+    }
+
     void LuaManager::onDialogueResponse(
         const MWWorld::Ptr& actor, const ESM::DialInfo& info, const ESM::Dialogue& record)
     {

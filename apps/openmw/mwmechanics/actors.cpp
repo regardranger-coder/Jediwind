@@ -825,6 +825,7 @@ namespace MWMechanics
                             caster.getClass().getNpcStats(caster).addWerewolfKill();
                         if (caster == player || playerFollowers.find(caster) != playerFollowers.end())
                         {
+                            creatureStats.getJediwindCombat().mHurtByPlayerSide = true;
                             MWBase::Environment::get().getMechanicsManager()->actorKilled(creature, player);
                             actorKilled = true;
                             break;
@@ -2107,6 +2108,12 @@ namespace MWMechanics
         ++mDeathCount[actor.getCellRef().getRefId()];
 
         MWBase::Environment::get().getLuaManager()->actorDied(actor);
+
+        // Jediwind: experience for the player's kills.
+        auto& combat = actor.getClass().getCreatureStats(actor).getJediwindCombat();
+        if (combat.mHurtByPlayerSide && actor != getPlayer())
+            MWBase::Environment::get().getLuaManager()->jediwindActorKilled(actor);
+        combat.mHurtByPlayerSide = false;
     }
 
     void Actors::resurrect(const MWWorld::Ptr& ptr) const

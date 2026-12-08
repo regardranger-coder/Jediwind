@@ -6,7 +6,9 @@
 
 #include <components/detournavigator/agentbounds.hpp>
 #include <components/lua/luastate.hpp>
+#include <components/esm3/loadweap.hpp>
 #include <components/jediwind/combat/force.hpp>
+#include <components/jediwind/combat/saberstyle.hpp>
 #include <components/misc/finitevalues.hpp>
 #include <components/settings/values.hpp>
 
@@ -444,6 +446,45 @@ namespace MWLua
                     ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mForceRequest = static_cast<int>(power);
                 },
                 "useJediwindForcePowerAction");
+        };
+        // Jedi Academy's alternate attack with attack held: the style's kata.
+        actor["requestJediwindKata"] = [context](const SelfObject& self) {
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr())] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mKataRequest = true;
+                },
+                "requestJediwindKataAction");
+        };
+        // The saber style: the one in use ("fast", "medium", "strong", "staff",
+        // "none") and, for single blades, the one chosen with the style key.
+        actor["getJediwindSaberStyle"] = [](const Object& object) -> std::string {
+            const MWWorld::Ptr ptr = object.ptr();
+            const auto choice = static_cast<Jediwind::Combat::SaberStyle>(
+                ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mSaberStyleChoice);
+            Jediwind::Combat::SaberStyle weaponStyle = Jediwind::Combat::SaberStyle::None;
+            if (ptr.getClass().hasInventoryStore(ptr))
+            {
+                const MWWorld::InventoryStore& inv = ptr.getClass().getInventoryStore(ptr);
+                const auto held = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+                if (held != inv.end() && held->getType() == ESM::Weapon::sRecordId)
+                    weaponStyle = Jediwind::Combat::styleForWeaponType(held->get<ESM::Weapon>()->mBase->mData.mType);
+            }
+            return std::string(
+                Jediwind::Combat::saberStyleName(Jediwind::Combat::chosenSaberStyle(weaponStyle, choice)));
+        };
+        actor["setJediwindSaberStyle"] = [context](const SelfObject& self, std::string_view name) {
+            const Jediwind::Combat::SaberStyle style = Jediwind::Combat::saberStyleFromName(name);
+            if (style == Jediwind::Combat::SaberStyle::Staff || (style == Jediwind::Combat::SaberStyle::None && !name.empty()))
+                throw std::runtime_error("setJediwindSaberStyle: expected 'fast', 'medium', 'strong' or '', got '"
+                    + std::string(name) + "'");
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), style] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mSaberStyleChoice
+                        = static_cast<int>(style);
+                },
+                "setJediwindSaberStyleAction");
         };
         actor["getJediwindForcePowerLevel"] = [](const Object& object, std::string_view name) -> int {
             const Jediwind::Combat::ForcePower power = Jediwind::Combat::forcePowerFromName(name);

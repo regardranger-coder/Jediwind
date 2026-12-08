@@ -265,6 +265,17 @@ namespace MWMechanics
         /// held attack chains straight into the next swing.
         bool mJediwindEndNativeAttack{ false };
         float mJediwindSinceRelease{ 100.f }; ///< seconds since the last swing was released
+        /// The player's held attack after a swing: wait in the ready pose for a
+        /// new movement-key press before the next swing (Jedi Academy).
+        bool mJediwindAwaitDirection{ false };
+        int mJediwindSwingDirection{ 4 }; ///< movement direction code when the swing was picked
+        int mJediwindPrevDirection{ 4 }; ///< last frame's movement direction code (4 = none)
+        bool mJediwindSneakBefore{ false }; ///< last frame's sneak stance (a crouch press while moving rolls)
+        bool mJediwindAltAttack{ false }; ///< the special move being chosen was asked for by the alternate attack
+
+        /// The saber style the actor fights in: the weapon's, or the one chosen
+        /// with the saber style key (Jediwind::Combat::chosenSaberStyle).
+        Jediwind::Combat::SaberStyle jediwindStyle() const;
         unsigned mJediwindAttackPresses{ 0 }; ///< attack presses since the lock last asked
         Jediwind::Combat::SpecialMove mJediwindSpecial{ Jediwind::Combat::SpecialMove::None }; ///< playing
         float mJediwindSpecialTime{ 0.f }; ///< seconds since the special move began

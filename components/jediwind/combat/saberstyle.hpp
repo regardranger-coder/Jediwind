@@ -32,6 +32,20 @@ namespace Jediwind::Combat
     /// spears staff. Everything else None.
     SaberStyle styleForWeaponType(int weaponType);
 
+    /// The style a single-bladed weapon fights in when its wielder has chosen
+    /// one (Jedi Academy's saber style key): fast, medium and strong are
+    /// interchangeable; the staff and None keep the weapon's style, and a
+    /// choice of None or Staff keeps the weapon's style too.
+    SaberStyle chosenSaberStyle(SaberStyle weaponStyle, SaberStyle choice);
+
+    /// The next style in Jedi Academy's cycle: fast, medium, strong, fast.
+    /// Anything else gives medium.
+    SaberStyle nextSaberStyle(SaberStyle current);
+
+    /// "fast", "medium", "strong", "staff", "none"; and back (unknown: None).
+    std::string_view saberStyleName(SaberStyle style);
+    SaberStyle saberStyleFromName(std::string_view name);
+
     /// Morrowind attack type ("chop", "thrust", anything else is a slash).
     SwingKind swingKindFromAttackType(std::string_view attackType);
 

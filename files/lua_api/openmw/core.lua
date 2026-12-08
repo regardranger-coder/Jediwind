@@ -11,6 +11,14 @@
 -- @field [parent=#core] #number API_REVISION
 
 ---
+-- Jediwind: true when new key bindings follow Jedi Academy's default controls (`[Jediwind] jedi academy controls`).
+-- @field [parent=#core] #boolean jediAcademyControls
+
+---
+-- Jediwind: true when Jediwind's own HUD is on (`[Jediwind] jediwind hud`): the engine hides its bars and weapon and spell boxes.
+-- @field [parent=#core] #boolean jediwindHud
+
+---
 -- Terminates the game and quits to the OS. Should be used only for testing purposes. Not available in load scripts.
 -- @function [parent=#core] quit
 

@@ -82,6 +82,9 @@ namespace MWLua
 
         sol::table api(lua, sol::create);
         api["API_REVISION"] = Version::getLuaApiRevision(); // specified in CMakeLists.txt
+        // Jediwind: whether new key bindings follow Jedi Academy's defaults ([Jediwind] jedi academy controls).
+        api["jediAcademyControls"] = Settings::jediwind().mJediAcademyControls.get();
+        api["jediwindHud"] = Settings::jediwind().mJediwindHud.get();
         api["contentFiles"] = initContentFilesBindings(lua);
         api["getFormId"] = [](std::string_view contentFile, unsigned int index) -> std::string {
             const std::vector<std::string>& contentList = MWBase::Environment::get().getWorld()->getContentFiles();

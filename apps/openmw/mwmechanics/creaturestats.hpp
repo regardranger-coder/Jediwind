@@ -32,6 +32,10 @@ namespace MWMechanics
     {
         int mSwingFrom = -1; ///< Jediwind::Combat::Quadrant where the current swing started, -1 none
         int mPreviousSwingFrom = -1; ///< where the swing before it started, if recent enough to read; -1 none
+        /// Jediwind::Combat::SaberStyle chosen with the saber style key for single
+        /// blades (chosenSaberStyle); 0 (None): the weapon's own style.
+        int mSaberStyleChoice = 0;
+        bool mKataRequest = false; ///< alternate attack with attack held (Lua): start the kata
         int mParriedFrom = -1; ///< this actor parried a swing from that quadrant (attacker's frame), -1 none
         bool mBounced = false; ///< this actor's swing was parried
         bool mBladeHit = false; ///< this actor's hit being applied came from blade contact (skips the reach check)
@@ -51,6 +55,9 @@ namespace MWMechanics
         // Held by a Force grip for mGripTime more seconds (the gripper keeps it topped up).
         float mGripTime = 0.f;
         bool mResistPush = false; ///< hold against a push or pull: play Jedi Academy's resist gesture
+        /// The player or one of their followers hurt this actor: its death is
+        /// the player's kill (experience, scripts/jediwind/experience.lua).
+        bool mHurtByPlayerSide = false;
     };
     struct CorprusStats
     {

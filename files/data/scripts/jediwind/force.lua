@@ -1,8 +1,11 @@
 -- Jediwind: the player's Force powers (milestone 13) and Force pool
 -- (milestone 11). Every power has an input trigger, rebindable in the
--- Controls settings; by default Z (push), X (pull), C (jump) and V (heal) use
--- a power directly, N and B select the next and previous power known, and G
--- uses the selected one. A bar above the health, magicka and fatigue bars
+-- Controls settings. With Jedi Academy's controls ([Jediwind] jedi academy
+-- controls, the default) the powers are on the hotbar (hotbar.lua: keys 1
+-- through =), E and Q select the next and previous power known, and F uses the
+-- selected one; Force jump is a held jump and the saber throw the alternate
+-- attack (controls.lua). Otherwise Z (push), X (pull), C (jump) and V (heal),
+-- N / B and G. A bar above the health, magicka and fatigue bars
 -- shows the pool, and the selected power and its level stand next to it.
 -- The engine does the rest (CharacterController::updateJediwindForce); this
 -- script also keeps the pool and the selection in the save.
@@ -18,14 +21,16 @@ local I = require('openmw.interfaces')
 
 local l10n = core.l10n('Jediwind')
 
--- Menu order; `key` is the default binding, if any.
+-- Menu order; `key` is the Morrowind-style default binding, `ja` the one with
+-- Jedi Academy's controls (none: the hotbar has them), `jaBefore` that default
+-- in version 3 (F1-F4), cleared in version 4.
 local powers = {
-    { power = 'push', trigger = 'JediwindForcePush', key = input.KEY.Z },
-    { power = 'pull', trigger = 'JediwindForcePull', key = input.KEY.X },
+    { power = 'push', trigger = 'JediwindForcePush', key = input.KEY.Z, jaBefore = input.KEY.F1 },
+    { power = 'pull', trigger = 'JediwindForcePull', key = input.KEY.X, jaBefore = input.KEY.F2 },
     { power = 'jump', trigger = 'JediwindForceJump', key = input.KEY.C },
     { power = 'heal', trigger = 'JediwindForceHeal', key = input.KEY.V },
-    { power = 'speed', trigger = 'JediwindForceSpeed' },
-    { power = 'sense', trigger = 'JediwindForceSense' },
+    { power = 'speed', trigger = 'JediwindForceSpeed', jaBefore = input.KEY.F3 },
+    { power = 'sense', trigger = 'JediwindForceSense', jaBefore = input.KEY.F4 },
     { power = 'mindtrick', trigger = 'JediwindForceMindtrick' },
     { power = 'protect', trigger = 'JediwindForceProtect' },
     { power = 'absorb', trigger = 'JediwindForceAbsorb' },
@@ -36,9 +41,9 @@ local powers = {
     { power = 'saberthrow', trigger = 'JediwindForceSaberthrow' },
 }
 local controls = {
-    { trigger = 'JediwindForceUse', key = input.KEY.G },
-    { trigger = 'JediwindForceNext', key = input.KEY.N },
-    { trigger = 'JediwindForcePrevious', key = input.KEY.B },
+    { trigger = 'JediwindForceUse', key = input.KEY.G, ja = input.KEY.F },
+    { trigger = 'JediwindForceNext', key = input.KEY.N, ja = input.KEY.E },
+    { trigger = 'JediwindForcePrevious', key = input.KEY.B, ja = input.KEY.Q },
 }
 
 local selected = 1 -- index into `powers`
@@ -97,17 +102,35 @@ I.Settings.registerGroup {
 }
 
 -- Default keys, once per set of defaults: a binding the player later clears
--- stays cleared. Version 1 bound Z/X/C/V; version 2 adds G/N/B.
+-- stays cleared. Version 1 bound Z/X/C/V; version 2 adds G/N/B; version 3
+-- moved to Jedi Academy's keys when its controls are on; version 4 leaves the
+-- powers to the hotbar; version 5 also frees the number row (1 through =)
+-- for it. A binding still on an earlier default moves too; one the player
+-- changed stays.
 local bindings = storage.playerSection('OMWInputBindings')
 local state = storage.playerSection('JediwindForce')
-local sDefaultsVersion = 2
+local sDefaultsVersion = 5
+local numberRow = {}
+for _, key in ipairs({ '_1', '_2', '_3', '_4', '_5', '_6', '_7', '_8', '_9', '_0', 'Minus', 'Equals' }) do
+    numberRow[input.KEY[key]] = true
+end
+local jediAcademy = core.jediAcademyControls
 local function setDefaultBindings()
     local version = state:get('defaultBindingsVersion') or (state:get('defaultBindingsSet') and 1 or 0)
     if version >= sDefaultsVersion then return end
+    local function keyBinding(trigger, key)
+        return { device = 'keyboard', button = key, type = 'trigger', key = trigger }
+    end
     local function bind(entry, since)
-        if entry.key and version < since and bindings:get(entry.trigger) == nil then
-            bindings:set(entry.trigger,
-                { device = 'keyboard', button = entry.key, type = 'trigger', key = entry.trigger })
+        local current = bindings:get(entry.trigger)
+        if jediAcademy then
+            local onOldDefault = current and current.device == 'keyboard'
+                and (current.button == entry.key or current.button == entry.jaBefore or numberRow[current.button])
+            if version < 5 and (current == nil or onOldDefault) then
+                bindings:set(entry.trigger, entry.ja and keyBinding(entry.trigger, entry.ja) or nil)
+            end
+        elseif entry.key and version < since and current == nil then
+            bindings:set(entry.trigger, keyBinding(entry.trigger, entry.key))
         end
     end
     for _, p in ipairs(powers) do bind(p, 1) end
@@ -117,8 +140,11 @@ end
 
 -- The Force bar, just above Morrowind's three bars at the bottom left, and
 -- the selected power to its right.
+-- With Jediwind's HUD on (core.jediwindHud) hud.lua draws the pool and the
+-- selection instead.
+local ownBar = not core.jediwindHud
 local white = ui.texture { path = 'white' }
-local bar = ui.create {
+local bar = ownBar and ui.create {
     layer = 'HUD',
     type = ui.TYPE.Widget,
     props = {
@@ -139,7 +165,7 @@ local bar = ui.create {
         },
     },
 }
-local label = ui.create {
+local label = ownBar and ui.create {
     layer = 'HUD',
     type = ui.TYPE.Text,
     props = {
@@ -157,12 +183,19 @@ local shown = -1
 
 local initialized = false
 return {
+    interfaceName = 'JediwindForce',
+    interface = {
+        version = 1,
+        --- The power "use selected" casts.
+        selected = function() return powers[selected].power end,
+    },
     engineHandlers = {
         onFrame = function()
             if not initialized then
                 initialized = true
                 setDefaultBindings()
             end
+            if not ownBar then return end
             local current, most = types.Actor.getJediwindForce(self)
             local fraction = most > 0 and math.min(1, current / most) or 0
             if math.abs(fraction - shown) > 0.002 then

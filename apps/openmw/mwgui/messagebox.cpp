@@ -189,7 +189,8 @@ namespace MWGui
         , mMessage(message)
     {
         // defines
-        mBottomPadding = 48;
+        // Jediwind's HUD has the level bar at the bottom centre: messages stand above it.
+        mBottomPadding = Settings::jediwind().mJediwindHud ? 84 : 48;
         mNextBoxPadding = 4;
 
         getWidget(mMessageWidget, "message");

@@ -24,6 +24,8 @@ namespace Jediwind::Combat
     {
         if (style == SaberStyle::None)
             return SpecialMove::None;
+        if (input.mAltAttack)
+            return ifAffordable(SpecialMove::Kata, input);
         if (input.mDownedEnemyAhead)
             return ifAffordable(SpecialMove::StabDown, input);
         if (input.mForward < -0.5f && input.mEnemyBehind)
@@ -32,8 +34,6 @@ namespace Jediwind::Combat
             return SpecialMove::None;
         if (input.mForward > 0.5f && style == SaberStyle::Fast)
             return ifAffordable(SpecialMove::Lunge, input);
-        if (std::abs(input.mForward) < 0.3f && std::abs(input.mRight) < 0.3f)
-            return ifAffordable(SpecialMove::Kata, input);
         return SpecialMove::None;
     }
 

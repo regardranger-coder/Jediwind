@@ -10,6 +10,7 @@
 #include <components/debug/debuglog.hpp>
 #include <components/files/conversion.hpp>
 #include <components/sdlutil/sdlmappings.hpp>
+#include <components/settings/values.hpp>
 
 #include "../mwbase/environment.hpp"
 #include "../mwbase/inputmanager.hpp"
@@ -86,7 +87,10 @@ namespace MWInput
             }
 
             // Disallow binding reserved keys
-            if (key == SDL_SCANCODE_F3 || key == SDL_SCANCODE_F4 || key == SDL_SCANCODE_F10)
+            // (the profiler and the stats move to F5 and F6 with Jediwind's Jedi Academy controls)
+            const bool jediAcademy = Settings::jediwind().mJediAcademyControls;
+            if (key == (jediAcademy ? SDL_SCANCODE_F5 : SDL_SCANCODE_F3)
+                || key == (jediAcademy ? SDL_SCANCODE_F6 : SDL_SCANCODE_F4) || key == SDL_SCANCODE_F10)
                 return;
 
 #ifndef __APPLE__
@@ -296,6 +300,39 @@ namespace MWInput
         defaultMouseButtonBindings[A_Inventory] = SDL_BUTTON_RIGHT;
         defaultMouseButtonBindings[A_Use] = SDL_BUTTON_LEFT;
 
+        // Jediwind: Jedi Academy's default controls (its default.cfg) where
+        // Morrowind has the same action: Space jump, C crouch, R use, P third
+        // person, Tab the datapad (here the menus, since the right button is
+        // the alternate attack), F9 / F12 quick load and save, Ctrl attack as
+        // well as the left button. The number row 1 through = is Jediwind's
+        // hotbar (for a 12-button mouse; scripts/jediwind/hotbar.lua), so the
+        // saber is drawn with X, and Morrowind's quick keys, their menu and
+        // spell cycling lose their keys (the quick keys still work if bound).
+        // F, E, Q are the Force keys and L the saber style
+        // (scripts/jediwind/force.lua, controls.lua).
+        std::map<int, SDL_Scancode> extraKeyBindings;
+        if (Settings::jediwind().mJediAcademyControls)
+        {
+            defaultKeyBindings[A_Jump] = SDL_SCANCODE_SPACE;
+            defaultKeyBindings[A_Sneak] = SDL_SCANCODE_C;
+            defaultKeyBindings[A_Activate] = SDL_SCANCODE_R;
+            defaultKeyBindings[A_ToggleWeapon] = SDL_SCANCODE_X;
+            defaultKeyBindings[A_ToggleSpell] = SDL_SCANCODE_B;
+            defaultKeyBindings[A_TogglePOV] = SDL_SCANCODE_P;
+            defaultKeyBindings[A_Inventory] = SDL_SCANCODE_TAB;
+            defaultMouseButtonBindings.erase(A_Inventory);
+            for (int quickKey = A_QuickKey1; quickKey <= A_QuickKey10; ++quickKey)
+                defaultKeyBindings.erase(quickKey);
+            defaultKeyBindings.erase(A_QuickKeysMenu);
+            defaultKeyBindings.erase(A_CycleSpellLeft);
+            defaultKeyBindings.erase(A_CycleSpellRight);
+            defaultKeyBindings[A_QuickSave] = SDL_SCANCODE_F12;
+            defaultKeyBindings[A_Screenshot] = SDL_SCANCODE_PRINTSCREEN;
+            defaultKeyBindings.erase(A_AutoMove);
+            defaultKeyBindings.erase(A_TogglePostProcessorHUD);
+            extraKeyBindings[A_Use] = SDL_SCANCODE_LCTRL;
+        }
+
         std::map<int, ICS::InputControlSystem::MouseWheelClick> defaultMouseWheelBindings;
         defaultMouseWheelBindings[A_ZoomIn] = ICS::InputControlSystem::MouseWheelClick::UP;
         defaultMouseWheelBindings[A_ZoomOut] = ICS::InputControlSystem::MouseWheelClick::DOWN;
@@ -341,6 +378,11 @@ namespace MWInput
                     control->setInitialValue(0.f);
                     mInputBinder->addMouseWheelBinding(control, defaultMouseWheelBindings[i], ICS::Control::INCREASE);
                 }
+
+                // A second binding as a key (Jedi Academy attacks with Ctrl as well).
+                if (const auto extra = extraKeyBindings.find(i); extra != extraKeyBindings.end()
+                    && (force || !mInputBinder->isKeyBound(extra->second)))
+                    mInputBinder->addKeyBinding(control, extra->second, ICS::Control::INCREASE);
 
                 if (i == A_LookLeftRight && !mInputBinder->isKeyBound(SDL_SCANCODE_KP_4)
                     && !mInputBinder->isKeyBound(SDL_SCANCODE_KP_6))

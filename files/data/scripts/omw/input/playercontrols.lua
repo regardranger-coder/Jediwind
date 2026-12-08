@@ -208,6 +208,8 @@ end))
 
 input.registerTriggerHandler('QuickKeysMenu', async:callback(function()
     if not uiAllowed() then return end
+    -- Jediwind: Jedi Academy's controls put Force powers on the number row; no quick keys for now.
+    if core.jediAcademyControls then return end
 
     if I.UI.getMode() == I.UI.MODE.QuickKeysMenu then
         I.UI.removeMode(I.UI.MODE.QuickKeysMenu)

@@ -138,6 +138,11 @@ set(BUILTIN_DATA_FILES
     scripts/omw/console/global.lua
     scripts/jediwind/sabers.lua
     scripts/jediwind/force.lua
+    scripts/jediwind/controls.lua
+    scripts/jediwind/hotbar.lua
+    scripts/jediwind/experience.lua
+    scripts/jediwind/hud.lua
+    scripts/jediwind/hudframe.lua
     scripts/omw/console/local.lua
     scripts/omw/console/player.lua
     scripts/omw/console/menu.lua

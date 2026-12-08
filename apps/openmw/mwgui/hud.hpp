@@ -116,6 +116,10 @@ namespace MWGui
         void updateEnemyHealthBar();
 
         void updatePositions();
+        /// Jediwind's HUD ([Jediwind] jediwind hud): hide what scripts/jediwind/hud.lua
+        /// draws and move the rest around it.
+        void layoutJediwind();
+        MyGUI::IntSize mJediwindViewSize;
     };
 }
 

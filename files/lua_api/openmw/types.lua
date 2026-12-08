@@ -75,6 +75,26 @@
 -- @return #number
 
 ---
+-- Jediwind: asks for the saber style's kata (Jedi Academy's attack and alternate attack together); it starts
+-- unless the actor is mid-swing, busy, has no saber drawn or lacks the fatigue. Only for the actor itself.
+-- @function [parent=#Actor] requestJediwindKata
+-- @param openmw.core#GameObject actor
+
+---
+-- Jediwind: the saber style the actor fights in now: "fast", "medium", "strong", "staff", or "none" without a
+-- saber-style weapon in hand.
+-- @function [parent=#Actor] getJediwindSaberStyle
+-- @param openmw.core#GameObject actor
+-- @return #string
+
+---
+-- Jediwind: chooses the style a single-bladed weapon fights in ("fast", "medium" or "strong"; "" for the weapon's
+-- own). The staff keeps its style. Not saved: scripts keep the choice. Only for the actor itself.
+-- @function [parent=#Actor] setJediwindSaberStyle
+-- @param openmw.core#GameObject actor
+-- @param #string style
+
+---
 -- Agent bounds to be used for pathfinding functions.
 -- @function [parent=#Actor] getPathfindingAgentBounds
 -- @param openmw.core#GameObject actor

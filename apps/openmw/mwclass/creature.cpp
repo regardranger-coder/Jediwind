@@ -387,6 +387,10 @@ namespace MWClass
                 statsAttacker.setHitAttemptActor(ptr.getCellRef().getRefNum());
         }
 
+        // Jediwind: a landed hit by the player's side makes this actor's death the player's kill.
+        if (successful)
+            MWMechanics::noteJediwindHurt(ptr, attacker);
+
         if (!object.empty())
             stats.setLastHitAttemptObject(object);
 

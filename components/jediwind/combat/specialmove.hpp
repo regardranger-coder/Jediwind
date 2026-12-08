@@ -24,6 +24,7 @@ namespace Jediwind::Combat
     struct SpecialInput
     {
         bool mSneaking = false;
+        bool mAltAttack = false; ///< the alternate attack pressed with attack (Jedi Academy's kata input)
         float mRight = 0.f; ///< movement input, -1..1
         float mForward = 0.f; ///< movement input, -1..1
         bool mEnemyBehind = false; ///< a hostile actor close behind
@@ -34,8 +35,9 @@ namespace Jediwind::Combat
     /// The player's special move for an attack that begins with `input`
     /// (Jediwind design, after Jedi Academy's controls): a downed enemy in
     /// front draws a stab down; moving back with an enemy behind, a back
-    /// attack; sneaking forward with the fast style, a lunge; sneaking still,
-    /// the style's kata. None if the attacker lacks the fatigue for it.
+    /// attack; sneaking (crouching) forward with the fast style, a lunge; the
+    /// alternate attack with attack, the style's kata. None if the attacker
+    /// lacks the fatigue for it.
     SpecialMove chooseSpecialMove(SaberStyle style, const SpecialInput& input);
 
     /// An AI attacker's special move. AI never sneaks, so the stab down and

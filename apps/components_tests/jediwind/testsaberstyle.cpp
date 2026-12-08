@@ -72,4 +72,35 @@ namespace
 
         EXPECT_EQ(centerGripOffset(osg::BoundingBox()), osg::Vec3f());
     }
+
+    TEST(JediwindSaberStyleTest, aChosenStyleAppliesToSingleBladesOnly)
+    {
+        using Jediwind::Combat::SaberStyle;
+        using Jediwind::Combat::chosenSaberStyle;
+        EXPECT_EQ(chosenSaberStyle(SaberStyle::Medium, SaberStyle::Fast), SaberStyle::Fast);
+        EXPECT_EQ(chosenSaberStyle(SaberStyle::Fast, SaberStyle::Strong), SaberStyle::Strong);
+        EXPECT_EQ(chosenSaberStyle(SaberStyle::Medium, SaberStyle::None), SaberStyle::Medium);
+        EXPECT_EQ(chosenSaberStyle(SaberStyle::Staff, SaberStyle::Fast), SaberStyle::Staff);
+        EXPECT_EQ(chosenSaberStyle(SaberStyle::None, SaberStyle::Strong), SaberStyle::None);
+        EXPECT_EQ(chosenSaberStyle(SaberStyle::Medium, SaberStyle::Staff), SaberStyle::Medium);
+    }
+
+    TEST(JediwindSaberStyleTest, theStyleKeyCyclesFastMediumStrong)
+    {
+        using Jediwind::Combat::SaberStyle;
+        using Jediwind::Combat::nextSaberStyle;
+        EXPECT_EQ(nextSaberStyle(SaberStyle::Fast), SaberStyle::Medium);
+        EXPECT_EQ(nextSaberStyle(SaberStyle::Medium), SaberStyle::Strong);
+        EXPECT_EQ(nextSaberStyle(SaberStyle::Strong), SaberStyle::Fast);
+        EXPECT_EQ(nextSaberStyle(SaberStyle::Staff), SaberStyle::Medium);
+    }
+
+    TEST(JediwindSaberStyleTest, styleNamesRoundTrip)
+    {
+        using namespace Jediwind::Combat;
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+            EXPECT_EQ(saberStyleFromName(saberStyleName(style)), style);
+        EXPECT_EQ(saberStyleFromName("purple"), SaberStyle::None);
+        EXPECT_EQ(saberStyleName(SaberStyle::None), "none");
+    }
 }

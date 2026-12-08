@@ -1,0 +1,314 @@
+-- Jediwind: the HUD ([Jediwind] jediwind hud, on by default). The engine hides
+-- its own bars and weapon and spell boxes and moves the minimap to the top
+-- right (MWGui::HUD::layoutJediwind); this script draws, in the light or dark
+-- side's look (Jediwind settings page):
+--   top left      a compass strip
+--   top right     a frame around the engine's minimap
+--   bottom left   health, magicka, fatigue and Force, and the selected power
+--   bottom centre level and experience (experience.lua)
+--   bottom right  saber style, weapon and spell
+-- The hotbar with the emblem is hotbar.lua's, at the top centre.
+local camera = require('openmw.camera')
+local core = require('openmw.core')
+local self = require('openmw.self')
+local types = require('openmw.types')
+local ui = require('openmw.ui')
+local util = require('openmw.util')
+local I = require('openmw.interfaces')
+local hf = require('scripts.jediwind.hudframe')
+
+local l10n = core.l10n('Jediwind')
+
+I.Settings.registerGroup {
+    key = 'SettingsJediwindHud',
+    page = 'Jediwind',
+    l10n = 'Jediwind',
+    name = 'hudGroup',
+    permanentStorage = true,
+    settings = {
+        {
+            key = 'side',
+            renderer = 'select',
+            name = 'hudSide',
+            description = 'hudSide_description',
+            default = 'light',
+            argument = { l10n = 'Jediwind', items = { 'light', 'dark' } },
+        },
+    },
+}
+
+if not core.jediwindHud then
+    return {}
+end
+
+local v2 = util.vector2
+
+---------------------------------------------------------------------------
+-- Elements: each is created once and rebuilt when what it shows changes.
+
+local function element(layout)
+    layout.layer = 'HUD'
+    return ui.create(layout)
+end
+
+local compass = element { type = ui.TYPE.Widget, props = { position = v2(12, 12), size = v2(240, 56) } }
+local mapFrame = element {
+    type = ui.TYPE.Widget,
+    props = { relativePosition = v2(1, 0), anchor = v2(1, 0), position = v2(-10, 10), size = v2(97, 97) },
+}
+local stats = element {
+    type = ui.TYPE.Widget,
+    props = { relativePosition = v2(0, 1), anchor = v2(0, 1), position = v2(12, -12), size = v2(330, 150) },
+}
+local level = element {
+    type = ui.TYPE.Widget,
+    props = { relativePosition = v2(0.5, 1), anchor = v2(0.5, 1), position = v2(0, -12), size = v2(540, 50) },
+}
+local boxes = element {
+    type = ui.TYPE.Widget,
+    props = { relativePosition = v2(1, 1), anchor = v2(1, 1), position = v2(-12, -12), size = v2(3 * 88 + 2 * 6, 108) },
+}
+local all = { compass, mapFrame, stats, level, boxes }
+
+local shown = {}
+local function refresh(el, key, signature, build)
+    if shown[key] == signature then return end
+    shown[key] = signature
+    el.layout.content = ui.content(build())
+    el:update()
+end
+
+---------------------------------------------------------------------------
+-- Compass: a strip of the headings 90 degrees either side of the camera's.
+
+local sHeadings = { [0] = 'N', [45] = 'NE', [90] = 'E', [135] = 'SE', [180] = 'S', [225] = 'SW', [270] = 'W', [315] = 'NW' }
+
+local function buildCompass(side, heading)
+    local p = hf.palette(side)
+    local content = {}
+    hf.frame(content, v2(0, 0), v2(240, 56), side)
+    local left, width = 14, 212
+    local centre = left + width / 2
+    local scale = width / 180
+    for mark = 0, 345, 15 do
+        local d = (mark - heading + 540) % 360 - 180
+        if math.abs(d) <= 86 then
+            local x = centre + d * scale
+            if sHeadings[mark] then
+                content[#content + 1] = hf.text(sHeadings[mark], {
+                    textSize = 16,
+                    textColor = mark == 0 and p.accent or p.text,
+                    position = v2(x, 22),
+                    anchor = v2(0.5, 0.5),
+                })
+            end
+            content[#content + 1] = {
+                type = ui.TYPE.Image,
+                props = {
+                    resource = hf.white,
+                    color = p.dim,
+                    position = v2(math.floor(x), sHeadings[mark] and 36 or 38),
+                    size = v2(1, sHeadings[mark] and 8 or 5),
+                },
+            }
+        end
+    end
+    content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = p.dim, alpha = 0.6, position = v2(left, 44), size = v2(width, 1) } }
+    content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = p.accent, position = v2(centre - 1, 34), size = v2(3, 12) } }
+    return content
+end
+
+---------------------------------------------------------------------------
+-- Health, magicka, fatigue and Force.
+
+local function dynamic(stat)
+    local s = stat(self)
+    local most = s.base + s.modifier
+    return s.current, most
+end
+
+local function romanLevel(n)
+    return ({ 'I', 'II', 'III' })[n] or ''
+end
+
+local function selectedPower()
+    local force = I.JediwindForce
+    return force and force.selected() or nil
+end
+
+local function buildStats(side, values)
+    local p = hf.palette(side)
+    local content = {}
+    hf.frame(content, v2(0, 0), v2(330, 150), side)
+    local rows = {
+        { 'hudHealth', hf.glyph('heal'), hf.health, values.health },
+        { 'hudMagicka', hf.glyph('mindtrick'), hf.magicka, values.magicka },
+        { 'hudFatigue', hf.glyph('speed'), hf.fatigue, values.fatigue },
+        { 'hudForce', hf.emblem(side), hf.force, values.force },
+    }
+    for i, row in ipairs(rows) do
+        local y = 14 + (i - 1) * 26
+        local current, most = row[4][1], row[4][2]
+        content[#content + 1] = { type = ui.TYPE.Image, props = { resource = row[2], color = row[3], position = v2(16, y), size = v2(20, 20) } }
+        content[#content + 1] = hf.text(l10n(row[1]), { textSize = 16, textColor = p.text, position = v2(42, y + 10), anchor = v2(0, 0.5) })
+        hf.meter(content, v2(124, y + 3), v2(190, 14), most > 0 and current / most or 0, row[3])
+        content[#content + 1] = hf.text(string.format('%d / %d', math.max(0, math.floor(current)), math.floor(most)), {
+            textSize = 12,
+            textColor = util.color.rgb(1, 1, 1),
+            position = v2(219, y + 10),
+            anchor = v2(0.5, 0.5),
+        })
+    end
+    if values.power then
+        content[#content + 1] = hf.text(l10n('hudSelectedPower', { power = l10n('power_' .. values.power), level = romanLevel(values.powerLevel) }), {
+            textSize = 13,
+            textColor = values.powerLevel > 0 and p.accent or p.dim,
+            position = v2(42, 124),
+        })
+    end
+    return content
+end
+
+---------------------------------------------------------------------------
+-- Level and experience.
+
+local function buildLevel(side, lv, xpText, fraction, ready)
+    local p = hf.palette(side)
+    local content = {}
+    hf.frame(content, v2(0, 0), v2(540, 50), side)
+    content[#content + 1] = hf.text(l10n('hudLevel', { level = lv }), { textSize = 18, textColor = p.text, position = v2(20, 25), anchor = v2(0, 0.5) })
+    hf.meter(content, v2(96, 18), v2(270, 14), fraction, ready and p.accent or p.xp)
+    content[#content + 1] = hf.text(xpText, { textSize = 16, textColor = ready and p.accent or p.text, position = v2(522, 25), anchor = v2(1, 0.5) })
+    return content
+end
+
+---------------------------------------------------------------------------
+-- Saber style, weapon and spell.
+
+local bigIcon = hf.bigSpellIcon
+
+local function weaponInfo()
+    local weapon = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    if not weapon or not types.Weapon.objectIsInstance(weapon) then
+        return nil
+    end
+    local record = types.Weapon.record(weapon)
+    local data = types.Item.itemData(weapon)
+    local condition = (record.health and record.health > 0 and data and data.condition) and data.condition / record.health or nil
+    return { icon = record.icon, name = record.name, condition = condition }
+end
+
+local function spellInfo()
+    local item = types.Actor.getSelectedEnchantedItem(self)
+    if item then
+        local record = item.type.record(item)
+        return { icon = record.icon, name = record.name }
+    end
+    local spell = types.Actor.getSelectedSpell(self)
+    if spell then
+        local first = spell.effects[1]
+        return { icon = first and first.effect and bigIcon(first.effect.icon), name = spell.name }
+    end
+    return nil
+end
+
+local function box(content, x, side, title, active)
+    local p = hf.palette(side)
+    hf.frame(content, v2(x, 0), v2(88, 108), side)
+    content[#content + 1] = hf.text(title, { textSize = 13, textColor = active and p.accent or p.dim, position = v2(x + 44, 16), anchor = v2(0.5, 0.5) })
+end
+
+local function buildBoxes(side, style, weapon, spell, stance)
+    local p = hf.palette(side)
+    local content = {}
+    local Stance = types.Actor.STANCE
+    -- Saber style
+    box(content, 0, side, l10n('hudStyle'), style ~= 'none')
+    content[#content + 1] = hf.text(l10n('hudStyle_' .. style), { textSize = 16, textColor = style ~= 'none' and p.text or p.dim, position = v2(44, 62), anchor = v2(0.5, 0.5) })
+    -- Weapon
+    local x = 94
+    box(content, x, side, l10n('hudWeapon'), stance == Stance.Weapon)
+    if weapon then
+        content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.texture(weapon.icon), position = v2(x + 22, 34), size = v2(44, 44) } }
+        if weapon.condition then
+            hf.meter(content, v2(x + 16, 86), v2(56, 6), weapon.condition, util.color.rgb(0.8, 0.7, 0.3))
+        end
+    else
+        content[#content + 1] = hf.text(l10n('hudNoWeapon'), { textSize = 14, textColor = p.dim, position = v2(x + 44, 62), anchor = v2(0.5, 0.5) })
+    end
+    -- Spell
+    x = 188
+    box(content, x, side, l10n('hudSpell'), stance == Stance.Spell)
+    if spell and spell.icon then
+        content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.texture(spell.icon), position = v2(x + 22, 34), size = v2(44, 44) } }
+    else
+        content[#content + 1] = hf.text(l10n('hudNoSpell'), { textSize = 14, textColor = p.dim, position = v2(x + 44, 62), anchor = v2(0.5, 0.5) })
+    end
+    return content
+end
+
+---------------------------------------------------------------------------
+
+local function percent(current, most)
+    return most > 0 and math.floor(200 * current / most + 0.5) or 0 -- half-percent steps
+end
+
+return {
+    engineHandlers = {
+        onFrame = function()
+            local visible = I.UI.isHudVisible()
+            for _, el in ipairs(all) do
+                if el.layout.props.visible ~= visible then
+                    el.layout.props.visible = visible
+                    el:update()
+                end
+            end
+            if not visible then return end
+            local side = hf.side()
+
+            local heading = math.deg(camera.getYaw()) % 360
+            refresh(compass, 'compass', side .. math.floor(heading * 2), function() return buildCompass(side, heading) end)
+            refresh(mapFrame, 'map', side, function() return hf.frame({}, v2(0, 0), v2(97, 97), side, true) end)
+
+            local dyn = types.Actor.stats.dynamic
+            local h, hm = dynamic(dyn.health)
+            local m, mm = dynamic(dyn.magicka)
+            local f, fm = dynamic(dyn.fatigue)
+            local fc, fcm = types.Actor.getJediwindForce(self)
+            local power = selectedPower()
+            local powerLevel = power and types.Actor.getJediwindForcePowerLevel(self, power) or 0
+            local sig = table.concat({ side, math.floor(h), math.floor(hm), math.floor(m), math.floor(mm), math.floor(f), math.floor(fm),
+                percent(fc, fcm), math.floor(fcm), tostring(power), powerLevel }, ',')
+            refresh(stats, 'stats', sig, function()
+                return buildStats(side, { health = { h, hm }, magicka = { m, mm }, fatigue = { f, fm }, force = { fc, fcm }, power = power, powerLevel = powerLevel })
+            end)
+
+            local lv = types.Actor.stats.level(self).current
+            local exp = I.JediwindExperience
+            local xpText, fraction, ready
+            if exp and exp.enabled() then
+                local xp, start, nextAt = exp.get()
+                fraction = (xp - start) / math.max(1, nextAt - start)
+                ready = xp >= nextAt
+                xpText = l10n('hudXp', { xp = math.floor(xp - start), need = nextAt - start })
+            else
+                local total = core.getGMST('iLevelupTotal') or 10
+                local progress = types.Actor.stats.level(self).progress
+                fraction = progress / total
+                ready = progress >= total
+                xpText = l10n('hudProgress', { progress = progress, total = total })
+            end
+            refresh(level, 'level', table.concat({ side, lv, xpText, tostring(ready) }, ','), function()
+                return buildLevel(side, lv, xpText, fraction, ready)
+            end)
+
+            local style = types.Actor.getJediwindSaberStyle(self) or 'none'
+            local weapon = weaponInfo()
+            local spell = spellInfo()
+            local stance = types.Actor.getStance(self)
+            local bsig = table.concat({ side, style, weapon and (weapon.icon .. math.floor(100 * (weapon.condition or 1))) or '-',
+                spell and tostring(spell.icon) or '-', stance }, ',')
+            refresh(boxes, 'boxes', bsig, function() return buildBoxes(side, style, weapon, spell, stance) end)
+        end,
+    },
+}
