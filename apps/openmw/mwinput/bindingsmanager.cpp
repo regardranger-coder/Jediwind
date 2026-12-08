@@ -310,6 +310,13 @@ namespace MWInput
         // spell cycling lose their keys (the quick keys still work if bound).
         // F, E, Q are the Force keys and L the saber style
         // (scripts/jediwind/force.lua, controls.lua).
+        // With Morrowind's controls (the default) every key stays Morrowind's
+        // except the number row, which is the hotbar's either way: the quick
+        // keys and spell cycling start unbound.
+        for (int quickKey = A_QuickKey1; quickKey <= A_QuickKey10; ++quickKey)
+            defaultKeyBindings.erase(quickKey);
+        defaultKeyBindings.erase(A_CycleSpellLeft);
+        defaultKeyBindings.erase(A_CycleSpellRight);
         std::map<int, SDL_Scancode> extraKeyBindings;
         if (Settings::jediwind().mJediAcademyControls)
         {
@@ -321,11 +328,7 @@ namespace MWInput
             defaultKeyBindings[A_TogglePOV] = SDL_SCANCODE_P;
             defaultKeyBindings[A_Inventory] = SDL_SCANCODE_TAB;
             defaultMouseButtonBindings.erase(A_Inventory);
-            for (int quickKey = A_QuickKey1; quickKey <= A_QuickKey10; ++quickKey)
-                defaultKeyBindings.erase(quickKey);
             defaultKeyBindings.erase(A_QuickKeysMenu);
-            defaultKeyBindings.erase(A_CycleSpellLeft);
-            defaultKeyBindings.erase(A_CycleSpellRight);
             defaultKeyBindings[A_QuickSave] = SDL_SCANCODE_F12;
             defaultKeyBindings[A_Screenshot] = SDL_SCANCODE_PRINTSCREEN;
             defaultKeyBindings.erase(A_AutoMove);

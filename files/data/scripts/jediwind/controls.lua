@@ -82,18 +82,38 @@ I.Settings.registerGroup {
     settings = settings,
 }
 
--- Defaults once (version 1); a binding the player clears later stays cleared.
+-- Defaults once; a binding the player clears later stays cleared. With
+-- Morrowind's controls (the default, version 2) the right button stays
+-- Morrowind's menus, so the alternate attack is Alt only; a right-button
+-- binding left from Jedi Academy's controls is let go.
 local bindings = storage.playerSection('OMWInputBindings')
 local state = storage.playerSection('JediwindControls')
+local function rightButton(binding)
+    return binding and binding.device == 'mouse' and binding.button == 3
+end
 local function setDefaults()
-    if not jediAcademy or (state:get('defaultsVersion') or 0) >= 1 then return end
+    local version = state:get('defaultsVersion') or 0
+    if jediAcademy then
+        if version >= 1 then return end
+        for _, t in ipairs(triggers) do
+            if bindings:get(t.key) == nil then
+                bindings:set(t.key, { device = t.default[1], button = t.default[2], type = 'trigger', key = t.key })
+            end
+        end
+        storage.playerSection('SettingsOMWControls'):set('alwaysRun', true)
+        state:set('defaultsVersion', 1)
+        return
+    end
+    if version >= 2 then return end
     for _, t in ipairs(triggers) do
-        if bindings:get(t.key) == nil then
+        local current = bindings:get(t.key)
+        if rightButton(current) then
+            bindings:set(t.key, nil)
+        elseif current == nil and version < 1 and not (t.default[1] == 'mouse' and t.default[2] == 3) then
             bindings:set(t.key, { device = t.default[1], button = t.default[2], type = 'trigger', key = t.key })
         end
     end
-    storage.playerSection('SettingsOMWControls'):set('alwaysRun', true)
-    state:set('defaultsVersion', 1)
+    state:set('defaultsVersion', 2)
 end
 
 -- Held jump: a Force jump once jump has been held this long.

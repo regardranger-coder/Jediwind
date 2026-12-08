@@ -169,13 +169,13 @@ I.Settings.registerGroup {
     settings = settings,
 }
 
--- The number row, once, with Jedi Academy's controls: a slot the player later
+-- The number row, once, with either set of controls: a slot the player later
 -- clears or rebinds stays as they left it.
 local bindings = storage.playerSection('OMWInputBindings')
 local state = storage.playerSection('JediwindHotbar')
 local sDefaultsVersion = 1
 local function setDefaultBindings()
-    if not jediAcademy or (state:get('defaultsVersion') or 0) >= sDefaultsVersion then return end
+    if (state:get('defaultsVersion') or 0) >= sDefaultsVersion then return end
     for i = 1, sSlots do
         if bindings:get(trigger(i)) == nil then
             bindings:set(trigger(i), { device = 'keyboard', button = sNumberRow[i], type = 'trigger', key = trigger(i) })

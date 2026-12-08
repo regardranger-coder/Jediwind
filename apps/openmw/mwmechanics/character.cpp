@@ -4339,6 +4339,16 @@ namespace MWMechanics
                 return true;
             mJediwindForcePower = ForcePower::None;
             setJediwindFlight(false);
+            if (std::exchange(mJediwindForceNoSaber, false))
+            {
+                // Jumped with nothing drawn: the saber jump's air hold and landing
+                // (updateJediwindJump) need a saber, so Morrowind's own jump and
+                // landing take over. Held, the Force jump pose stayed for good.
+                mJediwindJumpPhase = JediwindJumpPhase::None;
+                if (!isKnockedDown())
+                    mAnimation->stopJediAcademy();
+                return false;
+            }
             mJediwindJumpPhase = interrupted ? JediwindJumpPhase::None : JediwindJumpPhase::TakeOff;
             return false;
         }

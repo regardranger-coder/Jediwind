@@ -4,8 +4,9 @@
 -- controls, the default) the powers are on the hotbar (hotbar.lua: keys 1
 -- through =), E and Q select the next and previous power known, and F uses the
 -- selected one; Force jump is a held jump and the saber throw the alternate
--- attack (controls.lua). Otherwise Z (push), X (pull), C (jump) and V (heal),
--- N / B and G. A bar above the health, magicka and fatigue bars
+-- attack (controls.lua). With Morrowind's controls (the default) the powers are
+-- on the hotbar only: these triggers start unbound. A bar above the health,
+-- magicka and fatigue bars
 -- shows the pool, and the selected power and its level stand next to it.
 -- The engine does the rest (CharacterController::updateJediwindForce); this
 -- script also keeps the pool and the selection in the save.
@@ -105,11 +106,13 @@ I.Settings.registerGroup {
 -- stays cleared. Version 1 bound Z/X/C/V; version 2 adds G/N/B; version 3
 -- moved to Jedi Academy's keys when its controls are on; version 4 leaves the
 -- powers to the hotbar; version 5 also frees the number row (1 through =)
--- for it. A binding still on an earlier default moves too; one the player
--- changed stays.
+-- for it; version 6, with Morrowind's controls, leaves every power to the
+-- hotbar and drops the use / next / previous keys (F / E / Q are Morrowind's
+-- ready weapon and jump). A binding still on an earlier default moves too;
+-- one the player changed stays.
 local bindings = storage.playerSection('OMWInputBindings')
 local state = storage.playerSection('JediwindForce')
-local sDefaultsVersion = 5
+local sDefaultsVersion = 6
 local numberRow = {}
 for _, key in ipairs({ '_1', '_2', '_3', '_4', '_5', '_6', '_7', '_8', '_9', '_0', 'Minus', 'Equals' }) do
     numberRow[input.KEY[key]] = true
@@ -129,8 +132,15 @@ local function setDefaultBindings()
             if version < 5 and (current == nil or onOldDefault) then
                 bindings:set(entry.trigger, entry.ja and keyBinding(entry.trigger, entry.ja) or nil)
             end
-        elseif entry.key and version < since and current == nil then
-            bindings:set(entry.trigger, keyBinding(entry.trigger, entry.key))
+        else
+            -- Morrowind's controls: a key still on any earlier default (Z/X/C/V,
+            -- G/N/B, F/E/Q, F1-F4 or the number row) is let go.
+            local onOldDefault = current and current.device == 'keyboard'
+                and (current.button == entry.key or current.button == entry.ja
+                    or current.button == entry.jaBefore or numberRow[current.button])
+            if onOldDefault then
+                bindings:set(entry.trigger, nil)
+            end
         end
     end
     for _, p in ipairs(powers) do bind(p, 1) end
