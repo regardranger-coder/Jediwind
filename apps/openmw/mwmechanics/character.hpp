@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <components/esm3/loadweap.hpp>
+#include <components/jediwind/combat/acrobatics.hpp>
 #include <components/jediwind/combat/saberchain.hpp>
 #include <components/jediwind/combat/specialmove.hpp>
 
@@ -260,8 +261,26 @@ namespace MWMechanics
         float mJediwindSpecialTime{ 0.f }; ///< seconds since the special move began
         bool mJediwindSpecialAttack{ false }; ///< the current Morrowind attack was spent on a special move
         std::vector<std::pair<MWWorld::Ptr, float>> mJediwindSpecialHits; ///< actors hit, and when
-        /// Starts a special move for the attack that is winding up, if one applies.
-        bool startJediwindSpecial();
+        Jediwind::Combat::Direction mJediwindKickDirection{ Jediwind::Combat::Direction::Up };
+        bool mJediwindKickInAir{ false };
+        bool mJediwindKickDone{ false }; ///< the kick's foot has landed (or missed)
+        /// A saber wielder's jump (Jediwind acrobatics): take-off or flip, air hold, landing.
+        enum class JediwindJumpPhase
+        {
+            None,
+            TakeOff,
+            InAir,
+            Landing,
+        };
+        JediwindJumpPhase mJediwindJumpPhase{ JediwindJumpPhase::None };
+        Jediwind::Combat::JumpSequences mJediwindJump;
+        /// Starts a special move (in the air: a jump attack or an air kick) for
+        /// the attack that is winding up, if one applies.
+        bool startJediwindSpecial(bool inAir = false);
+        /// The kick's foot lands: the actor in reach in the kick's direction takes it.
+        void landJediwindKick();
+        /// Jumps, flips and landings for a saber wielder; true while they own the animation.
+        bool updateJediwindJump(Jediwind::Combat::SaberStyle style, bool standing);
         /// A blade swing ended without touching anyone: Morrowind's miss.
         void endJediwindBladeSwing();
 

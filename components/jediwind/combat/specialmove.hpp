@@ -16,6 +16,8 @@ namespace Jediwind::Combat
         BackAttack, ///< a reverse stab at an enemy behind
         Kata, ///< each style's long multi-strike flourish
         StabDown, ///< a downward stab at an enemy lying on the ground
+        JumpAttack, ///< an attack begun in the air (acrobatics.hpp: jumpAttackSequence)
+        Kick, ///< a kick (acrobatics.hpp); hits with the foot, not the blade
     };
 
     /// What the attacker is doing and what is around it when an attack begins.

@@ -7,6 +7,7 @@
 #include <components/jediwind/combat/saberchain.hpp>
 #include <components/jediwind/combat/saberlock.hpp>
 #include <components/jediwind/combat/specialmove.hpp>
+#include <components/jediwind/combat/acrobatics.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
@@ -214,6 +215,31 @@ namespace
                 ++found;
             }
         EXPECT_EQ(found, 13u); // the lunge is the fast style's only
+    }
+
+    TEST_F(JediwindRetail, acrobaticsSequencesExist)
+    {
+        using namespace Jediwind::Combat;
+        const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
+        const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
+        std::vector<std::string> names;
+        for (Direction direction :
+            { Direction::Up, Direction::Forward, Direction::Back, Direction::Left, Direction::Right })
+            for (bool flip : { false, true })
+            {
+                const JumpSequences jump = jumpSequences(direction, flip);
+                names.insert(names.end(), { jump.mStart, jump.mInAir, jump.mLand });
+            }
+        for (Direction direction : { Direction::Forward, Direction::Back, Direction::Left, Direction::Right })
+            for (bool inAir : { false, true })
+                names.push_back(kickSequence(direction, inAir));
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+            names.push_back(jumpAttackSequence(style));
+        for (const std::string& name : names)
+        {
+            ASSERT_FALSE(name.empty());
+            EXPECT_NE(config.find(name), nullptr) << name;
+        }
     }
 
     // The decisive check for the transform convention: rigid limb segments

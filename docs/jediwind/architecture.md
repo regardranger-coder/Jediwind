@@ -23,6 +23,7 @@ components/jediwind/
   combat/bladeclash         blade lines, segment distance, swept contact
   combat/saberlock          lock kinds, pose and break names, lock power, the struggle
   combat/specialmove        special move choice (player and AI), sequences, fatigue, lunge speed, re-hits
+  combat/acrobatics         jump, flip and landing sequences, kick choice (player and AI), kick effect, jump attacks
   retarget/retargeter       Skeleton, Profile (text format), Retargeter (immutable binding), Pose
   retarget/ghoul2source     GLA -> Skeleton, GlaSampler (per-actor scratch buffers)
   retarget/nifskeleton      NIF NiNode tree -> Skeleton
@@ -186,3 +187,23 @@ Ground-based Jedi Academy saber specials. Jump attacks (Death From Above, flips,
 - **Hits.** While the move plays, its blade hits by contact like a swing (`Actors::updateJediwindClashes` → `jediwindSpecialHit`). It can strike several actors; a kata can strike the same actor again after 0.4 s, and the other moves hit each actor once. Each hit is a full-strength thrust (a slash for katas) that can still be blocked or parried. A knocked-down victim is tested as a low ball around where it stood (radius 0.9 × its half height), whichever way it fell.
 - **Movement.** The lunge carries the attacker forward at 260 units/s for its first 0.45 s. (A saber lock now also holds both fighters in place.)
 - Being hit, knocked down or killed ends a move early. Special-move blades do not clash with other blades yet.
+
+## Acrobatics and kicks (milestone 11, part 1)
+
+Saber wielders jump, flip and kick with Jedi Academy animations (`Jediwind::Combat` in `combat/acrobatics`; `CharacterController::updateJediwindJump`, `landJediwindKick`). OpenMW's jump physics are unchanged: height, distance, fall damage and the Acrobatics skill still decide the jump. The animations play over them.
+
+- **Jumps.** On take-off (or when walking off a ledge) the jump's direction, from the movement input, picks `BOTH_JUMP1`, `JUMPBACK1`, `JUMPLEFT1` or `JUMPRIGHT1`. When it ends, the matching `INAIR` hold plays until touchdown. Then `LAND1`, `LANDBACK1`, `LANDLEFT1` or `LANDRIGHT1` plays if the actor stands still; moving on hands straight back to the running saber.
+- **Flips.** A directional jump by an actor with Acrobatics 50 or more takes off with `BOTH_FLIP_F`, `_B`, `_L` or `_R` instead (`jumpFlips`; Jediwind design).
+- **Jump attacks.** An attack begun in the air with no sideways or back input is the style's jump attack (`jumpAttackSequence`): fast `BOTH_JUMPFLIPSTABDOWN`, medium `BOTH_JUMPFLIPSLASHDOWN1`, strong `BOTH_FORCELEAP2_T__B_`, staff `BOTH_JUMPATTACK7`. It costs 20 fatigue and hits by blade contact like a special move (`SpecialMove::JumpAttack`).
+- **Kicks** (`SpecialMove::Kick`). Kicks need no saber hit and work in every style:
+
+  | Input when the attack begins | Kick |
+  |---|---|
+  | sneak + left / right | `BOTH_A7_KICK_L` / `_R` |
+  | sneak + back | `BOTH_A7_KICK_B` with an enemy behind, else `BOTH_A7_KICK_F` |
+  | in the air + left, right or back | the same kicks' `_AIR` versions; no sneak needed |
+  | AI, target within reach | `BOTH_A7_KICK_F`, 15% of attacks (`JEDIWIND_AI_KICK_ROLL` forces the roll) |
+
+  Sneaking still is the kata, and sneaking forward is the fast lunge, so the two sets of controls do not overlap.
+- **Kick hits.** 0.3 s in (the retail kicks run 0.7 to 0.75 s), the foot lands on the nearest actor within 110 units in the kick's direction (60° either side). NPCs kick only those they are fighting. The hit goes through Morrowind's `onHit`: 1 + Strength/25 health and 10 + Strength/5 fatigue, with Morrowind's own knockdown check. On top of that, a kick knocks the victim down with chance 0.25 + (kicker Strength − victim Agility)/200, +0.15 in the air, clamped to 5–75% (`kickEffect`). Kicks cannot be blocked or parried. They cost 8 fatigue (10 in the air). A knocked-down victim then draws the stab down.
+- God mode protects from knockdowns (as it does from falls), so the test harness's player is never knocked down.

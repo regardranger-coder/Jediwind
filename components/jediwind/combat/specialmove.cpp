@@ -1,5 +1,7 @@
 #include "specialmove.hpp"
 
+#include "acrobatics.hpp"
+
 #include <cmath>
 #include <limits>
 
@@ -64,6 +66,10 @@ namespace Jediwind::Combat
                 return "BOTH_ATTACK_BACK";
             case SpecialMove::StabDown:
                 return style == SaberStyle::Staff ? "BOTH_STABDOWN_STAFF" : "BOTH_STABDOWN";
+            case SpecialMove::JumpAttack:
+                return jumpAttackSequence(style);
+            case SpecialMove::Kick:
+                return {}; // kickSequence: it depends on the direction
             case SpecialMove::Kata:
                 switch (style)
                 {
@@ -97,6 +103,10 @@ namespace Jediwind::Combat
                 return 30.f;
             case SpecialMove::StabDown:
                 return 10.f;
+            case SpecialMove::JumpAttack:
+                return sJumpAttackFatigue;
+            case SpecialMove::Kick:
+                return kickFatigueCost(false);
         }
         return 0.f;
     }

@@ -23,6 +23,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 #include <limits>
 #include <unordered_set>
 #include <utility>
@@ -41,6 +42,7 @@
 #include <components/sceneutil/positionattitudetransform.hpp>
 
 #include "../mwrender/animation.hpp"
+#include "damagesourcetype.hpp"
 
 #include "../mwbase/environment.hpp"
 #include "../mwbase/luamanager.hpp"
@@ -3285,7 +3287,7 @@ namespace MWMechanics
         combat.mUnblockable = false;
     }
 
-    bool CharacterController::startJediwindSpecial()
+    bool CharacterController::startJediwindSpecial(bool inAir)
     {
         using namespace Jediwind::Combat;
         if (!mJediwindChain)
@@ -3329,27 +3331,53 @@ namespace MWMechanics
                 input.mEnemyBehind = true;
         }
 
-        SpecialMove move = SpecialMove::None;
-        if (isPlayer)
-            move = chooseSpecialMove(style, input);
-        else
+        // JEDIWIND_AI_SPECIAL_ROLL and JEDIWIND_AI_KICK_ROLL (0..1) replace the
+        // AI's rolls for testing: 0 always tries a special move or a kick.
+        auto aiRoll = [](const char* variable) {
+            const char* value = std::getenv(variable);
+            if (value != nullptr)
+                return static_cast<float>(std::atof(value));
+            return Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng());
+        };
+        float distance = std::numeric_limits<float>::max();
+        if (!isPlayer)
         {
-            float distance = std::numeric_limits<float>::max();
             MWWorld::Ptr target;
             if (stats.getAiSequence().getCombatTarget(target) && !target.isEmpty())
                 distance = (target.getRefData().getPosition().asVec3() - position).length();
-            auto& prng = MWBase::Environment::get().getWorld()->getPrng();
-            // JEDIWIND_AI_SPECIAL_ROLL (0..1) replaces the roll for testing: 0 always tries a move.
-            static const float forcedRoll = [] {
-                const char* value = std::getenv("JEDIWIND_AI_SPECIAL_ROLL");
-                return value != nullptr ? static_cast<float>(std::atof(value)) : -1.f;
-            }();
-            const float roll = forcedRoll >= 0.f ? forcedRoll : Misc::Rng::rollProbability(prng);
-            move = chooseAiSpecialMove(style, input, distance, roll);
         }
-        const std::string sequence = specialSequence(style, move);
+
+        SpecialMove move = SpecialMove::None;
+        Direction kick = Direction::Up;
+        if (inAir)
+        {
+            // In the air: a kick to the side or back, else the style's jump attack.
+            kick = isPlayer ? chooseKick(input.mSneaking, true, input.mRight, input.mForward, input.mEnemyBehind)
+                            : chooseAiKick(distance, aiRoll("JEDIWIND_AI_KICK_ROLL"));
+            if (kick == Direction::Up && input.mFatigue >= sJumpAttackFatigue)
+                move = SpecialMove::JumpAttack;
+        }
+        else
+        {
+            move = isPlayer ? chooseSpecialMove(style, input)
+                            : chooseAiSpecialMove(style, input, distance, aiRoll("JEDIWIND_AI_SPECIAL_ROLL"));
+            if (move == SpecialMove::None)
+                kick = isPlayer
+                    ? chooseKick(input.mSneaking, false, input.mRight, input.mForward, input.mEnemyBehind)
+                    : chooseAiKick(distance, aiRoll("JEDIWIND_AI_KICK_ROLL"));
+        }
+        if (kick != Direction::Up && input.mFatigue >= kickFatigueCost(inAir))
+            move = SpecialMove::Kick;
+        const std::string sequence
+            = move == SpecialMove::Kick ? kickSequence(kick, inAir) : specialSequence(style, move);
+        if (sequence.empty() && !isPlayer)
+            Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
+                                << " attacks without a special move at " << distance << " units";
         if (sequence.empty() || !mAnimation->playJediAcademy(sequence, 1.f, false, true))
             return false;
+        mJediwindKickDirection = kick;
+        mJediwindKickInAir = inAir;
+        mJediwindKickDone = false;
         mJediwindSequence = sequence;
         mAnimation->setJediAcademyUpperBodyOnly(false);
         mJediwindSpecial = move;
@@ -3359,7 +3387,8 @@ namespace MWMechanics
         Jediwind::Combat::countClash(); // diagnostics: JEDIWIND_SCREENSHOT_ON_CLASH shoots special moves too
         mJediwindChain->ready();
         DynamicStat<float> fatigue = stats.getFatigue();
-        fatigue.setCurrent(fatigue.getCurrent() - specialFatigueCost(move));
+        fatigue.setCurrent(
+            fatigue.getCurrent() - (move == SpecialMove::Kick ? kickFatigueCost(inAir) : specialFatigueCost(move)));
         stats.setFatigue(fatigue);
         Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " starts special move "
                             << sequence;
@@ -3369,8 +3398,8 @@ namespace MWMechanics
     bool CharacterController::jediwindSpecialHit(const MWWorld::Ptr& victim, const osg::Vec3f& contact)
     {
         using namespace Jediwind::Combat;
-        if (!isJediwindSpecialActive())
-            return false;
+        if (!isJediwindSpecialActive() || mJediwindSpecial == SpecialMove::Kick)
+            return false; // a kick lands with the foot (landJediwindKick)
         const float rehit = specialRehitDelay(mJediwindSpecial);
         auto previous = std::find_if(mJediwindSpecialHits.begin(), mJediwindSpecialHits.end(),
             [&](const std::pair<MWWorld::Ptr, float>& entry) { return entry.first == victim; });
@@ -3389,6 +3418,136 @@ namespace MWMechanics
         mPtr.getClass().hit(mPtr, 1.f, attackType, victim, contact, true);
         combat.mBladeHit = false;
         return true;
+    }
+
+    bool CharacterController::updateJediwindJump(Jediwind::Combat::SaberStyle style, bool standing)
+    {
+        using namespace Jediwind::Combat;
+        const bool able = style != SaberStyle::None && !isDead() && !isKnockedDown() && !isKnockedOut()
+            && mHitState == CharState_None && mJediwindChain;
+        if (!able)
+        {
+            mJediwindJumpPhase = JediwindJumpPhase::None;
+            return false;
+        }
+        auto play = [this](const std::string& sequence, bool loop) {
+            playJediwindStep({ sequence, loop });
+            mAnimation->setJediAcademyUpperBodyOnly(false);
+        };
+        const bool finished = mAnimation->getJediAcademySequence().empty() || mAnimation->isJediAcademyFinished();
+        if (mJumpState == JumpState_InAir)
+        {
+            if (mJediwindJumpPhase == JediwindJumpPhase::None || mJediwindJumpPhase == JediwindJumpPhase::Landing)
+            {
+                // Take-off (or a fall): a flip for an acrobat jumping some way.
+                const Direction direction = inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
+                const bool flip = jumpFlips(direction, mPtr.getClass().getSkill(mPtr, ESM::Skill::Acrobatics));
+                mJediwindJump = jumpSequences(direction, flip);
+                mJediwindChain->ready();
+                mJediwindSwingStarted = false;
+                play(mJediwindJump.mStart, false);
+                mJediwindJumpPhase = JediwindJumpPhase::TakeOff;
+                if (flip)
+                    Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " flips "
+                                        << mJediwindJump.mStart;
+                return true;
+            }
+            if (mUpperBodyState == UpperBodyState::AttackWindUp && !mJediwindSpecialAttack && startJediwindSpecial(true))
+            {
+                mJediwindJumpPhase = JediwindJumpPhase::InAir;
+                return true;
+            }
+            if (mJediwindJumpPhase == JediwindJumpPhase::TakeOff && finished)
+                mJediwindJumpPhase = JediwindJumpPhase::InAir;
+            if (mJediwindJumpPhase == JediwindJumpPhase::InAir
+                && mAnimation->getJediAcademySequence() != mJediwindJump.mInAir)
+                play(mJediwindJump.mInAir, true);
+            return true;
+        }
+        if (mJediwindJumpPhase == JediwindJumpPhase::TakeOff || mJediwindJumpPhase == JediwindJumpPhase::InAir)
+        {
+            // Touched down: land standing, or run straight on.
+            if (standing && mUpperBodyState == UpperBodyState::WeaponEquipped)
+            {
+                play(mJediwindJump.mLand, false);
+                mJediwindJumpPhase = JediwindJumpPhase::Landing;
+                return true;
+            }
+            mJediwindJumpPhase = JediwindJumpPhase::None;
+            return false;
+        }
+        if (mJediwindJumpPhase == JediwindJumpPhase::Landing)
+        {
+            if (standing && mUpperBodyState == UpperBodyState::WeaponEquipped && !finished)
+                return true;
+            mJediwindJumpPhase = JediwindJumpPhase::None;
+            playJediwindStep(mJediwindChain->ready());
+        }
+        return false;
+    }
+
+    void CharacterController::landJediwindKick()
+    {
+        using namespace Jediwind::Combat;
+        const osg::Vec3f position = mPtr.getRefData().getPosition().asVec3();
+        const float yaw = mPtr.getRefData().getPosition().rot[2];
+        const osg::Vec3f forward(std::sin(yaw), std::cos(yaw), 0.f);
+        const osg::Vec3f right(std::cos(yaw), -std::sin(yaw), 0.f);
+        osg::Vec3f aim = forward;
+        if (mJediwindKickDirection == Direction::Back)
+            aim = -forward;
+        else if (mJediwindKickDirection == Direction::Left)
+            aim = -right;
+        else if (mJediwindKickDirection == Direction::Right)
+            aim = right;
+
+        const bool isPlayer = mPtr == getPlayer();
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        std::vector<MWWorld::Ptr> nearby;
+        MWBase::Environment::get().getMechanicsManager()->getActorsInRange(position, sKickReach + 50.f, nearby);
+        MWWorld::Ptr victim;
+        float best = std::numeric_limits<float>::max();
+        for (const MWWorld::Ptr& other : nearby)
+        {
+            if (other == mPtr || !other.getClass().isActor())
+                continue;
+            const CreatureStats& otherStats = other.getClass().getCreatureStats(other);
+            if (otherStats.isDead() || otherStats.getKnockedDown())
+                continue;
+            // NPCs kick only those they fight; the player kicks anyone.
+            if (!isPlayer && !stats.getAiSequence().isInCombat(other))
+                continue;
+            osg::Vec3f toOther = other.getRefData().getPosition().asVec3() - position;
+            if (std::abs(toOther.z()) > 120.f)
+                continue;
+            toOther.z() = 0.f;
+            const float distance = toOther.normalize();
+            if (distance <= sKickReach && aim * toOther > 0.5f && distance < best)
+            {
+                best = distance;
+                victim = other;
+            }
+        }
+        const std::string who = mPtr.getCellRef().getRefId().toDebugString();
+        if (victim.isEmpty())
+        {
+            Log(Debug::Verbose) << "Jediwind: kick of " << who << " misses";
+            return;
+        }
+        CreatureStats& victimStats = victim.getClass().getCreatureStats(victim);
+        const KickEffect effect = kickEffect(stats.getAttribute(ESM::Attribute::Strength).getModified(),
+            victimStats.getAttribute(ESM::Attribute::Agility).getModified(), mJediwindKickInAir);
+        std::map<std::string, float> damages{ { "health", effect.mHealth }, { "fatigue", effect.mFatigue } };
+        victim.getClass().onHit(victim, damages, ESM::RefId(), mPtr, true, DamageSourceType::Melee);
+        MWBase::Environment::get().getSoundManager()->playSound3D(
+            victim, ESM::RefId::stringRefId("Hand To Hand Hit"), 1.f, 1.f);
+        const bool godmode = victim == getPlayer() && MWBase::Environment::get().getWorld()->getGodModeState();
+        const bool knockedDown = !godmode && !victimStats.isDead()
+            && Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng()) < effect.mKnockdownChance;
+        if (knockedDown)
+            victimStats.setKnockedDown(true);
+        Log(Debug::Verbose) << "Jediwind: kick of " << who << " hits " << victim.getCellRef().getRefId().toDebugString()
+                            << (knockedDown || victimStats.getKnockedDown() ? " and knocks it down" : "");
     }
 
     void CharacterController::updateJediwindCombatSteps(float duration)
@@ -3429,6 +3588,12 @@ namespace MWMechanics
             // A special move plays to its end unless the actor is hit, knocked down or killed.
             mJediwindSpecialTime += duration;
             const bool interrupted = isDead() || isKnockedDown() || isKnockedOut() || mHitState != CharState_None;
+            if (mJediwindSpecial == SpecialMove::Kick && !mJediwindKickDone && !interrupted
+                && mJediwindSpecialTime >= sKickHitTime)
+            {
+                mJediwindKickDone = true;
+                landJediwindKick();
+            }
             if (!interrupted && !mAnimation->getJediAcademySequence().empty() && !mAnimation->isJediAcademyFinished())
                 return;
             mJediwindSpecial = Jediwind::Combat::SpecialMove::None;
@@ -3466,6 +3631,8 @@ namespace MWMechanics
         const bool attacking = mUpperBodyState == UpperBodyState::AttackWindUp
             || mUpperBodyState == UpperBodyState::AttackRelease || mUpperBodyState == UpperBodyState::AttackEnd;
         const bool inSwing = phase != SaberChain::Phase::Ready;
+        if (updateJediwindJump(style, standing))
+            return;
         const bool active = style != SaberStyle::None && !isDead() && !isKnockedDown() && !isKnockedOut()
             && mHitState == CharState_None && mJumpState == JumpState_None
             && (standing || attacking || (inSwing && mUpperBodyState == UpperBodyState::WeaponEquipped));
