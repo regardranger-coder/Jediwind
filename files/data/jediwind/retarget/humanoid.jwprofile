@@ -41,8 +41,10 @@ aim thoracic      "Bip01 Spine2"  cervical     "Bip01 Neck"
 aim cervical      "Bip01 Neck"    cranium      "Bip01 Head"   side reye leye
 orient cranium    "Bip01 Head"    cranium ceyebrow reye leye
 
-# Clavicles point along the shoulder line, so their twist comes from the spine.
-aim rclavical "Bip01 R Clavicle" rhumerus "Bip01 R UpperArm" side lower_lumbar thoracic
+# Clavicles keep their own rest slope (orient): Jedi Academy's lie level from the
+# upper back, Morrowind's slope down from the neck, and aiming them lifted the
+# shoulders. Their twist comes from the spine line.
+orient rclavical "Bip01 R Clavicle" rclavical rhumerus lower_lumbar thoracic
 aim rhumerus  "Bip01 R UpperArm" rradius  "Bip01 R Forearm"
 aim rradius   "Bip01 R Forearm"  rhand    "Bip01 R Hand"
 aim rhand     "Bip01 R Hand"     r_d2_j1  "Bip01 R Finger1"
@@ -50,7 +52,7 @@ aim r_d1_j1   "Bip01 R Finger0"  r_d1_j2  "Bip01 R Finger01"
 aim r_d2_j1   "Bip01 R Finger1"  r_d2_j2  "Bip01 R Finger11"
 aim r_d4_j1   "Bip01 R Finger2"  r_d4_j2  "Bip01 R Finger21"
 
-aim lclavical "Bip01 L Clavicle" lhumerus "Bip01 L UpperArm" side lower_lumbar thoracic
+orient lclavical "Bip01 L Clavicle" lclavical lhumerus lower_lumbar thoracic
 aim lhumerus  "Bip01 L UpperArm" lradius  "Bip01 L Forearm"
 aim lradius   "Bip01 L Forearm"  lhand    "Bip01 L Hand"
 aim lhand     "Bip01 L Hand"     l_d2_j1  "Bip01 L Finger1"

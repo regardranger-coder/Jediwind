@@ -1057,6 +1057,11 @@ namespace
 
         GlaSampler sampler;
         double worstHand = 0;
+        double worstFromNeck = 0;
+        double worstShoulders = 0;
+        double sumNeck = 0, sumShoulders = 0, sumHand = 0;
+        long samples = 0;
+        std::string worstShouldersAt, worstNeckAt;
         std::vector<std::pair<double, std::string>> bySequence;
         const char* debug = std::getenv("JEDIWIND_DEBUG_RETARGET");
         const bool printFrames = debug != nullptr && std::string_view(debug) == "frames";
@@ -1095,15 +1100,29 @@ namespace
                         = (at(model, target, "Bip01 R UpperArm") + at(model, target, "Bip01 L UpperArm")) * 0.5f;
                     const osg::Vec3f s = basis * (at(sourceModel, source, sourceHand) - sourceShouldersAt) / sourceArm;
                     const osg::Vec3f t = (at(model, target, targetHand) - targetShouldersAt) / targetArm;
+                    // From the neck: the hands against the head and the torso, as the eye sees them.
+                    const osg::Vec3f sn
+                        = basis * (at(sourceModel, source, sourceHand) - at(sourceModel, source, "cervical")) / sourceArm;
+                    const osg::Vec3f tn = (at(model, target, targetHand) - at(model, target, "Bip01 Neck")) / targetArm;
+                    if ((sn - tn).length() > worstFromNeck)
+                        worstNeckAt = name + " " + std::to_string(frame);
+                    worstFromNeck = std::max(worstFromNeck, static_cast<double>((sn - tn).length()));
+                    sumNeck += (sn - tn).length();
+                    ++samples;
                     if (std::string_view(sourceHand) == "rhand")
                     {
                         const osg::Vec3f sh = basis * (at(sourceModel, source, "cranium") - sourceShouldersAt) / sourceArm;
                         const osg::Vec3f th = (at(model, target, "Bip01 Head") - targetShouldersAt) / targetArm;
+                        if (std::abs(sh.z() - th.z()) > worstShoulders)
+                            worstShouldersAt = name + " " + std::to_string(frame);
+                        worstShoulders = std::max(worstShoulders, static_cast<double>(std::abs(sh.z() - th.z())));
+                        sumShoulders += std::abs(sh.z() - th.z());
                         line << " | head src(" << std::lround(sh.x() * 100) << "," << std::lround(sh.y() * 100) << ","
                              << std::lround(sh.z() * 100) << ") tgt(" << std::lround(th.x() * 100) << ","
                              << std::lround(th.y() * 100) << "," << std::lround(th.z() * 100) << ")";
                     }
                     const double error = (s - t).length();
+                    sumHand += error;
                     worstHand = std::max(worstHand, error);
                     worstHere = std::max(worstHere, error);
                     line << " | " << targetHand << " src(" << std::lround(s.x() * 100) << "," << std::lround(s.y() * 100)
@@ -1121,8 +1140,22 @@ namespace
             for (std::size_t i = 0; i < std::min<std::size_t>(25, bySequence.size()); ++i)
                 std::cout << bySequence[i].second << " worst " << bySequence[i].first << "\n";
         RecordProperty("worst hand error (arm lengths)", std::to_string(worstHand));
-        // Measured 2026-12-08: 0.16 at worst (staff style transitions), under 0.06
-        // in the medium swings; the neck and clavicle lines match within 1 degree.
+        if (print)
+            std::cout << "worst: hands from the shoulders " << worstHand << ", from the neck " << worstFromNeck
+                      << ", head height above the shoulders " << worstShoulders << " arm lengths\n"
+                      << "mean: hands from the shoulders " << sumHand / samples << ", from the neck " << sumNeck / samples
+                      << ", head height " << 2 * sumShoulders / samples << "; worst neck at " << worstNeckAt
+                      << ", worst head at " << worstShouldersAt << "\n";
+        // Measured 2026-12-08: hands 0.16 at worst from the shoulders (staff transitions).
+        // See retargeting.md.
         EXPECT_LT(worstHand, 0.2);
+        // Aimed collarbones (level, like Jedi Academy's) lifted Morrowind shoulders: the head
+        // sat 0.09 arm lengths lower against them on average, the hands 0.14 off from the neck.
+        // Keeping the Morrowind slope (orient): 0.02 and 0.08; the worst single frames are
+        // acrobatics (0.16 and 0.26).
+        EXPECT_LT(sumNeck / samples, 0.1);
+        EXPECT_LT(2 * sumShoulders / samples, 0.04);
+        EXPECT_LT(worstFromNeck, 0.3);
+        EXPECT_LT(worstShoulders, 0.2);
     }
 }
