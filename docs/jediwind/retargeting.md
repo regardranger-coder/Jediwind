@@ -125,3 +125,11 @@ The player uses the same controller in third person and in first person.
 Both come from the fighting style's stance (`setStance`, given by the character controller with every step), computed once from the stance's first frame, eased over 0.25 s when the style changes, and held through every swing, so swings keep their shape. A fixed offset (−2, −10, 0) keeps the shoulders and upper arms out of the view. The weapon aim turns with the arms. `JEDIWIND_FP_ARMS="x y z elevation"` overrides the offset and the hand's height for tuning. Retail test `firstPersonDrivesOnlyTheArmsAndKeepsTheHandInView`.
 
 **Reference model.** To check a retarget against the source, `JEDIWIND_REFERENCE_MODEL=1` (Kyle) or a Jedi Academy model path draws that character, skinned on the CPU by the very pose the actor's driver samples, 90 units to the actor's right (`MWRender::JediwindReference`, `Ghoul2::SkinnedGlm`). The pose is placed by `Retargeter::sourceToTargetPlacement`: the floor of the animations onto the actor's origin, the axis change, and the hip-height scale. The face bones take the neutral `FACE_ALERT` pose. It is a debug view only; it never replaces a Morrowind character.
+
+**Checked against the reference (2026-12-08).** In the medium swing `BOTH_A2_T__B_` Kyle's hands rise above his head while a Morrowind character's stop at the face. Measured over every `BOTH_` sequence (retail test `handsReachWhereJediAcademyHandsAre`, hands placed from between the shoulders, in arm lengths so the two sizes compare):
+
+- every bone line matches: clavicles, neck and head within 1 degree;
+- the proportions match: shoulder width 0.60 against 0.62 arm lengths, neck above the pelvis 1.08 against 1.09;
+- the hands land within 0.06 arm lengths of Kyle's in the medium swings, 0.16 at worst (the staff style's transitions and the vehicle moves, whose two hands hold the staff wider apart).
+
+The difference seen is the head: on a Morrowind skeleton the head joint sits about 0.10 arm lengths lower against the shoulders, and its head mesh is larger, so the same raised hands reach only the face. The retarget itself is faithful. Lifting raised hands by the head's difference (or reaching them with arm IK) would change the swing's look on purpose; it is not done. `JEDIWIND_DEBUG_RETARGET=1` prints the 25 sequences furthest apart, `=frames` every frame.

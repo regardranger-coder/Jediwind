@@ -33,6 +33,7 @@
 #include <functional>
 #include <iostream>
 #include <iterator>
+#include <span>
 #include <sstream>
 
 namespace
@@ -1005,5 +1006,123 @@ namespace
             if (n == 3 || n == 5)
                 EXPECT_LT(chest.z(), -40.f) << down;
         }
+    }
+}
+
+namespace
+{
+    // Where the hands end up, not only which way each bone points: limb
+    // directions can all match while the hands land elsewhere, because the
+    // two skeletons' proportions differ (shoulder width, arm length against
+    // the torso). Hands are measured from between the shoulders, in arm
+    // lengths, so characters of any size compare, over every BOTH_ sequence.
+    // JEDIWIND_DEBUG_RETARGET=1 prints the 25 worst sequences, =frames every
+    // frame (with the head's place, which differs: see retargeting.md).
+    TEST_F(JediwindRetailRetarget, handsReachWhereJediAcademyHandsAre)
+    {
+        const Skeleton source = skeletonFromGla(*sGla);
+        const Skeleton target = loadNifSkeleton("meshes/base_anim.nif");
+        const Retargeter retargeter(loadProfile("humanoid"), source, target);
+        osg::Quat basis;
+        basis.makeRotate(osg::PI, osg::Vec3d(0, 0, 1));
+        const bool print = std::getenv("JEDIWIND_DEBUG_RETARGET") != nullptr;
+
+        const auto at = [](std::span<const Matrix3x4> model, const Skeleton& skeleton, const char* name) {
+            return osg::Vec3f(model[*skeleton.find(name)].translation());
+        };
+        const auto armLength = [&](std::span<const Matrix3x4> model, const Skeleton& s, const char* upper,
+                                   const char* fore, const char* hand) {
+            return (at(model, s, fore) - at(model, s, upper)).length() + (at(model, s, hand) - at(model, s, fore)).length();
+        };
+        const float sourceArm = armLength(source.mBindModel, source, "rhumerus", "rradius", "rhand");
+        const float targetArm = armLength(target.mBindModel, target, "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand");
+        const auto proportions = [&](std::span<const Matrix3x4> m, const Skeleton& s, const char* lShoulder,
+                                     const char* rShoulder, const char* neck, const char* pelvis, float arm) {
+            return std::pair{ (at(m, s, lShoulder) - at(m, s, rShoulder)).length() / arm,
+                (at(m, s, neck) - at(m, s, pelvis)).length() / arm };
+        };
+        const auto [sourceShoulders, sourceTorso]
+            = proportions(source.mBindModel, source, "lhumerus", "rhumerus", "cervical", "pelvis", sourceArm);
+        const auto [targetShoulders, targetTorso] = proportions(
+            target.mBindModel, target, "Bip01 L UpperArm", "Bip01 R UpperArm", "Bip01 Neck", "Bip01 Pelvis", targetArm);
+        if (print)
+            std::cout << "arm " << sourceArm << " / " << targetArm << "; shoulders " << sourceShoulders << " / "
+                      << targetShoulders << " arm lengths; neck above pelvis " << sourceTorso << " / " << targetTorso
+                      << " arm lengths (source / target)\n";
+
+        const std::vector<Chain> chains = { { "rclavical", "rhumerus", "Bip01 R Clavicle", "Bip01 R UpperArm" },
+            { "lclavical", "lhumerus", "Bip01 L Clavicle", "Bip01 L UpperArm" },
+            { "thoracic", "cervical", "Bip01 Spine2", "Bip01 Neck" },
+            { "cervical", "cranium", "Bip01 Neck", "Bip01 Head" } };
+
+        GlaSampler sampler;
+        double worstHand = 0;
+        std::vector<std::pair<double, std::string>> bySequence;
+        const char* debug = std::getenv("JEDIWIND_DEBUG_RETARGET");
+        const bool printFrames = debug != nullptr && std::string_view(debug) == "frames";
+        for (const Ghoul2::AnimationSequence& entry : sConfig->getSequences())
+        {
+            // Every two-handed (BOTH_) sequence: saber moves, stances, acrobatics, reactions.
+            if (!entry.mName.starts_with("BOTH_") || entry.mFrameCount <= 0)
+                continue;
+            const auto* sequence = &entry;
+            const std::string& name = entry.mName;
+            double worstHere = 0;
+            for (int frame = 0; frame < sequence->mFrameCount; ++frame)
+            {
+                const auto sourceModel = sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, frame));
+                Pose pose{ target.mBindLocal };
+                retargeter.apply(sourceModel, pose);
+                std::vector<Matrix3x4> model(target.mNames.size());
+                for (int b : target.topologicalOrder())
+                    model[b] = target.mParents[b] < 0 ? pose.mLocal[b] : model[target.mParents[b]] * pose.mLocal[b];
+
+                std::ostringstream line;
+                line << name << " " << frame << ":";
+                for (const Chain& c : chains)
+                {
+                    const osg::Vec3f s = basis * (at(sourceModel, source, c.mSourceChild) - at(sourceModel, source, c.mSourceJoint));
+                    const osg::Vec3f t = at(model, target, c.mTargetChild) - at(model, target, c.mTargetJoint);
+                    line << " " << c.mTargetJoint << " " << std::lround(angleDegrees(s, t));
+                }
+                for (const auto& [sourceHand, targetHand] :
+                    { std::pair{ "rhand", "Bip01 R Hand" }, std::pair{ "lhand", "Bip01 L Hand" } })
+                {
+                    // From between the shoulders: where the arms hang from.
+                    const osg::Vec3f sourceShouldersAt
+                        = (at(sourceModel, source, "rhumerus") + at(sourceModel, source, "lhumerus")) * 0.5f;
+                    const osg::Vec3f targetShouldersAt
+                        = (at(model, target, "Bip01 R UpperArm") + at(model, target, "Bip01 L UpperArm")) * 0.5f;
+                    const osg::Vec3f s = basis * (at(sourceModel, source, sourceHand) - sourceShouldersAt) / sourceArm;
+                    const osg::Vec3f t = (at(model, target, targetHand) - targetShouldersAt) / targetArm;
+                    if (std::string_view(sourceHand) == "rhand")
+                    {
+                        const osg::Vec3f sh = basis * (at(sourceModel, source, "cranium") - sourceShouldersAt) / sourceArm;
+                        const osg::Vec3f th = (at(model, target, "Bip01 Head") - targetShouldersAt) / targetArm;
+                        line << " | head src(" << std::lround(sh.x() * 100) << "," << std::lround(sh.y() * 100) << ","
+                             << std::lround(sh.z() * 100) << ") tgt(" << std::lround(th.x() * 100) << ","
+                             << std::lround(th.y() * 100) << "," << std::lround(th.z() * 100) << ")";
+                    }
+                    const double error = (s - t).length();
+                    worstHand = std::max(worstHand, error);
+                    worstHere = std::max(worstHere, error);
+                    line << " | " << targetHand << " src(" << std::lround(s.x() * 100) << "," << std::lround(s.y() * 100)
+                         << "," << std::lround(s.z() * 100) << ") tgt(" << std::lround(t.x() * 100) << ","
+                         << std::lround(t.y() * 100) << "," << std::lround(t.z() * 100) << ") err "
+                         << std::lround(error * 100);
+                }
+                if (printFrames)
+                    std::cout << line.str() << "\n";
+            }
+            bySequence.emplace_back(worstHere, name);
+        }
+        std::sort(bySequence.rbegin(), bySequence.rend());
+        if (print)
+            for (std::size_t i = 0; i < std::min<std::size_t>(25, bySequence.size()); ++i)
+                std::cout << bySequence[i].second << " worst " << bySequence[i].first << "\n";
+        RecordProperty("worst hand error (arm lengths)", std::to_string(worstHand));
+        // Measured 2026-12-08: 0.16 at worst (staff style transitions), under 0.06
+        // in the medium swings; the neck and clavicle lines match within 1 degree.
+        EXPECT_LT(worstHand, 0.2);
     }
 }
