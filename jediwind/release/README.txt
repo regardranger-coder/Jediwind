@@ -61,7 +61,8 @@ Controls are Morrowind's own:
   Alt          alternate attack
   L or middle mouse button   change saber style (fast, medium, strong)
   K            tune the Prismsaber: pick its blade colour from a spectrum or
-               set red, green and blue
+               set red, green and blue (or Options, Scripts, Jediwind,
+               Prismsaber: type a hex colour or move the sliders)
   1 to =       the Jediwind hotbar: put Force powers on it, press to use them
   F1           Morrowind's quick-keys menu
   Tab          switch first and third person

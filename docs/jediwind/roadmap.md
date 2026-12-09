@@ -32,6 +32,7 @@
 | 27 | 0.2.0 third-person camera offset: a setting moves the third-person camera left or right (and up or down), weapon drawn or not, with a key to swap sides ([architecture.md](architecture.md#third-person-camera-offset)) | Implemented, Compiled; not yet seen in game |
 | 28 | 0.2.0 saber burn marks on bodies: a cut leaves a glowing burn on the skin or clothes where the blade struck, which moves with the body and cools to a scorch ([architecture.md](architecture.md#saber-trails-impacts-and-burn-marks)) | Implemented, Compiled; placement and cooling unit-tested (`JediwindBodyMarks.*`, 5 tests, pass); not yet seen in world |
 | 29 | 0.2.0 lightsabers hurt what is immune to normal weapons (ghosts, daedra and the like), as silver and magic weapons do ([architecture.md](architecture.md#saber-trails-impacts-and-burn-marks)) | Implemented, Compiled; saber model test in `JediwindSaberLoader.modelPathsAndCandidates` (passes); not yet seen in world |
+| 30 | 0.2.0 Prismsaber colour setting: a hex colour box and red, green and blue sliders on the Jediwind settings page, which retune the Prismsaber carried ([architecture.md](architecture.md#prismsaber)) | Implemented, Compiled; Lua syntax checked; not yet seen in game |
 
 ## Next objective
 

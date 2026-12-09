@@ -482,6 +482,12 @@ one-handed saber record named Prismsaber with the `single_4` hilt and such a mod
   36 by 7 spectrum (hues across; pale, full, deep down), red, green and blue bars to click or drag, a swatch
   and the hex value. Tune sends JediwindRetunePrism to `sabers.lua`, which swaps the item for one of the
   new colour and answers JediwindPrismTuned; the script puts it back in hand if it was.
+- **Colour setting** (same script; Jediwind page, Prismsaber, group `SettingsJediwindPrism`, kept across
+  saves): a colour box (OpenMW's `color` renderer: a swatch and its hex) and red, green and blue sliders
+  (0 to 255), kept in step by a subscription. Each change sets a retune 0.6 s of real time later (sliders
+  change at every step), which sends JediwindRetunePrism for the Prismsaber in hand or else the first
+  carried, if its colour differs and the window is shut; tuning in the window writes the setting. Loading
+  a game does not retune: the setting changes the saber only when it is changed.
 - **Getting one.** The starter kit gives one (colour 40e0d0), and a lair's leader carries one one time in
   four.
 

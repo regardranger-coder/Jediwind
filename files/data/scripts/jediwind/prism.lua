@@ -6,10 +6,16 @@
 -- of the new colour, which this script then puts back in hand. The colour
 -- rules are scripts/jediwind/prismrules.lua.
 -- Other scripts open it with I.JediwindPrism.open().
+--
+-- The colour is also a setting (Jediwind page, Prismsaber): a colour box
+-- (its hex) and red, green and blue sliders, kept in step. A change there
+-- retunes the Prismsaber in hand or carried, a moment after the last change
+-- (sliders change at every step); tuning in the window sets it too.
 
 local async = require('openmw.async')
 local core = require('openmw.core')
 local self = require('openmw.self')
+local storage = require('openmw.storage')
 local types = require('openmw.types')
 local ui = require('openmw.ui')
 local util = require('openmw.util')
@@ -38,6 +44,85 @@ local wasInHand = false
 local colour = { 1, 1, 1 } -- r, g, b being chosen
 local dragging = nil -- the bar being dragged (1, 2, 3)
 local pendingEquip = nil -- { item, timeLeft }: the tuned saber, to put in hand
+
+local sGroup = 'SettingsJediwindPrism'
+local sSettleTime = 0.6 -- seconds (real time) after the last change of the setting
+local sDefault = { prism.parse(prism.defaultColour) }
+
+local function byte(x)
+    return math.floor(x * 255 + 0.5)
+end
+
+I.Settings.registerGroup {
+    key = sGroup,
+    page = 'Jediwind',
+    l10n = 'Jediwind',
+    name = 'prismGroup',
+    permanentStorage = true,
+    settings = {
+        {
+            key = 'colour',
+            renderer = 'color',
+            name = 'prismColour',
+            description = 'prismColour_description',
+            default = util.color.rgb(sDefault[1], sDefault[2], sDefault[3]),
+        },
+        {
+            key = 'red',
+            renderer = 'number',
+            name = 'prismRed',
+            default = byte(sDefault[1]),
+            argument = { integer = true, min = 0, max = 255 },
+        },
+        {
+            key = 'green',
+            renderer = 'number',
+            name = 'prismGreen',
+            default = byte(sDefault[2]),
+            argument = { integer = true, min = 0, max = 255 },
+        },
+        {
+            key = 'blue',
+            renderer = 'number',
+            name = 'prismBlue',
+            default = byte(sDefault[3]),
+            argument = { integer = true, min = 0, max = 255 },
+        },
+    },
+}
+local settings = storage.playerSection(sGroup)
+local retuneAt = nil -- real time to retune to the setting's colour
+
+local function clampByte(x)
+    return math.max(0, math.min(255, math.floor((tonumber(x) or 0) + 0.5)))
+end
+
+--- Keeps the colour box and the sliders in step, and schedules the retune.
+settings:subscribe(async:callback(function(_, key)
+    local c = settings:get('colour')
+    if key == 'colour' and c then
+        for channel, k in ipairs({ 'red', 'green', 'blue' }) do
+            local wanted = byte(({ c.r, c.g, c.b })[channel])
+            if settings:get(k) ~= wanted then
+                settings:set(k, wanted)
+            end
+        end
+    elseif key == 'red' or key == 'green' or key == 'blue' then
+        local r, g, b = clampByte(settings:get('red')), clampByte(settings:get('green')), clampByte(settings:get('blue'))
+        if not c or byte(c.r) ~= r or byte(c.g) ~= g or byte(c.b) ~= b then
+            settings:set('colour', util.color.rgb(r / 255, g / 255, b / 255))
+        end
+    end
+    retuneAt = core.getRealTime() + sSettleTime
+end))
+
+--- Puts the setting's colour on the window's colour.
+local function setSetting(r, g, b)
+    local c = settings:get('colour')
+    if not c or byte(c.r) ~= byte(r) or byte(c.g) ~= byte(g) or byte(c.b) ~= byte(b) then
+        settings:set('colour', util.color.rgb(r, g, b))
+    end
+end
 
 local function prismColour(object)
     if not object or not types.Weapon.objectIsInstance(object) then
@@ -181,6 +266,8 @@ end
 local function tune()
     if item and item:isValid() and item.count > 0 then
         local wanted = hex()
+        setSetting(colour[1], colour[2], colour[3])
+        retuneAt = nil -- the window tunes it itself
         if wanted ~= prismColour(item) then
             core.sendGlobalEvent('JediwindRetunePrism', {
                 actor = self.object,
@@ -282,6 +369,22 @@ return {
         onFrame = function(dt)
             if window and I.UI.getMode() ~= 'Interface' then
                 close()
+            end
+            if retuneAt and core.getRealTime() >= retuneAt and not pendingEquip then
+                retuneAt = nil
+                local c = settings:get('colour')
+                local found, inHand = findPrism()
+                if c and found and not window then
+                    local wanted = prism.hex(c.r, c.g, c.b)
+                    if wanted ~= prismColour(found) then
+                        core.sendGlobalEvent('JediwindRetunePrism', {
+                            actor = self.object,
+                            item = found,
+                            colour = wanted,
+                            equip = inHand,
+                        })
+                    end
+                end
             end
             if pendingEquip then
                 local tuned = pendingEquip.item
