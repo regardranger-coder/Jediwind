@@ -76,6 +76,7 @@ What Jediwind changes:
 - Movement, flinches, knockdowns and deaths use Jedi Academy's animation for
   you and the people of Morrowind. Bodies lie along slopes.
 - Saber trails, wall sparks and scorch marks, and Jedi Academy's sounds.
+  A saber cut leaves a glowing burn on the person struck that cools to a scorch.
 - NPCs with sabers duel: they circle you, step back out of combos and roll
   clear of your swings.
 - Dangerous roads: travelling the wilderness you meet the dark side's Ash
@@ -85,6 +86,10 @@ What Jediwind changes:
 - Lairs: 26 side dungeons (tombs, caves, Dwemer ruins; none that a quest
   uses) hold 5 to 10 of the Ash or the Wind, led by one who may carry a
   Prismsaber.
+
+Third-person camera: Options > Jediwind > Camera moves the camera to your
+left or right shoulder (and up or down), so enemies in front are not hidden
+behind you. A "Swap camera side" key can be bound in the Controls settings.
 
 Settings: the in-game Options menu, or the [Jediwind] section of
 Documents\My Games\Jediwind\settings.cfg (for example

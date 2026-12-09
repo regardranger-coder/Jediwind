@@ -109,6 +109,9 @@ namespace
                 npc.mFlags |= ESM::NPC::Autocalc;
             else
                 npc.mFlags &= ~ESM::NPC::Autocalc;
+            // Jediwind: the stats follow the flag (the engine reads mNpdtType); with the flag alone
+            // a record made from npc.blank() kept its zero stats and was made dead, at 0 health.
+            npc.mNpdtType = autoCalc ? ESM::NPC::NPC_WITH_AUTOCALCULATED_STATS : ESM::NPC::NPC_DEFAULT;
         }
 
         if (rec["isRespawning"] != sol::nil)

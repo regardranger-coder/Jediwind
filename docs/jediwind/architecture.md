@@ -205,6 +205,7 @@ What a lit blade does to the air, to bodies and to the world, drawn with Jedi Ac
 - **Trails** (`Jediwind::Effects::SaberTrail`, setting `saber trails`). A ribbon through where the blade was over the last 0.2 s, in world space under the effect manager's node, one per actor blade. Two layers, both `GL_ONE, GL_ONE`, as Jedi Academy's own saber shaders blend: `gfx/effects/sabers/blurglow` tinted with the blade's colour, and `blurcore` in white at 0.6. U runs from the blade now (0) to its oldest sample (1), V from emitter to tip. The images fade out within the first quarter of U, so they set how long the trail looks; a trail mod's images change it. A trail whose blade jumps more than 300 units between frames restarts. Once its blade stops being sampled (put away, actor gone), the trail runs out and is removed.
 - **Wall contact** (setting `saber wall marks`, Jedi Academy's `cg_saberEntMarks`). Where the ray hits: `effects/sparks/spark_nosnd.efx` along the surface's normal every 0.08 s, and `saberhitwall1-3` when the blade first touches and every 0.4 s while it stays in. Verbose log: `blade of X touches <object or the ground> at x y z`.
 - **Burn marks** (`Jediwind::Effects::SaberMarks`, one pool in the effect manager, at most 256, the oldest giving way). Square decals 16 units across, lifted 0.3 units off the surface. Two layers, as Jedi Academy's `gfx/damage/saberglowmark` shader has: the scorch `gfx/damage/saberburnmark2` (black with alpha), alpha blended and lit like the surface; and the glow `gfx/damage/saberglowmark`, additive, flickering and cooling away over 2.5 s. A mark stays 60 s and fades over its last 5. The images are a streak along U, so the marks are laid every 3 units along the blade's path, each turned along it, and join into a line. The path is filled in only while the blade stays in one surface (touching on consecutive frames, normals within about 25°, under 60 units apart), and a filled-in mark goes down only where a short probe along the normal finds the surface, so no mark hangs in the air between two things the blade touched. A first contact lays one mark along the blade.
+- **Burn marks on bodies** (setting `saber body marks`; `Jediwind::Effects::bodymarks`, `Animation::addJediwindBodyMark`). A cut (not a block or parry) by a lit blade leaves a mark 7 units across with the same two layers and glow as the wall marks: cooling over 2.5 s, staying 180 s, fading over the last 10. Where: a ray from 60 units outside the body, on the side of the contact, in to the body's vertical axis at the contact's height, is tested against the victim as drawn (`osgUtil::LineSegmentIntersector` on its scene node; a `RigGeometry` gives its last skinned vertices, so the posed skin, clothes or armour is what is met; effects are left out); the mark lies 0.4 units off the surface met, its streak across the attacker's blade (the way it swept). It hangs under the bone whose segment, joint to child's joint, is nearest (not the root or the nodes for gear and motion), so it moves with the body, and it keeps its own clock (simulation time). A body keeps 16; the oldest give way. Marks are not saved, and the first-person arms get none. No mark if the ray meets nothing.
 - **Swings.** A blade swing with a lit saber plays `saberhup1-9` in place of Morrowind's swish (`CharacterController::playSwishSound`).
 - **Hits on a body** (`Npc::hit`, for blade hits, after the shield block and parry rolls; `MWMechanics::jediwindBladeImpact`). A cut plays `effects/saber/saber_cut.efx` at the contact point and `saberhit1-3` on the victim. The effect's own sound is left out: the impact pack's copy names an explosion. A shield block plays `effects/saber/saber_block.efx` and `saberblock1-9`; a parry plays `saber_block.efx`, its sound coming from the parry itself.
 - Each `.efx` is parsed once and cached (`findJediwindEffect`); a missing one is logged once and left out. Sounds are tried as `.wav` and then `.mp3`, so a sound pack that ships mp3s replaces the retail wavs.
@@ -228,7 +229,7 @@ Ground-based Jedi Academy saber specials. Jump attacks (Death From Above, flips,
 | Move | Sequence | Player control | AI | Fatigue |
 |---|---|---|---|---|
 | Lunge (fast style) | `BOTH_LUNGE2_B__T_` | sneak + forward + attack | 25% when 100-250 units from its target | 15 |
-| Kata | `BOTH_A1_SPECIAL`, `A2_`, `A3_`, staff `BOTH_A7_SOULCAL` | sneak + standing still + attack | 8% | 30 |
+| Kata | `BOTH_A1_SPECIAL`, `A2_`, `A3_`, staff `BOTH_A7_SOULCAL` | alternate attack with attack held | 8% | 30 |
 | Back attack | `BOTH_ATTACK_BACK` | back + attack with an enemy within 200 behind | whenever an enemy is behind | 10 |
 | Stab down | `BOTH_STABDOWN`, staff `BOTH_STABDOWN_STAFF` | attack with a knocked-down enemy within 130 in front | always then | 10 |
 
@@ -482,3 +483,20 @@ one-handed saber record named Prismsaber with the `single_4` hilt and such a mod
   new colour and answers JediwindPrismTuned; the script puts it back in hand if it was.
 - **Getting one.** The starter kit gives one (colour 40e0d0), and a lair's leader carries one one time in
   four.
+
+## Third-person camera offset
+
+`scripts/jediwind/camera.lua` (player) moves the third-person camera to one side of the player, so a
+target in front is not hidden behind the player's back. Morrowind's camera, and OpenMW's own
+(`scripts/omw/camera/third_person.lua`), centre the camera whenever a weapon is drawn; OpenMW's over the
+shoulder view works only with none drawn, and a saber fighter always has one drawn.
+
+- **Settings** (Jediwind page, Camera; `SettingsJediwindCamera`): side (centre, left, right), distance to
+  the side (0 to 150, default 45) and height (-60 to 60, default 0).
+- **Key.** The trigger JediwindCameraSide ("Swap camera side", Controls page, unbound at first) swaps left
+  and right; from centre it goes right.
+- **How.** With an offset wanted, the script takes the offset from OpenMW's camera
+  (`I.Camera.disableThirdPersonOffsetControl('jediwind')`) and sets `camera.setFocalPreferredOffset`
+  every frame in third person and preview (OpenMW's camera centres it again on its own events), with
+  transition speed 5, and at once on switching to third person. At centre and height 0 it hands the
+  offset back (`enableThirdPersonOffsetControl`), so the Camera page's own settings apply as before.

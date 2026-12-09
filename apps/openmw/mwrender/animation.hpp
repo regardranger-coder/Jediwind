@@ -19,8 +19,10 @@
 #include <components/sceneutil/util.hpp>
 #include <components/vfs/pathutil.hpp>
 
+#include <osg/Texture2D>
 #include <osg/observer_ptr>
 
+#include <deque>
 #include <map>
 #include <optional>
 #include <span>
@@ -269,6 +271,11 @@ namespace MWRender
         bool mJediwindLoop = false;
         bool mJediwindHold = false;
         std::string mJediwindStance;
+        /// Saber burn marks on the body: each a transform under a bone, and the mark in it.
+        std::deque<std::pair<osg::ref_ptr<osg::Group>, osg::ref_ptr<osg::Node>>> mJediwindBodyMarks;
+        osg::ref_ptr<osg::Texture2D> mJediwindBurnTexture;
+        osg::ref_ptr<osg::Texture2D> mJediwindGlowTexture;
+        unsigned mJediwindBodyMarkSeed = 0;
         std::unique_ptr<JediwindReference> mJediwindReference;
         bool mJediwindReferenceTried = false;
         bool mJediwindUpperBodyOnly = false;
@@ -535,6 +542,12 @@ namespace MWRender
         /// Jediwind: the fighting style's stance sequence (sets how the first-person
         /// arms are held).
         void setJediwindStance(std::string_view sequence);
+        /// Jediwind: a saber burn mark where a blade cut the body at `contact`
+        /// (world space), its streak along `along`. Found on the posed skin or
+        /// clothes by a ray from the cut's side in to the body's axis, and hung
+        /// under the nearest bone so it moves with the body; nothing if the ray
+        /// finds no surface. The oldest give way past a few per body.
+        void addJediwindBodyMark(const osg::Vec3f& contact, const osg::Vec3f& along);
         /// Jediwind: the skeleton is the first-person one (only the arms are driven).
         virtual bool isJediwindFirstPerson() const { return false; }
         /// Jediwind: a thrown saber, drawn at `position` (world space, the

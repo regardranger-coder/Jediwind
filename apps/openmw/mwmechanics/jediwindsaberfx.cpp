@@ -50,6 +50,27 @@ namespace MWMechanics
             if (const Jediwind::Effects::EffectFile* effect = findJediwindEffect(path))
                 MWBase::Environment::get().getWorld()->spawnJediwindEffect(*effect, where, axis);
         }
+
+        /// A burn mark on the victim where the attacker's blade cut them. Its streak
+        /// runs the way the blade swept: across the blade, round the body (`out` points
+        /// out of the body at the cut).
+        void jediwindBodyMark(
+            const MWWorld::Ptr& attacker, const MWWorld::Ptr& victim, const osg::Vec3f& where, const osg::Vec3f& out)
+        {
+            MWBase::World* world = MWBase::Environment::get().getWorld();
+            MWRender::Animation* body = world->getAnimation(victim);
+            const MWRender::Animation* blade = world->getAnimation(attacker);
+            if (body == nullptr || blade == nullptr)
+                return;
+            const std::vector<Jediwind::Saber::LitBlade> blades = blade->getJediwindLitBlades();
+            if (blades.empty())
+                return;
+            osg::Vec3f axis = blades.front().mTip - blades.front().mBase;
+            osg::Vec3f along = axis ^ out;
+            if (along.normalize() < 1e-3f)
+                along = axis;
+            body->addJediwindBodyMark(where, along);
+        }
     }
 
     const Jediwind::Effects::EffectFile* findJediwindEffect(std::string_view path)
@@ -102,6 +123,8 @@ namespace MWMechanics
                 // The cut effect's own sound is left out: Jedi Academy's body-hit sounds fit a blade.
                 spawn(sCutEffect, where, out);
                 playJediwindSaberSound(victim, "saberhit", 3);
+                if (Settings::jediwind().mSaberBodyMarks)
+                    jediwindBodyMark(attacker, victim, where, out);
                 break;
             case JediwindBladeImpact::Blocked:
                 spawn(sBlockEffect, where, out);

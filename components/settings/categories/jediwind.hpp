@@ -37,6 +37,9 @@ namespace Settings
         /// A lit blade touching the world throws sparks and leaves a glowing burn mark
         /// (Jedi Academy's cg_saberEntMarks).
         SettingValue<bool> mSaberWallMarks{ mIndex, "Jediwind", "saber wall marks" };
+        /// A lit blade that cuts someone leaves a glowing burn mark on their skin or clothes,
+        /// which moves with them and cools to a scorch.
+        SettingValue<bool> mSaberBodyMarks{ mIndex, "Jediwind", "saber body marks" };
         SettingValue<bool> mInterfaceTheme{ mIndex, "Jediwind", "interface theme" };
         SettingValue<bool> mJediAcademyControls{ mIndex, "Jediwind", "jedi academy controls" };
         /// Jediwind's own HUD (scripts/jediwind/hud.lua and hotbar.lua): the engine

@@ -149,6 +149,7 @@ set(BUILTIN_DATA_FILES
     scripts/jediwind/encounteractor.lua
     scripts/jediwind/prismrules.lua
     scripts/jediwind/prism.lua
+    scripts/jediwind/camera.lua
     scripts/jediwind/hudframe.lua
     scripts/omw/console/local.lua
     scripts/omw/console/player.lua
