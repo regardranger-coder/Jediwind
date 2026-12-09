@@ -7,7 +7,8 @@
 #   - spine, head, arms and hands follow the source like the humanoid profile;
 #   - thighs receive only the rotation *change* of the source thigh frame
 #     (orient), preserving the beast bind angle;
-#   - calves, feet, toes and tail keep native Morrowind animation.
+#   - calves and feet follow source rotation changes around their own bind angles.
+#     Toes and tail follow their parents during locomotion.
 #   aim SOURCE TARGET SOURCE_AIM TARGET_AIM [side SA SB [SC SD]]
 #       bone direction follows SOURCE -> SOURCE_AIM after rest-pose alignment;
 #       twist about it follows the source joint line SA -> SB; with SC -> SD
@@ -61,3 +62,7 @@ aim l_d4_j1   "Bip01 L Finger2"  l_d4_j2  "Bip01 L Finger21"
 
 orient rfemurYZ "Bip01 R Thigh" rfemurYZ rtibia rfemurYZ lfemurYZ
 orient lfemurYZ "Bip01 L Thigh" lfemurYZ ltibia rfemurYZ lfemurYZ
+delta rtibia "Bip01 R Calf"
+delta ltibia "Bip01 L Calf"
+delta rtalus "Bip01 R Foot"
+delta ltalus "Bip01 L Foot"

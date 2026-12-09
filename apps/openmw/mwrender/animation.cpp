@@ -526,9 +526,31 @@ namespace MWRender
     class ResetAccumRootCallback : public SceneUtil::NodeCallback<ResetAccumRootCallback, osg::MatrixTransform*>
     {
     public:
+        void setMovementDriver(::Jediwind::Retarget::SceneDriver* driver, std::string_view bone)
+        {
+            if (mMovementDriver.get() == driver)
+                return;
+            mMovementDriver = driver;
+            mMovementRest.reset();
+            if (driver)
+            {
+                const auto& target = driver->getRetargeter().getTarget();
+                if (auto index = target.find(bone))
+                    mMovementRest = target.mBindLocal[*index];
+            }
+        }
+
         void operator()(osg::MatrixTransform* transform, osg::NodeVisitor* nv)
         {
             osg::Matrix mat = transform->getMatrix();
+            if (mMovementRest && mMovementDriver.valid() && mMovementDriver->getBaseWeight() > 0.f)
+            {
+                // Physics has already read the native stride. Remove its visible
+                // root bob and tilt before the procedural leg yaw and swim pitch.
+                const float t = mMovementDriver->getBaseWeight();
+                mat = ::Jediwind::Retarget::blendRigid(::Jediwind::Ghoul2::Matrix3x4::fromOsg(osg::Matrixf(mat)),
+                    *mMovementRest, t * t * (3.f - 2.f * t)).toOsg();
+            }
             osg::Vec3f position = mat.getTrans();
             position = osg::componentMultiply(mResetAxes, position);
             mat.setTrans(position);
@@ -547,6 +569,8 @@ namespace MWRender
 
     private:
         osg::Vec3f mResetAxes;
+        osg::observer_ptr<::Jediwind::Retarget::SceneDriver> mMovementDriver;
+        std::optional<::Jediwind::Ghoul2::Matrix3x4> mMovementRest;
     };
 
     Animation::Animation(
@@ -1344,8 +1368,8 @@ namespace MWRender
     {
         if (!mObjectRoot || mJediwindSkeletonModel.empty())
             return false;
-        if (mJediwindDriver && mJediwindDriverRoot.get() == mObjectRoot.get())
-            return true;
+        if (mJediwindDriverRoot.get() == mObjectRoot.get())
+            return mJediwindDriver.valid();
         // First use, or the object root was rebuilt (race/view change).
         if (mJediwindDriver)
         {
@@ -1426,6 +1450,51 @@ namespace MWRender
             mJediwindDriver->setUpperBodyOnly(upperOnly);
     }
 
+    bool Animation::playJediAcademyMovement(std::string_view sequence, float speed, bool loop)
+    {
+        if (!ensureJediwindDriver())
+            return false;
+        if (!mJediwindDriver->playBase(sequence, speed, loop))
+            return false;
+        mJediwindDriver->setBaseUpperBody(mJediwindMovementUpperBody);
+        if (mJediwindMovement != sequence)
+            Log(Debug::Verbose) << "Jediwind movement: " << mPtr.getCellRef().getRefId().toDebugString()
+                                << " plays " << sequence;
+        mJediwindMovement = sequence;
+        mJediwindMovementSpeed = speed;
+        mJediwindMovementLoop = loop;
+        return true;
+    }
+
+    bool Animation::isJediAcademyMovementFinished() const
+    {
+        return !mJediwindDriver || mJediwindDriver->isBaseFinished();
+    }
+
+    void Animation::stopJediAcademyMovement()
+    {
+        mJediwindMovement.clear();
+        if (mJediwindDriver)
+            mJediwindDriver->stopBase();
+    }
+
+    void Animation::setJediAcademyMovementUpperBody(bool upperBody)
+    {
+        mJediwindMovementUpperBody = upperBody;
+        if (mJediwindDriver)
+            mJediwindDriver->setBaseUpperBody(upperBody);
+    }
+
+    std::string_view Animation::getJediAcademyMovement() const
+    {
+        return mJediwindDriver ? mJediwindDriver->getBaseSequenceName() : std::string_view();
+    }
+
+    float Animation::getJediAcademyGroundSpeed(std::string_view sequence)
+    {
+        return ensureJediwindDriver() ? mJediwindDriver->groundSpeed(sequence) : 0.f;
+    }
+
     void Animation::updateJediwind(float duration)
     {
         if (!mJediwindDebugChecked)
@@ -1440,14 +1509,20 @@ namespace MWRender
             return;
         if (mJediwindDriverRoot.get() != mObjectRoot.get())
         {
-            // The skeleton was rebuilt: rebind and resume the same sequence.
+            // The skeleton was rebuilt: rebind and resume the same sequences.
             const std::string sequence = mJediwindSequence;
-            if (sequence.empty() || !playJediAcademy(sequence, mJediwindSpeed, mJediwindLoop, mJediwindHold))
+            const std::string movement = mJediwindMovement;
+            const bool resumed = !sequence.empty() && playJediAcademy(sequence, mJediwindSpeed, mJediwindLoop, mJediwindHold);
+            const bool moving = !movement.empty()
+                && playJediAcademyMovement(movement, mJediwindMovementSpeed, mJediwindMovementLoop);
+            if (!resumed && !moving)
                 return;
         }
         mJediwindDriver->advance(duration);
         if (!mJediwindDriver->isPlaying())
             mJediwindSequence.clear();
+        if (mJediwindDriver->getBaseSequenceName().empty())
+            mJediwindMovement.clear();
 
         // Debug: the Jedi Academy mesh beside the actor, posed like it (not in first person).
         if (!mJediwindReferenceTried && !isJediwindFirstPerson())
@@ -1475,6 +1550,7 @@ namespace MWRender
             Log(Debug::Info) << "Jediwind debug: " << mPtr.getCellRef().getRefId().toDebugString() << " root "
                              << mObjectRoot.get() << " driverRoot " << mJediwindDriverRoot.get() << " sequence '"
                              << getJediAcademySequence() << "' weight " << mJediwindDriver->getWeight()
+                             << " movement '" << getJediAcademyMovement() << "' weight " << mJediwindDriver->getBaseWeight()
                              << " weaponsShown " << getWeaponsShown() << " handActive " << active << " handBound "
                              << bound << " boundParents " << (bound ? bound->getNumParents() : 0u)
                              << " handHoldsLastWrite " << mJediwindDriver->boundNodeHoldsLastWrite("Bip01 R Hand")
@@ -1599,6 +1675,9 @@ namespace MWRender
                     osg::Quat(mHeadPitchRadians, osg::Vec3f(1, 0, 0)) * osg::Quat(yaw, osg::Vec3f(0, 0, 1)));
         }
 
+        if (mResetAccumRootCallback && mAccumRoot)
+            mResetAccumRootCallback->setMovementDriver(isJediwindFirstPerson() ? nullptr : mJediwindDriver.get(),
+                mAccumRoot->getName());
         return movement;
     }
 

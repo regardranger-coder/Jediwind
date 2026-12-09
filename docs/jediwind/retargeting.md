@@ -22,9 +22,9 @@ Directions come from source **joint positions**; twist about each bone and whole
 | Skeleton | Profile | Behaviour |
 |---|---|---|
 | `xbase_anim.nif`, `xbase_anim_female.nif` (all humanoid races) | `humanoid` | spine, arms, fingers and legs aimed; head oriented; feet copy the source foot |
-| `xbase_animkna.nif` (Argonian, Khajiit) | `beast` | upper body as humanoid; thighs oriented only; digitigrade calves, feet, toes and tail stay native |
+| `xbase_animkna.nif` (Argonian, Khajiit) | `beast` | The thighs, calves and feet follow source rotation changes around their own bind angles. In locomotion the toes and tail follow their parents. |
 
-The profile is chosen by the skeleton: one with a `Bip01 Tail` bone gets `beast`. Beast races are **not** forced into human proportions. The retail test asserts that Calf, Foot, Toe0 and Tail..Tail3 are bit-identical to the native pose under `BOTH_RUN1`.
+The profile is chosen by the skeleton: one with a `Bip01 Tail` bone gets `beast`. Beast races are **not** forced into human proportions. The retail test asserts that under `BOTH_RUN1` the beast calves and feet turn while keeping their bind lengths, and that Toe0 and Tail..Tail3 keep the native pose.
 
 ## Profile format (`*.jwprofile`)
 
@@ -107,7 +107,7 @@ Set `JEDIWIND_DEBUG_RETARGET=1` to print every chain above 1°.
 
 **Combos.** A wind-up that starts while the previous swing is still playing or returning chains into the next swing through a transition, without passing the ready pose. Nothing leaves the bottom position, so after an overhead chop the neighbouring bottom-left or bottom-right transition is used. Chains are limited by style (Jediwind design values, `chainLimit`): fast and staff 5, medium 3, strong 1 (every strong swing starts from the ready pose). The logic is the pure state machine `Jediwind::Combat::SaberChain` (`components/jediwind/combat/saberchain`). Retail test `JediwindRetail.saberChainSequencesExist` checks that every start, swing and return exists for all four styles, and that every swing-to-swing chain finds a transition.
 
-**Swinging while moving.** While the actor walks or runs, only the upper body swings: `SceneDriver::setUpperBodyOnly` fades the pelvis, legs and root motion (everything outside `Bip01 Spine` and its children, except the thighs, which a Biped skeleton hangs under the spine) back to the native walk over the blend time, using per-bone weights in `Retargeter::apply`. Retail test `sceneDriverHoldsLastFrameAndMasksLowerBody`.
+**Third-person movement.** With the default `[Jediwind] jedi academy movement = true`, player and NPC locomotion reads the mounted Jedi Academy animation library. The selected clip follows the gait, direction and drawn saber style. Landed jumps can finish in place or transition straight into a stride. Moving saber attacks animate the upper body over the movement clip. Native weapon actions can still use the arms, and OpenMW still handles travel, collision and footstep events. The setting requires a mounted Jedi Academy installation.
 
 In staff sequences (`BOTH_SABERSTAFF_*` and the staff sets `BOTH_S7_*`, `BOTH_A7_*`, `BOTH_R7_*`, `BOTH_T7_*`) the weapon slides along its longest axis so the right hand holds its middle, as a Jedi Academy saber staff is held; Morrowind holds spears and staves near one end. `NpcAnimation` puts a `Jediwind Grip` transform between the weapon bone and every rigid weapon mesh, measures the mesh once when it is attached, and blends the shift in and out over the blend time. Other styles leave the grip at identity.
 

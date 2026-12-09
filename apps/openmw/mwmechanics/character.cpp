@@ -38,6 +38,7 @@
 #include <components/settings/values.hpp>
 #include <components/jediwind/combat/bladeclash.hpp>
 #include <components/jediwind/combat/guard.hpp>
+#include <components/jediwind/combat/locomotion.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/lightningbolt.hpp>
@@ -2649,6 +2650,7 @@ namespace MWMechanics
             world->queueMovement(mPtr, movement);
         }
 
+        updateJediwindMovement(speed);
         mSkipAnim = false;
 
         updateJediwindCombat(duration);
@@ -3291,6 +3293,94 @@ namespace MWMechanics
         mReadyToHit = false;
         mJediwindBladeSwing = false;
         playJediwindStep(mJediwindChain->bounce());
+    }
+
+    void CharacterController::updateJediwindMovement(float speed)
+    {
+        using namespace Jediwind::Combat;
+        if (!Settings::jediwind().mJediAcademyMovement || !mPtr.getClass().isNpc()
+            || mAnimation->isJediwindFirstPerson() || isDead() || mSkipAnim || isScriptedAnimPlaying()
+            || mIdleState == CharState_SpecialIdle || isKnockedDown() || isKnockedOut() || isRecovery())
+        {
+            mMovementJump.reset();
+            mAnimation->stopJediAcademyMovement();
+            return;
+        }
+
+        const SaberStyle style = Settings::jediwind().mMeleeAsSabers ? jediwindStyle() : SaberStyle::None;
+        // Equipping, casting, blocking and native attacks can use the arms.
+        // At rest and in ordinary travel even non-saber weapons use the JA gait.
+        mAnimation->setJediAcademyMovementUpperBody(!isAttackingOrSpell() && mHitState != CharState_Block);
+
+        const auto current = mAnimation->getJediAcademyMovement();
+        if (mInJump)
+        {
+            const bool newJump = !mMovementJump || current == mMovementJump->mLand;
+            const bool launch = newJump && mJediwindJumpInput;
+            if (newJump)
+                mMovementJump = jumpSequences(inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y()), false);
+            const bool takingOff = launch
+                || (current == mMovementJump->mStart && !mAnimation->isJediAcademyMovementFinished());
+            mAnimation->playJediAcademyMovement(takingOff ? mMovementJump->mStart : mMovementJump->mInAir,
+                1.f, !takingOff);
+            return;
+        }
+        if (mMovementJump)
+        {
+            if (mMovementState == CharState_None && mIdleState != CharState_IdleSwim
+                && (current != mMovementJump->mLand || !mAnimation->isJediAcademyMovementFinished())
+                && mAnimation->playJediAcademyMovement(mMovementJump->mLand, 1.f, false))
+                return;
+            mMovementJump.reset();
+        }
+
+        Direction direction = Direction::Up;
+        switch (mMovementState)
+        {
+            case CharState_WalkForward:
+            case CharState_RunForward:
+            case CharState_SneakForward:
+            case CharState_SwimWalkForward:
+            case CharState_SwimRunForward:
+                direction = Direction::Forward;
+                break;
+            case CharState_WalkBack:
+            case CharState_RunBack:
+            case CharState_SneakBack:
+            case CharState_SwimWalkBack:
+            case CharState_SwimRunBack:
+                direction = Direction::Back;
+                break;
+            case CharState_WalkLeft:
+            case CharState_RunLeft:
+            case CharState_SneakLeft:
+            case CharState_SwimWalkLeft:
+            case CharState_SwimRunLeft:
+                direction = Direction::Left;
+                break;
+            case CharState_WalkRight:
+            case CharState_RunRight:
+            case CharState_SneakRight:
+            case CharState_SwimWalkRight:
+            case CharState_SwimRunRight:
+                direction = Direction::Right;
+                break;
+            default:
+                break;
+        }
+        Gait gait = Gait::Stand;
+        if (mIdleState == CharState_IdleSwim)
+            gait = Gait::Swim;
+        else if (isSneaking())
+            gait = Gait::Sneak;
+        else if (isTurning())
+            gait = Gait::Turn;
+        else if (direction != Direction::Up)
+            gait = isRunning() ? Gait::Run : Gait::Walk;
+        const auto sequence = locomotionSequence(gait, direction, style);
+        const float rate = locomotionTravels(gait, direction)
+            ? locomotionPlaybackSpeed(speed, mAnimation->getJediAcademyGroundSpeed(sequence)) : 1.f;
+        mAnimation->playJediAcademyMovement(sequence, rate);
     }
 
     void CharacterController::updateJediwindCombat(float duration)
@@ -4341,9 +4431,7 @@ namespace MWMechanics
             setJediwindFlight(false);
             if (std::exchange(mJediwindForceNoSaber, false))
             {
-                // Jumped with nothing drawn: the saber jump's air hold and landing
-                // (updateJediwindJump) need a saber, so Morrowind's own jump and
-                // landing take over. Held, the Force jump pose stayed for good.
+                // Release the held Force pose so ordinary falling and landing can resume.
                 mJediwindJumpPhase = JediwindJumpPhase::None;
                 if (!isKnockedDown())
                     mAnimation->stopJediAcademy();
@@ -5183,8 +5271,10 @@ namespace MWMechanics
         if (!owned && !current.empty())
             return; // started by a Lua script: not ours to manage
 
-        const bool standing = mMovementState == CharState_None || mMovementState == CharState_TurnLeft
-            || mMovementState == CharState_TurnRight;
+        const bool hasMovementLayer = !mAnimation->getJediAcademyMovement().empty();
+        const bool standing = hasMovementLayer
+            ? mMovementState == CharState_None && mIdleState == CharState_Idle
+            : mMovementState == CharState_None || mMovementState == CharState_TurnLeft || mMovementState == CharState_TurnRight;
         const SaberStyle style
             = Settings::jediwind().mMeleeAsSabers ? jediwindStyle() : SaberStyle::None;
         if (!mJediwindChain || mJediwindChain->getStyle() != style)
@@ -5208,7 +5298,7 @@ namespace MWMechanics
             // two; stopping on each would fade the saber pose in and out.
             constexpr float gracePeriod = 0.25f;
             mJediwindInactiveTime += duration;
-            const bool bridging = owned && mJediwindInactiveTime < gracePeriod && !isDead() && !isKnockedDown()
+            const bool bridging = !hasMovementLayer && owned && mJediwindInactiveTime < gracePeriod && !isDead() && !isKnockedDown()
                 && !isKnockedOut() && mHitState == CharState_None && style != SaberStyle::None;
             if (!bridging)
             {

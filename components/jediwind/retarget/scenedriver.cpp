@@ -82,6 +82,16 @@ namespace Jediwind::Retarget
         if (mNodes.size() != target.mNames.size())
             throw std::runtime_error("scene driver node list does not match the target skeleton");
 
+        mMapped.resize(mNodes.size());
+        for (int b : mDriven)
+            mMapped[b] = true;
+        // The source has no tail or articulated toes/fingertips. During
+        // locomotion these joints follow the mapped parent in their rest pose.
+        // The Bip01 root and equipment attachments stay under engine control.
+        for (std::size_t b = 0; b < target.mNames.size(); ++b)
+            if (!mMapped[b] && target.mNames[b].starts_with("Bip01 "))
+                mDriven.push_back(static_cast<int>(b));
+
         if (const auto bone = mLibrary->mSource.find(sSourceSaberBone))
             mSourceSaberBone = *bone;
         if (const auto bone = target.find(sTargetWeaponBone))
@@ -106,6 +116,8 @@ namespace Jediwind::Retarget
                 mLowerBody[b] = !upper[b];
         }
         mBoneWeights.assign(target.mNames.size(), 1.f);
+        mBaseBoneWeights.assign(target.mNames.size(), 0.f);
+        mBasePose = Pose{ target.mBindLocal };
 
         mOrder = target.topologicalOrder();
         // Arms: the clavicles and everything below them (the hands, the fingers, the weapon bone).
@@ -257,9 +269,142 @@ namespace Jediwind::Retarget
         mTargetWeight = 0.f;
     }
 
+    bool SceneDriver::playBase(std::string_view sequence, float speed, bool loop)
+    {
+        if (mBaseSequence && mBaseTargetWeight > 0.f && mBaseSequence->loops() == loop
+            && Misc::StringUtils::ciEqual(mBaseSequence->mName, sequence))
+        {
+            mBasePlayer.setSpeed(speed);
+            mBaseTargetWeight = 1.f;
+            return true;
+        }
+        const Ghoul2::AnimationSequence* found = mLibrary->mConfig->find(sequence);
+        if (!found)
+            return false;
+        // The new loop starts where the old one was in its cycle, so walking into a
+        // run does not restart the stride.
+        float fraction = 0.f;
+        if (loop && mBaseSequence && mBaseSequence->loops() && mBaseSequence->mFrameCount > 0)
+        {
+            fraction = static_cast<float>(mBasePlayer.getPosition() / mBaseSequence->mFrameCount);
+            fraction -= std::floor(fraction);
+        }
+        if (mBaseSequence && mBaseWeight > 0.f && mFadeSeconds > 0.f)
+        {
+            mBasePrevious = std::move(mBaseSequence);
+            mBasePreviousPlayer = mBasePlayer;
+            mBaseCrossFade = 0.f;
+        }
+        auto copy = std::make_unique<Ghoul2::AnimationSequence>(*found);
+        copy->mLoopFrame = loop ? std::max(copy->mLoopFrame, 0) : -1;
+        mBaseSequence = std::move(copy);
+        mBasePlayer = Ghoul2::SequencePlayer(*mBaseSequence, speed);
+        if (fraction > 0.f)
+            mBasePlayer.setProgress(fraction);
+        mBaseTargetWeight = 1.f;
+        return true;
+    }
+
+    std::string_view SceneDriver::getBaseSequenceName() const
+    {
+        if (!mBaseSequence || mBaseTargetWeight <= 0.f)
+            return {};
+        return mBaseSequence->mName;
+    }
+
+    float SceneDriver::groundSpeed(std::string_view sequence)
+    {
+        if (const auto it = mGroundSpeeds.find(sequence); it != mGroundSpeeds.end())
+            return it->second;
+        float speed = 0.f;
+        const Ghoul2::AnimationSequence* found = mLibrary->mConfig->find(sequence);
+        const auto left = mLibrary->mSource.find("ltalus");
+        const auto right = mLibrary->mSource.find("rtalus");
+        if (found && left && right && found->mFrameCount > 1 && found->framesPerSecond() > 0.f)
+        {
+            Ghoul2::AnimationSequence loop = *found;
+            if (loop.mLoopFrame < 0)
+                loop.mLoopFrame = 0;
+            const int count = loop.mFrameCount;
+            std::vector<osg::Vec3f> leftFoot(count + 1), rightFoot(count + 1);
+            GlaSampler sampler;
+            for (int i = 0; i <= count; ++i)
+            {
+                const auto model = sampler.sample(*mLibrary->mGla, Ghoul2::sampleSequence(loop, i));
+                leftFoot[i] = model[*left].translation();
+                rightFoot[i] = model[*right].translation();
+            }
+            // The planted foot is the lower one (Jedi Academy is Z up); it slides back
+            // under the body at the speed the body moves over the ground.
+            float travel = 0.f;
+            for (int i = 0; i < count; ++i)
+            {
+                const std::vector<osg::Vec3f>& planted = leftFoot[i].z() <= rightFoot[i].z() ? leftFoot : rightFoot;
+                const osg::Vec3f step = planted[i + 1] - planted[i];
+                travel += osg::Vec2f(step.x(), step.y()).length();
+            }
+            speed = travel * loop.framesPerSecond() / count * mRetargeter->getRootScale();
+        }
+        mGroundSpeeds.emplace(std::string(sequence), speed);
+        return speed;
+    }
+
+    std::span<const Matrix3x4> SceneDriver::applyBase()
+    {
+        const float weight = easeFade(mBaseWeight);
+        const float upper = easeFade(mBaseUpper);
+        for (std::size_t b = 0; b < mBaseBoneWeights.size(); ++b)
+            mBaseBoneWeights[b] = weight * (mLowerBody[b] ? 1.f : upper);
+        mBaseNative = mPose.mLocal;
+        // Solve movement in skeleton space. The live root already carries OpenMW's
+        // turn-to-movement yaw and swimming pitch. Solving against that rotation
+        // would cancel it at the pelvis, making diagonal travel face straight ahead.
+        const auto& bind = mRetargeter->getTarget().mBindLocal;
+        mPose.mLocal = bind;
+        const auto source = mBaseSampler.sample(*mLibrary->mGla, mBasePlayer.current());
+        mRetargeter->apply(source, mPose, 1.f);
+        if (mBasePrevious && mBaseCrossFade < 1.f)
+        {
+            mBasePose.mLocal = bind;
+            mRetargeter->apply(
+                mBasePreviousSampler.sample(*mLibrary->mGla, mBasePreviousPlayer.current()), mBasePose, 1.f);
+            const float cross = easeFade(mBaseCrossFade);
+            for (std::size_t b = 0; b < mPose.mLocal.size(); ++b)
+                mPose.mLocal[b] = blendRigid(mBasePose.mLocal[b], mPose.mLocal[b], cross);
+        }
+        // Keep attachment nodes and the actor root supplied by the engine.
+        mPose.mLocal.swap(mBaseNative);
+        for (int b : mDriven)
+            mPose.mLocal[b] = blendRigid(mPose.mLocal[b], mBaseNative[b], mBaseBoneWeights[b]);
+        return source;
+    }
+
     void SceneDriver::advance(float seconds)
     {
         mStep += seconds;
+        {
+            const float step = mFadeSeconds > 0.f ? seconds / mFadeSeconds : 1.f;
+            if (mBaseSequence)
+                mBasePlayer.advance(seconds);
+            if (mBasePrevious)
+            {
+                mBasePreviousPlayer.advance(seconds);
+                mBaseCrossFade = std::min(1.f, mBaseCrossFade + step);
+                if (mBaseCrossFade >= 1.f)
+                {
+                    mBasePreviousPlayer = Ghoul2::SequencePlayer();
+                    mBasePrevious.reset();
+                }
+            }
+            if (mBaseWeight < mBaseTargetWeight)
+                mBaseWeight = std::min(mBaseTargetWeight, mBaseWeight + step);
+            else
+                mBaseWeight = std::max(mBaseTargetWeight, mBaseWeight - step);
+            if (mBaseUpper < mBaseUpperTarget)
+                mBaseUpper = std::min(mBaseUpperTarget, mBaseUpper + step);
+            else
+                mBaseUpper = std::max(mBaseUpperTarget, mBaseUpper - step);
+        }
         if (!mSequence)
             return;
         mPlayer.advance(seconds);
@@ -291,7 +436,9 @@ namespace Jediwind::Retarget
     void SceneDriver::applyToScene()
     {
         const Skeleton& target = mRetargeter->getTarget();
-        if (!mSequence || mWeight <= 0.f)
+        const bool base = baseActive();
+        const bool main = mSequence && mWeight > 0.f;
+        if (!main && !base)
         {
             // Fully faded out: bones that no native controller resets would
             // otherwise keep the last Jedi Academy pose forever.
@@ -319,32 +466,55 @@ namespace Jediwind::Retarget
         if (mFirstPerson)
             mNative = mPose.mLocal;
 
-        const auto source = mSampler.sample(*mLibrary->mGla, mPlayer.current());
-        const bool masked = mLowerBodyWeight < 1.f;
+        // The movement layer first; what play() started blends over it.
+        std::span<const Matrix3x4> baseSource;
+        if (base)
+            baseSource = applyBase();
+        std::span<const Matrix3x4> source;
+        const bool masked = main && mLowerBodyWeight < 1.f;
         // Fades to and from the native animation ease in and out instead of moving linearly.
-        const float weight = easeFade(mWeight);
-        if (masked)
+        const float weight = main ? easeFade(mWeight) : 0.f;
+        if (main)
         {
-            const float lowerWeight = easeFade(mLowerBodyWeight);
-            for (std::size_t b = 0; b < mBoneWeights.size(); ++b)
-                mBoneWeights[b] = mLowerBody[b] ? lowerWeight : 1.f;
-            mRetargeter->apply(source, mPose, weight, mBoneWeights);
+            source = mSampler.sample(*mLibrary->mGla, mPlayer.current());
+            // Both layers express hip travel relative to rest. Remove the
+            // covered part of the base displacement before adding the action.
+            const int root = mRetargeter->getTranslationRoot();
+            if (base && root >= 0)
+            {
+                const float coverage = weight * (mLowerBody[root] ? easeFade(mLowerBodyWeight) : 1.f);
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    float& offset = mPose.mLocal[root].at(axis, 3);
+                    offset += coverage * (target.mBindLocal[root].at(axis, 3) - offset);
+                }
+            }
+            if (masked)
+            {
+                const float lowerWeight = easeFade(mLowerBodyWeight);
+                for (std::size_t b = 0; b < mBoneWeights.size(); ++b)
+                    mBoneWeights[b] = mLowerBody[b] ? lowerWeight : 1.f;
+                mRetargeter->apply(source, mPose, weight, mBoneWeights);
+            }
+            else
+                mRetargeter->apply(source, mPose, weight);
+            if (mFirstPerson)
+                placeArms(weight);
         }
-        else
-            mRetargeter->apply(source, mPose, weight);
-        if (mFirstPerson)
-            placeArms(weight);
-        const float cross = mCrossFade < 1.f ? easeFade(mCrossFade) : 1.f;
+        const float cross = main && mCrossFade < 1.f ? easeFade(mCrossFade) : 1.f;
 
         for (int b : mDriven)
         {
             osg::MatrixTransform* node = mNodes[b];
             if (!node)
                 continue;
-            if ((masked && mLowerBody[b] && mLowerBodyWeight <= 0.f) || (mFirstPerson && !mArms[b]))
+            const bool mainCovers = main && mMapped[b] && !(masked && mLowerBody[b] && mLowerBodyWeight <= 0.f);
+            const bool baseCovers = base && mBaseBoneWeights[b] > 0.f;
+            if ((!mainCovers && !baseCovers) || (mFirstPerson && !mArms[b]))
             {
-                // Fully native (the legs while walking): leave the node to its
-                // own controllers, restoring bind if nothing else wrote it.
+                // Fully native (the legs under an upper-body swing with no movement
+                // layer, the arms holding a bow): leave the node to its own
+                // controllers, restoring bind if nothing else wrote it.
                 if (mHasWritten[b] && readLocal(*node).mValues == mLastWritten[b].mValues)
                     writeLocal(*node, target.mBindLocal[b]);
                 mHasWritten[b] = 0;
@@ -357,7 +527,10 @@ namespace Jediwind::Retarget
             mLastWritten[b] = readLocal(*node);
             mHasWritten[b] = 1;
         }
-        aimWeapon(source);
+        if (main)
+            aimWeapon(source, weight);
+        else
+            aimWeapon(baseSource, easeFade(mBaseWeight) * easeFade(mBaseUpper));
     }
 
     void SceneDriver::operator()(osg::Node* node, osg::NodeVisitor* nv)
@@ -366,7 +539,7 @@ namespace Jediwind::Retarget
         applyToScene();
         // Skinned meshes computed this frame's bone matrices during the
         // traversal above, before the pose was written: make them recompute.
-        if (mSequence)
+        if (mSequence || mBaseSequence)
             if (auto* skeleton = dynamic_cast<SceneUtil::Skeleton*>(node))
                 skeleton->markBoneMatricesDirty();
     }
@@ -416,7 +589,7 @@ namespace Jediwind::Retarget
         return nullptr;
     }
 
-    void SceneDriver::aimWeapon(std::span<const Matrix3x4> source)
+    void SceneDriver::aimWeapon(std::span<const Matrix3x4> source, float weight)
     {
         if (mSourceSaberBone < 0 || mTargetWeaponBone < 0)
             return;
@@ -433,7 +606,7 @@ namespace Jediwind::Retarget
         if (mFirstPerson)
             blade = rotationOnly(mArmRemap).transformPoint(blade);
         osg::Quat rotation;
-        rotation.slerp(easeFade(mWeight), osg::Quat(), weaponAimRotation(weaponBone, blade));
+        rotation.slerp(weight, osg::Quat(), weaponAimRotation(weaponBone, blade));
         aim->setMatrix(osg::Matrix::rotate(rotation));
         mWeaponAimWritten = true;
     }

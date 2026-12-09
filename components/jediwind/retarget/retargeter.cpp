@@ -500,7 +500,7 @@ namespace Jediwind::Retarget
         std::vector<int> result;
         for (const auto& binding : mBindings)
             result.push_back(binding.mTarget);
-        if (mTargetRoot >= 0)
+        if (mTargetRoot >= 0 && mBindingOfTarget[mTargetRoot] < 0)
             result.push_back(mTargetRoot);
         return result;
     }

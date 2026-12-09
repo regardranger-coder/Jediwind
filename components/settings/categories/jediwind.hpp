@@ -13,6 +13,9 @@ namespace Settings
         /// Melee weapons use Jedi Academy saber animation (stance and swings) in place
         /// of Morrowind's attack animation, with a saber style per weapon type.
         SettingValue<bool> mMeleeAsSabers{ mIndex, "Jediwind", "melee weapons as sabers" };
+        /// Humanoid actors walk, run, strafe, turn, crouch, swim and fall with Jedi
+        /// Academy's movement animation in place of Morrowind's (third person).
+        SettingValue<bool> mJediAcademyMovement{ mIndex, "Jediwind", "jedi academy movement" };
         /// Fade time between native and Jedi Academy animation, in seconds.
         SettingValue<float> mBlendTime{ mIndex, "Jediwind", "blend time", makeClampSanitizerFloat(0.f, 2.f) };
         /// Time a Jedi Academy sequence takes to blend in from the pose the one before it

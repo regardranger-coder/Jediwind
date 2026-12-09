@@ -9,6 +9,7 @@
 #include <components/jediwind/combat/specialmove.hpp>
 #include <components/jediwind/combat/acrobatics.hpp>
 #include <components/jediwind/combat/force.hpp>
+#include <components/jediwind/combat/locomotion.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
@@ -102,6 +103,23 @@ namespace
         for (const auto& s : config.getSequences())
             reversed += s.reversed();
         EXPECT_EQ(reversed, 141u);
+    }
+
+    TEST_F(JediwindRetail, everyMovementSequenceHasPlayableFrames)
+    {
+        using namespace Jediwind::Combat;
+        const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
+        const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
+        for (auto style : { SaberStyle::None, SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+            for (auto gait : { Gait::Stand, Gait::Turn, Gait::Walk, Gait::Run, Gait::Sneak, Gait::Swim, Gait::Fall })
+                for (auto dir : { Direction::Up, Direction::Forward, Direction::Back, Direction::Left, Direction::Right })
+                {
+                    const auto name = locomotionSequence(gait, dir, style);
+                    const auto* seq = config.find(name);
+                    ASSERT_NE(seq, nullptr) << name;
+                    EXPECT_GT(seq->mFrameCount, 0) << name;
+                    EXPECT_GT(seq->framesPerSecond(), 0.f) << name;
+                }
     }
 
     // Every sequence the melee-as-saber mapping can ask for exists in the retail file.

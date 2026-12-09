@@ -141,6 +141,10 @@ namespace Jediwind::Retarget
         /// source animations onto the target's origin, the axis change, and the
         /// root motion scale (relative hip height).
         Matrix3x4 sourceToTargetPlacement() const;
+        /// Target size over source size (relative hip height): source lengths and
+        /// speeds times this are the target's.
+        float getRootScale() const { return mRootScale; }
+        int getTranslationRoot() const { return mTargetRoot; }
 
     private:
         struct Binding

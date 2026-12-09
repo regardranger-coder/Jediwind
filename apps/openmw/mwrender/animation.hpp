@@ -272,6 +272,10 @@ namespace MWRender
         std::unique_ptr<JediwindReference> mJediwindReference;
         bool mJediwindReferenceTried = false;
         bool mJediwindUpperBodyOnly = false;
+        std::string mJediwindMovement;
+        float mJediwindMovementSpeed = 1.f;
+        bool mJediwindMovementLoop = true;
+        bool mJediwindMovementUpperBody = true;
         bool mJediwindDebugChecked = false;
         float mJediwindDebugTimer = 0.f;
         bool ensureJediwindDriver();
@@ -485,8 +489,23 @@ namespace MWRender
         void setJediAcademyProgress(float fraction);
         /// Jediwind: the actor can play this sequence.
         bool hasJediAcademySequence(std::string_view sequence);
-        /// Jediwind: drive only the upper body; legs fade back to native.
+        /// Jediwind: drive only the upper body; the legs fade to the movement
+        /// layer, or to native without one.
         void setJediAcademyUpperBodyOnly(bool upperOnly);
+        /// Jediwind: the movement layer (Jediwind::Retarget::SceneDriver::playBase),
+        /// a looping Jedi Academy sequence under the one playJediAcademy starts, in
+        /// place of the native movement animation. A new sequence crosses over
+        /// from the old one; the same sequence only changes speed.
+        bool playJediAcademyMovement(std::string_view sequence, float speed = 1.f, bool loop = true);
+        bool isJediAcademyMovementFinished() const;
+        void stopJediAcademyMovement();
+        /// Jediwind: the movement layer drives the upper body too, or only the
+        /// pelvis and legs (the arms stay native: a bow, a spell, a weapon drawn).
+        void setJediAcademyMovementUpperBody(bool upperBody);
+        std::string_view getJediAcademyMovement() const;
+        /// Jediwind: how fast a movement loop carries the feet over the ground at
+        /// speed 1, in units per second (0: unknown).
+        float getJediAcademyGroundSpeed(std::string_view sequence);
 
         void setLoopingEnabled(std::string_view groupname, bool enabled);
 

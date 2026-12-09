@@ -13,6 +13,7 @@
 #include <osg/Quat>
 #include <osg/observer_ptr>
 
+#include <map>
 #include <memory>
 #include <span>
 #include <string>
@@ -66,13 +67,39 @@ namespace Jediwind::Retarget
         /// sequence does not exist. A one-shot sequence fades back to native
         /// animation when it ends, unless `hold` keeps its last frame.
         bool play(std::string_view sequence, float speed = 1.f, bool loop = false, bool hold = false);
-        /// Fades back to the native animation.
+        /// Fades back to the native animation (or to the movement layer).
         void stop();
+
+        /// Movement layer: a looping sequence (walk, run, strafe, turn, crouch,
+        /// swim, fall) under the one play() starts. It replaces the native pose of
+        /// every driven bone (or, see setBaseUpperBody, of the lower body only),
+        /// and what play() starts blends over it: a swing or gesture limited to the
+        /// upper body (setUpperBodyOnly) leaves the legs to this layer instead of
+        /// the native animation. A new sequence crosses over from the old one in
+        /// the fade time, starting at the same point of its cycle. Not used in
+        /// first person. Returns false when the sequence does not exist.
+        bool playBase(std::string_view sequence, float speed = 1.f, bool loop = true);
+        bool isBaseFinished() const { return mBasePlayer.isFinished(); }
+        /// Fades the movement layer out (back to the native animation).
+        void stopBase() { mBaseTargetWeight = 0.f; }
+        /// The movement layer also drives the upper body (spine, arms, head), or
+        /// only the pelvis and legs (while the arms hold a bow or cast natively).
+        void setBaseUpperBody(bool upperBody) { mBaseUpperTarget = upperBody ? 1.f : 0.f; }
+        std::string_view getBaseSequenceName() const;
+        float getBaseWeight() const { return mBaseWeight; }
+        /// How fast a movement loop carries the feet over the ground when played
+        /// at speed 1, in target units per second: the travel of the lower
+        /// (planted) foot over one cycle, scaled by the retargeter's root scale.
+        /// 0 for an unknown sequence. Measured once per sequence.
+        float groundSpeed(std::string_view sequence);
         /// Advances playback and the blend weight by `seconds` of game time.
         void advance(float seconds);
 
         /// True while the driver still affects the pose (playing or fading out).
-        bool isActive() const { return mWeight > 0.f || mTargetWeight > 0.f; }
+        bool isActive() const
+        {
+            return mWeight > 0.f || mTargetWeight > 0.f || mBaseWeight > 0.f || mBaseTargetWeight > 0.f;
+        }
         bool isPlaying() const { return mTargetWeight > 0.f; }
         /// A one-shot sequence reached its end (and holds its last frame if
         /// it was played with `hold`).
@@ -113,7 +140,10 @@ namespace Jediwind::Retarget
         const Retargeter& getRetargeter() const { return *mRetargeter; }
         /// The Jedi Academy pose the last applyToScene retargeted (source model
         /// space, one per GLA bone); empty before the first. For a reference model.
-        std::span<const Matrix3x4> getSourcePose() const { return mSampler.mModel; }
+        std::span<const Matrix3x4> getSourcePose() const
+        {
+            return baseActive() && mWeight <= 0.f ? mBaseSampler.mModel : mSampler.mModel;
+        }
 
         /// First person: drive only the arms (`Bip01 L/R Clavicle` and below). The
         /// rest of the body, the head and so the camera, keep the native pose. The
@@ -152,6 +182,7 @@ namespace Jediwind::Retarget
         std::shared_ptr<const Retargeter> mRetargeter;
         std::vector<osg::MatrixTransform*> mNodes; ///< Indexed by target bone; owned by the scene graph.
         std::vector<int> mDriven;
+        std::vector<bool> mMapped; ///< Bones with an action mapping, excluding movement-only rest joints.
 
         std::unique_ptr<Ghoul2::AnimationSequence> mSequence; ///< Stable address for mPlayer.
         Ghoul2::SequencePlayer mPlayer;
@@ -203,7 +234,26 @@ namespace Jediwind::Retarget
         int mTargetWeaponBone = -1;
         osg::observer_ptr<osg::MatrixTransform> mWeaponAim;
         bool mWeaponAimWritten = false;
-        void aimWeapon(std::span<const Matrix3x4> source);
+        void aimWeapon(std::span<const Matrix3x4> source, float weight);
+
+        std::unique_ptr<Ghoul2::AnimationSequence> mBaseSequence;
+        Ghoul2::SequencePlayer mBasePlayer;
+        GlaSampler mBaseSampler;
+        std::unique_ptr<Ghoul2::AnimationSequence> mBasePrevious; ///< crossed over from
+        Ghoul2::SequencePlayer mBasePreviousPlayer;
+        GlaSampler mBasePreviousSampler;
+        float mBaseCrossFade = 1.f;
+        float mBaseWeight = 0.f;
+        float mBaseTargetWeight = 0.f;
+        float mBaseUpper = 0.f;
+        float mBaseUpperTarget = 1.f;
+        Pose mBasePose; ///< Scratch: the sequence crossed over from.
+        std::vector<Matrix3x4> mBaseNative; ///< Scratch: the native pose.
+        std::vector<float> mBaseBoneWeights; ///< Per target bone, this frame.
+        std::map<std::string, float, std::less<>> mGroundSpeeds;
+        bool baseActive() const { return !mFirstPerson && mBaseSequence && mBaseWeight > 0.f; }
+        /// Writes the movement layer into mPose (which holds the native pose).
+        std::span<const Matrix3x4> applyBase();
         void resetWeaponAim();
         osg::MatrixTransform* findWeaponAim();
     };

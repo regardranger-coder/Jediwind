@@ -3,6 +3,7 @@
 // (Morrowind "Data Files" directory containing Morrowind.bsa); skipped otherwise.
 
 #include "fixtures.hpp"
+#include <components/jediwind/combat/locomotion.hpp>
 
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
@@ -200,7 +201,41 @@ namespace
         }
     }
 
-    TEST_F(JediwindRetailRetarget, beastUpperBodyFollowsWhileLegsAndTailStayNative)
+    TEST_F(JediwindRetailRetarget, plantedFootTravelsOppositeStrafeInput)
+    {
+        using namespace Jediwind::Combat;
+        const auto source = skeletonFromGla(*sGla);
+        const auto target = loadNifSkeleton("meshes/base_anim.nif");
+        const Retargeter retargeter(loadProfile("humanoid"), source, target);
+        const auto order = target.topologicalOrder();
+        const int left = *target.find("Bip01 L Foot"), right = *target.find("Bip01 R Foot");
+        GlaSampler sampler;
+        for (auto gait : { Gait::Walk, Gait::Run })
+            for (auto dir : { Direction::Left, Direction::Right })
+            {
+                const auto name = locomotionSequence(gait, dir, SaberStyle::None);
+                const auto* clip = sConfig->find(name);
+                ASSERT_NE(clip, nullptr);
+                float travel = 0.f;
+                osg::Vec3f prevL, prevR;
+                for (int i = 0; i <= clip->mFrameCount; ++i)
+                {
+                    Pose pose{ target.mBindLocal };
+                    retargeter.apply(sampler.sample(*sGla, Ghoul2::sampleSequence(*clip, i)), pose);
+                    for (int b : order)
+                        if (target.mParents[b] >= 0)
+                            pose.mLocal[b] = pose.mLocal[target.mParents[b]] * pose.mLocal[b];
+                    const auto l = pose.mLocal[left].translation(), r = pose.mLocal[right].translation();
+                    if (i > 0)
+                        travel += (l.z() + prevL.z() < r.z() + prevR.z()) ? l.x() - prevL.x() : r.x() - prevR.x();
+                    prevL = l;
+                    prevR = r;
+                }
+                EXPECT_GT(dir == Direction::Left ? travel : -travel, 0.f) << name << " planted foot X " << travel;
+            }
+    }
+
+    TEST_F(JediwindRetailRetarget, beastRunDrivesLowerLegsAndPreservesDigitigradeProportions)
     {
         const Skeleton source = skeletonFromGla(*sGla);
         const Skeleton target = loadNifSkeleton("meshes/base_animkna.nif");
@@ -211,12 +246,18 @@ namespace
         RecordProperty("beast upper body worst angle", std::to_string(worst));
         EXPECT_LT(worst, 1.0);
 
-        // Digitigrade legs, toes and tail are not reshaped.
+        // Calves and feet rotate with the run and keep the beast limb lengths.
         GlaSampler sampler;
         const auto sourceModel = sampler.sample(*sGla, Ghoul2::sampleSequence(*sConfig->find("BOTH_RUN1"), 7.0));
         Pose pose{ target.mBindLocal };
         retargeter.apply(sourceModel, pose);
-        for (const char* bone : { "Bip01 L Calf", "Bip01 L Foot", "Bip01 L Toe0", "Bip01 R Calf", "Bip01 Tail",
+        for (const char* bone : { "Bip01 L Calf", "Bip01 R Calf", "Bip01 L Foot", "Bip01 R Foot" })
+        {
+            const int b = *target.find(bone);
+            EXPECT_NE(pose.mLocal[b].mValues, target.mBindLocal[b].mValues) << bone;
+            EXPECT_EQ(pose.mLocal[b].translation(), target.mBindLocal[b].translation()) << bone;
+        }
+        for (const char* bone : { "Bip01 L Toe0", "Bip01 R Toe0", "Bip01 Tail",
                  "Bip01 Tail1", "Bip01 Tail2", "Bip01 Tail3" })
         {
             const int b = *target.find(bone);
@@ -674,6 +715,27 @@ namespace
         EXPECT_FLOAT_EQ(driver->getLowerBodyWeight(), 1.f);
         driver->applyToScene();
         EXPECT_NE(nodes[thigh]->getMatrix(), nativeThigh);
+
+        // A moving fighter keeps the same Jedi Academy leg pose when a saber
+        // swing takes over the upper body, even over a different native pose.
+        driver->stop();
+        ASSERT_TRUE(driver->playBase("BOTH_RUN2"));
+        driver->advance(1.f);
+        driver->applyToScene();
+        const osg::Matrix runningThigh = nodes[thigh]->getMatrix();
+        ASSERT_NE(runningThigh, nativeThigh);
+        ASSERT_TRUE(driver->playBase("BOTH_RUN2", 0.f));
+        driver->setUpperBodyOnly(true);
+        ASSERT_TRUE(driver->play("BOTH_A1_T__B_", 1.f, false, true));
+        driver->advance(1.f);
+        nodes[thigh]->setMatrix(nativeThigh);
+        driver->applyToScene();
+        EXPECT_EQ(nodes[thigh]->getMatrix(), runningThigh);
+        EXPECT_GT(driver->groundSpeed("BOTH_RUN2"), 0.f);
+        ASSERT_TRUE(driver->playBase("BOTH_LAND1", 1.f, false));
+        EXPECT_FALSE(driver->isBaseFinished());
+        driver->advance(2.f);
+        EXPECT_TRUE(driver->isBaseFinished());
     }
 
     TEST_F(JediwindRetailRetarget, attachmentNodesStayParentedToAnimatedHands)
