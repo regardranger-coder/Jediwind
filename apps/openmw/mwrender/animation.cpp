@@ -53,6 +53,8 @@
 #include "../mwbase/environment.hpp"
 #include "../mwbase/luamanager.hpp"
 #include "../mwbase/world.hpp"
+#include "../mwphysics/collisiontype.hpp"
+#include "../mwphysics/raycasting.hpp"
 #include "../mwworld/cellstore.hpp"
 #include "../mwworld/class.hpp"
 #include "../mwworld/containerstore.hpp"
@@ -543,11 +545,12 @@ namespace MWRender
         void operator()(osg::MatrixTransform* transform, osg::NodeVisitor* nv)
         {
             osg::Matrix mat = transform->getMatrix();
-            if (mMovementRest && mMovementDriver.valid() && mMovementDriver->getBaseWeight() > 0.f)
+            if (mMovementRest && mMovementDriver.valid() && mMovementDriver->getRootRestWeight() > 0.f)
             {
                 // Physics has already read the native stride. Remove its visible
-                // root bob and tilt before the procedural leg yaw and swim pitch.
-                const float t = mMovementDriver->getBaseWeight();
+                // root bob and tilt before the procedural leg yaw and swim pitch;
+                // a Jedi Academy fall or death likewise replaces the native one.
+                const float t = mMovementDriver->getRootRestWeight();
                 mat = ::Jediwind::Retarget::blendRigid(::Jediwind::Ghoul2::Matrix3x4::fromOsg(osg::Matrixf(mat)),
                     *mMovementRest, t * t * (3.f - 2.f * t)).toOsg();
             }
@@ -1390,6 +1393,17 @@ namespace MWRender
             if (!mJediwindStance.empty())
                 mJediwindDriver->setStance(mJediwindStance);
         }
+        if (!mJediwindDriver->isFirstPerson())
+        {
+            // Bodies that fall or die lie on the ground under them.
+            mJediwindDriver->setGroundProbe([](const osg::Vec3f& from, const osg::Vec3f& to) -> std::optional<osg::Vec3f> {
+                const MWPhysics::RayCastingResult hit = MWBase::Environment::get().getWorld()->getRayCasting()->castRay(
+                    from, to, MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap);
+                if (!hit.mHit)
+                    return std::nullopt;
+                return hit.mHitPos;
+            });
+        }
         mObjectRoot->addUpdateCallback(mJediwindDriver);
         return true;
     }
@@ -1469,6 +1483,12 @@ namespace MWRender
     bool Animation::isJediAcademyMovementFinished() const
     {
         return !mJediwindDriver || mJediwindDriver->isBaseFinished();
+    }
+
+    void Animation::setJediAcademyRootAtRest(bool atRest)
+    {
+        if (mJediwindDriver)
+            mJediwindDriver->setRootAtRest(atRest);
     }
 
     void Animation::stopJediAcademyMovement()

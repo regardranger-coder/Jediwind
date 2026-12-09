@@ -10,6 +10,7 @@
 #include <components/misc/constants.hpp>
 #include <components/misc/resourcehelpers.hpp>
 #include <components/misc/rng.hpp>
+#include <components/jediwind/combat/reaction.hpp>
 
 #include <components/debug/debuglog.hpp>
 #include <components/esm3/loadbody.hpp>
@@ -729,6 +730,14 @@ namespace MWClass
     {
         MWMechanics::CreatureStats& stats = getCreatureStats(ptr);
         bool wasDead = stats.isDead();
+
+        // Jediwind: the side the blow came from picks the Jedi Academy flinch or death.
+        if (!attacker.isEmpty() && attacker != ptr)
+        {
+            const osg::Vec3f toAttacker = attacker.getRefData().getPosition().asVec3() - ptr.getRefData().getPosition().asVec3();
+            stats.getJediwindCombat().mHitFrom = static_cast<int>(
+                Jediwind::Combat::hitSide(ptr.getRefData().getPosition().rot[2], toAttacker.x(), toAttacker.y()));
+        }
 
         bool setOnPcHitMe = true;
 

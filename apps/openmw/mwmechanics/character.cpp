@@ -39,6 +39,7 @@
 #include <components/jediwind/combat/bladeclash.hpp>
 #include <components/jediwind/combat/guard.hpp>
 #include <components/jediwind/combat/locomotion.hpp>
+#include <components/jediwind/combat/reaction.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/lightningbolt.hpp>
@@ -3901,6 +3902,7 @@ namespace MWMechanics
             {
                 mJediwindDownPhase = JediwindDownPhase::None;
                 mJediwindKnockdown.clear();
+                mAnimation->setJediAcademyRootAtRest(false);
                 if (mJediwindChain)
                     playJediwindStep(mJediwindChain->ready());
             }
@@ -3913,8 +3915,10 @@ namespace MWMechanics
             case JediwindDownPhase::None:
             {
                 // Only saber wielders whose Jedi Academy animation runs.
-                const bool saber = mJediwindChain && mJediwindChain->getStyle() != SaberStyle::None
-                    && !mJediwindUnsupported && Settings::jediwind().mMeleeAsSabers;
+                const bool saber = mJediwindChain && !mJediwindUnsupported
+                    && ((mJediwindChain->getStyle() != SaberStyle::None && Settings::jediwind().mMeleeAsSabers)
+                        || (Settings::jediwind().mJediAcademyReactions && mPtr.getClass().isNpc()
+                            && !mAnimation->isJediwindFirstPerson()));
                 const bool fromBehind = std::exchange(combat.mKnockedFromBehind, false);
                 if (!saber)
                     return false;
@@ -3922,6 +3926,7 @@ namespace MWMechanics
                 if (!mAnimation->playJediAcademy(knockdown, 1.f, false, true))
                     return false;
                 mAnimation->setJediAcademyUpperBodyOnly(false);
+                mAnimation->setJediAcademyRootAtRest(true);
                 mJediwindSequence = knockdown;
                 mJediwindKnockdown = knockdown;
                 mJediwindDownPhase = JediwindDownPhase::Falling;
@@ -3981,6 +3986,81 @@ namespace MWMechanics
                 return true;
         }
         return true;
+    }
+
+    bool CharacterController::updateJediwindReaction()
+    {
+        using namespace Jediwind::Combat;
+        const bool able = Settings::jediwind().mJediAcademyReactions && mPtr.getClass().isNpc() && !mJediwindUnsupported
+            && !mAnimation->isJediwindFirstPerson();
+        JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
+        const HitSide side = static_cast<HitSide>(combat.mHitFrom);
+        const auto start = [&](std::string_view sequence, JediwindReaction reaction) {
+            if (!mAnimation->playJediAcademy(sequence, 1.f, false, true))
+                return false;
+            mAnimation->setJediAcademyUpperBodyOnly(false);
+            mAnimation->setJediAcademyRootAtRest(true);
+            mJediwindSequence = sequence;
+            mJediwindReaction = reaction;
+            mJediwindSpecial = SpecialMove::None;
+            mJediwindSpecialAttack = false;
+            mJediwindBladeSwing = false;
+            mJediwindJumpPhase = JediwindJumpPhase::None;
+            if (mJediwindChain)
+                mJediwindChain->ready();
+            Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
+                                << (reaction == JediwindReaction::Death ? " dies: " : " flinches: ") << sequence;
+            return true;
+        };
+        const auto end = [&] {
+            mJediwindReaction = JediwindReaction::None;
+            mAnimation->setJediAcademyRootAtRest(false);
+            mAnimation->stopJediAcademy();
+            mJediwindSequence.clear();
+        };
+        if (!able)
+        {
+            if (mJediwindReaction != JediwindReaction::None)
+                end();
+            return false;
+        }
+        Misc::Rng::Generator& prng = MWBase::Environment::get().getWorld()->getPrng();
+        if (isDead())
+        {
+            if (mJediwindReaction != JediwindReaction::Death)
+            {
+                // A body that was already dead when it came into view lies as it fell.
+                const bool alreadyDown = !mJediwindSeenAlive;
+                if (!start(deathSequence(side, Misc::Rng::rollDice(64, prng)), JediwindReaction::Death))
+                    return false;
+                if (alreadyDown)
+                    mAnimation->setJediAcademyProgress(1.f);
+            }
+            return true;
+        }
+        mJediwindSeenAlive = true;
+        if (mJediwindReaction == JediwindReaction::Death) // brought back to life
+            end();
+        if (mHitState == CharState_Hit || mHitState == CharState_SwimHit)
+        {
+            if (mJediwindReaction != JediwindReaction::Pain
+                && !start(painSequence(side, Misc::Rng::rollDice(64, prng)), JediwindReaction::Pain))
+                return false;
+            return true;
+        }
+        if (mJediwindReaction == JediwindReaction::Pain)
+        {
+            mJediwindReaction = JediwindReaction::None;
+            mAnimation->setJediAcademyRootAtRest(false);
+            if (mJediwindChain && mJediwindChain->getStyle() != SaberStyle::None)
+                playJediwindStep(mJediwindChain->ready());
+            else
+            {
+                mAnimation->stopJediAcademy();
+                mJediwindSequence.clear();
+            }
+        }
+        return false;
     }
 
     void CharacterController::setJediwindFlight(bool flight)
@@ -5223,6 +5303,8 @@ namespace MWMechanics
             finishJediwindForceGesture(true);
         }
         if (updateJediwindKnockdown(duration))
+            return;
+        if (updateJediwindReaction())
             return;
         if (updateJediwindForceVictim(duration))
             return;

@@ -16,6 +16,9 @@ namespace Settings
         /// Humanoid actors walk, run, strafe, turn, crouch, swim and fall with Jedi
         /// Academy's movement animation in place of Morrowind's (third person).
         SettingValue<bool> mJediAcademyMovement{ mIndex, "Jediwind", "jedi academy movement" };
+        /// Humanoid actors flinch, fall and die with Jedi Academy's animation, by the
+        /// side the blow came from, in place of Morrowind's (third person).
+        SettingValue<bool> mJediAcademyReactions{ mIndex, "Jediwind", "jedi academy reactions" };
         /// Fade time between native and Jedi Academy animation, in seconds.
         SettingValue<float> mBlendTime{ mIndex, "Jediwind", "blend time", makeClampSanitizerFloat(0.f, 2.f) };
         /// Time a Jedi Academy sequence takes to blend in from the pose the one before it

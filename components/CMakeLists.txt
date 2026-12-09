@@ -142,11 +142,11 @@ add_component_dir (jediwind/ghoul2
     )
 
 add_component_dir (jediwind/retarget
-    retargeter ghoul2source nifskeleton scenedriver
+    retargeter ghoul2source nifskeleton scenedriver groundfit
     )
 
 add_component_dir (jediwind/combat
-    saberstyle saberchain bladeclash saberlock specialmove acrobatics skills force guard alignment locomotion
+    saberstyle saberchain bladeclash saberlock specialmove acrobatics skills force guard alignment locomotion reaction
     )
 
 add_component_dir (jediwind/saber

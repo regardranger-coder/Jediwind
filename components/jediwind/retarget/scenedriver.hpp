@@ -2,6 +2,7 @@
 #define OPENMW_COMPONENTS_JEDIWIND_RETARGET_SCENEDRIVER_H
 
 #include "ghoul2source.hpp"
+#include "groundfit.hpp"
 #include "retargeter.hpp"
 
 #include <components/jediwind/ghoul2/animationconfig.hpp>
@@ -13,6 +14,9 @@
 #include <osg/Quat>
 #include <osg/observer_ptr>
 
+#include <algorithm>
+#include <functional>
+#include <optional>
 #include <map>
 #include <memory>
 #include <span>
@@ -87,6 +91,23 @@ namespace Jediwind::Retarget
         void setBaseUpperBody(bool upperBody) { mBaseUpperTarget = upperBody ? 1.f : 0.f; }
         std::string_view getBaseSequenceName() const;
         float getBaseWeight() const { return mBaseWeight; }
+        /// The sequence play() starts also takes the skeleton root (`Bip01`) to
+        /// its rest pose, so a native fall or death under a Jedi Academy one
+        /// does not tip the body twice. getRootRestWeight is how far, with fades.
+        void setRootAtRest(bool atRest) { mRootAtRest = atRest; }
+        float getRootRestWeight() const { return std::max(mBaseWeight, mRootAtRest ? mWeight : 0.f); }
+        /// Finds the ground along a world-space segment (from above to below);
+        /// nullopt where there is none.
+        using GroundProbe = std::function<std::optional<osg::Vec3f>(const osg::Vec3f& from, const osg::Vec3f& to)>;
+        /// While the root is held at rest (a fall, a death), a body going down
+        /// lies on the ground the probe finds instead of on flat ground
+        /// (fitToGround). The ground is sampled again when the body moves.
+        /// An empty probe turns this off.
+        void setGroundProbe(GroundProbe probe)
+        {
+            mGroundProbe = std::move(probe);
+            mGround.clear();
+        }
         /// How fast a movement loop carries the feet over the ground when played
         /// at speed 1, in target units per second: the travel of the lower
         /// (planted) foot over one cycle, scaled by the retargeter's root scale.
@@ -242,6 +263,14 @@ namespace Jediwind::Retarget
         std::unique_ptr<Ghoul2::AnimationSequence> mBasePrevious; ///< crossed over from
         Ghoul2::SequencePlayer mBasePreviousPlayer;
         GlaSampler mBasePreviousSampler;
+        bool mRootAtRest = false;
+        GroundProbe mGroundProbe;
+        GroundGrid mGround;
+        std::optional<GroundFitBones> mGroundBones;
+        bool mGroundBonesLooked = false;
+        osg::Matrixd mWorld; ///< the driven node's local-to-world, this frame
+        osg::Matrixd mGroundWorld; ///< mWorld when the ground was sampled
+        void fitGround(float weight);
         float mBaseCrossFade = 1.f;
         float mBaseWeight = 0.f;
         float mBaseTargetWeight = 0.f;

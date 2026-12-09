@@ -46,6 +46,7 @@ namespace MWMechanics
         bool mBladeHit = false; ///< this actor's hit being applied came from blade contact (skips the reach check)
         bool mUnblockable = false; ///< this actor's hit being applied cannot be blocked or parried (lock break)
         bool mKnockedFromBehind = false; ///< the blow that is knocking this actor down came from behind
+        int mHitFrom = 0; ///< Jediwind::Combat::HitSide of the last blow from an attacker (0: front)
         bool mAcrobaticFlight = false; ///< a wall move carries this actor: physics treat it as flying (no gravity)
         // The Force pool (Jediwind::Combat::maxForce). Not in the save: the
         // player's Lua script keeps it (scripts/jediwind/force.lua); others refill.

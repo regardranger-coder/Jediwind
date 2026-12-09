@@ -4,6 +4,7 @@
 
 #include "fixtures.hpp"
 #include <components/jediwind/combat/locomotion.hpp>
+#include <components/jediwind/combat/reaction.hpp>
 
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
@@ -199,6 +200,49 @@ namespace
             RecordProperty(std::string(nif) + " worst angle", std::to_string(worst));
             EXPECT_LT(worst, 1.0) << nif;
         }
+    }
+
+    // Every Jedi Academy flinch and death moves the head the way its side says
+    // (Jedi Academy's models face -Y: +Y is back, +X the character's left).
+    TEST_F(JediwindRetailRetarget, reactionsMoveAwayFromTheBlow)
+    {
+        using namespace Jediwind::Combat;
+        const Skeleton source = skeletonFromGla(*sGla);
+        const int cranium = *source.find("cranium");
+        GlaSampler sampler;
+        // The head's largest move from its first frame.
+        const auto headMove = [&](std::string_view name) {
+            const auto* sequence = sConfig->find(name);
+            EXPECT_NE(sequence, nullptr) << name;
+            if (!sequence)
+                return osg::Vec3f();
+            const osg::Vec3f start = sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, 0))[cranium].translation();
+            osg::Vec3f largest;
+            for (int i = 1; i < sequence->mFrameCount; ++i)
+            {
+                const osg::Vec3f move
+                    = sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, i))[cranium].translation() - start;
+                if (move.length2() > largest.length2())
+                    largest = move;
+            }
+            return largest;
+        };
+        for (std::string_view name : deathSequences(HitSide::Front))
+            EXPECT_GT(headMove(name).y(), 10.f) << name << " falls back";
+        for (std::string_view name : deathSequences(HitSide::Back))
+            EXPECT_LT(headMove(name).y(), -9.f) << name << " falls forward";
+        for (std::string_view name : deathSequences(HitSide::Left))
+            EXPECT_LT(headMove(name).x(), -5.f) << name << " falls to the right";
+        for (std::string_view name : deathSequences(HitSide::Right))
+            EXPECT_GT(headMove(name).x(), 5.f) << name << " falls to the left";
+        for (std::string_view name : painSequences(HitSide::Right))
+            EXPECT_GT(headMove(name).x(), 5.f) << name << " knocks the head left";
+        for (std::string_view name : painSequences(HitSide::Back))
+            EXPECT_LT(headMove(name).y(), -2.5f) << name << " throws the head forward";
+        EXPECT_GT(headMove(painSequences(HitSide::Front)[0]).y(), 5.f);
+        EXPECT_GT(headMove(painSequences(HitSide::Front)[1]).y(), 5.f);
+        for (std::string_view name : painSequences(HitSide::Left))
+            EXPECT_NE(sConfig->find(name), nullptr) << name;
     }
 
     TEST_F(JediwindRetailRetarget, plantedFootTravelsOppositeStrafeInput)
@@ -906,6 +950,44 @@ namespace
                 out << "<line x1='" << a.x() << "' y1='" << a.y() << "' x2='" << c.x() << "' y2='" << c.y()
                     << "' stroke='" << stickSide(skeleton.mNames[b]) << "' stroke-width='2'/>\n";
             }
+        }
+    }
+
+    // Every death ends lying down on Morrowind's skeletons: the pelvis well below
+    // its standing height, the lowest joint near the floor.
+    TEST_F(JediwindRetailRetarget, deathsEndLyingDown)
+    {
+        using namespace Jediwind::Combat;
+        const Skeleton source = skeletonFromGla(*sGla);
+        GlaSampler sampler;
+        for (const auto& [mesh, profile] : { std::pair{ "meshes/xbase_anim.nif", "humanoid" },
+                 std::pair{ "meshes/xbase_animkna.nif", "beast" } })
+        {
+            const Skeleton target = loadNifSkeleton(mesh);
+            const Retargeter retargeter(loadProfile(profile), source, target);
+            const int pelvis = *target.find("Bip01 Pelvis");
+            const float standing = target.mBindModel[pelvis].translation().z();
+            for (HitSide side : { HitSide::Front, HitSide::Back, HitSide::Left, HitSide::Right })
+                for (std::string_view name : deathSequences(side))
+                {
+                    const auto* sequence = sConfig->find(name);
+                    ASSERT_NE(sequence, nullptr) << name;
+                    Pose pose{ target.mBindLocal };
+                    retargeter.apply(
+                        sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, float(sequence->mFrameCount - 1))), pose);
+                    std::vector<Matrix3x4> model(target.mNames.size());
+                    float lowest = 1e9f;
+                    for (int b : target.topologicalOrder())
+                    {
+                        model[b] = target.mParents[b] < 0 ? pose.mLocal[b] : model[target.mParents[b]] * pose.mLocal[b];
+                        lowest = std::min(lowest, model[b].translation().z());
+                    }
+                    const float height = model[pelvis].translation().z();
+                    std::cout << profile << " " << name << ": pelvis " << height << " of " << standing << ", lowest "
+                              << lowest << std::endl;
+                    EXPECT_LT(height, standing * 0.4f) << profile << " " << name;
+                    EXPECT_LT(lowest, 15.f) << profile << " " << name;
+                }
         }
     }
 

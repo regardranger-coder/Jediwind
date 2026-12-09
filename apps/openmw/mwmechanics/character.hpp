@@ -312,6 +312,17 @@ namespace MWMechanics
         static osg::Vec2f jediwindLocalDirection(Jediwind::Combat::Direction direction);
         /// Plays the Jedi Academy knockdown while Morrowind's lasts; true while it owns the animation.
         bool updateJediwindKnockdown(float duration);
+        /// Jedi Academy flinches and deaths in place of Morrowind's hit and death
+        /// animation; true while one plays.
+        bool updateJediwindReaction();
+        enum class JediwindReaction
+        {
+            None,
+            Pain,
+            Death,
+        };
+        JediwindReaction mJediwindReaction{ JediwindReaction::None };
+        bool mJediwindSeenAlive{ false }; ///< this controller has seen the actor alive
         Jediwind::Combat::Direction mJediwindGetUpRoll{ Jediwind::Combat::Direction::Up }; ///< rolling get-up
         bool mJediwindJumpInput{ false }; ///< this frame's jump input (before sneaking or the air cancel it)
         bool mJediwindJumpInputBefore{ false }; ///< last frame's, to see presses

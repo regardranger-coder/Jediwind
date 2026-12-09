@@ -499,6 +499,9 @@ namespace MWRender
         bool playJediAcademyMovement(std::string_view sequence, float speed = 1.f, bool loop = true);
         bool isJediAcademyMovementFinished() const;
         void stopJediAcademyMovement();
+        /// Jediwind: the sequence playJediAcademy started replaces the native
+        /// root (`Bip01`) too: for falls and deaths, whose native animation tips it.
+        void setJediAcademyRootAtRest(bool atRest);
         /// Jediwind: the movement layer drives the upper body too, or only the
         /// pelvis and legs (the arms stay native: a bow, a spell, a weapon drawn).
         void setJediAcademyMovementUpperBody(bool upperBody);

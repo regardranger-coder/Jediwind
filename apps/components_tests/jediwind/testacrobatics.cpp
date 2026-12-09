@@ -1,4 +1,5 @@
 #include <components/jediwind/combat/acrobatics.hpp>
+#include <components/jediwind/combat/reaction.hpp>
 #include <components/jediwind/combat/specialmove.hpp>
 
 #include <gtest/gtest.h>
@@ -183,5 +184,40 @@ namespace
         EXPECT_GT(wallMoveVelocity(WallMove::FlipOffLeft, 0.f).mRight, 0.f);
         EXPECT_LT(wallMoveVelocity(WallMove::FlipOffRight, 0.f).mRight, 0.f);
         EXPECT_FLOAT_EQ(wallMoveTime(WallMove::None), 0.f);
+    }
+}
+
+namespace
+{
+    using Jediwind::Combat::HitSide;
+
+    TEST(JediwindReaction, sideOfTheAttackerFromTheVictimsFacing)
+    {
+        using Jediwind::Combat::hitSide;
+        // Facing +Y (yaw 0): forward is +Y, right is +X.
+        EXPECT_EQ(hitSide(0.f, 0.f, 100.f), HitSide::Front);
+        EXPECT_EQ(hitSide(0.f, 0.f, -100.f), HitSide::Back);
+        EXPECT_EQ(hitSide(0.f, 100.f, 10.f), HitSide::Right);
+        EXPECT_EQ(hitSide(0.f, -100.f, 10.f), HitSide::Left);
+        // Turned to face +X: an attacker at +X is in front, at -Y on the right.
+        EXPECT_EQ(hitSide(1.5707964f, 100.f, 0.f), HitSide::Front);
+        EXPECT_EQ(hitSide(1.5707964f, 0.f, -100.f), HitSide::Right);
+        EXPECT_EQ(hitSide(0.f, 0.f, 0.f), HitSide::Front);
+    }
+
+    TEST(JediwindReaction, everySideHasFlinchesAndDeaths)
+    {
+        using namespace Jediwind::Combat;
+        for (HitSide side : { HitSide::Front, HitSide::Back, HitSide::Left, HitSide::Right })
+        {
+            EXPECT_FALSE(painSequences(side).empty());
+            EXPECT_FALSE(deathSequences(side).empty());
+            EXPECT_EQ(painSequence(side, 0), painSequences(side)[0]);
+            EXPECT_EQ(deathSequence(side, unsigned(deathSequences(side).size())), deathSequences(side)[0]);
+            for (std::string_view name : deathSequences(side))
+                EXPECT_EQ(name.rfind("BOTH_DEATH", 0), 0u) << name;
+            for (std::string_view name : painSequences(side))
+                EXPECT_EQ(name.rfind("BOTH_PAIN", 0), 0u) << name;
+        }
     }
 }

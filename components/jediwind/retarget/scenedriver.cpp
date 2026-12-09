@@ -1,11 +1,13 @@
 #include "scenedriver.hpp"
 
+#include <components/debug/debuglog.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/nifosg/matrixtransform.hpp>
 #include <components/sceneutil/skeleton.hpp>
 
 #include <osg/Math>
 #include <osg/NodeVisitor>
+#include <osg/Transform>
 
 #include <algorithm>
 #include <cmath>
@@ -500,6 +502,8 @@ namespace Jediwind::Retarget
                 mRetargeter->apply(source, mPose, weight);
             if (mFirstPerson)
                 placeArms(weight);
+            else if (mRootAtRest && mGroundProbe)
+                fitGround(weight);
         }
         const float cross = main && mCrossFade < 1.f ? easeFade(mCrossFade) : 1.f;
 
@@ -536,6 +540,8 @@ namespace Jediwind::Retarget
     void SceneDriver::operator()(osg::Node* node, osg::NodeVisitor* nv)
     {
         traverse(node, nv); // native keyframe/rotate controllers first
+        if (mGroundProbe)
+            mWorld = osg::computeLocalToWorld(nv->getNodePath());
         applyToScene();
         // Skinned meshes computed this frame's bone matrices during the
         // traversal above, before the pose was written: make them recompute.
@@ -547,6 +553,45 @@ namespace Jediwind::Retarget
 
 namespace Jediwind::Retarget
 {
+    void SceneDriver::fitGround(float weight)
+    {
+        const Skeleton& target = mRetargeter->getTarget();
+        if (!mGroundBonesLooked)
+        {
+            mGroundBones = findGroundFitBones(target);
+            mGroundBonesLooked = true;
+        }
+        if (!mGroundBones)
+            return;
+        // Sample again once the body has moved or turned noticeably.
+        const osg::Vec3d moved = mWorld.getTrans() - mGroundWorld.getTrans();
+        const osg::Vec3d facing = osg::Matrixd::transform3x3(osg::Vec3d(0, 1, 0), mWorld)
+            - osg::Matrixd::transform3x3(osg::Vec3d(0, 1, 0), mGroundWorld);
+        if (!mGround.isValid() || moved.length2() > 16.0 || facing.length2() > 0.01)
+        {
+            const osg::Matrixd toModel = osg::Matrixd::inverse(mWorld);
+            for (int j = 0; j < GroundGrid::sSize; ++j)
+                for (int i = 0; i < GroundGrid::sSize; ++i)
+                {
+                    const osg::Vec2f point = GroundGrid::samplePoint(i, j);
+                    const osg::Vec3f from = osg::Vec3d(point.x(), point.y(), 100.0) * mWorld;
+                    const osg::Vec3f to = osg::Vec3d(point.x(), point.y(), -150.0) * mWorld;
+                    std::optional<float> height;
+                    if (const auto hit = mGroundProbe(from, to))
+                        height = float((osg::Vec3d(*hit) * toModel).z());
+                    mGround.set(i, j, height);
+                }
+            mGround.markValid();
+            mGroundWorld = mWorld;
+            Log(Debug::Verbose) << "Jediwind: ground under a falling body: centre " << mGround.heightAt(0, 0)
+                                << ", +x " << mGround.heightAt(75, 0) << ", -x " << mGround.heightAt(-75, 0) << ", +y "
+                                << mGround.heightAt(0, 75) << ", -y " << mGround.heightAt(0, -75) << " (world z "
+                                << mWorld.getTrans().z() << ", up z " << osg::Matrixd::transform3x3(osg::Vec3d(0, 0, 1), mWorld).z() << ")";
+        }
+        fitToGround(target, *mGroundBones, mPose.mLocal,
+            [this](float x, float y) { return mGround.heightAt(x, y); }, weight);
+    }
+
     osg::Quat weaponAimRotation(const Matrix3x4& weaponBoneModel, const osg::Vec3f& bladeDirection)
     {
         const Matrix3x4 inverse = rotationOnly(weaponBoneModel).inverse();
