@@ -10,6 +10,7 @@ The player supplies their own Jedi Academy installation. Its PK3 archives are re
 | [formats.md](formats.md) | PK3, GLA, GLM header and geometry, `animation.cfg`: verified layouts and the retail measurements that confirm them |
 | [retargeting.md](retargeting.md) | Retargeting model, profile file format, race handling |
 | [testing.md](testing.md) | Building, test suites, retail-data tests, runtime smoke test |
+| [releasing.md](releasing.md) | Packaging a Windows release, the installer and what it changes on a player's machine |
 | [provenance.md](provenance.md) | Licensing and clean-room provenance |
 | [roadmap.md](roadmap.md) | Milestones and the next objective |
 

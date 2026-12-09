@@ -6,7 +6,8 @@
   Uses OpenMW's official prebuilt vcpkg dependency bundle (the same one
   CI/before_script.msvc.sh uses) and builds with Ninja + MSVC.
   Qt-based tools (launcher, wizard, OpenMW-CS) are disabled because Jediwind
-  does not need them; the game client, components and their tests are built.
+  does not need them; the game client, the Morrowind.ini importer (used by the
+  installer), components and their tests are built.
 
   Nothing in this script knows where Morrowind or Jedi Academy are installed.
 
@@ -42,7 +43,7 @@ $cmakeArgs = @(
     "-DLuaJit_LIBRARY=$triplet\lib\lua51.lib",
     '-DOPENMW_USE_SYSTEM_SQLITE3=OFF', '-DOPENMW_USE_SYSTEM_YAML_CPP=OFF',
     '-DBUILD_LAUNCHER=OFF', '-DBUILD_WIZARD=OFF', '-DBUILD_OPENCS=OFF',
-    '-DBUILD_MWINIIMPORTER=OFF', '-DBUILD_ESSIMPORTER=OFF',
+    '-DBUILD_MWINIIMPORTER=ON', '-DBUILD_ESSIMPORTER=OFF',
     '-DBUILD_NAVMESHTOOL=OFF', '-DBUILD_BULLETOBJECTTOOL=OFF',
     '-DBUILD_COMPONENTS_TESTS=ON', '-DBUILD_OPENMW_TESTS=ON'
 ) | ForEach-Object { if ($_ -match ' ') { "`"$_`"" } else { $_ } }

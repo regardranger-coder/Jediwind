@@ -1,0 +1,132 @@
+Jediwind 0.1.0 alpha
+====================
+
+Jediwind brings Jedi Academy's saber combat, Force powers and light and dark
+side alignment to Morrowind. It is built on OpenMW 0.51.0.
+
+This is an alpha: expect rough edges, and keep backups of saves you care about.
+
+
+What you need
+-------------
+- Windows 10 or 11, 64-bit, with a graphics card that supports OpenGL 3.
+- Your own installed copy of The Elder Scrolls III: Morrowind (Steam, GOG or
+  disc). Tribunal and Bloodmoon are used when present.
+- Your own installed copy of Jedi Knight: Jedi Academy (Steam, GOG or disc).
+
+Jediwind does not include any files from either game. It reads them from
+where you installed them and never changes them.
+
+
+Installing
+----------
+1. Extract the whole download to a folder.
+2. Double-click "Install Jediwind.cmd".
+3. Check the folders the setup window found (or pick them with Browse) and
+   press Install. No administrator rights are needed.
+
+By default the game goes to %LOCALAPPDATA%\Programs\Jediwind and your settings
+and saves to Documents\My Games\Jediwind. A normal OpenMW installation and its
+saves (Documents\My Games\OpenMW) are left alone.
+
+Setup imports your Morrowind.ini (with OpenMW's openmw-iniimporter): your
+Morrowind data folder, Tribunal and Bloodmoon and their archives, and the
+game's settings.
+
+Windows may warn that the setup script comes from the internet. If it does,
+right-click "Install Jediwind.cmd", choose Properties, tick Unblock, and run
+it again.
+
+Installing without the window (for example in a script):
+  powershell -ExecutionPolicy Bypass -File setup\install.ps1 -Silent
+  [-InstallDir <folder>] [-ProfileDir <folder>] [-MorrowindDir <folder>]
+  [-JediAcademyDir <folder>] [-NoShortcuts] [-NoDesktopShortcut] [-NoRegister]
+
+
+Playing
+-------
+Start Jediwind from the Start menu or the desktop shortcut. New Game goes
+through Morrowind's character creation as usual.
+
+A new game puts a starter kit in your inventory: three sabers (green, blue
+and red) and a red double-bladed staff. Equip one and ready it with F.
+
+Controls are Morrowind's own:
+  F            ready or put away your weapon
+  R            ready magic
+  E            jump; jump again in the air for Force jumps
+  Space        activate
+  Alt          alternate attack
+  L or middle mouse button   change saber style (fast, medium, strong)
+  1 to =       the Jediwind hotbar: put Force powers on it, press to use them
+  F1           Morrowind's quick-keys menu
+  Tab          switch first and third person
+
+What Jediwind changes:
+- Sabers fight with Jedi Academy's swings, chains, blocks, parries and saber
+  locks, in three styles, in first and third person.
+- Force powers (push, pull, jump, speed, heal, grip, lightning, saber throw
+  and more, in three levels) with their own Force points.
+- Light and dark side alignment: your choices (theft and murder count) move
+  you, and the dark side changes how you look and how the windows look.
+- Movement, flinches, knockdowns and deaths use Jedi Academy's animation for
+  you and the people of Morrowind. Bodies lie along slopes.
+- Saber trails, wall sparks and scorch marks, and Jedi Academy's sounds.
+
+Settings: the in-game Options menu, or the [Jediwind] section of
+Documents\My Games\Jediwind\settings.cfg (for example
+"jedi academy reactions = false" brings back Morrowind's hit reactions).
+
+Jedi Academy mods: PK3 mods (saber hilts, trails, sounds, effects) can be
+added by putting lines like this at the end of
+Documents\My Games\Jediwind\openmw.cfg, later ones winning:
+  jedi-academy-archive="C:\path\to\the-mod.pk3"
+
+Morrowind mods are added the OpenMW way: data= and content= lines in the same
+openmw.cfg.
+
+Running setup again (to move a game folder, or to update Jediwind) rewrites
+openmw.cfg; your previous one is kept beside it as
+openmw.cfg.before-jediwind-<version>, so copy your mod lines back from it.
+
+
+If something goes wrong
+-----------------------
+The log is Documents\My Games\Jediwind\openmw.log. Please include it in a
+bug report, with what you did and what happened. Lines saying that
+textures/jediwind/... files were not found are expected: the game draws those
+itself.
+
+- "Jedi Academy assets not found" in the log: Jedi Academy's folder is wrong.
+  Run setup again and pick the folder that holds GameData.
+- Black screen or no window: update your graphics driver.
+
+
+Uninstalling
+------------
+Settings > Apps > Installed apps > Jediwind > Uninstall, or run
+"Uninstall Jediwind.cmd" in the install folder. Your settings and saves in
+Documents\My Games\Jediwind are kept; delete that folder too to remove them.
+Morrowind and Jedi Academy are not touched.
+
+
+Known issues in this alpha
+--------------------------
+- Saber combat is the focus; Morrowind's other weapons keep their own
+  animation in first person.
+- Knockouts from running out of fatigue still use Morrowind's animation.
+- Bodies lying over water are fitted to the bed below, not to the surface.
+- Only Windows is packaged.
+
+
+Licence and source
+------------------
+Jediwind and OpenMW are free software under the GNU General Public License,
+version 3 (LICENSE.txt). The source code is the file
+Jediwind-0.1.0-alpha-source.zip published with this release. The libraries
+the game uses keep their own licences; see game\licenses.
+
+Jediwind is a fan project. It is not made, endorsed or supported by
+Bethesda Softworks, ZeniMax, Raven Software, Activision or Lucasfilm, and it
+contains none of their files. Morrowind and Jedi Academy must be bought from
+their publishers.
