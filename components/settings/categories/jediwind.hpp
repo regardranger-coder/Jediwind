@@ -19,6 +19,10 @@ namespace Settings
         /// Humanoid actors flinch, fall and die with Jedi Academy's animation, by the
         /// side the blow came from, in place of Morrowind's (third person).
         SettingValue<bool> mJediAcademyReactions{ mIndex, "Jediwind", "jedi academy reactions" };
+        /// NPCs with a saber duel the Jedi Academy way when in reach of their target:
+        /// they circle, step back out of a combo, back off to recover and roll clear
+        /// of swings and thrown sabers (components/jediwind/combat/duel.hpp).
+        SettingValue<bool> mJediAcademyDuelAi{ mIndex, "Jediwind", "jedi academy duel ai" };
         /// Fade time between native and Jedi Academy animation, in seconds.
         SettingValue<float> mBlendTime{ mIndex, "Jediwind", "blend time", makeClampSanitizerFloat(0.f, 2.f) };
         /// Time a Jedi Academy sequence takes to blend in from the pose the one before it

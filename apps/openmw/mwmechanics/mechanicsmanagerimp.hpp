@@ -233,6 +233,8 @@ namespace MWMechanics
             const MWWorld::Ptr& player, const MWWorld::Ptr& item, const MWWorld::Ptr& victim, int count) override;
 
         bool isAttackPreparing(const MWWorld::Ptr& ptr) override;
+        bool isJediwindSwinging(const MWWorld::Ptr& ptr) const override;
+        bool isJediwindSaberIncoming(const MWWorld::Ptr& ptr) const override;
         bool isRunning(const MWWorld::Ptr& ptr) override;
         bool isSneaking(const MWWorld::Ptr& ptr) override;
 

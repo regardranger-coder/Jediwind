@@ -967,6 +967,38 @@ namespace MWMechanics
         return it->second->getCharacterController().isAttackPreparing();
     }
 
+    bool Actors::isJediwindSwinging(const MWWorld::Ptr& ptr) const
+    {
+        const auto it = mIndex.find(ptr.mRef);
+        if (it == mIndex.end())
+            return false;
+        return it->second->getCharacterController().isJediwindSwinging();
+    }
+
+    bool Actors::isJediwindSaberIncoming(const MWWorld::Ptr& ptr) const
+    {
+        // Flying at it: ahead of the saber, within this far, and passing this close.
+        constexpr float sIncomingRange = 600.f;
+        constexpr float sIncomingMiss = 80.f;
+        const osg::Vec3f centre = ptr.getRefData().getPosition().asVec3()
+            + osg::Vec3f(0.f, 0.f, MWBase::Environment::get().getWorld()->getHalfExtents(ptr).z());
+        for (const Actor& actor : mActors)
+        {
+            if (actor.getPtr() == ptr)
+                continue;
+            osg::Vec3f position, direction;
+            if (!actor.getCharacterController().getJediwindThrownSaber(position, direction))
+                continue;
+            const osg::Vec3f toActor = centre - position;
+            const float along = toActor * direction;
+            if (along <= 0.f || along > sIncomingRange)
+                continue;
+            if ((toActor - direction * along).length() < sIncomingMiss)
+                return true;
+        }
+        return false;
+    }
+
     bool Actors::isRunning(const MWWorld::Ptr& ptr) const
     {
         const auto it = mIndex.find(ptr.mRef);

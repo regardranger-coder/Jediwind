@@ -9,6 +9,7 @@
 #include "../mwworld/cellstore.hpp" // for Doors
 
 #include <components/esm3/loadpgrd.hpp>
+#include <components/jediwind/combat/duel.hpp>
 
 namespace ESM
 {
@@ -57,6 +58,14 @@ namespace MWMechanics
 
         bool mUseCustomDestination;
         osg::Vec3f mCustomDestination;
+
+        // Jediwind duel AI (components/jediwind/combat/duel.hpp)
+        float mJediwindDuelTime = 0.f; ///< time left on the current duel move
+        Jediwind::Combat::DuelStep mJediwindDuelStep = Jediwind::Combat::DuelStep::Hold;
+        int mJediwindCircleSide = 0;
+        bool mJediwindThreatSeen = false; ///< the swing or throw under way has had its answer
+        bool mJediwindWasSwinging = false;
+        float mJediwindSinceSwing = 1000.f; ///< seconds since this actor's own swing ended
 
         AiCombatStorage();
 

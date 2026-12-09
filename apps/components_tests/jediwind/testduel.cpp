@@ -1,0 +1,143 @@
+#include <components/jediwind/combat/duel.hpp>
+
+#include <gtest/gtest.h>
+
+namespace
+{
+    using namespace Jediwind::Combat;
+
+    // An NPC of middling skill at saber range of a target with the same reach.
+    DuelInput inReach()
+    {
+        DuelInput input;
+        input.mDistance = 80.f;
+        input.mReach = 100.f;
+        input.mTargetReach = 100.f;
+        input.mSkill = 50.f;
+        input.mAcrobatics = 50.f;
+        input.mRoll = 0.99f;
+        input.mRoll2 = 0.99f;
+        return input;
+    }
+
+    TEST(JediwindDuel, chancesGrowWithSkill)
+    {
+        EXPECT_FLOAT_EQ(dodgeChance(0.f, 0.f), 0.1f);
+        EXPECT_FLOAT_EQ(dodgeChance(50.f, 50.f), 0.3f);
+        EXPECT_FLOAT_EQ(dodgeChance(100.f, 100.f), 0.5f);
+        EXPECT_FLOAT_EQ(dodgeChance(300.f, 300.f), 0.5f); // fortified skills do not go past a master
+        EXPECT_FLOAT_EQ(circleChance(0.f), 0.25f);
+        EXPECT_FLOAT_EQ(circleChance(100.f), 0.6f);
+    }
+
+    TEST(JediwindDuel, holdsWhenTheRollsFail)
+    {
+        const DuelMove move = chooseDuelMove(inReach());
+        EXPECT_EQ(move.mStep, DuelStep::Hold);
+        EXPECT_FLOAT_EQ(move.mDuration, sHoldTime);
+        EXPECT_FLOAT_EQ(move.mRight, 0.f);
+        EXPECT_FLOAT_EQ(move.mForward, 0.f);
+    }
+
+    TEST(JediwindDuel, rollsClearOfASwing)
+    {
+        DuelInput input = inReach();
+        input.mTargetSwinging = true;
+        input.mRoll = 0.2f; // under 0.3
+        input.mRoll2 = 0.1f;
+        DuelMove move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::Dodge);
+        EXPECT_EQ(move.mRoll, Direction::Back);
+        input.mRoll2 = 0.5f;
+        EXPECT_EQ(chooseDuelMove(input).mRoll, Direction::Left);
+        input.mRoll2 = 0.9f;
+        EXPECT_EQ(chooseDuelMove(input).mRoll, Direction::Right);
+
+        input.mRoll = 0.45f; // missed the roll, inside the step-back band
+        move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::StepBack);
+        EXPECT_LT(move.mForward, 0.f);
+        EXPECT_FLOAT_EQ(move.mDuration, sStepBackTime);
+    }
+
+    TEST(JediwindDuel, ignoresASwingOutOfReach)
+    {
+        DuelInput input = inReach();
+        input.mTargetSwinging = true;
+        input.mRoll = 0.1f;
+        input.mDistance = 120.f; // past 100 x 1.1
+        EXPECT_NE(chooseDuelMove(input).mStep, DuelStep::Dodge);
+        input.mDistance = 80.f;
+        input.mTargetReach = 0.f; // the target has no melee reach
+        EXPECT_NE(chooseDuelMove(input).mStep, DuelStep::Dodge);
+    }
+
+    TEST(JediwindDuel, rollsSidewaysFromAThrownSaber)
+    {
+        DuelInput input = inReach();
+        input.mDistance = 500.f;
+        input.mSaberIncoming = true;
+        input.mRoll = 0.4f; // under 0.3 + 0.15
+        input.mRoll2 = 0.2f;
+        DuelMove move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::Dodge);
+        EXPECT_EQ(move.mRoll, Direction::Left);
+        input.mRoll2 = 0.8f;
+        EXPECT_EQ(chooseDuelMove(input).mRoll, Direction::Right);
+        input.mRoll = 0.5f;
+        EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::Hold); // out of reach and not dodged
+    }
+
+    TEST(JediwindDuel, backsOffWhenTired)
+    {
+        DuelInput input = inReach();
+        input.mFatigueFraction = 0.2f;
+        DuelMove move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::BackOff);
+        EXPECT_FLOAT_EQ(move.mDuration, sBackOffTime);
+        EXPECT_FLOAT_EQ(move.mForward, -sBackOffSpeed);
+        EXPECT_TRUE(movesAway(move.mStep));
+    }
+
+    TEST(JediwindDuel, stepsBackAfterItsCombo)
+    {
+        DuelInput input = inReach();
+        input.mJustAttacked = true;
+        input.mRoll = 0.3f;
+        DuelMove move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::StepBack);
+        EXPECT_FLOAT_EQ(move.mDuration, sStepBackAfterAttackTime);
+        input.mRoll = 0.6f; // stays, and over the circle chance (0.425) too
+        EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::Hold);
+    }
+
+    TEST(JediwindDuel, circlesAndSometimesSwitchesSides)
+    {
+        DuelInput input = inReach();
+        input.mRoll = 0.3f; // under 0.425
+        input.mRoll2 = 0.6f;
+        DuelMove move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::Circle);
+        EXPECT_FLOAT_EQ(move.mRight, sCircleSpeed); // first circle: right for mRoll2 >= 0.5
+        EXPECT_FLOAT_EQ(move.mForward, 0.f);
+        EXPECT_FLOAT_EQ(move.mDuration, sCircleMinTime + sCircleExtraTime * 0.6f);
+        EXPECT_FALSE(movesAway(move.mStep));
+
+        input.mCircleSide = -1;
+        EXPECT_FLOAT_EQ(chooseDuelMove(input).mRight, -sCircleSpeed); // keeps its side
+        input.mRoll2 = 0.1f;
+        EXPECT_FLOAT_EQ(chooseDuelMove(input).mRight, sCircleSpeed); // switches
+
+        input.mDistance = 150.f; // out of its reach: the pursuit closes in instead
+        EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::Hold);
+    }
+
+    TEST(JediwindDuel, aThreatComesBeforeTiredness)
+    {
+        DuelInput input = inReach();
+        input.mFatigueFraction = 0.1f;
+        input.mTargetSwinging = true;
+        input.mRoll = 0.1f;
+        EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::Dodge);
+    }
+}

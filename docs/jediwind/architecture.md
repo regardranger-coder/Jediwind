@@ -363,3 +363,29 @@ The numbers are Jediwind's own design, in `components/jediwind/combat/force.hpp`
 - **Main menu.** The theme skips `menu_background.bik` and shows its backdrop; each button gets a text caption (`#{Jediwind:MenuNewGame}` and so on, `SandText`, centred, click-through) over its plate.
 - Fonts are unchanged (Morrowind's, or OpenMW's bundled ones). Turning the setting off restores Morrowind's interface on the next start.
 
+
+## Duel AI
+
+NPCs with a saber (Jediwind's saber animation, `[Jediwind] jedi academy duel ai` on) move and defend in
+place of Morrowind's random side-step (`AiCombatStorage::startCombatMove`) whenever they can see their
+target. Morrowind's combat AI still decides when to close in and when to swing. The choice is
+`Jediwind::Combat::chooseDuelMove` (`components/jediwind/combat/duel.hpp`, Jediwind design values, first
+match wins); `startJediwindDuelMove` in `aicombat.cpp` gathers its input and starts the move.
+
+| Situation | Move | Chance |
+|---|---|---|
+| Someone's thrown saber flies at it (within 600 units, passing within 80) | roll left or right | dodge + 15 points |
+| The target's swing is under way and it is within the target's reach × 1.1 | roll back (40%), left or right; else step back 0.35 s | dodge; step back 25 points more |
+| Fatigue under 25% | back off at half speed for 1.5 s | always |
+| Its own swing ended under 0.5 s ago | step back 0.4 s | 50% |
+| Within its own reach | circle at 0.6 of a run for 0.6-1.2 s, keeping its side unless a 30% roll switches it | 25% + 35 points × weapon skill / 100 |
+| Otherwise | hold 0.5 s | |
+
+Dodge is 10% + 40 points × the mean of Acrobatics and weapon skill / 100 (30% at 50/50, at most 50%).
+A swing or a throw is answered once, at once, even mid-move; other moves run to their end before the next
+choice. Stepping and backing away hold off the pursuit until they end. Before a move starts, rays check
+that its way (at an assumed 300 units/s run) is free of walls at knee and chest height, and has ground
+under it half way and at the end, not water; a blocked circle tries the other side, anything else blocked
+holds. Rolls go through `CharacterController::requestJediwindRoll`, with the same checks and fatigue cost
+as the player's crouch roll. `JEDIWIND_AI_DUEL_ROLL` and `JEDIWIND_AI_DUEL_ROLL2` (0..1) replace the
+rolls for testing; each move is logged at verbose level ("Jediwind: <id> circles for ...").

@@ -368,6 +368,16 @@ namespace MWMechanics
         return mActors.isAttackPreparing(ptr);
     }
 
+    bool MechanicsManager::isJediwindSwinging(const MWWorld::Ptr& ptr) const
+    {
+        return mActors.isJediwindSwinging(ptr);
+    }
+
+    bool MechanicsManager::isJediwindSaberIncoming(const MWWorld::Ptr& ptr) const
+    {
+        return mActors.isJediwindSaberIncoming(ptr);
+    }
+
     bool MechanicsManager::isRunning(const MWWorld::Ptr& ptr)
     {
         CreatureStats& stats = ptr.getClass().getCreatureStats(ptr);

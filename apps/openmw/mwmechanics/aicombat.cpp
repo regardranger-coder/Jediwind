@@ -1,7 +1,11 @@
 #include "aicombat.hpp"
 
 #include <components/detournavigator/navigatorutils.hpp>
+#include <components/debug/debuglog.hpp>
 #include <components/esm3/aisequence.hpp>
+#include <components/jediwind/combat/acrobatics.hpp>
+#include <components/jediwind/combat/duel.hpp>
+#include <components/settings/values.hpp>
 #include <components/misc/coordinateconverter.hpp>
 #include <components/misc/mathutil.hpp>
 #include <components/misc/pathgridutils.hpp>
@@ -105,6 +109,176 @@ namespace MWMechanics
      * whether the target was hit, etc.
      */
 
+    namespace
+    {
+        /// How far a melee weapon held by `target` reaches; 0 for a ranged weapon.
+        float jediwindTargetMeleeReach(const MWWorld::Ptr& target)
+        {
+            MWWorld::Ptr targetWeapon;
+            if (target.getClass().hasInventoryStore(target))
+            {
+                int weaponType = ESM::Weapon::None;
+                MWWorld::ContainerStoreIterator weaponSlot = MWMechanics::getActiveWeapon(target, &weaponType);
+                if (weaponType > ESM::Weapon::None)
+                    targetWeapon = *weaponSlot;
+            }
+            bool ranged = false;
+            const float reach = ActionWeapon(targetWeapon).getCombatRange(ranged);
+            return ranged ? 0.f : reach;
+        }
+
+        /// Whether the actor can move `distance` units this way (right, forward
+        /// relative to its facing): nothing in the way at knee to chest height,
+        /// ground under it half way and at the end, and no water there.
+        bool jediwindWayClear(const MWWorld::Ptr& actor, float right, float forward, float distance)
+        {
+            const MWBase::World* world = MWBase::Environment::get().getWorld();
+            const float yaw = actor.getRefData().getPosition().rot[2];
+            osg::Vec3f direction = osg::Vec3f(std::sin(yaw), std::cos(yaw), 0.f) * forward
+                + osg::Vec3f(std::cos(yaw), -std::sin(yaw), 0.f) * right;
+            if (direction.normalize() == 0.f)
+                return false;
+            const int mask
+                = MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap | MWPhysics::CollisionType_Door;
+            const osg::Vec3f halfExtents = world->getHalfExtents(actor);
+            const osg::Vec3f pos = actor.getRefData().getPosition().asVec3();
+            const MWPhysics::RayCastingInterface* rayCasting = world->getRayCasting();
+            const float reach = halfExtents.y() + distance;
+            for (const float height : { 0.75f * halfExtents.z(), 1.5f * halfExtents.z() })
+            {
+                const osg::Vec3f source = pos + osg::Vec3f(0.f, 0.f, height);
+                if (rayCasting->castRay(source, source + direction * reach, mask).mHit)
+                    return false;
+            }
+            for (const float along : { 0.5f * reach, reach })
+            {
+                const osg::Vec3f source = pos + osg::Vec3f(0.f, 0.f, 0.75f * halfExtents.z()) + direction * along;
+                const MWPhysics::RayCastingResult ground
+                    = rayCasting->castRay(source, source - osg::Vec3f(0.f, 0.f, 0.75f * halfExtents.z() + 96.f), mask);
+                if (!ground.mHit || world->isUnderwater(actor.getCell(), ground.mHitPos + osg::Vec3f(0.f, 0.f, 10.f)))
+                    return false;
+            }
+            return true;
+        }
+
+        /// A uniform draw; JEDIWIND_AI_DUEL_ROLL / JEDIWIND_AI_DUEL_ROLL2 (0..1) replace it for testing.
+        float jediwindDuelRoll(const char* variable)
+        {
+            if (const char* value = std::getenv(variable))
+                return static_cast<float>(std::atof(value));
+            return Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng());
+        }
+
+        const char* jediwindDuelStepName(Jediwind::Combat::DuelStep step)
+        {
+            switch (step)
+            {
+                case Jediwind::Combat::DuelStep::Circle:
+                    return "circles";
+                case Jediwind::Combat::DuelStep::StepBack:
+                    return "steps back";
+                case Jediwind::Combat::DuelStep::BackOff:
+                    return "backs off";
+                case Jediwind::Combat::DuelStep::Dodge:
+                    return "rolls";
+                case Jediwind::Combat::DuelStep::Hold:
+                    break;
+            }
+            return "holds";
+        }
+
+        /// Jediwind duel AI: chooses the next duel move for an NPC with a saber
+        /// and starts it. False: the actor does not duel this way (setting off,
+        /// no saber), and Morrowind's combat moves apply.
+        bool startJediwindDuelMove(const MWWorld::Ptr& actor, const MWWorld::Ptr& target, AiCombatStorage& storage,
+            CharacterController& controller, float distToTarget, float reach, const ESM::Weapon* weapon)
+        {
+            using namespace Jediwind::Combat;
+            if (!Settings::jediwind().mJediAcademyDuelAi || controller.getJediwindDuelStyle() == SaberStyle::None)
+                return false;
+            if (controller.isJediwindRolling())
+                return true;
+
+            // A swing or a throw at the actor is answered once, at once; otherwise
+            // the move under way runs to its end.
+            const MWBase::MechanicsManager* mechanics = MWBase::Environment::get().getMechanicsManager();
+            const bool targetSwinging = mechanics->isJediwindSwinging(target);
+            const bool incoming = mechanics->isJediwindSaberIncoming(actor);
+            const bool threat = targetSwinging || incoming;
+            const bool newThreat = threat && !storage.mJediwindThreatSeen;
+            storage.mJediwindThreatSeen = threat;
+            if (storage.mJediwindDuelTime > 0.f && !newThreat)
+                return true;
+
+            const MWWorld::Class& cls = actor.getClass();
+            const DynamicStat<float>& fatigue = cls.getCreatureStats(actor).getFatigue();
+            const ESM::WeaponType* weaponType = weapon != nullptr ? getWeaponType(weapon->mData.mType) : nullptr;
+            DuelInput input;
+            input.mDistance = distToTarget;
+            input.mReach = reach;
+            input.mTargetReach = jediwindTargetMeleeReach(target);
+            input.mTargetSwinging = newThreat && targetSwinging;
+            input.mSaberIncoming = newThreat && incoming;
+            input.mJustAttacked = storage.mJediwindSinceSwing < sJustAttackedTime;
+            input.mSkill = cls.getSkill(actor, weaponType != nullptr ? weaponType->mSkill : ESM::Skill::HandToHand);
+            input.mAcrobatics = cls.getSkill(actor, ESM::Skill::Acrobatics);
+            input.mFatigueFraction
+                = fatigue.getModified() > 0.f ? fatigue.getCurrent() / fatigue.getModified() : 1.f;
+            input.mCircleSide = storage.mJediwindCircleSide;
+            input.mRoll = jediwindDuelRoll("JEDIWIND_AI_DUEL_ROLL");
+            input.mRoll2 = jediwindDuelRoll("JEDIWIND_AI_DUEL_ROLL2");
+            DuelMove move = chooseDuelMove(input);
+
+            // The way must be clear: at a run of about this many units a second.
+            constexpr float sAssumedRunSpeed = 300.f;
+            const auto clear = [&](float right, float forward, float speed, float time) {
+                return jediwindWayClear(actor, right, forward, speed * time * sAssumedRunSpeed + 20.f);
+            };
+            DuelMove hold;
+            hold.mDuration = sHoldTime;
+            if (move.mStep == DuelStep::Dodge)
+            {
+                const float right = move.mRoll == Direction::Left ? -1.f : move.mRoll == Direction::Right ? 1.f : 0.f;
+                const float forward = move.mRoll == Direction::Back ? -1.f : 0.f;
+                if (fatigue.getCurrent() >= sRollFatigue
+                    && jediwindWayClear(actor, right, forward, sRollSpeed * sRollMoveTime + 20.f))
+                {
+                    controller.requestJediwindRoll(move.mRoll);
+                    storage.mMovement.mPosition[0] = 0.f;
+                    storage.mMovement.mPosition[1] = 0.f;
+                    storage.mJediwindDuelTime = 0.f;
+                    storage.mJediwindDuelStep = DuelStep::Hold;
+                    Log(Debug::Verbose) << "Jediwind: " << actor.getCellRef().getRefId().toDebugString()
+                                        << " rolls " << (forward < 0.f ? "back" : right < 0.f ? "left" : "right")
+                                        << (input.mSaberIncoming ? " from a thrown saber" : " from a swing");
+                    return true;
+                }
+                move = hold;
+            }
+            if (move.mStep == DuelStep::Circle
+                && !clear(move.mRight > 0.f ? 1.f : -1.f, 0.f, std::abs(move.mRight), move.mDuration))
+            {
+                move.mRight = -move.mRight;
+                if (!clear(move.mRight > 0.f ? 1.f : -1.f, 0.f, std::abs(move.mRight), move.mDuration))
+                    move = hold;
+            }
+            if (movesAway(move.mStep) && !clear(0.f, -1.f, -move.mForward, move.mDuration))
+                move = hold;
+
+            storage.mMovement.mPosition[0] = move.mRight;
+            storage.mMovement.mPosition[1] = move.mForward;
+            storage.mJediwindDuelTime = move.mDuration;
+            storage.mJediwindDuelStep = move.mStep;
+            if (move.mStep == DuelStep::Circle)
+                storage.mJediwindCircleSide = move.mRight > 0.f ? 1 : -1;
+            if (move.mStep != DuelStep::Hold)
+                Log(Debug::Verbose) << "Jediwind: " << actor.getCellRef().getRefId().toDebugString() << " "
+                                    << jediwindDuelStepName(move.mStep) << " for " << move.mDuration << " s at "
+                                    << distToTarget << " units";
+            return true;
+        }
+    }
+
     bool AiCombat::execute(
         const MWWorld::Ptr& actor, CharacterController& characterController, AiState& state, float duration)
     {
@@ -132,21 +306,48 @@ namespace MWMechanics
             return false;
         }
 
+        // Jediwind duel AI: when this actor's own swing ended, and the duel move's time.
+        {
+            const bool swinging = characterController.isJediwindSwinging();
+            storage.mJediwindSinceSwing
+                = storage.mJediwindWasSwinging && !swinging ? 0.f : storage.mJediwindSinceSwing + duration;
+            storage.mJediwindWasSwinging = swinging;
+            if (storage.mJediwindDuelTime > 0.f)
+            {
+                storage.mJediwindDuelTime -= duration;
+                if (storage.mJediwindDuelTime <= 0.f)
+                {
+                    storage.mJediwindDuelTime = 0.f;
+                    storage.mJediwindDuelStep = Jediwind::Combat::DuelStep::Hold;
+                    storage.mMovement.mPosition[0] = 0.f;
+                    storage.mMovement.mPosition[1] = 0.f;
+                }
+            }
+        }
+
         if (!storage.isFleeing())
         {
             if (storage.mCurrentAction.get()) // need to wait to init action with its attack range
             {
                 // Update every frame. UpdateLOS uses a timer, so the LOS check does not happen every frame.
                 updateLOS(actor, target, duration, storage);
-                const float targetReachedTolerance
-                    = storage.mLOS && !storage.mUseCustomDestination ? storage.mAttackRange : 0.0f;
-                const osg::Vec3f destination = storage.mUseCustomDestination
-                    ? storage.mCustomDestination
-                    : target.getRefData().getPosition().asVec3();
-                const bool isTargetReached = pathTo(actor, destination, duration,
-                    characterController.getSupportedMovementDirections(), targetReachedTolerance);
-                if (isTargetReached)
-                    storage.mReadyToAttack = true;
+                if (storage.mJediwindDuelTime > 0.f && Jediwind::Combat::movesAway(storage.mJediwindDuelStep))
+                {
+                    // Jediwind: stepping or backing away; the pursuit waits until the move ends.
+                    updateActorsMovement(actor, duration, storage);
+                }
+                else
+                {
+                    const float targetReachedTolerance
+                        = storage.mLOS && !storage.mUseCustomDestination ? storage.mAttackRange : 0.0f;
+                    const osg::Vec3f destination = storage.mUseCustomDestination
+                        ? storage.mCustomDestination
+                        : target.getRefData().getPosition().asVec3();
+                    const bool isTargetReached = pathTo(actor, destination, duration,
+                        characterController.getSupportedMovementDirections(), targetReachedTolerance);
+                    if (isTargetReached)
+                        storage.mReadyToAttack = true;
+                }
             }
 
             storage.updateCombatMove(duration);
@@ -274,9 +475,14 @@ namespace MWMechanics
 
         storage.mLastTargetPos = vTargetPos;
 
+        // Jediwind: an NPC with a saber circles, steps back and rolls in place of Morrowind's side-steps.
+        const bool jediwindDuel = !isRangedCombat && storage.mLOS && currentAction->isAttackingOrSpell()
+            && startJediwindDuelMove(actor, target, storage, characterController, distToTarget, rangeAttack, weapon);
+
         if (storage.mReadyToAttack)
         {
-            storage.startCombatMove(isRangedCombat, distToTarget, rangeAttack, actor, target);
+            if (!jediwindDuel)
+                storage.startCombatMove(isRangedCombat, distToTarget, rangeAttack, actor, target);
             // start new attack
             bool canShout = true;
             ESM::RefId spellId = storage.mCurrentAction->getSpell();

@@ -3455,6 +3455,24 @@ namespace MWMechanics
         Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " swings and misses";
     }
 
+    Jediwind::Combat::SaberStyle CharacterController::getJediwindDuelStyle() const
+    {
+        // Like jediwindBladeHitsApply, but also while a native movement animation plays.
+        if (!Settings::jediwind().mMeleeAsSabers || mJediwindUnsupported || !mPtr.getClass().isNpc() || isDead()
+            || mUpperBodyState == UpperBodyState::None)
+            return Jediwind::Combat::SaberStyle::None;
+        return jediwindStyle();
+    }
+
+    bool CharacterController::getJediwindThrownSaber(osg::Vec3f& position, osg::Vec3f& direction) const
+    {
+        if (!mJediwindThrow.mActive || mJediwindThrow.mReturning)
+            return false;
+        position = mJediwindThrow.mPosition;
+        direction = mJediwindThrow.mDirection;
+        return true;
+    }
+
     Jediwind::Combat::SaberStyle CharacterController::getJediwindLockStyle() const
     {
         using namespace Jediwind::Combat;
@@ -4090,8 +4108,11 @@ namespace MWMechanics
             return false;
         }
         // Jedi Academy: crouch pressed while moving rolls that way, on the ground with a saber ready.
-        const Direction direction = inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
-        if (!crouchPressed || direction == Direction::Up || style == SaberStyle::None || !mJediwindChain || mJumpState != JumpState_None || isDead()
+        // The duel AI asks for its rolls directly (requestJediwindRoll).
+        const Direction aiRoll = std::exchange(mJediwindAiRoll, Direction::Up);
+        const Direction direction
+            = aiRoll != Direction::Up ? aiRoll : inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
+        if ((!crouchPressed && aiRoll == Direction::Up) || direction == Direction::Up || style == SaberStyle::None || !mJediwindChain || mJumpState != JumpState_None || isDead()
             || isKnockedDown() || isKnockedOut() || mHitState != CharState_None || mJediwindUnsupported
             || mUpperBodyState != UpperBodyState::WeaponEquipped)
             return false;

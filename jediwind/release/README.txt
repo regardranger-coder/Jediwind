@@ -54,7 +54,8 @@ and red) and a red double-bladed staff. Equip one and ready it with F.
 Controls are Morrowind's own:
   F            ready or put away your weapon
   R            ready magic
-  E            jump; jump again in the air for Force jumps
+  E            jump; hold it for a Force jump
+               (jump again in the air by a wall to run along it or flip off it)
   Space        activate
   Alt          alternate attack
   L or middle mouse button   change saber style (fast, medium, strong)

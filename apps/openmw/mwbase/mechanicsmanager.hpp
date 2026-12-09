@@ -300,6 +300,10 @@ namespace MWBase
             const MWWorld::Ptr& player, const MWWorld::Ptr& item, const MWWorld::Ptr& victim, int count)
             = 0;
         virtual bool isAttackPreparing(const MWWorld::Ptr& ptr) = 0;
+        /// Jediwind duel AI: the actor's saber swing is under way.
+        virtual bool isJediwindSwinging(const MWWorld::Ptr& ptr) const = 0;
+        /// Jediwind duel AI: someone else's thrown saber is flying at the actor.
+        virtual bool isJediwindSaberIncoming(const MWWorld::Ptr& ptr) const = 0;
         virtual bool isRunning(const MWWorld::Ptr& ptr) = 0;
         virtual bool isSneaking(const MWWorld::Ptr& ptr) = 0;
 

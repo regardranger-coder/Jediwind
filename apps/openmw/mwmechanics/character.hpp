@@ -276,6 +276,7 @@ namespace MWMechanics
         int mJediwindSwingDirection{ 4 }; ///< movement direction code when the swing was picked
         int mJediwindPrevDirection{ 4 }; ///< last frame's movement direction code (4 = none)
         bool mJediwindSneakBefore{ false }; ///< last frame's sneak stance (a crouch press while moving rolls)
+        Jediwind::Combat::Direction mJediwindAiRoll{ Jediwind::Combat::Direction::Up }; ///< a roll the AI asked for
         bool mJediwindAltAttack{ false }; ///< the special move being chosen was asked for by the alternate attack
 
         /// The saber style the actor fights in: the weapon's, or the one chosen
@@ -540,6 +541,15 @@ namespace MWMechanics
         bool isJediwindSpecialActive() const { return mJediwindSpecial != Jediwind::Combat::SpecialMove::None; }
         /// Rolling (or cartwheeling) along the ground: blades test this actor as a low body.
         bool isJediwindRolling() const { return mJediwindRoll != Jediwind::Combat::Direction::Up; }
+
+        /// Jediwind duel AI (AiCombat): the saber style this actor fights with, None
+        /// when it fights without Jediwind's saber animation.
+        Jediwind::Combat::SaberStyle getJediwindDuelStyle() const;
+        /// Jediwind duel AI: roll this way (relative to the actor's facing) on the next
+        /// update, if a roll could start then; the same checks as the player's crouch roll.
+        void requestJediwindRoll(Jediwind::Combat::Direction direction) { mJediwindAiRoll = direction; }
+        /// Jediwind duel AI: the saber this actor threw, while it flies out (not back).
+        bool getJediwindThrownSaber(osg::Vec3f& position, osg::Vec3f& direction) const;
         /// The special move's blade entered `victim` at `contact`: a hit unless that actor was hit too recently.
         bool jediwindSpecialHit(const MWWorld::Ptr& victim, const osg::Vec3f& contact);
         bool isKnockedDown() const;

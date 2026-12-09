@@ -110,6 +110,10 @@ namespace MWMechanics
         ///< Return the number of deaths for actors with the given ID.
 
         bool isAttackPreparing(const MWWorld::Ptr& ptr) const;
+        /// Jediwind duel AI: the actor's saber swing is under way.
+        bool isJediwindSwinging(const MWWorld::Ptr& ptr) const;
+        /// Jediwind duel AI: someone else's thrown saber is flying at the actor.
+        bool isJediwindSaberIncoming(const MWWorld::Ptr& ptr) const;
         bool isRunning(const MWWorld::Ptr& ptr) const;
         bool isSneaking(const MWWorld::Ptr& ptr) const;
 
