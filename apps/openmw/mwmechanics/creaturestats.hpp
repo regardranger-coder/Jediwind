@@ -64,6 +64,9 @@ namespace MWMechanics
         /// The player or one of their followers hurt this actor: its death is
         /// the player's kill (experience, scripts/jediwind/experience.lua).
         bool mHurtByPlayerSide = false;
+        /// The last actor to hurt this one was the player (not a follower): if it
+        /// dies of that, the player struck the killing blow (kill cams, scripts/jediwind/killcam.lua).
+        bool mLastHurtByPlayer = false;
         /// The player's alignment rating (light less dark side points), sent by
         /// scripts/jediwind/alignment.lua; others have none (mAligned false).
         float mAlignment = 0.f;

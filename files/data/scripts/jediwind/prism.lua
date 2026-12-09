@@ -97,8 +97,19 @@ local function clampByte(x)
     return math.max(0, math.min(255, math.floor((tonumber(x) or 0) + 0.5)))
 end
 
---- Keeps the colour box and the sliders in step, and schedules the retune.
+local pendingSync = nil -- the setting changed last, to bring the others in step with (next frame)
+
+--- Notes a change: a handler may not change the section it watches, so the
+--- colour box and sliders are put in step on the next frame (syncSettings).
 settings:subscribe(async:callback(function(_, key)
+    pendingSync = key or 'colour'
+    retuneAt = core.getRealTime() + sSettleTime
+end))
+
+--- Keeps the colour box and the sliders in step.
+local function syncSettings()
+    local key = pendingSync
+    pendingSync = nil
     local c = settings:get('colour')
     if key == 'colour' and c then
         for channel, k in ipairs({ 'red', 'green', 'blue' }) do
@@ -113,8 +124,7 @@ settings:subscribe(async:callback(function(_, key)
             settings:set('colour', util.color.rgb(r / 255, g / 255, b / 255))
         end
     end
-    retuneAt = core.getRealTime() + sSettleTime
-end))
+end
 
 --- Puts the setting's colour on the window's colour.
 local function setSetting(r, g, b)
@@ -369,6 +379,9 @@ return {
         onFrame = function(dt)
             if window and I.UI.getMode() ~= 'Interface' then
                 close()
+            end
+            if pendingSync then
+                syncSettings()
             end
             if retuneAt and core.getRealTime() >= retuneAt and not pendingEquip then
                 retuneAt = nil

@@ -205,7 +205,8 @@ What a lit blade does to the air, to bodies and to the world, drawn with Jedi Ac
 - **Trails** (`Jediwind::Effects::SaberTrail`, setting `saber trails`). A ribbon through where the blade was over the last 0.2 s, in world space under the effect manager's node, one per actor blade. Two layers, both `GL_ONE, GL_ONE`, as Jedi Academy's own saber shaders blend: `gfx/effects/sabers/blurglow` tinted with the blade's colour, and `blurcore` in white at 0.6. U runs from the blade now (0) to its oldest sample (1), V from emitter to tip. The images fade out within the first quarter of U, so they set how long the trail looks; a trail mod's images change it. A trail whose blade jumps more than 300 units between frames restarts. Once its blade stops being sampled (put away, actor gone), the trail runs out and is removed.
 - **Wall contact** (setting `saber wall marks`, Jedi Academy's `cg_saberEntMarks`). Where the ray hits: `effects/sparks/spark_nosnd.efx` along the surface's normal every 0.08 s, and `saberhitwall1-3` when the blade first touches and every 0.4 s while it stays in. Verbose log: `blade of X touches <object or the ground> at x y z`.
 - **Burn marks** (`Jediwind::Effects::SaberMarks`, one pool in the effect manager, at most 256, the oldest giving way). Square decals 16 units across, lifted 0.3 units off the surface. Two layers, as Jedi Academy's `gfx/damage/saberglowmark` shader has: the scorch `gfx/damage/saberburnmark2` (black with alpha), alpha blended and lit like the surface; and the glow `gfx/damage/saberglowmark`, additive, flickering and cooling away over 2.5 s. A mark stays 60 s and fades over its last 5. The images are a streak along U, so the marks are laid every 3 units along the blade's path, each turned along it, and join into a line. The path is filled in only while the blade stays in one surface (touching on consecutive frames, normals within about 25°, under 60 units apart), and a filled-in mark goes down only where a short probe along the normal finds the surface, so no mark hangs in the air between two things the blade touched. A first contact lays one mark along the blade.
-- **Burn marks on bodies** (setting `saber body marks`; `Jediwind::Effects::bodymarks`, `Animation::addJediwindBodyMark`). A cut (not a block or parry) by a lit blade leaves a mark 7 units across with the same two layers and glow as the wall marks: cooling over 2.5 s, staying 180 s, fading over the last 10. Where: a ray from 60 units outside the body, on the side of the contact, in to the body's vertical axis at the contact's height, is tested against the victim as drawn (`osgUtil::LineSegmentIntersector` on its scene node; a `RigGeometry` gives its last skinned vertices, so the posed skin, clothes or armour is what is met; effects are left out); the mark lies 0.4 units off the surface met, its streak across the attacker's blade (the way it swept). It hangs under the bone whose segment, joint to child's joint, is nearest (not the root or the nodes for gear and motion), so it moves with the body, and it keeps its own clock (simulation time). A body keeps 16; the oldest give way. Marks are not saved, and the first-person arms get none. No mark if the ray meets nothing.
+- **Burn marks on bodies** (setting `saber body marks`, **off by default**: in game the marks are drawn
+  beside the body, not on it, so the setting stays off until that is fixed; `Jediwind::Effects::bodymarks`, `Animation::addJediwindBodyMark`). A cut (not a block or parry) by a lit blade leaves a mark 7 units across with the same two layers and glow as the wall marks: cooling over 2.5 s, staying 180 s, fading over the last 10. Where: a ray from 60 units outside the body, on the side of the contact, in to the body's vertical axis at the contact's height, is tested against the victim as drawn (`osgUtil::LineSegmentIntersector` on its scene node; a `RigGeometry` gives its last skinned vertices, so the posed skin, clothes or armour is what is met; effects are left out); the mark lies 0.4 units off the surface met, its streak across the attacker's blade (the way it swept). It hangs under the bone whose segment, joint to child's joint, is nearest (not the root or the nodes for gear and motion), so it moves with the body, and it keeps its own clock (simulation time). A body keeps 16; the oldest give way. Marks are not saved, and the first-person arms get none. No mark if the ray meets nothing.
 - **Past weapon immunity.** A lightsaber is never a "normal weapon" (`MWMechanics::isNormalWeapon`): any weapon record whose model is a saber definition (`Jediwind::Saber::isSaberModel`, `.jwsaber`) hurts creatures that resist or are immune to normal weapons (ghosts, daedra, ash creatures), as silver, magic and enchanted weapons do, with no "resists weapons" message. It goes by the model, so sabers already in saved games, Prismsabers and NPCs' sabers all count; a Morrowind blade under `melee weapons as sabers` does not.
 - **Swings.** A blade swing with a lit saber plays `saberhup1-9` in place of Morrowind's swish (`CharacterController::playSwishSound`).
 - **Hits on a body** (`Npc::hit`, for blade hits, after the shield block and parry rolls; `MWMechanics::jediwindBladeImpact`). A cut plays `effects/saber/saber_cut.efx` at the contact point and `saberhit1-3` on the victim. The effect's own sound is left out: the impact pack's copy names an explosion. A shield block plays `effects/saber/saber_block.efx` and `saberblock1-9`; a parry plays `saber_block.efx`, its sound coming from the parry itself.
@@ -484,12 +485,38 @@ one-handed saber record named Prismsaber with the `single_4` hilt and such a mod
   new colour and answers JediwindPrismTuned; the script puts it back in hand if it was.
 - **Colour setting** (same script; Jediwind page, Prismsaber, group `SettingsJediwindPrism`, kept across
   saves): a colour box (OpenMW's `color` renderer: a swatch and its hex) and red, green and blue sliders
-  (0 to 255), kept in step by a subscription. Each change sets a retune 0.6 s of real time later (sliders
+  (0 to 255), kept in step on the frame after a change (a storage handler may not change the section it watches). Each change sets a retune 0.6 s of real time later (sliders
   change at every step), which sends JediwindRetunePrism for the Prismsaber in hand or else the first
   carried, if its colour differs and the window is shut; tuning in the window writes the setting. Loading
   a game does not retune: the setting changes the saber only when it is changed.
 - **Getting one.** The starter kit gives one (colour 40e0d0), and a lair's leader carries one one time in
   four.
+
+## Kill cams
+
+When the player's own blow kills the last one fighting them, `scripts/jediwind/killcam.lua` (player)
+takes the camera off the player, moves it in on the two and sweeps it round them while the world runs
+slow, then puts it back as it was.
+
+- **The blow** (engine). `noteJediwindHurt` keeps `mLastHurtByPlayer` on the victim's Jediwind combat
+  state: whether the last actor to hurt it was the player (not a follower; a damaging spell the player cast
+  counts). When its death animation starts (`Actors::killDeadActors`, `Result_DeathAnimStarted`), the
+  engine sends the player's scripts JediwindKillingBlow `{ victim, last }`, `last` being that
+  `Actors::getActorsFighting(player)` is empty (no living actor is in combat with the player). This comes
+  at the killing blow; JediwindKill (experience) comes when the death animation ends.
+- **The shot** (`scripts/jediwind/killcamrules.lua`, no game API; `JediwindKillCam.*` tests). The point
+  watched is between the two's feet, 80 up. The camera moves (eased) from where it is to a ring round that
+  point, keeping its bearing (the move-in), then sweeps (eased) round the ring by the sweep angle, left,
+  right or either at random, always looking at the point. All in real time (`core.getRealTime`; the engine's frame duration runs slow with the world),
+  while the world runs at the slow-motion speed (the global event SetSimulationTimeScale) and comes back to
+  normal over the last 0.35 s.
+- **While it plays** the camera is static (`camera.MODE.Static`), the Controls switch and the HUD (and
+  with it Jediwind's) are off. It ends, putting the camera mode, yaw, pitch, controls, HUD and speed back,
+  at its end, on any menu opening, if the player dies, or when the game is saved.
+- **Settings** (Jediwind page, Kill cam, `SettingsJediwindKillCam`): on (default), only the last enemy
+  (default; off: every kill by the player's own blow), how often (100%), slow motion (25%), length (3 s),
+  move-in time (0.5 s), distance (160), height (30), sweep (120 degrees) and direction (random).
+- **Interface** `I.JediwindKillCam`: `isPlaying()`, `stop()`.
 
 ## Third-person camera offset
 

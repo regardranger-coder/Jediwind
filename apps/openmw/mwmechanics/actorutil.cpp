@@ -41,6 +41,7 @@ namespace MWMechanics
         auto& combat = victim.getClass().getCreatureStats(victim).getJediwindCombat();
         if (!combat.mHurtByPlayerSide && isPlayerSide(attacker))
             combat.mHurtByPlayerSide = true;
+        combat.mLastHurtByPlayer = attacker == getPlayer();
     }
 
     bool isPlayerInCombat()

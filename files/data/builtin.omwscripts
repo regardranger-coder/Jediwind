@@ -49,5 +49,6 @@ PLAYER: scripts/jediwind/alignment.lua
 PLAYER: scripts/jediwind/encounters.lua
 PLAYER: scripts/jediwind/prism.lua
 PLAYER: scripts/jediwind/camera.lua
+PLAYER: scripts/jediwind/killcam.lua
 GLOBAL: scripts/jediwind/encounterworld.lua
 CUSTOM: scripts/jediwind/encounteractor.lua

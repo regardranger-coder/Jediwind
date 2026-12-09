@@ -77,7 +77,9 @@ What Jediwind changes:
 - Movement, flinches, knockdowns and deaths use Jedi Academy's animation for
   you and the people of Morrowind. Bodies lie along slopes.
 - Saber trails, wall sparks and scorch marks, and Jedi Academy's sounds.
-  A saber cut leaves a glowing burn on the person struck that cools to a scorch.
+- Kill cams: when your blow kills the last enemy fighting you, the camera
+  moves in and sweeps round the two of you in slow motion. Tune or turn them
+  off in Options, Scripts, Jediwind, Kill cam.
 - Lightsabers hurt ghosts, daedra and other creatures immune to normal
   weapons, as silver and enchanted weapons do.
 - NPCs with sabers duel: they circle you, step back out of combos and roll

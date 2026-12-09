@@ -497,6 +497,18 @@ namespace MWLua
         });
     }
 
+    void LuaManager::jediwindKillingBlow(const MWWorld::Ptr& victim, bool last)
+    {
+        if (victim.isEmpty() || mPlayer.isEmpty())
+            return;
+        mLua.protectedCall([&](LuaUtil::LuaView& view) {
+            sol::table data = view.newTable();
+            data["victim"] = LObject(victim);
+            data["last"] = last;
+            sendLocalEvent(mPlayer, "JediwindKillingBlow", data);
+        });
+    }
+
     void LuaManager::jediwindSelectForcePower(std::string_view power)
     {
         if (mPlayer.isEmpty())

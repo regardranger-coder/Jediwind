@@ -827,6 +827,7 @@ namespace MWMechanics
                         if (caster == player || playerFollowers.find(caster) != playerFollowers.end())
                         {
                             creatureStats.getJediwindCombat().mHurtByPlayerSide = true;
+                            creatureStats.getJediwindCombat().mLastHurtByPlayer = caster == player;
                             MWBase::Environment::get().getMechanicsManager()->actorKilled(creature, player);
                             actorKilled = true;
                             break;
@@ -2199,6 +2200,13 @@ namespace MWMechanics
 
                 if (cls.isEssential(actor.getPtr()))
                     MWBase::Environment::get().getWindowManager()->messageBox("#{sKilledEssential}");
+
+                // Jediwind: the player's killing blow, and whether anyone is still fighting them (kill cams).
+                const MWWorld::Ptr player = getPlayer();
+                if (stats.getJediwindCombat().mLastHurtByPlayer && actor.getPtr() != player)
+                    MWBase::Environment::get().getLuaManager()->jediwindKillingBlow(
+                        actor.getPtr(), getActorsFighting(player).empty());
+                stats.getJediwindCombat().mLastHurtByPlayer = false;
             }
             else if (killResult == CharacterController::Result_DeathAnimJustFinished)
             {
