@@ -299,7 +299,7 @@ All of these apply to saber wielders only. The numbers are in `components/jediwi
 The numbers are Jediwind's own design, in `components/jediwind/combat/force.hpp`; the Jedi Academy gesture and sound names come from the user's retail files (retail test `forcePowerSequencesExist` checks every one). Part 1 (push, pull, jump, heal, the pool and the bar) was seen in world; part 2 adds the rest.
 
 - **The pool (milestone 11).** Every actor has Force: at most 50 + Willpower/2 + Mysticism/2 (100 for an average character), refilled at 5 + Willpower/10 a second, after a 1 s pause once a power is used (`CharacterController::updateJediwindCombatSteps`). Resting or waiting refills it at the same rate for the real time the hours stand for, so an hour always fills it (`Actors::restoreDynamicStats`, `forceRestoredByRest`). It lives in `JediwindCombatState` (`mForce`, `mForceMax`). The save doesn't hold it: the player's Lua script keeps it (`onSave`/`onLoad`), and everyone else starts full. With the skills of part 1 (swing speed, training) and the fatigue every Jediwind move already costs (rolls, wall moves, kicks, special moves, Morrowind's own swing cost), this completes milestone 11.
-- **Levels.** Each power has a level from Mysticism (`forcePowerLevel`). The basic powers (push, pull, jump, heal, speed, sense, saber throw) are level 1 from the start, 2 from Mysticism 40 and 3 from 75. The others (mind trick, protect, absorb, grip, lightning, drain, rage) are unknown below Mysticism 25, then level 1, 2 from 50 and 3 from 75. Using an unknown power plays `noforce` for the player.
+- **Levels.** Each power has a level from Mysticism (`forcePowerLevel`). The basic powers (push, pull, jump, heal, speed, sense, saber throw) are level 1 from the start, 2 from Mysticism 40 and 3 from 75. The others (mind trick, protect, absorb, grip, lightning, drain, rage) are unknown below Mysticism 25, then level 1, 2 from 50 and 3 from 75, unless a Force trainer taught them (see [Force training](#force-training)): then they are level 1 at least. Using an unknown power plays `noforce` for the player.
 - **Using a power.** The saber throw needs a drawn saber. The other powers also work with nothing drawn (NPC bodies only): the gesture then plays over Morrowind's animation and `stopJediAcademy` hands back at its end (`mJediwindForceNoSaber`). A power waits for the actor to be free: no swing, special move, roll, wall move, lock, knockdown, hit, jump, grip or push resist, and with no saber nothing drawn at all. Speed and sense have no gesture and only need the actor to be up. Gestures made on the move use the arms only. Each use costs Force (`forcePowerCost`), trains Mysticism (`Spellcast_Success`, factor 1) and plays the power's Jedi Academy sound. Going down (knockdown, knockout, death) ends a power in progress.
 - **Aimed powers** take actors within reach and 40° either side of the caster's facing, in sight (`jediwindForceVictims`), nearest first. Push, pull and lightning take only the nearest at level 1 and everyone from level 2; mind trick takes everyone at level 3; grip and drain always hold one (`forcePowerTakesAll`).
   - **Push and pull** (20 Force; reach 300 + 3 × Mysticism) play `BOTH_FORCEPUSH`/`BOTH_FORCEPULL` and act 0.25 s in. Each victim loses 10 fatigue through Morrowind's `onHit` (so it counts as an attack), slides 350 units/s for up to 0.35 s (a pull stops 90 units from the caster; `JediwindCombatState::mShove*`), and is knocked down with chance 0.5 + (caster Mysticism − victim Willpower)/100, kept to 10–90%; otherwise staggered. A victim already down slides but is not knocked down again. A push falls away from the caster and a pull towards them (`mKnockedFromBehind`). A victim with a saber drawn, up and unstaggered, who knows the same power at the caster's level or better holds against it: no fatigue, slide or knockdown, and it plays `BOTH_RESISTPUSH` (`mResistPush`, `updateJediwindForceVictim`).
@@ -491,6 +491,32 @@ one-handed saber record named Prismsaber with the `single_4` hilt and such a mod
   a game does not retune: the setting changes the saber only when it is changed.
 - **Getting one.** The starter kit gives one (colour 40e0d0), and a lair's leader carries one one time in
   four.
+
+## Force training
+
+A Force trainer in the Balmora Guild of Mages teaches, for gold, the powers not known from the start
+(mind trick, protect, absorb, grip, lightning, drain, rage), which otherwise come with Mysticism 25.
+
+- **Engine.** `JediwindCombatState::mTaughtPowers` holds the taught powers (`Jediwind::Combat::forcePowerBit`
+  each); `forcePowerLevel(power, mysticism, taught)` makes a taught power level 1 at least, Mysticism still
+  raising it to 2 (50) and 3 (75), and the alignment rules still apply (only a side masters its own powers).
+  Lua sets it with `types.Actor.setJediwindForcePowerTaught(self, power, taught)`; it is not in the engine's
+  save.
+- **Rules** (`scripts/jediwind/forcetrainrules.lua`, no game API; `JediwindForceTraining.*` tests): the seven
+  powers and their sides, the price (250 gold plus 25 per player level), each row's state (taught, known
+  from Mysticism, too little gold, or to learn), and the cleaning of the saved set.
+- **Window** (`scripts/jediwind/forcetraining.lua`, player): a row per power with its side, what it does,
+  its price and a Learn button; Learn asks the global script to take the gold, which answers
+  JediwindForceTrainingPaid; the script then marks the power taught. It keeps the taught set in the save and
+  gives it to the engine on load. `I.JediwindForceTraining.open()` opens the window.
+- **Trainer** (`scripts/jediwind/forcetrainer.lua`, global): Ilvas Tharen, a Dunmer mage in a robe. The first
+  time the player is in the guild, the player script finds its steward (Ranis Athrys) and sends the first
+  navmesh point about 90 units around her that stays clear of her and on her floor; the global script makes
+  the NPC record and the trainer there, once (the record id and that it was placed are in the save). His
+  robe and shoes go into his inventory and his own script (`forcetrainerdress.lua`, CUSTOM) puts them on,
+  since only an actor's own script may set its equipment. Talking to the trainer opens the window in place
+  of dialogue (an activation handler for NPCs); the window closes when the player leaves the menu mode
+  (it waits for that mode to begin first, as `I.UI.setMode` takes effect a frame later).
 
 ## Kill cams
 

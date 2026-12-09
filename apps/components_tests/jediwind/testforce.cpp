@@ -129,6 +129,25 @@ namespace
         EXPECT_EQ(forcePowerLevel(ForcePower::None, 100.f), 0);
     }
 
+    TEST(JediwindForce, taughtPowersAreKnownAndStillGrowWithMysticism)
+    {
+        EXPECT_EQ(forcePowerLevel(ForcePower::Lightning, 0.f, true), 1);
+        EXPECT_EQ(forcePowerLevel(ForcePower::Lightning, 0.f, false), 0);
+        EXPECT_EQ(forcePowerLevel(ForcePower::Lightning, 50.f, true), 2);
+        EXPECT_EQ(forcePowerLevel(ForcePower::Absorb, 80.f, true), 3);
+        EXPECT_EQ(forcePowerLevel(ForcePower::Push, 0.f, true), 1);
+        EXPECT_EQ(forcePowerLevel(ForcePower::None, 100.f, true), 0);
+        // Each power its own bit; none for None.
+        EXPECT_EQ(forcePowerBit(ForcePower::None), 0u);
+        EXPECT_NE(forcePowerBit(ForcePower::Grip), forcePowerBit(ForcePower::Drain));
+        unsigned all = 0;
+        for (ForcePower power : allForcePowers())
+        {
+            EXPECT_EQ(all & forcePowerBit(power), 0u);
+            all |= forcePowerBit(power);
+        }
+    }
+
     TEST(JediwindForce, costs)
     {
         EXPECT_FLOAT_EQ(forcePowerCost(ForcePower::Push), 20.f);

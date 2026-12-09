@@ -74,6 +74,9 @@ namespace MWMechanics
         /// One of a side's own people (road encounters, set by their script):
         /// the other side's powers are not known (Jediwind::Combat::sideOnlyForcePowerLevel).
         bool mSideOnly = false;
+        /// Powers a Force trainer taught (Jediwind::Combat::forcePowerBit each), sent
+        /// by scripts/jediwind/forcetraining.lua, which keeps them in the save.
+        unsigned mTaughtPowers = 0;
 
         /// A power's Force cost and level for this actor: the player's
         /// alignment shapes them (Jediwind::Combat::alignedForceCost,

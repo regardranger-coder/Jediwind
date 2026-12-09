@@ -71,7 +71,9 @@ What Jediwind changes:
 - Sabers fight with Jedi Academy's swings, chains, blocks, parries and saber
   locks, in three styles, in first and third person.
 - Force powers (push, pull, jump, speed, heal, grip, lightning, saber throw
-  and more, in three levels) with their own Force points.
+  and more, in three levels) with their own Force points. Ilvas Tharen in the
+  Balmora Guild of Mages, by its steward, teaches for gold the powers you do
+  not know yet; talk to him.
 - Light and dark side alignment: your choices (theft and murder count) move
   you, and the dark side changes how you look and how the windows look.
 - Movement, flinches, knockdowns and deaths use Jedi Academy's animation for

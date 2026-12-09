@@ -144,6 +144,17 @@ namespace Jediwind::Combat
         return static_cast<int>(levelOf(mysticism, sForceLevelAdvanced, sForceLevel2Advanced));
     }
 
+    int forcePowerLevel(ForcePower power, float mysticism, bool taught)
+    {
+        const int level = forcePowerLevel(power, mysticism);
+        return (taught && power != ForcePower::None) ? std::max(level, 1) : level;
+    }
+
+    unsigned forcePowerBit(ForcePower power)
+    {
+        return power == ForcePower::None ? 0u : 1u << static_cast<unsigned>(power);
+    }
+
     float forcePowerCost(ForcePower power)
     {
         switch (power)

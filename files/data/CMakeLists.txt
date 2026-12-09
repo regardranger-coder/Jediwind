@@ -152,6 +152,10 @@ set(BUILTIN_DATA_FILES
     scripts/jediwind/camera.lua
     scripts/jediwind/killcam.lua
     scripts/jediwind/killcamrules.lua
+    scripts/jediwind/forcetraining.lua
+    scripts/jediwind/forcetrainer.lua
+    scripts/jediwind/forcetrainerdress.lua
+    scripts/jediwind/forcetrainrules.lua
     scripts/jediwind/hudframe.lua
     scripts/omw/console/local.lua
     scripts/omw/console/player.lua

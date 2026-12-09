@@ -50,5 +50,8 @@ PLAYER: scripts/jediwind/encounters.lua
 PLAYER: scripts/jediwind/prism.lua
 PLAYER: scripts/jediwind/camera.lua
 PLAYER: scripts/jediwind/killcam.lua
+PLAYER: scripts/jediwind/forcetraining.lua
+GLOBAL: scripts/jediwind/forcetrainer.lua
+CUSTOM: scripts/jediwind/forcetrainerdress.lua
 GLOBAL: scripts/jediwind/encounterworld.lua
 CUSTOM: scripts/jediwind/encounteractor.lua

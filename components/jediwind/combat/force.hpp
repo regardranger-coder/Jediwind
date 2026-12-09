@@ -73,6 +73,12 @@ namespace Jediwind::Combat
     /// from the start: level 1, 2 from Mysticism 40, 3 from 75. The others
     /// come at Mysticism 25 (level 1), 50 (2) and 75 (3).
     int forcePowerLevel(ForcePower power, float mysticism);
+    /// The same for one who was taught the power (a Force trainer,
+    /// scripts/jediwind/forcetraining.lua): known (level 1 at least) whatever
+    /// their Mysticism, which still raises it to 2 and 3 as above.
+    int forcePowerLevel(ForcePower power, float mysticism, bool taught);
+    /// The bit of a power in a set of taught powers (JediwindCombatState::mTaughtPowers).
+    unsigned forcePowerBit(ForcePower power);
     bool isBasicForcePower(ForcePower power);
     inline constexpr float sForceLevel2Basic = 40.f;
     inline constexpr float sForceLevelAdvanced = 25.f;

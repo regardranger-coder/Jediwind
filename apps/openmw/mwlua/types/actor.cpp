@@ -504,6 +504,21 @@ namespace MWLua
                 },
                 "setJediwindSaberStyleAction");
         };
+        // A power a Force trainer taught this actor (or not): known whatever its Mysticism
+        // (scripts/jediwind/forcetraining.lua keeps the player's in the save).
+        actor["setJediwindForcePowerTaught"] = [context](const SelfObject& self, std::string_view name, bool taught) {
+            const Jediwind::Combat::ForcePower power = Jediwind::Combat::forcePowerFromName(name);
+            if (power == Jediwind::Combat::ForcePower::None)
+                throw std::runtime_error("setJediwindForcePowerTaught: unknown power '" + std::string(name) + "'");
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), power, taught] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    unsigned& set = ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mTaughtPowers;
+                    const unsigned bit = Jediwind::Combat::forcePowerBit(power);
+                    set = taught ? (set | bit) : (set & ~bit);
+                },
+                "setJediwindForcePowerTaughtAction");
+        };
         actor["getJediwindForcePowerLevel"] = [](const Object& object, std::string_view name) -> int {
             const Jediwind::Combat::ForcePower power = Jediwind::Combat::forcePowerFromName(name);
             if (power == Jediwind::Combat::ForcePower::None)
