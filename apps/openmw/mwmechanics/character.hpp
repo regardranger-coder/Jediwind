@@ -238,7 +238,10 @@ namespace MWMechanics
 
         // Jediwind: Jedi Academy saber animation driven by weapon/attack state.
         void updateJediwindCombat(float duration);
-        void updateJediwindMovement(float speed);
+        void updateJediwindMovement(float speed, float duration);
+        /// Seconds a stand or turn has waited to replace the current movement loop.
+        float mJediwindMovementSettle{ 0.f };
+        static constexpr float sMovementSettleTime = 0.2f;
         std::optional<Jediwind::Combat::JumpSequences> mMovementJump;
         void updateJediwindCombatSteps(float duration);
         /// Swings land by blade contact: the saber animation drives this actor with a saber style.

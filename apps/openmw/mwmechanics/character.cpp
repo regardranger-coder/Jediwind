@@ -2650,7 +2650,7 @@ namespace MWMechanics
             world->queueMovement(mPtr, movement);
         }
 
-        updateJediwindMovement(speed);
+        updateJediwindMovement(speed, duration);
         mSkipAnim = false;
 
         updateJediwindCombat(duration);
@@ -3295,7 +3295,7 @@ namespace MWMechanics
         playJediwindStep(mJediwindChain->bounce());
     }
 
-    void CharacterController::updateJediwindMovement(float speed)
+    void CharacterController::updateJediwindMovement(float speed, float duration)
     {
         using namespace Jediwind::Combat;
         if (!Settings::jediwind().mJediAcademyMovement || !mPtr.getClass().isNpc()
@@ -3378,8 +3378,19 @@ namespace MWMechanics
         else if (direction != Direction::Up)
             gait = isRunning() ? Gait::Run : Gait::Walk;
         const auto sequence = locomotionSequence(gait, direction, style);
-        const float rate = locomotionTravels(gait, direction)
-            ? locomotionPlaybackSpeed(speed, mAnimation->getJediAcademyGroundSpeed(sequence)) : 1.f;
+        const bool travels = locomotionTravels(gait, direction);
+        // AI fighters flick between stepping, standing and turning for a frame or
+        // two; a new stand or turn waits a moment, so the stride is not broken by
+        // every flick. Starting or changing a stride is at once.
+        if (!travels && !current.empty() && current != sequence)
+        {
+            mJediwindMovementSettle += duration;
+            if (mJediwindMovementSettle < sMovementSettleTime)
+                return;
+        }
+        mJediwindMovementSettle = 0.f;
+        const float rate
+            = travels ? locomotionPlaybackSpeed(speed, mAnimation->getJediAcademyGroundSpeed(sequence)) : 1.f;
         mAnimation->playJediAcademyMovement(sequence, rate);
     }
 
