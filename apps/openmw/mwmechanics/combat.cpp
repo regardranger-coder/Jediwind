@@ -293,6 +293,11 @@ namespace MWMechanics
         if (weapon.isEmpty())
             return false;
 
+        // Jediwind: a lightsaber's blade is no forged edge: it cuts what only silver,
+        // magic or enchantment can touch (ghosts, daedra, the Sixth House's ash creatures).
+        if (Jediwind::Saber::isSaberModel(weapon.get<ESM::Weapon>()->mBase->mModel))
+            return false;
+
         const int flags = weapon.get<ESM::Weapon>()->mBase->mData.mFlags;
         bool isSilver = flags & ESM::Weapon::Silver;
         bool isMagical = flags & ESM::Weapon::Magical;

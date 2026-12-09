@@ -88,6 +88,13 @@ Dual_1 {
         EXPECT_FALSE(parseSaberModelPath("meshes/jediwind/sabers/a/b.jwsaber"));
         EXPECT_FALSE(parseSaberModelPath("meshes/jediwind/sabers/.jwsaber"));
 
+        // Any weapon record whose model names a saber definition is a lightsaber.
+        EXPECT_TRUE(isSaberModel("meshes/jediwind/sabers/single_1.green.jwsaber"));
+        EXPECT_TRUE(isSaberModel("jediwind\\sabers\\SINGLE_4.40E0D0.JWSABER"));
+        EXPECT_FALSE(isSaberModel("w\\w_longsword.nif"));
+        EXPECT_FALSE(isSaberModel(".jwsaber"));
+        EXPECT_FALSE(isSaberModel(""));
+
         EXPECT_EQ(jediAcademyCandidates("sound/Weapons/saber/saberon.wav", { ".wav", ".mp3" }),
             (std::vector<std::string>{
                 "jediacademy/sound/weapons/saber/saberon.wav", "jediacademy/sound/weapons/saber/saberon.mp3" }));

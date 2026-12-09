@@ -28,6 +28,12 @@ namespace Jediwind::Saber
         }
     }
 
+    bool isSaberModel(std::string_view model)
+    {
+        return Misc::StringUtils::ciEndsWith(model, "." + std::string(sSaberModelExtension))
+            && model.size() > sSaberModelExtension.size() + 1;
+    }
+
     std::optional<SaberModelName> parseSaberModelPath(std::string_view normalizedPath)
     {
         if (!Misc::StringUtils::ciStartsWith(normalizedPath, sModelDirectory))

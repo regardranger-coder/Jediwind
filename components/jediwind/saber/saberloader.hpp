@@ -38,6 +38,10 @@ namespace Jediwind::Saber
     /// Splits a normalized saber model path; nullopt if it is not one.
     std::optional<SaberModelName> parseSaberModelPath(std::string_view normalizedPath);
 
+    /// Whether a weapon record's model (as stored, any case, with or without
+    /// "meshes/", either slash) is a saber definition: a lightsaber.
+    bool isSaberModel(std::string_view model);
+
     /// `path` (a Jedi Academy engine path such as "sound/weapons/saber/saberon.wav")
     /// under `jediacademy/`, as given and then with each of `extensions` in
     /// place of its own, normalized. Retail data often names one extension and

@@ -77,6 +77,8 @@ What Jediwind changes:
   you and the people of Morrowind. Bodies lie along slopes.
 - Saber trails, wall sparks and scorch marks, and Jedi Academy's sounds.
   A saber cut leaves a glowing burn on the person struck that cools to a scorch.
+- Lightsabers hurt ghosts, daedra and other creatures immune to normal
+  weapons, as silver and enchanted weapons do.
 - NPCs with sabers duel: they circle you, step back out of combos and roll
   clear of your swings.
 - Dangerous roads: travelling the wilderness you meet the dark side's Ash
