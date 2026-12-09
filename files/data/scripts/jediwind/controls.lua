@@ -54,6 +54,10 @@ local triggers = {
     { key = 'JediwindAltAttackKey', handler = altAttack, default = { 'keyboard', input.KEY.LeftAlt } },
     { key = 'JediwindSaberStyle', handler = cycleStyle, default = { 'keyboard', input.KEY.L } },
     { key = 'JediwindSaberStyleMouse', handler = cycleStyle, default = { 'mouse', 2 } },
+    -- scripts/jediwind/prism.lua: the Prismsaber's tuning window
+    { key = 'JediwindPrism', handler = function()
+        if I.JediwindPrism then I.JediwindPrism.open() end
+    end, default = { 'keyboard', input.KEY.K } },
 }
 local settings = {}
 for _, t in ipairs(triggers) do
@@ -92,6 +96,17 @@ local function rightButton(binding)
     return binding and binding.device == 'mouse' and binding.button == 3
 end
 local function setDefaults()
+    -- Keys added after the first defaults: bound once, in either controls.
+    for _, key in ipairs({ 'JediwindPrism' }) do
+        if not state:get('bound.' .. key) then
+            for _, t in ipairs(triggers) do
+                if t.key == key and bindings:get(key) == nil then
+                    bindings:set(key, { device = t.default[1], button = t.default[2], type = 'trigger', key = key })
+                end
+            end
+            state:set('bound.' .. key, true)
+        end
+    end
     local version = state:get('defaultsVersion') or 0
     if jediAcademy then
         if version >= 1 then return end

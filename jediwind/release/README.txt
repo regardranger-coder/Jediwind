@@ -49,7 +49,8 @@ Start Jediwind from the Start menu or the desktop shortcut. New Game goes
 through Morrowind's character creation as usual.
 
 A new game puts a starter kit in your inventory: three sabers (green, blue
-and red) and a red double-bladed staff. Equip one and ready it with F.
+and red), a red double-bladed staff and a Prismsaber, whose blade can be any
+colour. Equip one and ready it with F.
 
 Controls are Morrowind's own:
   F            ready or put away your weapon
@@ -59,6 +60,8 @@ Controls are Morrowind's own:
   Space        activate
   Alt          alternate attack
   L or middle mouse button   change saber style (fast, medium, strong)
+  K            tune the Prismsaber: pick its blade colour from a spectrum or
+               set red, green and blue
   1 to =       the Jediwind hotbar: put Force powers on it, press to use them
   F1           Morrowind's quick-keys menu
   Tab          switch first and third person
@@ -73,6 +76,15 @@ What Jediwind changes:
 - Movement, flinches, knockdowns and deaths use Jedi Academy's animation for
   you and the people of Morrowind. Bodies lie along slopes.
 - Saber trails, wall sparks and scorch marks, and Jedi Academy's sounds.
+- NPCs with sabers duel: they circle you, step back out of combos and roll
+  clear of your swings.
+- Dangerous roads: travelling the wilderness you meet the dark side's Ash
+  lying in wait, patrols of the light side's Wind (hostile only if you walk
+  the Dark Side), the two orders at war, and lone Ash duellists. Set how often
+  on the Jediwind page of the Options menu (off, rare, normal, dangerous).
+- Lairs: 26 side dungeons (tombs, caves, Dwemer ruins; none that a quest
+  uses) hold 5 to 10 of the Ash or the Wind, led by one who may carry a
+  Prismsaber.
 
 Settings: the in-game Options menu, or the [Jediwind] section of
 Documents\My Games\Jediwind\settings.cfg (for example

@@ -34,7 +34,10 @@ namespace MWMechanics
     int JediwindCombatState::forcePowerLevel(Jediwind::Combat::ForcePower power, float mysticism) const
     {
         const int level = Jediwind::Combat::forcePowerLevel(power, mysticism);
-        return mAligned ? Jediwind::Combat::alignedForcePowerLevel(level, power, mAlignment) : level;
+        if (!mAligned)
+            return level;
+        const int aligned = Jediwind::Combat::alignedForcePowerLevel(level, power, mAlignment);
+        return mSideOnly ? Jediwind::Combat::sideOnlyForcePowerLevel(aligned, power, mAlignment) : aligned;
     }
 
     CreatureStats::CreatureStats()

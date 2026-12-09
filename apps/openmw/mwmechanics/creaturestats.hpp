@@ -68,6 +68,9 @@ namespace MWMechanics
         /// scripts/jediwind/alignment.lua; others have none (mAligned false).
         float mAlignment = 0.f;
         bool mAligned = false;
+        /// One of a side's own people (road encounters, set by their script):
+        /// the other side's powers are not known (Jediwind::Combat::sideOnlyForcePowerLevel).
+        bool mSideOnly = false;
 
         /// A power's Force cost and level for this actor: the player's
         /// alignment shapes them (Jediwind::Combat::alignedForceCost,

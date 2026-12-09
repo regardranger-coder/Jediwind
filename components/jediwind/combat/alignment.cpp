@@ -55,6 +55,15 @@ namespace Jediwind::Combat
         return std::min(level, 2);
     }
 
+    int sideOnlyForcePowerLevel(int level, ForcePower power, float rating)
+    {
+        const ForceSide own = alignmentSide(rating);
+        const ForceSide side = forcePowerSide(power);
+        if (own == ForceSide::Neutral || side == ForceSide::Neutral || side == own)
+            return level;
+        return 0;
+    }
+
     float darkSideCorruption(float rating)
     {
         return std::clamp((-rating - 50.f) / 100.f, 0.f, 1.f);

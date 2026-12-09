@@ -12,6 +12,7 @@
 #include <osg/NodeVisitor>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <string>
 
@@ -158,6 +159,12 @@ namespace Jediwind::Saber
             return { 0.2f, 1.f, 0.2f, 1.f };
         if (lower == "purple")
             return { 0.7f, 0.2f, 1.f, 1.f };
+        // Any other colour as six hex digits, "rrggbb" (the Prismsaber's).
+        if (lower.size() == 6 && std::all_of(lower.begin(), lower.end(), [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; }))
+        {
+            const unsigned long rgb = std::stoul(lower, nullptr, 16);
+            return { ((rgb >> 16) & 0xff) / 255.f, ((rgb >> 8) & 0xff) / 255.f, (rgb & 0xff) / 255.f, 1.f };
+        }
         return { 0.15f, 0.4f, 1.f, 1.f };
     }
 

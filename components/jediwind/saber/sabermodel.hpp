@@ -25,7 +25,8 @@ namespace Jediwind::Saber
     inline constexpr std::string_view sBladeExtentNodeName = "Jediwind Blade Extent";
 
     /// RGB(A) of a Jedi Academy colour name (red, orange, yellow, green, blue,
-    /// purple); anything else, "random" included, gives blue.
+    /// purple), or six hex digits "rrggbb" for any colour; anything else,
+    /// "random" included, gives blue.
     osg::Vec4f bladeColor(std::string_view name);
 
     /// A blade along local +Z from the origin, `length` long: an opaque white

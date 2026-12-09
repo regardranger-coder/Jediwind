@@ -52,6 +52,16 @@ namespace
         EXPECT_EQ(alignedForcePowerLevel(3, ForcePower::Push, -100.f), 3);
     }
 
+    TEST(JediwindAlignment, aSidesOwnPeopleKnowOnlyTheirPowers)
+    {
+        EXPECT_EQ(sideOnlyForcePowerLevel(3, ForcePower::Lightning, -150.f), 3);
+        EXPECT_EQ(sideOnlyForcePowerLevel(3, ForcePower::Heal, -150.f), 0);
+        EXPECT_EQ(sideOnlyForcePowerLevel(2, ForcePower::Grip, 100.f), 0);
+        EXPECT_EQ(sideOnlyForcePowerLevel(2, ForcePower::Protect, 100.f), 2);
+        EXPECT_EQ(sideOnlyForcePowerLevel(2, ForcePower::Push, 100.f), 2); // neutral powers for all
+        EXPECT_EQ(sideOnlyForcePowerLevel(2, ForcePower::Grip, 0.f), 2); // a neutral rating: no limit
+    }
+
     TEST(JediwindAlignment, corruptionGrowsDarkerThanFifty)
     {
         EXPECT_FLOAT_EQ(darkSideCorruption(200.f), 0.f);

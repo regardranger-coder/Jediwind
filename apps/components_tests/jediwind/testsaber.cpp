@@ -216,6 +216,11 @@ Dual_1 {
         EXPECT_GT(bladeColor("green").g(), 0.9f);
         EXPECT_EQ(bladeColor("random"), bladeColor("blue"));
         EXPECT_EQ(bladeColor(""), bladeColor("blue"));
+        // The Prismsaber's colours: six hex digits, any case.
+        EXPECT_EQ(bladeColor("ff8000"), osg::Vec4f(1.f, 128 / 255.f, 0.f, 1.f));
+        EXPECT_EQ(bladeColor("00FF00"), osg::Vec4f(0.f, 1.f, 0.f, 1.f));
+        EXPECT_EQ(bladeColor("12345g"), bladeColor("blue"));
+        EXPECT_EQ(bladeColor("fff"), bladeColor("blue"));
 
         const osg::Matrixf frame = bladeFrame({ osg::Vec3f(1, 2, 3), osg::Vec3f(0, 0, -1) });
         const osg::Vec3f tip = osg::Vec3f(0, 0, 10) * frame;

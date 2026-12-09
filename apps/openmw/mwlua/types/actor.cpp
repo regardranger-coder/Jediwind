@@ -436,6 +436,24 @@ namespace MWLua
                 },
                 "setJediwindForceAction");
         };
+        // An NPC's own alignment rating (road encounters: scripts/jediwind/encounteractor.lua):
+        // it shapes its Force like the player's, marks a dark one's body, and keeps
+        // the other side's powers from it.
+        actor["setJediwindAlignment"] = [context](const SelfObject& self, float rating) {
+            if (!std::isfinite(rating))
+                throw std::runtime_error("setJediwindAlignment: rating must be a finite number");
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), rating] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    if (ptr == MWBase::Environment::get().getWorld()->getPlayerPtr())
+                        return; // the player's comes from scripts/jediwind/alignment.lua
+                    MWMechanics::JediwindCombatState& combat = ptr.getClass().getCreatureStats(ptr).getJediwindCombat();
+                    combat.mAlignment = rating;
+                    combat.mAligned = true;
+                    combat.mSideOnly = true;
+                },
+                "setJediwindAlignmentAction");
+        };
         actor["useJediwindForcePower"] = [context](const SelfObject& self, std::string_view name) {
             const Jediwind::Combat::ForcePower power = Jediwind::Combat::forcePowerFromName(name);
             if (power == Jediwind::Combat::ForcePower::None)

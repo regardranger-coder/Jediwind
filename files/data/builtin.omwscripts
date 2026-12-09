@@ -46,3 +46,7 @@ PLAYER: scripts/jediwind/hotbar.lua
 PLAYER: scripts/jediwind/experience.lua
 PLAYER: scripts/jediwind/hud.lua
 PLAYER: scripts/jediwind/alignment.lua
+PLAYER: scripts/jediwind/encounters.lua
+PLAYER: scripts/jediwind/prism.lua
+GLOBAL: scripts/jediwind/encounterworld.lua
+CUSTOM: scripts/jediwind/encounteractor.lua

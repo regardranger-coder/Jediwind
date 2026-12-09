@@ -9,9 +9,15 @@
 -- From the Lua console (`luag`):
 --     I.Jediwind.giveSaber(world.players[1], 'single_1', 'green')
 --     I.Jediwind.giveSaber(world.players[1], 'dual_1', 'red')    -- double-bladed staff
+--     I.Jediwind.givePrism(world.players[1], 'ff8000')          -- a Prismsaber, any colour
+--
+-- A Prismsaber's colour is six hex digits (scripts/jediwind/prismrules.lua);
+-- scripts/jediwind/prism.lua (player) retunes it through the event
+-- JediwindRetunePrism, which swaps the item for one of the new colour.
 
 local types = require('openmw.types')
 local world = require('openmw.world')
+local prism = require('scripts.jediwind.prismrules')
 
 local Weapon = types.Weapon
 
@@ -41,21 +47,9 @@ local function kindOf(saber)
     return 'single'
 end
 
-local recordIds = {} -- "<saber>.<colour>" -> record id
+local recordIds = {} -- "<saber>.<colour>" (and "prism.<rrggbb>") -> record id
 
-local function saberRecord(saber, colour)
-    saber = string.lower(saber)
-    colour = colour and string.lower(colour) or ''
-    local key = saber .. '.' .. colour
-    if recordIds[key] then
-        return recordIds[key]
-    end
-    local kind = kinds[kindOf(saber)]
-    local model = 'meshes/jediwind/sabers/' .. saber .. (colour ~= '' and ('.' .. colour) or '') .. '.jwsaber'
-    local name = kind.name
-    if colour ~= '' then
-        name = name .. ' (' .. colour:sub(1, 1):upper() .. colour:sub(2) .. ')'
-    end
+local function makeRecord(kind, name, model)
     local record = world.createRecord(Weapon.createRecordDraft({
         template = Weapon.record(kind.template),
         name = name,
@@ -67,8 +61,60 @@ local function saberRecord(saber, colour)
         speed = kind.speed, reach = kind.reach, weight = kind.weight,
         health = kind.health, value = kind.value,
     }))
-    recordIds[key] = record.id
     return record.id
+end
+
+local function saberRecord(saber, colour)
+    saber = string.lower(saber)
+    colour = colour and string.lower(colour) or ''
+    local key = saber .. '.' .. colour
+    if recordIds[key] and Weapon.record(recordIds[key]) then
+        return recordIds[key]
+    end
+    local kind = kinds[kindOf(saber)]
+    local model = 'meshes/jediwind/sabers/' .. saber .. (colour ~= '' and ('.' .. colour) or '') .. '.jwsaber'
+    local name = kind.name
+    if colour ~= '' then
+        name = name .. ' (' .. colour:sub(1, 1):upper() .. colour:sub(2) .. ')'
+    end
+    recordIds[key] = makeRecord(kind, name, model)
+    return recordIds[key]
+end
+
+--- Record id of the Prismsaber of colour "rrggbb" (made visible: see prismrules).
+local function prismRecord(hex)
+    local r, g, b = prism.parse(hex)
+    if not r then
+        r, g, b = prism.parse(prism.defaultColour)
+    end
+    hex = prism.hex(r, g, b)
+    local key = 'prism.' .. hex
+    if recordIds[key] and Weapon.record(recordIds[key]) then
+        return recordIds[key]
+    end
+    recordIds[key] = makeRecord(kinds.single, prism.name, prism.model(hex))
+    return recordIds[key]
+end
+
+local function givePrism(actor, hex)
+    local item = world.createObject(prismRecord(hex), 1)
+    item:moveInto(types.Actor.inventory(actor))
+    return item
+end
+
+--- Swaps a Prismsaber in the actor's inventory for one of the new colour
+--- and tells the actor (the player's prism.lua equips it again).
+local function retunePrism(e)
+    local actor, item = e.actor, e.item
+    if not (actor and actor:isValid() and item and item:isValid() and item.count > 0) then
+        return
+    end
+    if not prism.colourOfModel(Weapon.record(item).model) then
+        return
+    end
+    local tuned = givePrism(actor, e.colour)
+    item:remove(1)
+    actor:sendEvent('JediwindPrismTuned', { item = tuned, equip = e.equip })
 end
 
 local function giveSaber(actor, saber, colour)
@@ -86,11 +132,16 @@ return {
         saberRecord = saberRecord,
         --- Creates that lightsaber in the actor's inventory.
         giveSaber = giveSaber,
+        --- Record id of the Prismsaber of a colour ("rrggbb").
+        prismRecord = prismRecord,
+        --- Creates a Prismsaber of that colour in the actor's inventory.
+        givePrism = givePrism,
     },
     eventHandlers = {
         JediwindGiveSaber = function(e)
             giveSaber(e.actor, e.saber, e.colour)
         end,
+        JediwindRetunePrism = retunePrism,
     },
     engineHandlers = {
         onSave = function()

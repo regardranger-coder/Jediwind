@@ -396,3 +396,89 @@ roll: updates that run before `updateJediwindForce` and skip it) now ends unrele
 gets there, logged as "gesture was cut off". Before, the gesture waited for an animation that was no
 longer playing, and the actor never swung again. `JEDIWIND_AI_DUEL_ROLL` and `JEDIWIND_AI_DUEL_ROLL2` (0..1) replace the
 rolls for testing; each move is logged at verbose level ("Jediwind: <id> circles for ...").
+
+## Road encounters
+
+Travellers in the wilderness meet two orders of Jediwind's own: the dark side's Ash (Ash Acolyte, Ash
+Reaver, Ash Lord; red sabers) and the light side's Wind (Wind Initiate, Wind Warden, Wind Master; blue,
+green, yellow or purple sabers). All of it is Lua; the rules are a pure module that components-tests runs
+(`JediwindEncounters.*`).
+
+| Script | Kind | Does |
+|---|---|---|
+| `scripts/jediwind/encounterrules.lua` | module | when, which kind, who, their numbers and sabers, hostility |
+| `scripts/jediwind/encounters.lua` | PLAYER | checks every 30 s, finds the place, the setting, light side points for slaying the Ash, `I.JediwindEncounters.start(kind)` |
+| `scripts/jediwind/encounterworld.lua` | GLOBAL | makes the records and the people, gives sabers and robes, removes people left 9000 units behind |
+| `scripts/jediwind/encounteractor.lua` | CUSTOM, on each person | numbers, equipment, side, picking whom to fight once a second |
+
+- **When.** Every 30 s of play, if the player is in an exterior cell without a name (no settlement), has
+  travelled at least 400 units since the last check (a jump of over 6000 is a teleport and does not count)
+  and no encounter began in the last 90 s, a roll against the frequency setting (Jediwind page, Road
+  encounters: off 0, rare 8%, normal 15%, dangerous 25%, the default) starts one.
+- **Which.** Ambush 45 (the Ash, who charge the player), patrol 25 (the Wind), battle 20 (both, already
+  fighting each other), lone Ash duellist 10 (from level 6). A group has 1-2 people below level 5, 2-3 below
+  12, 2-4 from 12, led by rank 1, 2 or 3 at those levels; from level 12 half the others are rank 2. A battle
+  has one fewer a side. A duellist is rank 2, or 3 from level 12.
+- **Numbers.** By rank: weapon skills 35/55/75, Acrobatics 30/55/75 (the duel AI's dodge), Mysticism
+  20/45/80 (the Force powers' levels), Willpower 40/55/70 (the Force pool); half a point per player level
+  on each, up to 30 levels, never past 100. Level is the player's -2/0/+3, health 40 + 10 a level + 15 a
+  rank. Records are autocalculated from a class of the side (Nightblade, Battlemage, Spellsword; Knight,
+  Crusader, Monk), then the script sets the numbers and removes the class's spells: they fight with the
+  saber and the Force.
+- **Sides.** Each person's alignment rating is set (`types.Actor.setJediwindAlignment`, local scripts,
+  not the player's): +/-80, 115 and 150 by rank. It shapes their Force as it does the player's, marks the
+  Ash's bodies (the dark side's corruption from -50, full at -150), and `mSideOnly` keeps the other side's
+  powers from them (`Jediwind::Combat::sideOnlyForcePowerLevel`): the Wind never grip or throw lightning,
+  the Ash never heal or protect.
+- **Where.** 2200 units along the player's way (the travel since the last check, or the facing), then 30°
+  and 50° to either side, a random navigation mesh point within 600 that the player has a path to; one the
+  player cannot see (a ray from the eyes is blocked) is taken first. Each person stands within 180 of the
+  centre; in a battle the Wind stand 350 off to the side.
+- **Fighting.** Once a second each person not already fighting a live target takes the nearest live foe
+  of the other side within 3000; else the player, if their side fights the player and the encounter is an
+  ambush or a duel or the player is within 1500; else wanders. The Ash always fight the player; the Wind
+  only a player at -75 or below. Slaying one of the Ash gives 3 light side points; slaying a peaceful
+  Wind is murder (10 dark side points).
+- **Records and saves.** One record per side, rank, race and sex, made when first needed with the head
+  and hair of one of that race's own people (not vampires), kept in the save. People more than 9000 units
+  away, or in another world space, are removed with their gear (checked every 5 s).
+
+### Lairs
+
+26 of Morrowind's side dungeons are lairs: 18 of the Ash (ten ancestral tombs and eight bandit caves) and
+8 of the Wind (Aleft, Bthanchend, Massama Cave and five quiet ancestral tombs). The list is
+`encounterrules.lairs`, hand-picked from the dungeons of Morrowind.esm that no dialogue, script or book
+names and whose objects carry only common scripts (sounds, beds, lava, shrines); Tribunal and Bloodmoon
+dungeons are left alone. A dungeon's parts ("Name, Part") count as the dungeon.
+
+- **When.** The first time the player is in one, 2 s after going in (the navigation mesh is built in the
+  background), `encounters.lua` fills it; it tries five times, 2 s apart, else leaves it for the next
+  visit. A filled lair is kept in the player's save and never filled again. The frequency setting does
+  not apply: lairs are always filled.
+- **Who.** 5 to 8 people below level 10, 6 to 9 below 20, 7 to 10 from 20. The leader is rank 2 below
+  level 8, else rank 3, and carries a Prismsaber of a random full colour one time in four; the others are
+  rank 2 at a chance of level/30 (at most half), else rank 1. Numbers, sabers and sides as on the roads.
+- **Where.** Up to three places: the people and containers of the cell furthest from the player (at least
+  800 units away) that the player has a path to, else random navigation mesh points within 4000. The
+  leader stands at the furthest; the others are dealt round the places, each within 250 of one.
+- **Behaviour.** The Ash fight the player, the Wind only a player at -75 or below, as on the roads; they
+  wander within 250 of where they stand. Lair people are never removed when the player leaves.
+
+## Prismsaber
+
+A saber whose blade can be any colour. The engine reads a saber model's colour either as a Jedi Academy
+colour name or as six hex digits, `jediwind/sabers/<saber>.<rrggbb>.jwsaber`
+(`Jediwind::Saber::bladeColor`); the trail and glow take the blade's colour as before. A Prismsaber is a
+one-handed saber record named Prismsaber with the `single_4` hilt and such a model, one record per colour
+(`I.Jediwind.prismRecord(hex)`, `givePrism(actor, hex)`, kept in the save).
+
+- **Colours** (`scripts/jediwind/prismrules.lua`, unit-tested as `JediwindPrism.*`): HSV to RGB, hex both
+  ways, the model path and back. A blade adds light, so a colour whose brightest channel is under 0.25 is
+  brightened to it (black becomes a dim grey).
+- **Tuning** (`scripts/jediwind/prism.lua`, player): the trigger JediwindPrism (K by default; bound once
+  for existing profiles too) opens a window for the Prismsaber in hand, or else the first one carried: a
+  36 by 7 spectrum (hues across; pale, full, deep down), red, green and blue bars to click or drag, a swatch
+  and the hex value. Tune sends JediwindRetunePrism to `sabers.lua`, which swaps the item for one of the
+  new colour and answers JediwindPrismTuned; the script puts it back in hand if it was.
+- **Getting one.** The starter kit gives one (colour 40e0d0), and a lair's leader carries one one time in
+  four.

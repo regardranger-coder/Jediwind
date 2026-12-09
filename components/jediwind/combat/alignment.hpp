@@ -37,6 +37,11 @@ namespace Jediwind::Combat
     /// mastered (level 3) only by those of that side; others stop at 2.
     int alignedForcePowerLevel(int level, ForcePower power, float rating);
 
+    /// A power's level for one of a side's own people (the road encounters'
+    /// orders): they never learned the other side's powers (level 0); a
+    /// neutral rating leaves every power as it is.
+    int sideOnlyForcePowerLevel(int level, ForcePower power, float rating);
+
     /// How far the dark side has marked the body, 0 to 1: nothing above a
     /// rating of -50, full at -150.
     float darkSideCorruption(float rating);
