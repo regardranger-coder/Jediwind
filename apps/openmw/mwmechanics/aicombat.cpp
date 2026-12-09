@@ -1,5 +1,7 @@
 #include "aicombat.hpp"
 
+#include <utility>
+
 #include <components/detournavigator/navigatorutils.hpp>
 #include <components/debug/debuglog.hpp>
 #include <components/esm3/aisequence.hpp>
@@ -236,6 +238,14 @@ namespace MWMechanics
             };
             DuelMove hold;
             hold.mDuration = sHoldTime;
+            if (move.mStep == DuelStep::Dodge
+                && (storage.mAttack || controller.isJediwindSwinging() || !controller.readyToStartAttack()))
+            {
+                // Mid-swing (or still bringing the saber back) it cannot roll: it steps back instead.
+                move.mStep = DuelStep::StepBack;
+                move.mForward = -sStepSpeed;
+                move.mDuration = sStepBackTime;
+            }
             if (move.mStep == DuelStep::Dodge)
             {
                 const float right = move.mRoll == Direction::Left ? -1.f : move.mRoll == Direction::Right ? 1.f : 0.f;
@@ -244,12 +254,13 @@ namespace MWMechanics
                     && jediwindWayClear(actor, right, forward, sRollSpeed * sRollMoveTime + 20.f))
                 {
                     controller.requestJediwindRoll(move.mRoll);
+                    storage.mJediwindRollAsked = true;
                     storage.mMovement.mPosition[0] = 0.f;
                     storage.mMovement.mPosition[1] = 0.f;
                     storage.mJediwindDuelTime = 0.f;
                     storage.mJediwindDuelStep = DuelStep::Hold;
                     Log(Debug::Verbose) << "Jediwind: " << actor.getCellRef().getRefId().toDebugString()
-                                        << " rolls " << (forward < 0.f ? "back" : right < 0.f ? "left" : "right")
+                                        << " tries to roll " << (forward < 0.f ? "back" : right < 0.f ? "left" : "right")
                                         << (input.mSaberIncoming ? " from a thrown saber" : " from a swing");
                     return true;
                 }
@@ -492,7 +503,9 @@ namespace MWMechanics
                 if (spell->mEffects.mList.empty() || spell->mEffects.mList[0].mData.mRange != ESM::RT_Target)
                     canShout = false;
             }
-            storage.startAttackIfReady(actor, characterController, weapon, isRangedCombat, canShout);
+            // Jediwind: a roll asked for just now goes first; the attack can wait for the next decision.
+            if (!std::exchange(storage.mJediwindRollAsked, false))
+                storage.startAttackIfReady(actor, characterController, weapon, isRangedCombat, canShout);
         }
 
         // If actor uses custom destination it has to try to rebuild path because environment can change

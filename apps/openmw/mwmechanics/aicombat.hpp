@@ -66,6 +66,7 @@ namespace MWMechanics
         bool mJediwindThreatSeen = false; ///< the swing or throw under way has had its answer
         bool mJediwindWasSwinging = false;
         float mJediwindSinceSwing = 1000.f; ///< seconds since this actor's own swing ended
+        bool mJediwindRollAsked = false; ///< a roll was asked for this decision: no attack starts with it
 
         AiCombatStorage();
 

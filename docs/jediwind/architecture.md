@@ -387,5 +387,12 @@ choice. Stepping and backing away hold off the pursuit until they end. Before a 
 that its way (at an assumed 300 units/s run) is free of walls at knee and chest height, and has ground
 under it half way and at the end, not water; a blocked circle tries the other side, anything else blocked
 holds. Rolls go through `CharacterController::requestJediwindRoll`, with the same checks and fatigue cost
-as the player's crouch roll. `JEDIWIND_AI_DUEL_ROLL` and `JEDIWIND_AI_DUEL_ROLL2` (0..1) replace the
+as the player's crouch roll; a request that cannot start within 0.25 s lapses. An NPC that is mid-swing
+or still bringing its saber back steps back instead of rolling, and no attack starts in the decision
+that asked for a roll.
+
+A Force gesture that something else cuts short before it takes effect (a flinch, a knockdown, a grip, a
+roll: updates that run before `updateJediwindForce` and skip it) now ends unreleased when the actor next
+gets there, logged as "gesture was cut off". Before, the gesture waited for an animation that was no
+longer playing, and the actor never swung again. `JEDIWIND_AI_DUEL_ROLL` and `JEDIWIND_AI_DUEL_ROLL2` (0..1) replace the
 rolls for testing; each move is logged at verbose level ("Jediwind: <id> circles for ...").

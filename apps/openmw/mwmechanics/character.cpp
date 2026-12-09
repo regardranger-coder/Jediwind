@@ -4560,18 +4560,27 @@ namespace MWMechanics
         }
         if (mJediwindForcePower != ForcePower::None)
         {
-            // A gesture plays to its end unless the actor is hit, knocked down or killed.
+            // A gesture plays to its end unless the actor is hit, knocked down or killed,
+            // or something else (a flinch, a knockdown, a grip, a roll) took over the
+            // animation while this update was skipped: then it is cut short, unreleased.
             mJediwindForceTime += duration;
-            if (!interrupted && !mJediwindForceReleased && mJediwindForceTime >= forcePowerReleaseTime(mJediwindForcePower))
+            // (Once released, a gesture that gave way to something else, such as a
+            // saber throw's catch, simply ends.)
+            const bool ownGesture = mAnimation->getJediAcademySequence() == mJediwindForceSequence;
+            const bool cutOff = interrupted || (!ownGesture && !mJediwindForceReleased);
+            if (!cutOff && !mJediwindForceReleased && mJediwindForceTime >= forcePowerReleaseTime(mJediwindForcePower))
             {
                 mJediwindForceReleased = true;
                 releaseJediwindForcePower(mJediwindForcePower);
                 if (mJediwindThrow.mActive)
                     return true;
             }
-            if (!interrupted && !mAnimation->getJediAcademySequence().empty() && !mAnimation->isJediAcademyFinished())
+            if (!cutOff && ownGesture && !mAnimation->isJediAcademyFinished())
                 return true;
-            finishJediwindForceGesture(interrupted);
+            if (cutOff && !interrupted)
+                Log(Debug::Verbose) << "Jediwind: " << jediwindName(mPtr) << "'s Force "
+                                    << forcePowerName(mJediwindForcePower) << " gesture was cut off";
+            finishJediwindForceGesture(cutOff);
             return false;
         }
 
@@ -4701,6 +4710,7 @@ namespace MWMechanics
                 mJediwindSwingStarted = false;
             }
             mJediwindForcePower = power;
+            mJediwindForceSequence = played;
             mJediwindForceLevel = level;
             mJediwindForceNoSaber = !saber;
             mJediwindForceTime = 0.f;
@@ -5308,6 +5318,10 @@ namespace MWMechanics
         if (attackHeld && !mJediwindAttackHeld)
             ++mJediwindAttackPresses;
         mJediwindAttackHeld = attackHeld;
+        // A roll the duel AI asked for that could not start soon after lapses.
+        constexpr float sAiRollLapse = 0.25f;
+        if (mJediwindAiRoll != Direction::Up && (mJediwindAiRollWait += duration) > sAiRollLapse)
+            mJediwindAiRoll = Direction::Up;
         // A thrown saber keeps flying back while its thrower is down.
         if (mJediwindThrow.mActive && (isDead() || isKnockedDown() || isKnockedOut()))
             updateJediwindSaberThrow(duration, true);

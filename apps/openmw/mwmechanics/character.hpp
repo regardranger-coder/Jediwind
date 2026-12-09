@@ -277,6 +277,7 @@ namespace MWMechanics
         int mJediwindPrevDirection{ 4 }; ///< last frame's movement direction code (4 = none)
         bool mJediwindSneakBefore{ false }; ///< last frame's sneak stance (a crouch press while moving rolls)
         Jediwind::Combat::Direction mJediwindAiRoll{ Jediwind::Combat::Direction::Up }; ///< a roll the AI asked for
+        float mJediwindAiRollWait{ 0.f }; ///< how long that request has waited (it lapses: the moment has passed)
         bool mJediwindAltAttack{ false }; ///< the special move being chosen was asked for by the alternate attack
 
         /// The saber style the actor fights in: the weapon's, or the one chosen
@@ -344,6 +345,7 @@ namespace MWMechanics
         Jediwind::Combat::ForcePower mJediwindForcePower{ Jediwind::Combat::ForcePower::None }; ///< power in progress
         float mJediwindForceTime{ 0.f };
         bool mJediwindForceReleased{ false }; ///< the power has taken effect
+        std::string mJediwindForceSequence; ///< the gesture being made, to see when something else cuts it off
         Jediwind::Combat::WallVelocity mJediwindForceJumpVelocity; ///< a Force jump's flight
         float mJediwindAiForceTime{ 0.f }; ///< since an NPC last considered a power
         int mJediwindForceLevel{ 0 }; ///< level of the power in progress
@@ -547,7 +549,11 @@ namespace MWMechanics
         Jediwind::Combat::SaberStyle getJediwindDuelStyle() const;
         /// Jediwind duel AI: roll this way (relative to the actor's facing) on the next
         /// update, if a roll could start then; the same checks as the player's crouch roll.
-        void requestJediwindRoll(Jediwind::Combat::Direction direction) { mJediwindAiRoll = direction; }
+        void requestJediwindRoll(Jediwind::Combat::Direction direction)
+        {
+            mJediwindAiRoll = direction;
+            mJediwindAiRollWait = 0.f;
+        }
         /// Jediwind duel AI: the saber this actor threw, while it flies out (not back).
         bool getJediwindThrownSaber(osg::Vec3f& position, osg::Vec3f& direction) const;
         /// The special move's blade entered `victim` at `contact`: a hit unless that actor was hit too recently.
