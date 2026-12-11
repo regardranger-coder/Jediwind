@@ -89,6 +89,9 @@ What Jediwind changes:
   you, and the dark side changes how you look and how the windows look.
 - Movement, flinches, knockdowns and deaths use Jedi Academy's animation for
   you and the people of Morrowind. Bodies lie along slopes.
+- Sabers are drawn and put away with Jedi Academy's animation: the hilt comes
+  off the belt and the blade ignites on the way up, with a flare at the
+  emitter; putting it away, the blade snaps back into the hilt.
 - Saber trails, wall sparks and scorch marks, and Jedi Academy's sounds.
 - Easy acrobatics (on by default): jump sideways for a cartwheel or aerial,
   forwards or backwards for a flip, without waiting for the Acrobatics skill.

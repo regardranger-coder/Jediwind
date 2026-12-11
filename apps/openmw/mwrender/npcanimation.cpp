@@ -756,7 +756,10 @@ namespace MWRender
         };
         // A staff is held at its centre; a blaster is turned to point its barrel
         // where the Jedi Academy pose aims (Jediwind::Combat::blasterGripPitch).
-        const bool centre = approach(mJediwindGripBlend, Jediwind::Combat::usesCenterGrip(sequence) ? 1.f : 0.f);
+        const bool staffPose
+            = mJediwindStaffGrip && (!sequence.empty() || !getJediAcademyMovement().empty());
+        const bool centre = approach(
+            mJediwindGripBlend, Jediwind::Combat::usesCenterGrip(sequence) || staffPose ? 1.f : 0.f);
         const bool blaster
             = approach(mJediwindBlasterGripBlend, Jediwind::Combat::isBlasterSequence(sequence) ? 1.f : 0.f);
         if (centre || blaster)

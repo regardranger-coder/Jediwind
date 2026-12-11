@@ -346,6 +346,22 @@ namespace MWMechanics
         float mJediwindWallTime{ 0.f };
         /// Starts or plays rolls; true while a roll owns the animation.
         bool updateJediwindRoll(float duration, Jediwind::Combat::SaberStyle style);
+        /// Jedi Academy's saber draw (BOTH_STAND1TO2) and put-away (BOTH_STAND2TO1) over
+        /// Morrowind's equip and unequip: the hilt shows and the blade ignites, or the
+        /// blade retracts and the hilt goes, at their own times. True while one plays.
+        bool updateJediwindDraw(float duration, bool standing);
+        /// Whether a saber draw (`drawing`) or put-away can play now.
+        bool jediwindDrawPlays(bool drawing) const;
+        enum class JediwindDraw
+        {
+            None,
+            Drawing,
+            Sheathing,
+        };
+        JediwindDraw mJediwindDraw{ JediwindDraw::None };
+        float mJediwindDrawTime{ 0.f };
+        bool mJediwindDrawShown{ false }; ///< the hilt is shown (drawing) or still shown (sheathing)
+        bool mJediwindDrawLit{ false }; ///< the blade is lit (drawing) or still lit (sheathing)
         /// Plays a wall move; true while one owns the animation.
         bool updateJediwindWallMove(float duration);
         /// Starts a wall move if the actor, in the air, presses jump next to a wall.

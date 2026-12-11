@@ -165,6 +165,8 @@ namespace MWRender
         bool getWeaponsShown() const override { return mShowWeapons; }
         std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const override;
         std::vector<Jediwind::Saber::LitBlade> getJediwindLitBlades() const override;
+        void setJediwindSaberLit(bool lit) override { mJediwindSaber.setLit(lit); }
+        bool hasJediwindSaber() const override { return mShowWeapons && mJediwindSaber.isActive(); }
         bool isJediwindFirstPerson() const override { return mViewMode == VM_FirstPerson; }
         void setJediwindThrownSaber(const osg::Vec3f* position, float spin) override;
         void showWeapons(bool showWeapon) override;

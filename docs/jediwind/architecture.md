@@ -109,7 +109,11 @@ The retargeter runs **after** Morrowind's own keyframe controllers. That way unm
 
 A lightsaber is an ordinary Morrowind weapon record whose model is a saber model path, `jediwind/sabers/<definition>[.<colour>].jwsaber`; the built-in script `scripts/jediwind/sabers.lua` creates such records (`I.Jediwind.saberRecord(definition, colour)`, `I.Jediwind.giveSaber(actor, definition, colour)`), a single saber as a one-handed long blade (medium style) and a `dual_*` staff as a spear (staff style). When the scene manager meets the `.jwsaber` extension it reads the named definition from the user's `ext_data/sabers/*.sab`, builds its hilt GLM with textures from the install, turns the hilt's blade axis (+Z) onto the Morrowind weapon axis (+Y), scales Jedi Academy units by 2.15, and adds one hidden blade per `*blade<n>` tag. Hidden blades take no part in bounds or collision shapes, so a dropped saber is just its hilt.
 
-`MWRender::JediwindSaber` shows the blades when the saber goes into the hand: they extend over 0.15 s with the definition's on-sound, the hum loops on the actor, and sheathing plays the off-sound. A part rebuild or camera switch while the hum is playing re-attaches without a second ignition; a saber removed and not re-attached by the next frame (unequipped) goes out.
+`MWRender::JediwindSaber` shows the blades when the saber goes into the hand: they extend over 0.18 s with the definition's on-sound, the hum loops on the actor, and sheathing plays the off-sound. A part rebuild or camera switch while the hum is playing re-attaches without a second ignition; a saber removed and not re-attached by the next frame (unequipped) goes out.
+
+**Ignition and retraction** (Jediwind's own effect, drawn in code). Igniting, the blade shoots out with a slight overshoot past full length that settles by 0.18 s, a white-hot spark riding its tip; a flare (a soft round glow in the blade colour with a white middle, three crossed quads) bursts at the emitter and fades over 0.3 s. Retracting (`JediwindSaber::setLit(false)`), the blade draws in slowly and then snaps into the hilt over 0.22 s with the off-sound, the spark at the tip, and the emitter flashes as it goes. The flare and spark are nodes under each blade beside its extent node (`sBladeFlareNodeName`, `sBladeSparkNodeName`), so they are not stretched with it; the blade node now stays shown and the extent node hides. A saber attached while unlit shows only its hilt.
+
+**Drawing and putting away.** A saber is drawn with Jedi Academy's `BOTH_STAND1TO2` and put away with `BOTH_STAND2TO1` (the same frames backwards), over Morrowind's own equip and unequip, which still time the weapon state (`CharacterController::updateJediwindDraw`). Morrowind's `equip attach` / `unequip detach` keys are skipped for it: the hilt appears in the hand at 0.25 s, when the hand reaches the belt, and the blade ignites at 0.55 s as the hilt swings up; putting away, the blade retracts at 0.05 s (before it sweeps down past the floor) and the hilt goes at 0.75 s. Times are Jediwind's, read off the blade's path in the log (`JEDIWIND_DEBUG_BLADE`). Moving, only the upper body plays it. Being hit, knocked down or killed ends it with the saber as Morrowind leaves it; a creature Jedi Academy cannot animate, or a weapon that is not a saber, keeps Morrowind's draw. A staff is gripped at its middle throughout.
 
 Rendering notes: blades are hidden while the scene manager runs its shader pass on a new model, so `JediwindSaber` runs `SceneManager::recreateShaders` on each blade when it attaches the saber (without it the blades render black). The glow uses `SceneUtil::AutoDepth` so that its depth test follows the renderer's reversed-Z setting.
 
@@ -255,6 +259,8 @@ A dodge rolls with a saber ready: the dodge key (mouse button 4 or H, "Jediwind:
 Easy acrobatics (`setJediwindEasyAcrobatics` → `mEasyAcrobatics`) makes flips, aerials and cartwheels count the Acrobatics skill as 100 (`CharacterController::jediwindAcrobatics`), so any jump with a direction flips and a sideways one is an aerial.
 
 Options, Scripts, Jediwind, Combat (`SettingsJediwindCombat`): direction combos on or off, combo time (0.9 s), naming the move started, double-tap dodge on or off and its time (0.3 s), easy acrobatics (on), and how long jump is held before it becomes a Force jump (0.2 s).
+
+Staff stance. A staff idles in the medium stance (`BOTH_STAND2`): held two-handed at the side, one end up and forward, the other near the ground, in place of Jedi Academy's `BOTH_SABERSTAFF_STANCE`, which holds it out on one arm. With a staff in hand (`Animation::setJediwindStaffGrip`, set with each step the character controller plays) the staff is gripped at its middle in every Jedi Academy pose, the gaits, rolls and kicks included; before, only the staff's own `*7_` sequences did, so walking held it by one end.
 
 Smoothness. The saber's aim (the blade's turn under the hand, `SceneDriver::aimWeapon`) now cross-fades with the body when one sequence follows another; before, the body blended but the blade snapped, up to 54 units at the tip in one frame when a special move or roll started (measured with `JEDIWIND_DEBUG_BLADE`, which logs the player's blade tip each frame; now at most 18, inside a fast swing). Turning on the spot with JA movement keeps the saber stance (turning counts as standing), where the stance used to drop out and back while turning.
 
@@ -561,6 +567,7 @@ under the blade's extent node, so they ignite and retract with the blade.
 The item (`scripts/jediwind/sabers.lua`, `I.Jediwind.giveUnstableSaber(actor)`) is a one-handed long blade
 named Unstable Lightsaber, harder hitting than a plain saber (chop and slash 18-46, thrust 14-38), with a
 constant Fortify Long Blade 20 enchantment; one record, kept in the save. A dark lair's leader without a
+
 Prismsaber may carry it: the Prismsaber roll, from 0.25 to 0.40 (`encounterrules.lua`, `unstableChance`).
 ## Blasters
 
@@ -574,7 +581,6 @@ With `[Jediwind] ranged weapons as blasters = true` (off by default: Morrowind's
 - **Not in first person.** The player in first person keeps Morrowind's (or a mod's) first-person animation, so sights and first-person mods are left alone.
 
 **Starwind - FPS Overhaul** fires and reloads by itself for the player and for NPCs. In the local Starwind profile (not part of Jediwind) a small player script calls the two functions when that mod's fire and reload animations start and stop, and moves its ammo bar above Jediwind's status panel.
-
 
 ## Kill cams
 

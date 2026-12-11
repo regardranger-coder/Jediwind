@@ -1114,14 +1114,14 @@ namespace MWMechanics
         {
             if (groupname == "shield")
                 mAnimation->showCarriedLeft(true);
-            else if (mUpperBodyState == UpperBodyState::Equipping)
+            else if (mUpperBodyState == UpperBodyState::Equipping && mJediwindDraw != JediwindDraw::Drawing)
                 mAnimation->showWeapons(true);
         }
         else if (action == "unequip detach")
         {
             if (groupname == "shield")
                 mAnimation->showCarriedLeft(false);
-            else if (mUpperBodyState == UpperBodyState::Unequipping)
+            else if (mUpperBodyState == UpperBodyState::Unequipping && mJediwindDraw != JediwindDraw::Sheathing)
                 mAnimation->showWeapons(false);
         }
         else if (action == "chop hit" || action == "slash hit" || action == "thrust hit" || action == "hit")
@@ -1442,6 +1442,15 @@ namespace MWMechanics
                     // Note: we do not disable the weapon unequipping animation automatically to avoid body desync
                     weapgroup = getWeaponAnimation(mWeaponType);
                     int unequipMask = MWRender::BlendMask_All;
+                    // Jediwind: a lit saber is put away with Jedi Academy's animation.
+                    const bool jediwindSheath = jediwindDrawPlays(false) && mAnimation->hasJediwindSaber();
+                    if (jediwindSheath)
+                    {
+                        mJediwindDraw = JediwindDraw::Sheathing;
+                        mJediwindDrawTime = 0.f;
+                        mJediwindDrawShown = true;
+                        mJediwindDrawLit = true;
+                    }
                     mUpperBodyState = UpperBodyState::Unequipping;
                     bool useShieldAnims = mAnimation->useShieldAnimations();
                     if (useShieldAnims && mWeaponType != ESM::Weapon::HandToHand && mWeaponType != ESM::Weapon::Spell
@@ -1462,7 +1471,7 @@ namespace MWMechanics
                     mAnimation->detachArrow();
 
                     // If we do not have the "unequip detach" key, hide weapon manually.
-                    if (mAnimation->getTextKeyTime(weapgroup + ": unequip detach") < 0)
+                    if (mAnimation->getTextKeyTime(weapgroup + ": unequip detach") < 0 && !jediwindSheath)
                         mAnimation->showWeapons(false);
                 }
 
@@ -1501,6 +1510,14 @@ namespace MWMechanics
                         if (weaptype != ESM::Weapon::None)
                         {
                             mAnimation->showWeapons(false);
+                            // Jediwind: a saber is drawn with Jedi Academy's animation, its hilt
+                            // shown and its blade lit at that animation's times (updateJediwindDraw).
+                            const bool jediwindDraw = weaptype != ESM::Weapon::Spell && jediwindDrawPlays(true);
+                            mJediwindDraw = jediwindDraw ? JediwindDraw::Drawing : JediwindDraw::None;
+                            mJediwindDrawTime = 0.f;
+                            mJediwindDrawShown = false;
+                            mJediwindDrawLit = false;
+                            mAnimation->setJediwindSaberLit(!jediwindDraw);
                             int equipMask = MWRender::BlendMask_All;
                             mUpperBodyState = UpperBodyState::Equipping;
                             mResetIdleOnAttackEnd = true;
@@ -1519,7 +1536,7 @@ namespace MWMechanics
                             }
 
                             // If we do not have the "equip attach" key, show weapon manually.
-                            if (weaptype != ESM::Weapon::Spell
+                            if (weaptype != ESM::Weapon::Spell && !jediwindDraw
                                 && mAnimation->getTextKeyTime(weapgroup + ": equip attach") < 0)
                             {
                                 mAnimation->showWeapons(true);
@@ -3351,6 +3368,8 @@ namespace MWMechanics
         const float speed = step.mLoop ? 1.f : getJediwindSwingSpeed();
         if (mJediwindChain && mJediwindChain->getStyle() != Jediwind::Combat::SaberStyle::None)
             mAnimation->setJediwindStance(Jediwind::Combat::stanceSequence(mJediwindChain->getStyle()));
+        mAnimation->setJediwindStaffGrip(
+            mJediwindChain && mJediwindChain->getStyle() == Jediwind::Combat::SaberStyle::Staff);
         if (speed != 1.f)
             Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " plays "
                                 << step.mSequence << " at speed " << speed;
@@ -5425,6 +5444,101 @@ namespace MWMechanics
             mAnimation->setJediwindThrownSaber(nullptr, 0.f);
     }
 
+    namespace
+    {
+        // Jedi Academy's saber draw and its reverse; times into each (Jediwind's, by eye).
+        constexpr std::string_view sJediwindDrawSequence = "BOTH_STAND1TO2";
+        constexpr std::string_view sJediwindSheathSequence = "BOTH_STAND2TO1";
+        constexpr float sJediwindDrawShowAt = 0.25f;
+        constexpr float sJediwindDrawIgniteAt = 0.55f; // as the hilt swings up from the hip
+        constexpr float sJediwindSheathRetractAt = 0.05f; // gone before the blade sweeps down past the floor
+        constexpr float sJediwindSheathHideAt = 0.75f;
+    }
+
+    bool CharacterController::jediwindDrawPlays(bool drawing) const
+    {
+        if (!Settings::jediwind().mMeleeAsSabers || mJediwindUnsupported || !mPtr.getClass().isNpc())
+            return false;
+        if (mWeapon.isEmpty() || mWeapon.getType() != ESM::Weapon::sRecordId
+            || !Jediwind::Saber::isSaberModel(mWeapon.get<ESM::Weapon>()->mBase->mModel))
+            return false;
+        if (isDead() || isKnockedDown() || isKnockedOut() || mHitState != CharState_None
+            || mJumpState != JumpState_None)
+            return false;
+        return mAnimation->hasJediAcademySequence(drawing ? sJediwindDrawSequence : sJediwindSheathSequence);
+    }
+
+    bool CharacterController::updateJediwindDraw(float duration, bool standing)
+    {
+        if (mJediwindDraw == JediwindDraw::None)
+            return false;
+        const bool drawing = mJediwindDraw == JediwindDraw::Drawing;
+        const std::string_view sequence = drawing ? sJediwindDrawSequence : sJediwindSheathSequence;
+        if (mJediwindDrawTime == 0.f)
+        {
+            mAnimation->setJediwindStaffGrip(
+                mJediwindChain && mJediwindChain->getStyle() == Jediwind::Combat::SaberStyle::Staff);
+            mAnimation->setJediAcademyUpperBodyOnly(!standing);
+            if (!mAnimation->playJediAcademy(sequence, 1.f, false, true))
+            {
+                // Cannot play after all: Morrowind's way.
+                mJediwindDraw = JediwindDraw::None;
+                mAnimation->setJediwindSaberLit(true);
+                mAnimation->showWeapons(drawing || mUpperBodyState != UpperBodyState::Unequipping);
+                return false;
+            }
+            mJediwindSequence = sequence;
+            Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
+                                << (drawing ? " draws its saber" : " puts its saber away");
+        }
+        mJediwindDrawTime += duration;
+        mAnimation->setJediAcademyUpperBodyOnly(!standing);
+        const bool ours = mAnimation->getJediAcademySequence() == sequence;
+        const bool finished = !ours || mAnimation->isJediAcademyFinished();
+        if (drawing)
+        {
+            // The hand takes the hilt from the belt, then the blade ignites on the way up.
+            if (!mJediwindDrawShown && (mJediwindDrawTime >= sJediwindDrawShowAt || finished))
+            {
+                mJediwindDrawShown = true;
+                mAnimation->showWeapons(true);
+            }
+            if (!mJediwindDrawLit && (mJediwindDrawTime >= sJediwindDrawIgniteAt || finished))
+            {
+                mJediwindDrawLit = true;
+                mAnimation->setJediwindSaberLit(true);
+            }
+        }
+        else
+        {
+            // The blade goes out first, then the hilt goes back on the belt.
+            if (mJediwindDrawLit && (mJediwindDrawTime >= sJediwindSheathRetractAt || finished))
+            {
+                mJediwindDrawLit = false;
+                mAnimation->setJediwindSaberLit(false);
+            }
+            if (mJediwindDrawShown && (mJediwindDrawTime >= sJediwindSheathHideAt || finished))
+            {
+                mJediwindDrawShown = false;
+                mAnimation->showWeapons(false);
+                mAnimation->setJediwindSaberLit(true); // the next saber drawn some other way ignites as before
+            }
+        }
+        if (!finished)
+            return true;
+        mJediwindDraw = JediwindDraw::None;
+        if (!ours)
+            return false; // something else took over (a roll, a Force power): it carries on
+        if (drawing && mJediwindChain && mJediwindChain->getStyle() != Jediwind::Combat::SaberStyle::None)
+            playJediwindStep(mJediwindChain->ready());
+        else
+        {
+            mAnimation->stopJediAcademy();
+            mJediwindSequence.clear();
+        }
+        return true;
+    }
+
     void CharacterController::updateJediwindCombatSteps(float duration)
     {
         // Jediwind: melee weapons are animated as lightsabers. The weapon type picks a
@@ -5488,6 +5602,23 @@ namespace MWMechanics
             Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
                                 << " is stopped in Force " << forcePowerName(mJediwindForcePower);
             finishJediwindForceGesture(true);
+        }
+        if (mJediwindDraw != JediwindDraw::None
+            && (isDead() || isKnockedDown() || isKnockedOut() || mHitState != CharState_None || mJediwindUnsupported))
+        {
+            // Cut short: the saber ends up as Morrowind leaves it.
+            const bool drawing = mJediwindDraw == JediwindDraw::Drawing;
+            mJediwindDraw = JediwindDraw::None;
+            if (drawing)
+            {
+                mAnimation->setJediwindSaberLit(true);
+                mAnimation->showWeapons(true);
+            }
+            else
+            {
+                mAnimation->showWeapons(false);
+                mAnimation->setJediwindSaberLit(true);
+            }
         }
         if (updateJediwindKnockdown(duration))
             return;
@@ -5572,6 +5703,8 @@ namespace MWMechanics
         const bool attacking = mUpperBodyState == UpperBodyState::AttackWindUp
             || mUpperBodyState == UpperBodyState::AttackRelease || mUpperBodyState == UpperBodyState::AttackEnd;
         const bool inSwing = phase != SaberChain::Phase::Ready;
+        if (updateJediwindDraw(duration, standing))
+            return;
         if (updateJediwindJump(style, standing))
             return;
         const bool active = style != SaberStyle::None && !isDead() && !isKnockedDown() && !isKnockedOut()
