@@ -132,6 +132,22 @@ namespace Jediwind::Retarget
             mArms[b] = (leftClavicle && b == *leftClavicle) || (rightClavicle && b == *rightClavicle)
                 || (parent >= 0 && mArms[parent]);
         }
+        // The legs' turn (setBaseLegsYaw): the pelvis and the spine bone the thighs
+        // hang from turn fully, the next one half, the chest not at all.
+        {
+            const auto spine = target.find("Bip01 Spine");
+            const auto spine1 = target.find("Bip01 Spine1");
+            const auto spine2 = target.find("Bip01 Spine2");
+            if (spine && spine1 && spine2)
+            {
+                mLegsYawShare.assign(target.mNames.size(), -1.f);
+                if (const auto pelvis = target.find("Bip01 Pelvis"))
+                    mLegsYawShare[*pelvis] = 1.f;
+                mLegsYawShare[*spine] = 1.f;
+                mLegsYawShare[*spine1] = 0.5f;
+                mLegsYawShare[*spine2] = 0.f;
+            }
+        }
         if (const auto head = target.find("Bip01 Head"))
             mHeadBone = *head;
         else if (const auto neck = target.find("Bip01 Neck"))
@@ -251,7 +267,10 @@ namespace Jediwind::Retarget
             return false;
         // Blend in from the pose on screen, so a swing, a chain transition, a parry or the
         // return to the stance never snaps from one sequence to the next.
-        if (mSequence && mWeight > 0.f && mCrossFadeSeconds > 0.f)
+        const float rate = found->framesPerSecond() * std::abs(speed);
+        mCrossSeconds = crossFadeFor(mCrossFadeSeconds, rate > 0.f ? found->mFrameCount / rate : 0.f,
+            !loop && found->mLoopFrame < 0);
+        if (mSequence && mWeight > 0.f && mCrossSeconds > 0.f)
         {
             mCrossFrom = mLastWritten;
             mHasCrossFrom = mHasWritten;
@@ -265,6 +284,13 @@ namespace Jediwind::Retarget
         mPlayer = Ghoul2::SequencePlayer(*mSequence, speed);
         mTargetWeight = 1.f;
         return true;
+    }
+
+    float SceneDriver::crossFadeFor(float setting, float length, bool oneShot)
+    {
+        if (!oneShot || !(length > 0.f) || !(setting > 0.f))
+            return std::max(setting, 0.f);
+        return std::min(setting, std::max(0.4f * length, sMinCrossFadeSeconds));
     }
 
     void SceneDriver::stop()
@@ -292,7 +318,7 @@ namespace Jediwind::Retarget
             fraction = static_cast<float>(mBasePlayer.getPosition() / mBaseSequence->mFrameCount);
             fraction -= std::floor(fraction);
         }
-        if (mBaseSequence && mBaseWeight > 0.f && mFadeSeconds > 0.f)
+        if (mBaseSequence && mBaseWeight > 0.f && mLayerFadeSeconds > 0.f)
         {
             mBasePrevious = std::move(mBaseSequence);
             mBasePreviousPlayer = mBasePlayer;
@@ -389,10 +415,15 @@ namespace Jediwind::Retarget
             const float step = mFadeSeconds > 0.f ? seconds / mFadeSeconds : 1.f;
             if (mBaseSequence)
                 mBasePlayer.advance(seconds);
+            // The legs ease round to a new travel direction (about 0.15 s for most of it).
+            const float yawStep = mLegsYawTarget - mLegsYaw;
+            mLegsYaw = std::abs(yawStep) < 0.002f ? mLegsYawTarget
+                                                  : mLegsYaw + yawStep * (1.f - std::exp(-seconds * 14.f));
             if (mBasePrevious)
             {
                 mBasePreviousPlayer.advance(seconds);
-                mBaseCrossFade = std::min(1.f, mBaseCrossFade + step);
+                mBaseCrossFade
+                    = std::min(1.f, mBaseCrossFade + (mLayerFadeSeconds > 0.f ? seconds / mLayerFadeSeconds : 1.f));
                 if (mBaseCrossFade >= 1.f)
                 {
                     mBasePreviousPlayer = Ghoul2::SequencePlayer();
@@ -412,13 +443,16 @@ namespace Jediwind::Retarget
             return;
         mPlayer.advance(seconds);
         if (mCrossFade < 1.f)
-            mCrossFade = mCrossFadeSeconds > 0.f ? std::min(1.f, mCrossFade + seconds / mCrossFadeSeconds) : 1.f;
+            mCrossFade = mCrossSeconds > 0.f ? std::min(1.f, mCrossFade + seconds / mCrossSeconds) : 1.f;
         // A one-shot sequence that reached its end fades back to native,
         // unless it was asked to hold its last frame.
         if (mPlayer.isFinished() && !mHold)
             mTargetWeight = 0.f;
 
-        const float step = mFadeSeconds > 0.f ? seconds / mFadeSeconds : 1.f;
+        // Over a movement layer that is fully in, the sequence and its legs cross with
+        // Jedi Academy animation, not native: the shorter layer fade.
+        const float fade = !mFirstPerson && mBaseSequence && mBaseWeight >= 1.f ? mLayerFadeSeconds : mFadeSeconds;
+        const float step = fade > 0.f ? seconds / fade : 1.f;
         if (mLowerBodyWeight < mLowerBodyTarget)
             mLowerBodyWeight = std::min(mLowerBodyTarget, mLowerBodyWeight + step);
         else
@@ -508,6 +542,16 @@ namespace Jediwind::Retarget
         }
         const float cross = main && mCrossFade < 1.f ? easeFade(mCrossFade) : 1.f;
 
+        // The movement layer's legs turn toward where the actor travels, as far as
+        // that layer still shows in the legs.
+        if (base && mLegsYaw != 0.f && !mLegsYawShare.empty())
+        {
+            const float covered = main ? weight * (masked ? easeFade(mLowerBodyWeight) : 1.f) : 0.f;
+            const float yaw = mLegsYaw * easeFade(mBaseWeight) * (1.f - covered);
+            if (std::abs(yaw) > 1e-4f)
+                applyLegsYaw(yaw);
+        }
+
         for (int b : mDriven)
         {
             osg::MatrixTransform* node = mNodes[b];
@@ -536,6 +580,35 @@ namespace Jediwind::Retarget
             aimWeapon(source, weight, cross);
         else
             aimWeapon(baseSource, easeFade(mBaseWeight) * easeFade(mBaseUpper));
+    }
+
+    void SceneDriver::applyLegsYaw(float radians)
+    {
+        const Skeleton& target = mRetargeter->getTarget();
+        mYawModel.resize(mPose.mLocal.size());
+        mYawTurned.resize(mPose.mLocal.size());
+        for (int b : mOrder)
+        {
+            const int parent = target.mParents[b];
+            const Matrix3x4 local = mPose.mLocal[b];
+            mYawModel[b] = parent >= 0 ? mYawModel[parent] * local : local;
+            const float share = mLegsYawShare[b];
+            if (share < 0.f)
+            {
+                mYawTurned[b] = parent >= 0 ? mYawTurned[parent] * local : local;
+                continue;
+            }
+            // Model space is the actor's own frame: +Z is up.
+            const Matrix3x4 turn
+                = Matrix3x4::fromRotationTranslation(osg::Quat(radians * share, osg::Vec3f(0, 0, 1)), {});
+            Matrix3x4 turned = turn * rotationOnly(mYawModel[b]);
+            if (parent >= 0)
+                turned = rotationOnly(mYawTurned[parent]).inverse() * turned;
+            for (int axis = 0; axis < 3; ++axis)
+                turned.at(axis, 3) = local.at(axis, 3);
+            mPose.mLocal[b] = turned;
+            mYawTurned[b] = parent >= 0 ? mYawTurned[parent] * turned : turned;
+        }
     }
 
     void SceneDriver::operator()(osg::Node* node, osg::NodeVisitor* nv)

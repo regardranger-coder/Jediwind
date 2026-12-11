@@ -42,12 +42,17 @@ namespace MWMechanics
         int mSaberStyleChoice = 0;
         bool mKataRequest = false; ///< alternate attack with attack held (Lua): start the kata
         int mSpecialRequest = 0; ///< Jediwind::Combat::SpecialMove asked for by Lua (a direction combo), 0 none
-        int mDodgeRequest = -1; ///< Jediwind::Combat::Direction a Lua script asked to roll toward, -1 none
+        /// Jediwind::Combat::Direction a Lua script asked to dodge toward, -1 none;
+        /// plus sDodgeHop for a hop instead of a roll.
+        int mDodgeRequest = -1;
+        static constexpr int sDodgeHop = 8;
         bool mEasyAcrobatics = false; ///< acrobatic moves do not need the Acrobatics skill they otherwise do
         bool mBlasterShot = false; ///< a Lua script fired this actor's blaster: play the shot
         bool mBlasterPaused = false; ///< a Lua script animates this actor's blaster (a reload): stay native
         int mParriedFrom = -1; ///< this actor parried a swing from that quadrant (attacker's frame), -1 none
         bool mBounced = false; ///< this actor's swing was parried
+        bool mKnockAway = false; ///< with mParriedFrom: the parry is a knock-away (the attacker repeated its opening)
+        bool mKnockedAway = false; ///< with mBounced: the parry knocked the blade away: this actor staggers
         bool mBladeHit = false; ///< this actor's hit being applied came from blade contact (skips the reach check)
         bool mUnblockable = false; ///< this actor's hit being applied cannot be blocked or parried (lock break)
         bool mKnockedFromBehind = false; ///< the blow that is knocking this actor down came from behind

@@ -211,6 +211,36 @@ namespace Jediwind::Combat
         return name;
     }
 
+    std::string knockAwaySequence(SaberStyle style, Quadrant guard)
+    {
+        if (setNumber(style) == 0)
+            return {};
+        const int ready = readyNumber(style);
+        std::string name = prefix('K', ready);
+        name += 'S';
+        name += std::to_string(ready);
+        name += '_';
+        name += quadrantToken(guard);
+        return name;
+    }
+
+    std::string brokenParrySequence(SaberStyle style, Quadrant at)
+    {
+        if (setNumber(style) == 0)
+            return {};
+        if (at == Quadrant::Left)
+            at = Quadrant::TopLeft;
+        else if (at == Quadrant::Right)
+            at = Quadrant::TopRight;
+        const int ready = readyNumber(style);
+        std::string name = prefix('H', ready);
+        name += 'S';
+        name += std::to_string(ready);
+        name += '_';
+        name += quadrantToken(at);
+        return name;
+    }
+
     unsigned chainLimit(SaberStyle style)
     {
         switch (style)
@@ -313,11 +343,14 @@ namespace Jediwind::Combat
         return {};
     }
 
-    ChainStep SaberChain::parry(Quadrant attackFrom)
+    ChainStep SaberChain::parry(Quadrant attackFrom, bool knockAway)
     {
         if (mPhase == Phase::WindingUp || mPhase == Phase::Attacking)
             return {};
         std::string p = parrySequence(mStyle, parryQuadrant(attackFrom));
+        if (knockAway)
+            if (std::string k = knockAwaySequence(mStyle, parryQuadrant(attackFrom)); has(k))
+                p = std::move(k);
         if (!has(p))
             return {};
         mPhase = Phase::Parrying;

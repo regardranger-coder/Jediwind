@@ -67,6 +67,31 @@ namespace Jediwind::Combat
     inline constexpr float sKickStep = 70.f;
     float kickStepSpeed(float distanceToTarget);
 
+    /// Kicks beyond the four plain ones (Jediwind design, Jedi Academy's sequences).
+    enum class KickKind
+    {
+        Plain, ///< `BOTH_A7_KICK_F`, `_B`, `_L`, `_R` and their `_AIR` versions (kickSequence)
+        Spin, ///< `BOTH_A7_KICK_S`: a jumping spin, the foot sweeping a full circle: lands on everyone in reach
+        HiltBash, ///< `BOTH_A7_HILT`: the staff's hilt driven up and forward into the enemy in front
+    };
+    /// The player's kick kind when an attack begins on the ground: crouching
+    /// (sneak) without a direction spins; crouching forward with a staff bashes
+    /// with the hilt (the single blades lunge or attack there); anything else is
+    /// a plain kick or none (chooseKick).
+    KickKind chooseKickKind(SaberStyle style, bool sneaking, float right, float forward);
+    /// An AI kick's kind from the roll that chose the kick (under
+    /// `sAiKickChance`): its lowest third is the staff's hilt bash or, for a
+    /// single blade, the spin kick.
+    KickKind chooseAiKickKind(SaberStyle style, float roll);
+    /// The sequence of a kick kind (empty for Plain: kickSequence has those).
+    std::string kickKindSequence(KickKind kind);
+    /// Seconds after the kick starts at which it lands: 0.3 plain; the spin's foot
+    /// is out at full reach from 0.75 s and the hilt comes up at 0.55 s (read off
+    /// the retail frames with `jediwind-inspect track`).
+    float kickHitTime(KickKind kind);
+    /// Fatigue the kicker spends: plain 8 (10 in the air), spin 12, hilt bash 10.
+    float kickKindFatigueCost(KickKind kind, bool inAir);
+
     /// What a kick does to the actor it lands on (Jediwind design: a blow
     /// mostly to fatigue that can knock the victim down).
     struct KickEffect
@@ -101,9 +126,24 @@ namespace Jediwind::Combat
     /// A roll (sneak + jump + direction): `BOTH_ROLL_F`, `_B`, `_L`, `_R`, or a
     /// cartwheel to the side for an acrobat. Empty for Up.
     std::string rollSequence(Direction direction, float acrobaticsSkill);
-    inline constexpr float sRollSpeed = 220.f; ///< units per second while the roll travels
-    inline constexpr float sRollMoveTime = 0.7f; ///< seconds the roll travels
+    /// Units per second while the roll travels: faster than most characters run, so
+    /// a roll gets clear of a swing (it was 220, slower than a run).
+    inline constexpr float sRollSpeed = 300.f;
+    /// Seconds the roll travels. From then on, moving or attacking ends the roll
+    /// early instead of waiting for the rest of the get-up.
+    inline constexpr float sRollMoveTime = 0.7f;
     inline constexpr float sRollFatigue = 8.f;
+
+    /// A hop (Jedi Academy's `BOTH_HOP_F`, `_B`, `_L`, `_R`; Jediwind design): a
+    /// quick evasive step that stays on its feet, shorter and cheaper than a roll.
+    /// It travels `sHopSpeed` for `sHopMoveTime` (about 115 units); from
+    /// `sHopCancelTime` on, moving or attacking ends it early. A hop is not
+    /// tucked under a swing the way a roll is. Empty for Up.
+    std::string hopSequence(Direction direction);
+    inline constexpr float sHopSpeed = 330.f;
+    inline constexpr float sHopMoveTime = 0.35f;
+    inline constexpr float sHopCancelTime = 0.4f;
+    inline constexpr float sHopFatigue = 4.f;
 
     /// The rolling get-up from a knockdown (`BOTH_GETUP_BROLL_*` after a fall
     /// that ends face up, `FROLL_*` face down) toward `direction`; empty for Up

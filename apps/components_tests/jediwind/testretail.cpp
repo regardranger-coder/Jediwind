@@ -259,6 +259,7 @@ namespace
         {
             names.push_back(rollSequence(direction, 0.f));
             names.push_back(rollSequence(direction, 100.f));
+            names.push_back(hopSequence(direction));
             for (const char* knockdown : { "BOTH_KNOCKDOWN2", "BOTH_KNOCKDOWN3" })
                 names.push_back(getUpRollSequence(knockdown, direction));
         }
@@ -270,6 +271,16 @@ namespace
         for (WallMove move : { WallMove::RunLeft, WallMove::RunRight, WallMove::FlipBack, WallMove::FlipOffLeft,
                  WallMove::FlipOffRight })
             names.push_back(wallMoveSequence(move));
+        for (KickKind kind : { KickKind::Spin, KickKind::HiltBash })
+            names.push_back(kickKindSequence(kind));
+        // Knock-aways for every guard a parry takes, and the staggers for every swing start.
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+            for (Quadrant from : { Quadrant::Top, Quadrant::TopRight, Quadrant::Right, Quadrant::BottomRight,
+                     Quadrant::Bottom, Quadrant::BottomLeft, Quadrant::Left, Quadrant::TopLeft })
+            {
+                names.push_back(knockAwaySequence(style, parryQuadrant(from)));
+                names.push_back(brokenParrySequence(style, from));
+            }
         for (const std::string& name : names)
         {
             ASSERT_FALSE(name.empty());

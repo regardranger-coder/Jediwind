@@ -492,8 +492,13 @@ namespace MWLua
                 },
                 "requestJediwindSpecialAction");
         };
-        // A dodge roll ("forward", "back", "left", "right") with a saber ready.
-        actor["requestJediwindDodge"] = [context](const SelfObject& self, std::string_view direction) {
+        // A dodge ("forward", "back", "left", "right") with a saber ready: a roll, or with
+        // the kind "hop" a quick hop that stays on its feet.
+        actor["requestJediwindDodge"] = [context](const SelfObject& self, std::string_view direction,
+                                            sol::optional<std::string_view> kind) {
+            if (kind && *kind != "hop" && *kind != "roll")
+                throw std::runtime_error("requestJediwindDodge: unknown kind " + std::string(*kind));
+            const bool hop = kind && *kind == "hop";
             using Jediwind::Combat::Direction;
             Direction dir = Direction::Up;
             if (direction == "forward")
@@ -507,9 +512,10 @@ namespace MWLua
             else
                 throw std::runtime_error("requestJediwindDodge: unknown direction " + std::string(direction));
             context.mLuaManager->addAction(
-                [obj = Object(self.ptr()), dir] {
+                [obj = Object(self.ptr()), dir, hop] {
                     const MWWorld::Ptr ptr = obj.ptr();
-                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mDodgeRequest = static_cast<int>(dir);
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mDodgeRequest
+                        = static_cast<int>(dir) + (hop ? MWMechanics::JediwindCombatState::sDodgeHop : 0);
                 },
                 "requestJediwindDodgeAction");
         };

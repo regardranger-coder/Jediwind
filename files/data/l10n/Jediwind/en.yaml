@@ -99,7 +99,7 @@ JediwindPrism_description: |
     Opens the window to choose the Prismsaber's blade colour, for the one in hand or else the first one carried.
 JediwindDodge_name: "Dodge"
 JediwindDodge_description: |
-    Rolls the way you are moving, or back when standing, with a saber ready. Attack during the roll for a roll stab. Tapping a direction twice also dodges (Options, Scripts, Jediwind, Combat).
+    Rolls the way you are moving, or back when standing, with a saber ready. Attack during the roll for a roll stab; once the roll has carried you clear, moving on ends it early. Tapping a direction twice is the quicker hop (Options, Scripts, Jediwind, Combat).
 JediwindDodgeMouse_name: "Dodge (second key)"
 JediwindDodgeMouse_description: |
     The same as the dodge key.
@@ -267,7 +267,7 @@ comboWindow_description: "How long a combo's taps may take, from the first to th
 comboMessages: "Name combo moves"
 comboMessages_description: "Shows the name of the move a direction combo starts."
 doubleTapDodge: "Double-tap to dodge"
-doubleTapDodge_description: "Tapping a direction twice quickly, while not attacking and with a saber ready, rolls that way. The dodge key (Controls) does it too."
+doubleTapDodge_description: "Tapping a direction twice quickly, while not attacking and with a saber ready, hops that way: a short, quick step that stays on its feet, and moving or attacking ends it early. The dodge key (Controls) rolls instead."
 doubleTapWindow: "Double-tap time (seconds)"
 doubleTapWindow_description: "The most time between the two taps of a dodge."
 easyAcrobatics: "Easy acrobatics"

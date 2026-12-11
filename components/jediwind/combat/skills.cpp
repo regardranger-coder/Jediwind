@@ -9,8 +9,12 @@ namespace Jediwind::Combat
     {
         const float weaponTerm
             = std::clamp(std::sqrt(std::max(weaponSpeed, 0.f) / sReferenceWeaponSpeed), 0.8f, 1.15f);
-        const float skillTerm = 0.85f + 0.3f * std::clamp(weaponSkill, 0.f, 100.f) / 100.f;
-        const float fatigueMult = std::clamp(0.6f + 0.32f * fatigueTerm, 0.84f, 1.f);
+        // 0.9 at skill 0, 1 at 50, 1.15 at 100: a beginner is a little slow, never sluggish.
+        const float skill = std::clamp(weaponSkill, 0.f, 100.f);
+        const float skillTerm = skill <= 50.f ? 0.9f + 0.1f * skill / 50.f : 1.f + 0.15f * (skill - 50.f) / 50.f;
+        // Morrowind fighters are short of breath most of the time (running drains fatigue):
+        // exhaustion costs up to 8%, not the 16% it did.
+        const float fatigueMult = std::clamp(0.8f + 0.16f * fatigueTerm, 0.92f, 1.f);
         return std::clamp(weaponTerm * skillTerm * fatigueMult, sSwingSpeedMin, sSwingSpeedMax);
     }
 

@@ -16,7 +16,8 @@ namespace
 
     TEST(JediwindSkills, swingSpeedGrowsWithSkill)
     {
-        EXPECT_FLOAT_EQ(swingSpeed(1.5f, 0.f, 1.25f), 0.85f);
+        EXPECT_FLOAT_EQ(swingSpeed(1.5f, 0.f, 1.25f), 0.9f);
+        EXPECT_FLOAT_EQ(swingSpeed(1.5f, 25.f, 1.25f), 0.95f);
         EXPECT_FLOAT_EQ(swingSpeed(1.5f, 100.f, 1.25f), 1.15f);
         EXPECT_LT(swingSpeed(1.5f, 30.f, 1.25f), swingSpeed(1.5f, 70.f, 1.25f));
         // Fortified skills beyond 100 count as 100.
@@ -25,9 +26,9 @@ namespace
 
     TEST(JediwindSkills, exhaustionSlowsSwings)
     {
-        EXPECT_FLOAT_EQ(swingSpeed(1.5f, 50.f, 0.75f), 0.84f);
+        EXPECT_FLOAT_EQ(swingSpeed(1.5f, 50.f, 0.75f), 0.92f);
         EXPECT_LT(swingSpeed(1.5f, 50.f, 1.f), 1.f);
-        EXPECT_GT(swingSpeed(1.5f, 50.f, 1.f), 0.84f);
+        EXPECT_GT(swingSpeed(1.5f, 50.f, 1.f), 0.92f);
     }
 
     TEST(JediwindSkills, weaponSpeedCountsWithinLimits)
@@ -41,6 +42,7 @@ namespace
         EXPECT_FLOAT_EQ(swingSpeed(2.5f, 100.f, 1.25f), 1.15f * 1.15f);
         EXPECT_LE(swingSpeed(100.f, 100.f, 1.25f), sSwingSpeedMax);
         EXPECT_FLOAT_EQ(swingSpeed(0.5f, 0.f, 0.75f), sSwingSpeedMin);
+        EXPECT_FLOAT_EQ(sSwingSpeedMin, 0.7f);
     }
 
     TEST(JediwindSkills, movesTrainTheirSkill)

@@ -124,6 +124,73 @@ namespace Jediwind::Combat
         return inAir ? 10.f : 8.f;
     }
 
+    KickKind chooseKickKind(SaberStyle style, bool sneaking, float right, float forward)
+    {
+        if (!sneaking || style == SaberStyle::None)
+            return KickKind::Plain;
+        switch (inputDirection(right, forward, 0.5f))
+        {
+            case Direction::Up:
+                return KickKind::Spin;
+            case Direction::Forward:
+                return style == SaberStyle::Staff ? KickKind::HiltBash : KickKind::Plain;
+            case Direction::Back:
+            case Direction::Left:
+            case Direction::Right:
+                break;
+        }
+        return KickKind::Plain;
+    }
+
+    KickKind chooseAiKickKind(SaberStyle style, float roll)
+    {
+        if (style == SaberStyle::None || !(roll < sAiKickChance / 3.f))
+            return KickKind::Plain;
+        return style == SaberStyle::Staff ? KickKind::HiltBash : KickKind::Spin;
+    }
+
+    std::string kickKindSequence(KickKind kind)
+    {
+        switch (kind)
+        {
+            case KickKind::Spin:
+                return "BOTH_A7_KICK_S";
+            case KickKind::HiltBash:
+                return "BOTH_A7_HILT";
+            case KickKind::Plain:
+                break;
+        }
+        return {};
+    }
+
+    float kickHitTime(KickKind kind)
+    {
+        switch (kind)
+        {
+            case KickKind::Spin:
+                return 0.75f;
+            case KickKind::HiltBash:
+                return 0.55f;
+            case KickKind::Plain:
+                break;
+        }
+        return sKickHitTime;
+    }
+
+    float kickKindFatigueCost(KickKind kind, bool inAir)
+    {
+        switch (kind)
+        {
+            case KickKind::Spin:
+                return 12.f;
+            case KickKind::HiltBash:
+                return 10.f;
+            case KickKind::Plain:
+                break;
+        }
+        return kickFatigueCost(inAir);
+    }
+
     bool jumpAerial(Direction direction, float acrobaticsSkill)
     {
         return (direction == Direction::Left || direction == Direction::Right) && acrobaticsSkill >= sAerialSkill;
@@ -153,6 +220,24 @@ namespace Jediwind::Combat
                 return cartwheel ? "BOTH_CARTWHEEL_LEFT" : "BOTH_ROLL_L";
             case Direction::Right:
                 return cartwheel ? "BOTH_CARTWHEEL_RIGHT" : "BOTH_ROLL_R";
+        }
+        return {};
+    }
+
+    std::string hopSequence(Direction direction)
+    {
+        switch (direction)
+        {
+            case Direction::Up:
+                return {};
+            case Direction::Forward:
+                return "BOTH_HOP_F";
+            case Direction::Back:
+                return "BOTH_HOP_B";
+            case Direction::Left:
+                return "BOTH_HOP_L";
+            case Direction::Right:
+                return "BOTH_HOP_R";
         }
         return {};
     }

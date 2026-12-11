@@ -8,9 +8,9 @@ namespace Jediwind::Combat
     /// skill 50 and full fatigue. The weapon's Morrowind speed counts relative
     /// to the saber, as the square root of the ratio clamped to 0.8 - 1.15: a
     /// speed-1 longsword swings at 0.82, a speed-2.5 dagger at 1.15. Weapon
-    /// skill gives 0.85 (skill 0) to 1.15 (skill 100). Morrowind's fatigue
-    /// term (0.75 exhausted to 1.25 fresh with the default settings) slows an
-    /// exhausted fighter by up to 16%.
+    /// skill gives 0.9 (skill 0) through 1 (skill 50) to 1.15 (skill 100).
+    /// Morrowind's fatigue term (0.75 exhausted to 1.25 fresh with the default
+    /// settings) slows an exhausted fighter by up to 8%.
     inline constexpr float sReferenceWeaponSpeed = 1.5f;
     inline constexpr float sSwingSpeedMin = 0.7f;
     inline constexpr float sSwingSpeedMax = 1.4f;

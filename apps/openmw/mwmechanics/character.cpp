@@ -2524,6 +2524,7 @@ namespace MWMechanics
             }
 
             movement = vec;
+            mJediwindTravel = osg::Vec2f(vec.x(), vec.y());
             movementSettings.mPosition[0] = movementSettings.mPosition[1] = 0;
 
             // Can't reset jump state (mPosition[2]) here in full; we don't know for sure whether the PhysicsSystem will
@@ -2648,9 +2649,10 @@ namespace MWMechanics
             else if (mJediwindRoll != Jediwind::Combat::Direction::Up)
             {
                 // A roll or cartwheel travels for most of its length.
-                const osg::Vec2f roll = mJediwindRollTime < Jediwind::Combat::sRollMoveTime
-                    ? jediwindLocalDirection(mJediwindRoll) * Jediwind::Combat::sRollSpeed
-                    : osg::Vec2f();
+                const float rollTime = mJediwindHop ? Jediwind::Combat::sHopMoveTime : Jediwind::Combat::sRollMoveTime;
+                const float rollSpeed = mJediwindHop ? Jediwind::Combat::sHopSpeed : Jediwind::Combat::sRollSpeed;
+                const osg::Vec2f roll
+                    = mJediwindRollTime < rollTime ? jediwindLocalDirection(mJediwindRoll) * rollSpeed : osg::Vec2f();
                 movement.x() = roll.x();
                 movement.y() = roll.y();
             }
@@ -3421,6 +3423,8 @@ namespace MWMechanics
             || mIdleState == CharState_SpecialIdle || isKnockedDown() || isKnockedOut() || isRecovery())
         {
             mMovementJump.reset();
+            mJediwindGaitDirection = Direction::Up;
+            mAnimation->setJediAcademyLegsYaw(0.f);
             mAnimation->stopJediAcademyMovement();
             return;
         }
@@ -3431,6 +3435,12 @@ namespace MWMechanics
         mAnimation->setJediAcademyMovementUpperBody(!isAttackingOrSpell() && mHitState != CharState_Block);
 
         const auto current = mAnimation->getJediAcademyMovement();
+        if (mInJump || mMovementJump)
+        {
+            // In the air and landing the legs are square under the body.
+            mJediwindGaitDirection = Direction::Up;
+            mAnimation->setJediAcademyLegsYaw(0.f);
+        }
         if (mInJump)
         {
             const bool newJump = !mMovementJump || current == mMovementJump->mLand;
@@ -3495,20 +3505,54 @@ namespace MWMechanics
             gait = Gait::Turn;
         else if (direction != Direction::Up)
             gait = isRunning() ? Gait::Run : Gait::Walk;
-        const auto sequence = locomotionSequence(gait, direction, style);
+        // Omnidirectional movement: Morrowind knows four movement states (and plays
+        // forward or back for a diagonal). The real travel picks the loop, forward,
+        // back or a strafe, and turns the legs under the torso by what is left, so
+        // diagonals and everything between have feet that follow the ground.
+        float legsYaw = 0.f;
+        if (direction != Direction::Up && locomotionTravels(gait, direction))
+        {
+            const LocomotionHeading heading
+                = locomotionHeading(gait, mJediwindTravel.x(), mJediwindTravel.y(), mJediwindGaitDirection);
+            if (heading.mDirection != Direction::Up)
+            {
+                direction = heading.mDirection;
+                legsYaw = heading.mLegsYaw;
+            }
+        }
+        auto sequence = locomotionSequence(gait, direction, style);
         const bool travels = locomotionTravels(gait, direction);
+        // A walk faster than its loop can show without racing (Morrowind walks backward as
+        // fast as forward; Jedi Academy's walk back is a slow shuffle) takes the run loop
+        // for that direction when that plays nearer its own pace.
+        if (travels && gait == Gait::Walk)
+        {
+            const float walkRate = locomotionPlaybackSpeed(speed, mAnimation->getJediAcademyGroundSpeed(sequence));
+            if (walkRate > sMaxWalkLoopRate)
+            {
+                const auto runSequence = locomotionSequence(Gait::Run, direction, style);
+                const float runRate
+                    = locomotionPlaybackSpeed(speed, mAnimation->getJediAcademyGroundSpeed(runSequence));
+                if (runSequence != sequence && std::abs(std::log(runRate)) < std::abs(std::log(walkRate)))
+                    sequence = runSequence;
+            }
+        }
         // AI fighters flick between stepping, standing and turning for a frame or
         // two; a new stand or turn waits a moment, so the stride is not broken by
         // every flick. Starting or changing a stride is at once.
         if (!travels && !current.empty() && current != sequence)
         {
             mJediwindMovementSettle += duration;
-            if (mJediwindMovementSettle < sMovementSettleTime)
+            if (mJediwindMovementSettle < (mPtr == getPlayer() ? sPlayerMovementSettleTime : sMovementSettleTime))
                 return;
         }
         mJediwindMovementSettle = 0.f;
+        mJediwindGaitDirection = travels ? direction : Direction::Up;
+        mJediwindLegsYaw = travels ? legsYaw : 0.f;
+        mAnimation->setJediAcademyLegsYaw(mJediwindLegsYaw);
         const float rate
             = travels ? locomotionPlaybackSpeed(speed, mAnimation->getJediAcademyGroundSpeed(sequence)) : 1.f;
+        mJediwindMovementRate = rate;
         mAnimation->playJediAcademyMovement(sequence, rate);
     }
 
@@ -3526,7 +3570,9 @@ namespace MWMechanics
                 Log(Debug::Info) << "Jediwind blade: yaw " << pos.rot[2] << " tip " << local.x() << " " << local.y()
                                  << " " << local.z() << " move " << mMovementState << " seq "
                                  << mAnimation->getJediAcademySequence() << " mv "
-                                 << mAnimation->getJediAcademyMovement();
+                                 << mAnimation->getJediAcademyMovement() << " rate " << mJediwindMovementRate
+                                 << " speed " << mJediwindTravel.length() << " legs "
+                                 << osg::RadiansToDegrees(mJediwindLegsYaw);
             }
         }
         // A blade swing that is no longer swinging without having touched anyone missed.
@@ -3737,6 +3783,7 @@ namespace MWMechanics
 
         SpecialMove move = SpecialMove::None;
         Direction kick = Direction::Up;
+        KickKind kickKind = KickKind::Plain;
         if (inAir)
         {
             // In the air: a kick to the side or back, else the style's jump attack.
@@ -3758,9 +3805,22 @@ namespace MWMechanics
             move = isPlayer ? chooseSpecialMove(style, input)
                             : chooseAiSpecialMove(style, input, distance, aiRoll("JEDIWIND_AI_SPECIAL_ROLL"));
             if (move == SpecialMove::None)
-                kick = isPlayer
-                    ? chooseKick(input.mSneaking, false, input.mRight, input.mForward, input.mEnemyBehind)
-                    : chooseAiKick(distance, aiRoll("JEDIWIND_AI_KICK_ROLL"));
+            {
+                // A kick: the four plain ones, the spin kick or the staff's hilt bash.
+                const float kickRoll = isPlayer ? 1.f : aiRoll("JEDIWIND_AI_KICK_ROLL");
+                kick = isPlayer ? chooseKick(input.mSneaking, false, input.mRight, input.mForward, input.mEnemyBehind)
+                                : chooseAiKick(distance, kickRoll);
+                if (isPlayer)
+                    kickKind = chooseKickKind(style, input.mSneaking, input.mRight, input.mForward);
+                else if (kick != Direction::Up)
+                    kickKind = chooseAiKickKind(style, kickRoll);
+                if (kickKind != KickKind::Plain
+                    && (input.mFatigue < kickKindFatigueCost(kickKind, false)
+                        || !mAnimation->hasJediAcademySequence(kickKindSequence(kickKind))))
+                    kickKind = KickKind::Plain;
+                if (kickKind != KickKind::Plain)
+                    kick = Direction::Forward;
+            }
         }
         // The staff's attack begun in the air to the side is a butterfly, not a kick.
         std::string butterfly;
@@ -3771,11 +3831,12 @@ namespace MWMechanics
             kick = Direction::Up;
             move = SpecialMove::JumpAttack;
         }
-        if (kick != Direction::Up && input.mFatigue >= kickFatigueCost(inAir))
+        if (kick != Direction::Up && input.mFatigue >= kickKindFatigueCost(kickKind, inAir))
             move = SpecialMove::Kick;
         const std::string sequence = !butterfly.empty() ? butterfly
-            : move == SpecialMove::Kick                 ? kickSequence(kick, inAir)
-                                                        : specialSequence(style, move);
+            : move != SpecialMove::Kick                 ? specialSequence(style, move)
+            : kickKind != KickKind::Plain               ? kickKindSequence(kickKind)
+                                                        : kickSequence(kick, inAir);
         if (sequence.empty() && !isPlayer)
             Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
                                 << " attacks without a special move at " << distance << " units";
@@ -3783,9 +3844,10 @@ namespace MWMechanics
             return false;
         mJediwindKickDirection = kick;
         mJediwindKickInAir = inAir;
+        mJediwindKickKind = move == SpecialMove::Kick ? kickKind : KickKind::Plain;
         mJediwindKickDone = false;
         mJediwindKickStep = osg::Vec2f();
-        if (move == SpecialMove::Kick && !inAir)
+        if (move == SpecialMove::Kick && !inAir && kickKind == KickKind::Plain)
         {
             // Step in at an enemy just out of reach so the foot lands.
             const float distanceToTarget
@@ -3803,7 +3865,8 @@ namespace MWMechanics
         mJediwindChain->ready();
         DynamicStat<float> fatigue = stats.getFatigue();
         fatigue.setCurrent(
-            fatigue.getCurrent() - (move == SpecialMove::Kick ? kickFatigueCost(inAir) : specialFatigueCost(move)));
+            fatigue.getCurrent()
+                - (move == SpecialMove::Kick ? kickKindFatigueCost(kickKind, inAir) : specialFatigueCost(move)));
         stats.setFatigue(fatigue);
         Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " starts special move "
                             << sequence;
@@ -3958,8 +4021,9 @@ namespace MWMechanics
     }
 
     std::pair<MWWorld::Ptr, float> CharacterController::findJediwindKickTarget(
-        const osg::Vec3f& aim, float maxDistance) const
+        const osg::Vec3f& aim, float maxDistance, std::vector<MWWorld::Ptr>* all) const
     {
+        const bool anyDirection = aim.length2() == 0.f;
         const osg::Vec3f position = mPtr.getRefData().getPosition().asVec3();
         const bool isPlayer = mPtr == getPlayer();
         const CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
@@ -3981,7 +4045,11 @@ namespace MWMechanics
                 continue;
             toOther.z() = 0.f;
             const float distance = toOther.normalize();
-            if (distance <= maxDistance && aim * toOther > 0.5f && distance < best.second)
+            if (distance > maxDistance || (!anyDirection && aim * toOther <= 0.5f))
+                continue;
+            if (all != nullptr)
+                all->push_back(other);
+            if (distance < best.second)
                 best = { other, distance };
         }
         return best;
@@ -3991,13 +4059,29 @@ namespace MWMechanics
     {
         using namespace Jediwind::Combat;
         CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
-        const MWWorld::Ptr victim = findJediwindKickTarget(jediwindKickAim(), sKickReach).first;
         const std::string who = mPtr.getCellRef().getRefId().toDebugString();
-        if (victim.isEmpty())
+        // A spin kick sweeps a full circle: it lands on everyone in reach. The others land
+        // on the nearest actor in their direction.
+        std::vector<MWWorld::Ptr> victims;
+        if (mJediwindKickKind == KickKind::Spin)
+            findJediwindKickTarget(osg::Vec3f(), sKickReach, &victims);
+        else if (const MWWorld::Ptr nearest = findJediwindKickTarget(jediwindKickAim(), sKickReach).first;
+                 !nearest.isEmpty())
+            victims.push_back(nearest);
+        if (victims.empty())
         {
             Log(Debug::Verbose) << "Jediwind: kick of " << who << " misses";
             return;
         }
+        for (const MWWorld::Ptr& victim : victims)
+            landJediwindKickOn(victim);
+    }
+
+    void CharacterController::landJediwindKickOn(const MWWorld::Ptr& victim)
+    {
+        using namespace Jediwind::Combat;
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        const std::string who = mPtr.getCellRef().getRefId().toDebugString();
         CreatureStats& victimStats = victim.getClass().getCreatureStats(victim);
         const KickEffect effect = kickEffect(stats.getAttribute(ESM::Attribute::Strength).getModified(),
             victimStats.getAttribute(ESM::Attribute::Agility).getModified(), mJediwindKickInAir);
@@ -4242,7 +4326,10 @@ namespace MWMechanics
         const bool crouchPressed = sneaking && !mJediwindSneakBefore;
         mJediwindSneakBefore = sneaking;
         JediwindCombatState& combat = stats.getJediwindCombat();
-        const int dodgeRequest = std::exchange(combat.mDodgeRequest, -1);
+        int dodgeRequest = std::exchange(combat.mDodgeRequest, -1);
+        const bool hopRequest = dodgeRequest >= JediwindCombatState::sDodgeHop;
+        if (hopRequest)
+            dodgeRequest -= JediwindCombatState::sDodgeHop;
         const bool attackHeld = stats.getAttackingOrSpell();
         const bool attackPressed = attackHeld && !mJediwindRollAttackBefore;
         mJediwindRollAttackBefore = attackHeld;
@@ -4251,9 +4338,24 @@ namespace MWMechanics
             // A roll plays to its end unless the actor is hit, knocked down or killed.
             mJediwindRollTime += duration;
             const bool interrupted = isDead() || isKnockedDown() || isKnockedOut() || mHitState != CharState_None;
+            // Once it has carried the actor clear, moving on or attacking ends a roll or a hop
+            // there instead of waiting out the rest of the sequence: the stance, the stride
+            // or the swing blends in from where the body is.
+            const bool moving = mJediwindMoveInput.length2() > 0.25f;
+            const bool leave = mJediwindHop ? mJediwindRollTime >= sHopCancelTime && (moving || attackHeld)
+                                            : mJediwindRollTime >= sRollMoveTime && moving;
+            if (!interrupted && leave)
+            {
+                mJediwindRoll = Direction::Up;
+                mJediwindHop = false;
+                if (mJediwindChain)
+                    playJediwindStep(mJediwindChain->ready());
+                return false;
+            }
             // An attack pressed during the roll ends it in a rising stab (Jedi Academy's roll stab).
             constexpr float rollStabFrom = 0.1f;
-            if (!interrupted && attackPressed && mJediwindRollTime >= rollStabFrom && style != SaberStyle::None)
+            if (!interrupted && !mJediwindHop && attackPressed && mJediwindRollTime >= rollStabFrom
+                && style != SaberStyle::None)
             {
                 const Direction rolled = mJediwindRoll;
                 mJediwindRoll = Direction::Up;
@@ -4264,6 +4366,7 @@ namespace MWMechanics
             if (!interrupted && !mAnimation->getJediAcademySequence().empty() && !mAnimation->isJediAcademyFinished())
                 return true;
             mJediwindRoll = Direction::Up;
+            mJediwindHop = false;
             if (mJediwindChain && !interrupted)
                 playJediwindStep(mJediwindChain->ready());
             return false;
@@ -4280,22 +4383,28 @@ namespace MWMechanics
             || isKnockedDown() || isKnockedOut() || mHitState != CharState_None || mJediwindUnsupported
             || mUpperBodyState != UpperBodyState::WeaponEquipped)
             return false;
-        if (stats.getFatigue().getCurrent() < sRollFatigue)
+        // A hop (a Lua script's double tap) where the library has it, else the roll.
+        const bool hop = hopRequest && aiRoll != Direction::Up && mAnimation->hasJediAcademySequence(hopSequence(direction));
+        const float cost = hop ? sHopFatigue : sRollFatigue;
+        if (stats.getFatigue().getCurrent() < cost)
             return false;
-        const std::string sequence = rollSequence(direction, jediwindAcrobatics());
+        const std::string sequence = hop ? hopSequence(direction) : rollSequence(direction, jediwindAcrobatics());
         if (sequence.empty() || !mAnimation->playJediAcademy(sequence, 1.f, false, true))
             return false;
         mAnimation->setJediAcademyUpperBodyOnly(false);
         mJediwindSequence = sequence;
         mJediwindRoll = direction;
+        mJediwindHop = hop;
         mJediwindRollTime = 0.f;
         mJediwindChain->ready();
         DynamicStat<float> fatigue = stats.getFatigue();
-        fatigue.setCurrent(fatigue.getCurrent() - sRollFatigue);
+        fatigue.setCurrent(fatigue.getCurrent() - cost);
         stats.setFatigue(fatigue);
         Jediwind::Combat::countClash(); // diagnostics: JEDIWIND_SCREENSHOT_ON_CLASH shoots acrobatics too
-        Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " rolls " << sequence;
-        trainJediwindMove(TrainedMove::Roll);
+        Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
+                            << (hop ? " hops " : " rolls ") << sequence;
+        if (!hop)
+            trainJediwindMove(TrainedMove::Roll);
         return true;
     }
 
@@ -5569,7 +5678,9 @@ namespace MWMechanics
             combat.mForce = std::min(combat.mForce, combat.mForceMax);
         }
         const bool bounced = std::exchange(combat.mBounced, false);
+        const bool knockedAway = std::exchange(combat.mKnockedAway, false);
         const int parriedFrom = std::exchange(combat.mParriedFrom, -1);
+        const bool knockAway = std::exchange(combat.mKnockAway, false);
         mJediwindSinceRelease += duration;
         const bool kataRequest = std::exchange(combat.mKataRequest, false);
         if (const int request = std::exchange(combat.mSpecialRequest, 0); request != 0)
@@ -5653,7 +5764,7 @@ namespace MWMechanics
             mJediwindSpecialTime += duration;
             const bool interrupted = isDead() || isKnockedDown() || isKnockedOut() || mHitState != CharState_None;
             if (mJediwindSpecial == SpecialMove::Kick && !mJediwindKickDone && !interrupted
-                && mJediwindSpecialTime >= sKickHitTime)
+                && mJediwindSpecialTime >= kickHitTime(mJediwindKickKind))
             {
                 mJediwindKickDone = true;
                 landJediwindKick();
@@ -5739,15 +5850,36 @@ namespace MWMechanics
         if (bounced && (phase == SaberChain::Phase::Attacking || phase == SaberChain::Phase::Returning))
         {
             mJediwindClashed = true;
+            // Knocked away (the defender read a repeated opening): the blade is thrown
+            // back and its owner staggers, open, before the stance comes back.
+            const std::string stagger = knockedAway ? brokenParrySequence(style, chain.getSwing().mFrom) : std::string();
+            if (!stagger.empty() && mAnimation->hasJediAcademySequence(stagger)
+                && mAnimation->playJediAcademy(stagger, sBrokenParrySpeed, false, true))
+            {
+                mJediwindSequence = stagger;
+                mJediwindBreaking = true; // plays to its end, then the stance
+                mJediwindBladeSwing = false;
+                mReadyToHit = false;
+                mJediwindEndNativeAttack = true;
+                chain.ready();
+                Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
+                                    << " is knocked away and staggers: " << stagger;
+                return;
+            }
             playJediwindStep(chain.bounce());
             return;
         }
         if (parriedFrom >= 0 && phase != SaberChain::Phase::WindingUp && phase != SaberChain::Phase::Attacking)
         {
-            const ChainStep guard = chain.parry(static_cast<Quadrant>(parriedFrom));
+            const ChainStep guard = chain.parry(static_cast<Quadrant>(parriedFrom), knockAway);
             if (!guard.mSequence.empty())
             {
                 mJediwindParryTime = 0.f;
+                mJediwindKnockAway = knockAway
+                    && guard.mSequence == knockAwaySequence(style, parryQuadrant(static_cast<Quadrant>(parriedFrom)));
+                if (mJediwindKnockAway)
+                    Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
+                                        << " knocks the blade away: " << guard.mSequence;
                 playJediwindStep(guard);
                 return;
             }
@@ -5792,10 +5924,14 @@ namespace MWMechanics
                 if (phase == SaberChain::Phase::Parrying)
                 {
                     // Hold the guard a moment, then settle back into the stance.
+                    // A knock-away plays through instead.
                     constexpr float guardTime = 0.4f;
                     mJediwindParryTime += duration;
-                    if (mJediwindParryTime >= guardTime)
+                    if (mJediwindKnockAway ? finished : mJediwindParryTime >= guardTime)
+                    {
+                        mJediwindKnockAway = false;
                         playJediwindStep(chain.ready());
+                    }
                 }
                 else if (phase == SaberChain::Phase::Attacking && finished)
                     playJediwindStep(chain.finishSwing());

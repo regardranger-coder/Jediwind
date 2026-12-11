@@ -242,7 +242,19 @@ namespace MWMechanics
         void updateJediwindMovement(float speed, float duration);
         /// Seconds a stand or turn has waited to replace the current movement loop.
         float mJediwindMovementSettle{ 0.f };
-        static constexpr float sMovementSettleTime = 0.2f;
+        /// The player's own stop shows at once (a key let go is meant); AI fighters
+        /// flick between stepping and standing, so theirs waits a little.
+        static constexpr float sMovementSettleTime = 0.12f;
+        static constexpr float sPlayerMovementSettleTime = 0.04f;
+        /// A walk loop that would have to play faster than this gives way to the run loop.
+        static constexpr float sMaxWalkLoopRate = 2.f;
+        /// This frame's travel in the actor's frame (x right, y forward), units per second.
+        osg::Vec2f mJediwindTravel;
+        /// The movement loop's own direction in use (Jediwind::Combat::locomotionHeading keeps
+        /// it a little past its sector).
+        Jediwind::Combat::Direction mJediwindGaitDirection{ Jediwind::Combat::Direction::Up };
+        float mJediwindMovementRate{ 1.f }; ///< diagnostics: the loop's playback rate
+        float mJediwindLegsYaw{ 0.f }; ///< diagnostics: the legs' turn asked for
         std::optional<Jediwind::Combat::JumpSequences> mMovementJump;
         void updateJediwindCombatSteps(float duration);
         /// Swings land by blade contact: the saber animation drives this actor with a saber style.
@@ -300,6 +312,7 @@ namespace MWMechanics
         std::vector<std::pair<MWWorld::Ptr, float>> mJediwindSpecialHits; ///< actors hit, and when
         Jediwind::Combat::Direction mJediwindKickDirection{ Jediwind::Combat::Direction::Up };
         bool mJediwindKickInAir{ false };
+        Jediwind::Combat::KickKind mJediwindKickKind{ Jediwind::Combat::KickKind::Plain };
         bool mJediwindKickDone{ false }; ///< the kick's foot has landed (or missed)
         osg::Vec2f mJediwindKickStep; ///< step-in velocity until the foot lands (x right, y forward)
         /// A Jedi Academy knockdown replacing Morrowind's: fall, lie, get up.
@@ -317,7 +330,10 @@ namespace MWMechanics
         unsigned mJediwindKnockdownCount{ 0 }; ///< picks the variant
         /// The actor nearest the `aim` direction (a unit vector) within
         /// `maxDistance` that this actor may kick, and how far it is.
-        std::pair<MWWorld::Ptr, float> findJediwindKickTarget(const osg::Vec3f& aim, float maxDistance) const;
+        /// The nearest actor a kick toward `aim` (a zero aim: any direction) can land on
+        /// within `maxDistance`, and its distance; `all`, if given, gets every such actor.
+        std::pair<MWWorld::Ptr, float> findJediwindKickTarget(
+            const osg::Vec3f& aim, float maxDistance, std::vector<MWWorld::Ptr>* all = nullptr) const;
         /// The aim of the current kick in world coordinates.
         osg::Vec3f jediwindKickAim() const;
         /// A direction in the actor frame (x right, y forward; Up: zero).
@@ -341,6 +357,8 @@ namespace MWMechanics
         // Rolls and cartwheels (sneak + jump + direction).
         Jediwind::Combat::Direction mJediwindRoll{ Jediwind::Combat::Direction::Up };
         float mJediwindRollTime{ 0.f };
+        bool mJediwindHop{ false }; ///< the dodge in mJediwindRoll is a hop, not a roll
+        bool mJediwindKnockAway{ false }; ///< the guard held is a knock-away: it plays to its end
         // Wall runs and wall flips.
         Jediwind::Combat::WallMove mJediwindWall{ Jediwind::Combat::WallMove::None };
         float mJediwindWallTime{ 0.f };
@@ -450,6 +468,7 @@ namespace MWMechanics
         float jediwindAcrobatics() const;
         /// The kick's foot lands: the actor in reach in the kick's direction takes it.
         void landJediwindKick();
+        void landJediwindKickOn(const MWWorld::Ptr& victim);
         /// The player's Jedi Academy move trains its Morrowind skill.
         void trainJediwindMove(Jediwind::Combat::TrainedMove move);
         /// Playback speed of the saber's swings for the held weapon, its skill and fatigue.
@@ -577,7 +596,8 @@ namespace MWMechanics
         /// Jediwind special moves (MWMechanics::Actors): a special move whose blade can hit.
         bool isJediwindSpecialActive() const { return mJediwindSpecial != Jediwind::Combat::SpecialMove::None; }
         /// Rolling (or cartwheeling) along the ground: blades test this actor as a low body.
-        bool isJediwindRolling() const { return mJediwindRoll != Jediwind::Combat::Direction::Up; }
+        /// Rolling or cartwheeling (tucked low, under a chest-high swing); a hop is not.
+        bool isJediwindRolling() const { return mJediwindRoll != Jediwind::Combat::Direction::Up && !mJediwindHop; }
 
         /// Jediwind duel AI (AiCombat): the saber style this actor fights with, None
         /// when it fights without Jediwind's saber animation.

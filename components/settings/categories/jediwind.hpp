@@ -29,6 +29,10 @@ namespace Settings
         SettingValue<bool> mJediAcademyDuelAi{ mIndex, "Jediwind", "jedi academy duel ai" };
         /// Fade time between native and Jedi Academy animation, in seconds.
         SettingValue<float> mBlendTime{ mIndex, "Jediwind", "blend time", makeClampSanitizerFloat(0.f, 2.f) };
+        /// Time one Jedi Academy layer takes to cross into another (a gait into the
+        /// next, the legs between a full-body sequence and the movement loop), in seconds.
+        SettingValue<float> mMovementBlendTime{ mIndex, "Jediwind", "movement blend time",
+            makeClampSanitizerFloat(0.f, 1.f) };
         /// Time a Jedi Academy sequence takes to blend in from the pose the one before it
         /// left (swing to chain transition, swing to return, return to stance), in seconds.
         SettingValue<float> mSequenceBlendTime{ mIndex, "Jediwind", "sequence blend time",

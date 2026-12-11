@@ -91,6 +91,19 @@ namespace Jediwind::Retarget
         void setBaseUpperBody(bool upperBody) { mBaseUpperTarget = upperBody ? 1.f : 0.f; }
         std::string_view getBaseSequenceName() const;
         float getBaseWeight() const { return mBaseWeight; }
+        /// Movement layer: turns the pelvis and legs about the vertical by `radians`
+        /// (positive to the left, as a rotation about +Z) while the chest, arms and
+        /// head keep facing ahead; the lower spine takes half of the twist. With it a
+        /// forward or backward gait travels along a diagonal, the way Jedi Academy
+        /// turns the legs under the torso, and the feet do not slide. The turn eases
+        /// to a new value, and gives way to a sequence that drives the legs itself.
+        void setBaseLegsYaw(float radians) { mLegsYawTarget = radians; }
+        float getBaseLegsYaw() const { return mLegsYaw; }
+        /// Time the Jedi Academy layers take to cross into each other: one gait into
+        /// the next, the legs between a full-body sequence and the movement layer, a
+        /// sequence over a running movement layer. Fades to and from native
+        /// animation keep the fade time (setFadeSeconds).
+        void setLayerFadeSeconds(float seconds) { mLayerFadeSeconds = seconds; }
         /// The sequence play() starts also takes the skeleton root (`Bip01`) to
         /// its rest pose, so a native fall or death under a Jedi Academy one
         /// does not tip the body twice. getRootRestWeight is how far, with fades.
@@ -188,7 +201,14 @@ namespace Jediwind::Retarget
         const std::vector<char>& getArmMask() const { return mArms; }
         /// Time over which a new sequence blends in from the pose the previous one
         /// left (0: switch at once).
+        /// A one-shot sequence shorter than two and a half times this (a fast swing,
+        /// a guard pose) blends in over 0.4 of its own length instead, but not under
+        /// `sMinCrossFadeSeconds`, so the blend does not eat the swing.
         void setCrossFadeSeconds(float seconds) { mCrossFadeSeconds = seconds; }
+        static constexpr float sMinCrossFadeSeconds = 0.06f;
+        /// The blend-in time play() gives a sequence of `length` seconds at its
+        /// playback speed (0 or less: unknown, a held pose).
+        static float crossFadeFor(float setting, float length, bool oneShot);
         /// Eased blend factor (0..1) for a linear fade progress: slow out, slow in.
         static float easeFade(float progress);
 
@@ -219,6 +239,8 @@ namespace Jediwind::Retarget
         float mTargetWeight = 0.f;
         float mFadeSeconds = 0.2f;
         float mCrossFadeSeconds = 0.12f;
+        float mCrossSeconds = 0.12f; ///< the blend-in time of the sequence playing
+        float mLayerFadeSeconds = 0.14f;
         float mCrossFade = 1.f; ///< progress from the previous sequence's pose to the new one
         std::vector<Matrix3x4> mCrossFrom; ///< the pose written when the new sequence started
         std::vector<char> mHasCrossFrom;
@@ -282,6 +304,14 @@ namespace Jediwind::Retarget
         std::vector<Matrix3x4> mBaseNative; ///< Scratch: the native pose.
         std::vector<float> mBaseBoneWeights; ///< Per target bone, this frame.
         std::map<std::string, float, std::less<>> mGroundSpeeds;
+        float mLegsYaw = 0.f;
+        float mLegsYawTarget = 0.f;
+        /// Per target bone: the share of the legs' turn its model-space rotation
+        /// takes (pelvis and lowest spine 1, the next spine 0.5, the one above 0);
+        /// below 0 the bone just follows its parent. Empty: the skeleton has no spine chain.
+        std::vector<float> mLegsYawShare;
+        std::vector<Matrix3x4> mYawModel, mYawTurned; ///< Scratch.
+        void applyLegsYaw(float radians);
         bool baseActive() const { return !mFirstPerson && mBaseSequence && mBaseWeight > 0.f; }
         /// Writes the movement layer into mPose (which holds the native pose).
         std::span<const Matrix3x4> applyBase();

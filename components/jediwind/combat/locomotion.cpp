@@ -1,6 +1,7 @@
 #include "locomotion.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace Jediwind::Combat
 {
@@ -75,6 +76,76 @@ namespace Jediwind::Combat
                 break;
         }
         return "BOTH_STAND1";
+    }
+
+    LocomotionHeading locomotionHeading(Gait gait, float right, float forward, Direction previous)
+    {
+        if (gait != Gait::Walk && gait != Gait::Run && gait != Gait::Sneak && gait != Gait::Swim)
+            return {};
+        if (right * right + forward * forward < 1e-6f)
+            return {};
+        constexpr float pi = 3.14159265f;
+        constexpr float degrees = pi / 180.f;
+        // The travel's bearing: 0 straight ahead, positive to the right.
+        const float bearing = std::atan2(right, forward);
+        if (gait == Gait::Swim)
+        {
+            if (std::abs(bearing) <= 63.f * degrees)
+                return { Direction::Forward, 0.f };
+            if (std::abs(bearing) >= 117.f * degrees)
+                return { Direction::Back, 0.f };
+            return { bearing > 0.f ? Direction::Right : Direction::Left, 0.f };
+        }
+        const bool sneak = gait == Gait::Sneak;
+        // Half the width of the forward loop's sector, and of the backward loop's about straight back.
+        const float half = (sneak ? 90.f : 60.f) * degrees;
+        const auto within = [&](Direction direction, float margin) {
+            switch (direction)
+            {
+                case Direction::Forward:
+                    return std::abs(bearing) <= half + margin;
+                case Direction::Back:
+                    return std::abs(bearing) >= pi - half - margin;
+                case Direction::Right:
+                    return !sneak && bearing >= half - margin && bearing <= pi - half + margin;
+                case Direction::Left:
+                    return !sneak && -bearing >= half - margin && -bearing <= pi - half + margin;
+                case Direction::Up:
+                    break;
+            }
+            return false;
+        };
+        Direction direction = previous;
+        if (!within(previous, 8.f * degrees))
+        {
+            direction = Direction::Forward;
+            for (Direction candidate : { Direction::Forward, Direction::Back, Direction::Right, Direction::Left })
+                if (within(candidate, 0.f))
+                {
+                    direction = candidate;
+                    break;
+                }
+        }
+        float yaw = 0.f;
+        switch (direction)
+        {
+            case Direction::Forward:
+                yaw = -bearing;
+                break;
+            case Direction::Back:
+                yaw = bearing > 0.f ? pi - bearing : -pi - bearing;
+                break;
+            case Direction::Right:
+                yaw = pi / 2.f - bearing;
+                break;
+            case Direction::Left:
+                yaw = -pi / 2.f - bearing;
+                break;
+            case Direction::Up:
+                break;
+        }
+        const float limit = sneak ? sMaxSneakLegsYaw : sMaxLegsYaw;
+        return { direction, std::clamp(yaw, -limit, limit) };
     }
 
     bool locomotionTravels(Gait gait, Direction direction)

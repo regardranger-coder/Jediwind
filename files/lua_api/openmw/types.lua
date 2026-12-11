@@ -103,11 +103,12 @@
 -- @param #string move
 
 ---
--- Jediwind: asks for a dodge roll, `forward`, `back`, `left` or `right`, with a saber ready. An attack during the roll
--- becomes a roll stab. Only for the actor itself.
+-- Jediwind: asks for a dodge, `forward`, `back`, `left` or `right`, with a saber ready: a roll (an attack during it
+-- becomes a roll stab) or, with the kind `hop`, a quick hop that stays on its feet. Only for the actor itself.
 -- @function [parent=#Actor] requestJediwindDodge
 -- @param openmw.core#GameObject actor
 -- @param #string direction
+-- @param #string kind (optional) `roll` (the default) or `hop`
 
 ---
 -- Jediwind: with easy acrobatics on, flips, aerials and cartwheels do not wait for the Acrobatics skill. Only for the

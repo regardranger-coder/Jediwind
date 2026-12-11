@@ -67,6 +67,18 @@ namespace Jediwind::Combat
     /// BOTH_P<r>_S<r>_<guard>: guard pose covering `guard` (defender's frame);
     /// r is 7 for the staff, 1 for the single-blade styles.
     std::string parrySequence(SaberStyle style, Quadrant guard);
+    /// BOTH_K<r>_S<r>_<guard>: a knock-away, the parry that beats the attacker's
+    /// blade aside instead of just stopping it (Jedi Academy has them for the
+    /// same guards as the parries, and for the bottom).
+    std::string knockAwaySequence(SaberStyle style, Quadrant guard);
+    /// BOTH_H<r>_S<r>_<at>: the attacker's blade thrown back from where its swing
+    /// started (`at`, the swing's start quadrant) by a knock-away; a stagger. Jedi
+    /// Academy has none for the sides: a slash from the left or right staggers
+    /// high on that side.
+    std::string brokenParrySequence(SaberStyle style, Quadrant at);
+    /// Playback speed of the stagger (Jediwind design): the retail single-blade
+    /// ones run 1.2 s, too long to stand helpless in a duel.
+    inline constexpr float sBrokenParrySpeed = 1.6f;
 
     /// How many swings can follow each other before the attacker must return
     /// to the ready pose. Jediwind design values: fast and staff 5, medium 3,
@@ -128,7 +140,9 @@ namespace Jediwind::Combat
         /// This actor parried a swing that started at `attackFrom` (attacker's
         /// frame): hold the guard pose until ready() or the next wind-up. Not
         /// while winding up or swinging (the attacker's own swing goes on).
-        ChainStep parry(Quadrant attackFrom);
+        /// `knockAway` plays the knock-away for that guard instead of the pose,
+        /// where the library has it.
+        ChainStep parry(Quadrant attackFrom, bool knockAway = false);
 
     private:
         bool has(const std::string& sequence) const { return !sequence.empty() && mExists(sequence); }

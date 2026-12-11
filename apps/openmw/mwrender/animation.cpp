@@ -1395,6 +1395,7 @@ namespace MWRender
             return false;
         mJediwindDriver->setFadeSeconds(Settings::jediwind().mBlendTime);
         mJediwindDriver->setCrossFadeSeconds(Settings::jediwind().mSequenceBlendTime);
+        mJediwindDriver->setLayerFadeSeconds(Settings::jediwind().mMovementBlendTime);
         if (isJediwindFirstPerson())
         {
             const Jediwind::FirstPersonArms arms = Jediwind::firstPersonArms();
@@ -1659,6 +1660,12 @@ namespace MWRender
     std::string_view Animation::getJediAcademyMovement() const
     {
         return mJediwindDriver ? mJediwindDriver->getBaseSequenceName() : std::string_view();
+    }
+
+    void Animation::setJediAcademyLegsYaw(float radians)
+    {
+        if (mJediwindDriver)
+            mJediwindDriver->setBaseLegsYaw(radians);
     }
 
     float Animation::getJediAcademyGroundSpeed(std::string_view sequence)

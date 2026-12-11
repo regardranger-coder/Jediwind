@@ -8,7 +8,7 @@
 --   back, forward                              a spin slash
 --   forward, forward                           a lunge (the staff: a spin slash)
 --   back, back                                 a backstab
--- Outside an attack the same direction tapped twice quickly is a dodge roll.
+-- Outside an attack the same direction tapped twice quickly is a dodge (a hop).
 -- These combos are Jediwind's own; Jedi Academy starts its special moves with
 -- a direction and the attack (or both attacks) at once, which still works.
 local M = {}
@@ -17,7 +17,7 @@ M.defaults = {
     combos = true, -- direction combos while attacking
     comboWindow = 0.9, -- seconds from a combo's first tap to its last
     attackGrace = 0.5, -- seconds after an attack press that still count as attacking
-    doubleTapDodge = true, -- a direction tapped twice rolls that way
+    doubleTapDodge = true, -- a direction tapped twice hops that way
     doubleTapWindow = 0.3, -- seconds between the two taps
     easyAcrobatics = true, -- flips, aerials and rolls do not wait for the Acrobatics skill
     comboMessages = true, -- name the move a combo starts

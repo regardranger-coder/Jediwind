@@ -33,11 +33,13 @@
 #include <osg/Matrixf>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <cstdio>
 #include <iomanip>
 #include <iostream>
 #include <iterator>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -374,6 +376,70 @@ namespace
         return 0;
     }
 
+    // Per-frame track of joints through one sequence: `SEQUENCE:bone,bone` (bones
+    // default to the feet and the weapon hand). For each frame, its time and each
+    // joint's position relative to the pelvis (forward, left, up) with its
+    // horizontal reach, so the moment a kick or a thrust is at full stretch can be read off.
+    int inspectTrack(const VFS::Manager& vfs, const std::string& path, const std::string& spec)
+    {
+        using namespace Jediwind::Ghoul2;
+        const auto glaBytes = readAll(vfs, path);
+        const auto gla = GlaFile::parse(Jediwind::BinaryView(glaBytes.data(), glaBytes.size()), path);
+        const std::string cfgPath = path.substr(0, path.find_last_of('/') + 1) + "animation.cfg";
+        const auto cfgText = readAll(vfs, cfgPath);
+        const auto config = AnimationConfig::parse(std::string_view(cfgText.data(), cfgText.size()));
+        const std::size_t colon = spec.find(':');
+        const std::string name = spec.substr(0, colon);
+        std::vector<std::string> wanted;
+        if (colon != std::string::npos)
+        {
+            std::stringstream list(spec.substr(colon + 1));
+            for (std::string bone; std::getline(list, bone, ',');)
+                if (!bone.empty())
+                    wanted.push_back(bone);
+        }
+        if (wanted.empty())
+            wanted = { "ltalus", "rtalus", "rhand" };
+        const auto indexOf = [&](const std::string& bone) {
+            for (std::size_t i = 0; i < gla->getBones().size(); ++i)
+                if (gla->getBones()[i].mName == bone)
+                    return static_cast<int>(i);
+            throw std::runtime_error("no bone '" + bone + "' in " + path);
+        };
+        const int pelvis = indexOf("pelvis");
+        std::vector<int> bones;
+        for (const std::string& bone : wanted)
+            bones.push_back(indexOf(bone));
+        const AnimationSequence* sequence = config.find(name);
+        if (sequence == nullptr)
+            throw std::runtime_error("no sequence '" + name + "' in " + cfgPath);
+        std::vector<BoneTransform> skin(gla->getBones().size());
+        std::vector<Matrix3x4> model(gla->getBones().size());
+        const auto joint = [&](int bone) {
+            return model[bone].transformPoint(
+                gla->getBones()[bone].mBasePose.inverse().transformPoint(gla->getBones()[bone].mBasePose.translation()));
+        };
+        std::cout << std::fixed << std::setprecision(1) << sequence->mName << ": frame time, then per joint fwd left up reach\n";
+        for (int frame = 0; frame < sequence->mFrameCount; ++frame)
+        {
+            const FrameSample sample = sampleSequence(*sequence, frame);
+            gla->sampleSkin(sample.mFrameA, sample.mFrameB, sample.mBlend, skin);
+            gla->toModelSpace(skin, model);
+            const osg::Vec3f hip = joint(pelvis);
+            std::cout << std::setw(3) << frame << std::setw(6) << std::setprecision(2)
+                      << frame / std::max(sequence->framesPerSecond(), 1.f) << std::setprecision(1) << "  hip z"
+                      << std::setw(6) << hip.z();
+            for (std::size_t i = 0; i < bones.size(); ++i)
+            {
+                const osg::Vec3f p = joint(bones[i]) - hip;
+                std::cout << " | " << wanted[i] << std::setw(7) << -p.y() << std::setw(7) << p.x() << std::setw(7)
+                          << p.z() << std::setw(6) << std::sqrt(p.x() * p.x() + p.y() * p.y());
+            }
+            std::cout << "\n";
+        }
+        return 0;
+    }
+
     // Where the saber is during sequences whose names contain `filter`: for the
     // first, middle and last frame, the hand-tag position, the blade tip 40
     // units along the blade (+Z of the tag's bone) and the blade direction, in
@@ -458,7 +524,7 @@ int main(int argc, char** argv)
     if (i + 1 >= args.size())
     {
         std::cerr << "usage: jediwind-inspect [--data DIR]... [--bsa FILE]... [--jedi-academy DIR] "
-                     "(gla|cfg|nif|glm|handaxes|blade|ls|dump) VFS_PATH [FILTER|OFFSET [COUNT]]\n";
+                     "(gla|cfg|nif|glm|handaxes|blade|pose|track|ls|dump) VFS_PATH [FILTER|OFFSET [COUNT]]\n";
         return 2;
     }
 
@@ -492,6 +558,8 @@ int main(int argc, char** argv)
             return inspectBlade(vfs, path, filter);
         if (command == "pose")
             return inspectPose(vfs, path, filter);
+        if (command == "track")
+            return inspectTrack(vfs, path, filter);
         if (command == "handaxes")
             return inspectHandAxes(vfs, path, filter.empty() ? std::string("*r_hand") : filter);
         if (command == "ls")

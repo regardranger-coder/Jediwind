@@ -1,8 +1,11 @@
 #include <components/jediwind/combat/acrobatics.hpp>
+#include <components/jediwind/combat/locomotion.hpp>
 #include <components/jediwind/combat/reaction.hpp>
 #include <components/jediwind/combat/specialmove.hpp>
 
 #include <gtest/gtest.h>
+
+#include <cmath>
 
 namespace
 {
@@ -16,6 +19,143 @@ namespace
         EXPECT_EQ(inputDirection(0.4f, -0.9f), Direction::Back);
         EXPECT_EQ(inputDirection(-1.f, 0.5f), Direction::Left);
         EXPECT_EQ(inputDirection(0.8f, 0.f), Direction::Right);
+    }
+
+    TEST(JediwindLocomotion, theEightKeyDirectionsPickALoopAndTurnTheLegs)
+    {
+        constexpr float deg = 3.14159265f / 180.f;
+        const auto expect = [&](float right, float forward, Direction direction, float yawDegrees) {
+            const LocomotionHeading heading = locomotionHeading(Gait::Run, right, forward);
+            EXPECT_EQ(heading.mDirection, direction) << right << ", " << forward;
+            EXPECT_NEAR(heading.mLegsYaw, yawDegrees * deg, 1e-4f) << right << ", " << forward;
+        };
+        expect(0.f, 1.f, Direction::Forward, 0.f);
+        expect(1.f, 1.f, Direction::Forward, -45.f); // forward and right: the legs turn right
+        expect(-1.f, 1.f, Direction::Forward, 45.f);
+        expect(1.f, 0.f, Direction::Right, 0.f);
+        expect(-1.f, 0.f, Direction::Left, 0.f);
+        expect(0.f, -1.f, Direction::Back, 0.f);
+        expect(1.f, -1.f, Direction::Back, 45.f); // backing off to the right: the legs turn left
+        expect(-1.f, -1.f, Direction::Back, -45.f);
+        // The speed does not matter, only the direction.
+        expect(300.f, 300.f, Direction::Forward, -45.f);
+    }
+
+    TEST(JediwindLocomotion, theLoopTravelsWhereTheActorGoes)
+    {
+        // Each loop's own travel (forward +Y, back -Y, right +X, left -X), turned by the
+        // legs' yaw about +Z, points along the travel asked for, for any stick angle.
+        for (int step = 0; step < 72; ++step)
+        {
+            const float bearing = (step * 5 - 180) * 3.14159265f / 180.f;
+            const float right = std::sin(bearing);
+            const float forward = std::cos(bearing);
+            const LocomotionHeading heading = locomotionHeading(Gait::Walk, right, forward);
+            float x = 0.f, y = 0.f;
+            switch (heading.mDirection)
+            {
+                case Direction::Forward:
+                    y = 1.f;
+                    break;
+                case Direction::Back:
+                    y = -1.f;
+                    break;
+                case Direction::Right:
+                    x = 1.f;
+                    break;
+                case Direction::Left:
+                    x = -1.f;
+                    break;
+                case Direction::Up:
+                    FAIL() << "no loop for bearing " << step * 5 - 180;
+                    break;
+            }
+            const float c = std::cos(heading.mLegsYaw);
+            const float s = std::sin(heading.mLegsYaw);
+            EXPECT_NEAR(c * x - s * y, right, 1e-3f) << "bearing " << step * 5 - 180;
+            EXPECT_NEAR(s * x + c * y, forward, 1e-3f) << "bearing " << step * 5 - 180;
+            EXPECT_LE(std::abs(heading.mLegsYaw), sMaxLegsYaw + 1e-4f);
+        }
+    }
+
+    TEST(JediwindLocomotion, aLoopInUseIsKeptJustPastItsSector)
+    {
+        constexpr float deg = 3.14159265f / 180.f;
+        const auto at = [&](float bearingDegrees, Direction previous) {
+            return locomotionHeading(
+                Gait::Run, std::sin(bearingDegrees * deg), std::cos(bearingDegrees * deg), previous)
+                .mDirection;
+        };
+        EXPECT_EQ(at(64.f, Direction::Up), Direction::Right);
+        EXPECT_EQ(at(64.f, Direction::Forward), Direction::Forward);
+        EXPECT_EQ(at(56.f, Direction::Right), Direction::Right);
+        EXPECT_EQ(at(70.f, Direction::Forward), Direction::Right);
+        EXPECT_EQ(at(-124.f, Direction::Left), Direction::Left);
+        EXPECT_EQ(at(-130.f, Direction::Left), Direction::Back);
+    }
+
+    TEST(JediwindLocomotion, crouchedThereIsNoStrafeAndStandingNoHeading)
+    {
+        const LocomotionHeading side = locomotionHeading(Gait::Sneak, 1.f, 0.f);
+        EXPECT_EQ(side.mDirection, Direction::Forward);
+        EXPECT_FLOAT_EQ(side.mLegsYaw, -sMaxSneakLegsYaw);
+        EXPECT_EQ(locomotionHeading(Gait::Sneak, -1.f, -0.5f).mDirection, Direction::Back);
+        EXPECT_EQ(locomotionHeading(Gait::Stand, 1.f, 1.f).mDirection, Direction::Up);
+        EXPECT_EQ(locomotionHeading(Gait::Turn, 1.f, 1.f).mDirection, Direction::Up);
+        EXPECT_EQ(locomotionHeading(Gait::Run, 0.f, 0.f).mDirection, Direction::Up);
+        const LocomotionHeading swim = locomotionHeading(Gait::Swim, 1.f, 1.f);
+        EXPECT_EQ(swim.mDirection, Direction::Forward);
+        EXPECT_FLOAT_EQ(swim.mLegsYaw, 0.f);
+    }
+
+    TEST(JediwindAcrobatics, hopsAreQuickerAndShorterThanRolls)
+    {
+        EXPECT_EQ(hopSequence(Direction::Up), "");
+        EXPECT_EQ(hopSequence(Direction::Forward), "BOTH_HOP_F");
+        EXPECT_EQ(hopSequence(Direction::Back), "BOTH_HOP_B");
+        EXPECT_EQ(hopSequence(Direction::Left), "BOTH_HOP_L");
+        EXPECT_EQ(hopSequence(Direction::Right), "BOTH_HOP_R");
+        EXPECT_LT(sHopSpeed * sHopMoveTime, sRollSpeed * sRollMoveTime);
+        EXPECT_LT(sHopMoveTime, sRollMoveTime);
+        EXPECT_LT(sHopFatigue, sRollFatigue);
+        // The retail hops run 0.65 s and more: the early exit comes after the travel, before the end.
+        EXPECT_GE(sHopCancelTime, sHopMoveTime);
+        EXPECT_LT(sHopCancelTime, 0.65f);
+    }
+
+    TEST(JediwindAcrobatics, crouchingStillSpinKicksAndTheStaffBashesForward)
+    {
+        EXPECT_EQ(chooseKickKind(SaberStyle::Medium, true, 0.f, 0.f), KickKind::Spin);
+        EXPECT_EQ(chooseKickKind(SaberStyle::Staff, true, 0.f, 0.f), KickKind::Spin);
+        EXPECT_EQ(chooseKickKind(SaberStyle::Staff, true, 0.f, 1.f), KickKind::HiltBash);
+        // The single blades lunge or attack there.
+        EXPECT_EQ(chooseKickKind(SaberStyle::Fast, true, 0.f, 1.f), KickKind::Plain);
+        // The side and back kicks stay plain; standing up nothing changes.
+        EXPECT_EQ(chooseKickKind(SaberStyle::Staff, true, 1.f, 0.f), KickKind::Plain);
+        EXPECT_EQ(chooseKickKind(SaberStyle::Staff, true, 0.f, -1.f), KickKind::Plain);
+        EXPECT_EQ(chooseKickKind(SaberStyle::Medium, false, 0.f, 0.f), KickKind::Plain);
+        EXPECT_EQ(chooseKickKind(SaberStyle::None, true, 0.f, 0.f), KickKind::Plain);
+    }
+
+    TEST(JediwindAcrobatics, aThirdOfAiKicksAreTheSpecialOnes)
+    {
+        EXPECT_EQ(chooseAiKickKind(SaberStyle::Medium, 0.f), KickKind::Spin);
+        EXPECT_EQ(chooseAiKickKind(SaberStyle::Staff, 0.f), KickKind::HiltBash);
+        EXPECT_EQ(chooseAiKickKind(SaberStyle::Medium, sAiKickChance / 3.f), KickKind::Plain);
+        EXPECT_EQ(chooseAiKickKind(SaberStyle::Staff, sAiKickChance * 0.9f), KickKind::Plain);
+    }
+
+    TEST(JediwindAcrobatics, kickKindsHaveTheirOwnSequenceTimingAndCost)
+    {
+        EXPECT_EQ(kickKindSequence(KickKind::Plain), "");
+        EXPECT_EQ(kickKindSequence(KickKind::Spin), "BOTH_A7_KICK_S");
+        EXPECT_EQ(kickKindSequence(KickKind::HiltBash), "BOTH_A7_HILT");
+        EXPECT_FLOAT_EQ(kickHitTime(KickKind::Plain), sKickHitTime);
+        EXPECT_FLOAT_EQ(kickHitTime(KickKind::Spin), 0.75f);
+        EXPECT_FLOAT_EQ(kickHitTime(KickKind::HiltBash), 0.55f);
+        EXPECT_FLOAT_EQ(kickKindFatigueCost(KickKind::Plain, false), kickFatigueCost(false));
+        EXPECT_FLOAT_EQ(kickKindFatigueCost(KickKind::Plain, true), kickFatigueCost(true));
+        EXPECT_GT(kickKindFatigueCost(KickKind::Spin, false), kickFatigueCost(false));
     }
 
     TEST(JediwindAcrobatics, onlySkilledDirectionalJumpsFlip)

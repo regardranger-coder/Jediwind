@@ -7,7 +7,7 @@
 --   Holding jump: a Force jump (Jedi Academy's held +moveup), for those who
 --     know it.
 --   Dodge (mouse button 4 or H): a roll the way you are moving (back if
---     standing); tapping a direction twice does the same.
+--     standing); tapping a direction twice is a quick hop that way.
 --   Direction combos while attacking (scripts/jediwind/comborules.lua):
 --     left-right-left the kata, back-forward a spin slash, forward-forward a
 --     lunge, back-back a backstab; attacking during a roll is a roll stab.
@@ -258,7 +258,8 @@ local function updateCombos(dt)
         local twice = rules.doubleTap(tracker, option('doubleTapWindow', d.doubleTapWindow))
         if twice then
             rules.clear(tracker)
-            types.Actor.requestJediwindDodge(self, twice)
+            -- A double tap is the quick hop; the dodge key is the roll.
+            types.Actor.requestJediwindDodge(self, twice, 'hop')
         end
     end
 end

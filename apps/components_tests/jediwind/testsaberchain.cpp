@@ -222,4 +222,31 @@ namespace
         EXPECT_EQ(chain.parry(Q::TopLeft).mSequence, "");
         EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Attacking);
     }
+
+    TEST(JediwindSaberChain, aKnockAwayReplacesTheGuardPoseWhereItExists)
+    {
+        const auto all = [](std::string_view) { return true; };
+        SaberChain chain(SaberStyle::Fast, all);
+        EXPECT_EQ(chain.parry(Q::TopLeft, true).mSequence, "BOTH_K1_S1_TR");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Parrying);
+        // A horizontal slash is met high on its side, knocked away or not.
+        EXPECT_EQ(chain.parry(Q::Right, true).mSequence, "BOTH_K1_S1_TL");
+        SaberChain staff(SaberStyle::Staff, all);
+        EXPECT_EQ(staff.parry(Q::Top, true).mSequence, "BOTH_K7_S7_T_");
+        // Without the knock-away in the library the guard pose plays.
+        SaberChain bare(SaberStyle::Fast, [](std::string_view name) { return name.find("_K1_") == std::string_view::npos; });
+        EXPECT_EQ(bare.parry(Q::TopLeft, true).mSequence, "BOTH_P1_S1_TR");
+    }
+
+    TEST(JediwindSaberChain, brokenParriesStaggerFromTheSwingsStart)
+    {
+        EXPECT_EQ(brokenParrySequence(SaberStyle::Medium, Q::TopLeft), "BOTH_H1_S1_TL");
+        EXPECT_EQ(brokenParrySequence(SaberStyle::Strong, Q::Top), "BOTH_H1_S1_T_");
+        // Jedi Academy has no side staggers: high on that side.
+        EXPECT_EQ(brokenParrySequence(SaberStyle::Fast, Q::Left), "BOTH_H1_S1_TL");
+        EXPECT_EQ(brokenParrySequence(SaberStyle::Fast, Q::Right), "BOTH_H1_S1_TR");
+        EXPECT_EQ(brokenParrySequence(SaberStyle::Staff, Q::BottomRight), "BOTH_H7_S7_BR");
+        EXPECT_EQ(brokenParrySequence(SaberStyle::None, Q::Top), "");
+        EXPECT_EQ(knockAwaySequence(SaberStyle::None, Q::Top), "");
+    }
 }

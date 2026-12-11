@@ -280,6 +280,10 @@ namespace MWMechanics
 
         JediwindCombatState& attackerCombat = attackerStats.getJediwindCombat();
         attackerCombat.mBounced = true;
+        // A repeated opening that is read and parried is knocked away: the defender beats the
+        // blade aside (Jedi Academy's knock-aways) and the attacker staggers (its broken parries).
+        attackerCombat.mKnockedAway = read > 0;
+        defenderStats.getJediwindCombat().mKnockAway = read > 0;
         defenderStats.getJediwindCombat().mParriedFrom
             = attackerCombat.mSwingFrom >= 0 ? attackerCombat.mSwingFrom : static_cast<int>(Jediwind::Combat::Quadrant::Top);
 
