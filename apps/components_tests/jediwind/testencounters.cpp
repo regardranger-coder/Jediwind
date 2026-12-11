@@ -189,5 +189,21 @@ namespace
         EXPECT_EQ(eval<int>("m[2].rank"), 2);
         EXPECT_EQ(eval<int>("m[3].rank"), 1);
         EXPECT_TRUE(eval<bool>("m[2].leader == nil"));
+        EXPECT_FALSE(eval<bool>("m[1].unstable"));
+    }
+
+    TEST_F(JediwindEncounters, darkLairLeadersMayCarryAnUnstableSaber)
+    {
+        // The Prismsaber roll: under 0.25 a Prismsaber, from 0.25 to 0.40 (dark only) an unstable saber.
+        mLua.script("m = rules.lairMembers('dark', 5, seq{ 0, 0.3, 0.9, 0.9, 0.9, 0.9 })");
+        EXPECT_TRUE(eval<bool>("m[1].unstable == true and m[1].prism == false"));
+        mLua.script("m = rules.lairMembers('dark', 5, seq{ 0, 0.1, 0.9, 0.9, 0.9, 0.9 })");
+        EXPECT_TRUE(eval<bool>("m[1].unstable == false and m[1].prism == true"));
+        mLua.script("m = rules.lairMembers('dark', 5, seq{ 0, 0.45, 0.9, 0.9, 0.9, 0.9 })");
+        EXPECT_TRUE(eval<bool>("m[1].unstable == false and m[1].prism == false"));
+        mLua.script("m = rules.lairMembers('light', 5, seq{ 0, 0.3, 0.9, 0.9, 0.9, 0.9 })");
+        EXPECT_TRUE(eval<bool>("m[1].unstable == false"));
+        // Only the leader rolls for it.
+        EXPECT_TRUE(eval<bool>("m[2].unstable == nil"));
     }
 }

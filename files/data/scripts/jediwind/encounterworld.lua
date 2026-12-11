@@ -110,9 +110,12 @@ local function spawn(e)
         if recordId then
             local actor = world.createObject(recordId, 1)
             actor:teleport(player.cell, member.position)
-            -- Every one of them carries a saber; a lair's leader may carry a Prismsaber.
+            -- Every one of them carries a saber; a lair's leader may carry a Prismsaber
+            -- (or, on the dark side, an unstable saber).
             if member.prism then
                 I.Jediwind.givePrism(actor, prism.randomColour(random))
+            elseif member.unstable then
+                I.Jediwind.giveUnstableSaber(actor)
             else
                 local saber, colour = rules.saber(member.side, member.rank, random)
                 I.Jediwind.giveSaber(actor, saber, colour)

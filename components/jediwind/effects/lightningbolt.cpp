@@ -166,7 +166,7 @@ namespace Jediwind::Effects
         return segments;
     }
 
-    LightningBolt::LightningBolt(const std::vector<BoltSegment>& segments, float life)
+    LightningBolt::LightningBolt(const std::vector<BoltSegment>& segments, float life, const BoltColours& palette)
         : mNode(new osg::Group)
         , mGeometry(new osg::Geometry)
         , mLife(std::max(life, 0.001f))
@@ -186,8 +186,6 @@ namespace Jediwind::Effects
 
         osg::ref_ptr<osg::Vec3Array> vertices = new osg::Vec3Array;
         osg::ref_ptr<osg::Vec2Array> texCoords = new osg::Vec2Array;
-        const osg::Vec4f core(0.85f, 0.9f, 1.f, 1.f);
-        const osg::Vec4f glow(0.22f, 0.28f, 0.75f, 1.f);
         for (const BoltSegment& segment : segments)
         {
             osg::Vec3f direction = segment.mTo - segment.mFrom;
@@ -201,9 +199,9 @@ namespace Jediwind::Effects
             for (const osg::Vec3f& side : { side1, side2 })
             {
                 addRibbon(*vertices, *texCoords, mBaseColours, from, to, side, segment.mWidth * 2.2f,
-                    glow * segment.mBrightness);
+                    palette.mGlow * segment.mBrightness);
                 addRibbon(*vertices, *texCoords, mBaseColours, from, to, side, segment.mWidth * 0.5f,
-                    core * segment.mBrightness);
+                    palette.mCore * segment.mBrightness);
             }
         }
 

@@ -271,6 +271,9 @@ M.lairMinDistance = 800
 M.lairSpread = 250
 --- The chance that a lair's leader carries a Prismsaber.
 M.prismChance = 0.25
+--- A dark lair's leader without a Prismsaber may carry an unstable saber
+--- instead: the same roll, from prismChance to prismChance + this.
+M.unstableChance = 0.15
 
 --- The side of the lair in a cell (any of its parts, "Name, Part") and the
 --- lair's key, or nil.
@@ -295,11 +298,13 @@ end
 --- The people of a lair: its leader (a Reaver or Warden below level 8, a
 --- Lord or Master from 8) first, then the others, rank 2 more often as the
 --- player grows (up to half of them), else rank 1. The leader may carry a
---- Prismsaber.
+--- Prismsaber, or on the dark side an unstable saber.
 function M.lairMembers(side, level, random)
     local size = M.lairSize(level, random)
     local leader = { side = side, rank = level < 8 and 2 or 3, leader = true }
-    leader.prism = random() < M.prismChance
+    local roll = random()
+    leader.prism = roll < M.prismChance
+    leader.unstable = side == 'dark' and not leader.prism and roll < M.prismChance + M.unstableChance
     local result = { leader }
     local seasoned = math.min(0.5, level / 30)
     for _ = 2, size do

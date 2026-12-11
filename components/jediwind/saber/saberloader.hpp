@@ -24,7 +24,7 @@ namespace Jediwind::Saber
 {
     /// Item models name a Jedi Academy saber definition instead of a mesh file:
     ///
-    ///     meshes/jediwind/sabers/<saber>[.<colour>].jwsaber
+    ///     meshes/jediwind/sabers/<saber>[.<colour>][.unstable].jwsaber
     ///
     /// for example `jediwind/sabers/single_1.green.jwsaber` in a weapon record.
     inline constexpr std::string_view sSaberModelExtension = "jwsaber";
@@ -33,6 +33,7 @@ namespace Jediwind::Saber
     {
         std::string mSaber; ///< definition name, lower case
         std::string mColor; ///< empty: the definition's own colour
+        bool mUnstable = false;
     };
 
     /// Splits a normalized saber model path; nullopt if it is not one.

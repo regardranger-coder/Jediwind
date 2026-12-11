@@ -518,6 +518,21 @@ A Force trainer in the Balmora Guild of Mages teaches, for gold, the powers not 
   of dialogue (an activation handler for NPCs); the window closes when the player leaves the menu mode
   (it waits for that mode to begin first, as `I.UI.setMode` takes effect a frame later).
 
+## Unstable saber
+
+A red single-bladed saber whose blade crackles with lightning. A saber model name may end in `.unstable`
+(`jediwind/sabers/<saber>[.<colour>].unstable.jwsaber`, `SaberModelName::mUnstable`); `buildBlade` then adds
+a `Switch` of 23 prebuilt frames, each four branching arcs (`Jediwind::Effects::makeLightningBolt`, drawn by
+`LightningBolt` in red and orange `BoltColours`) leaping 2.4 to 5.2 units off the blade at points along it.
+An update callback (`CrackleClock`, copied with each weapon instance) shows a new frame 20 times a second
+by simulation time. The frames are built once per saber model and shared by its instances. The arcs sit
+under the blade's extent node, so they ignite and retract with the blade.
+
+The item (`scripts/jediwind/sabers.lua`, `I.Jediwind.giveUnstableSaber(actor)`) is a one-handed long blade
+named Unstable Lightsaber, harder hitting than a plain saber (chop and slash 18-46, thrust 14-38), with a
+constant Fortify Long Blade 20 enchantment; one record, kept in the save. A dark lair's leader without a
+Prismsaber may carry it: the Prismsaber roll, from 0.25 to 0.40 (`encounterrules.lua`, `unstableChance`).
+
 ## Kill cams
 
 When the player's own blow kills the last one fighting them, `scripts/jediwind/killcam.lua` (player)

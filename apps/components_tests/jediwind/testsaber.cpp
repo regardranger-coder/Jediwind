@@ -4,9 +4,12 @@
 #include <components/jediwind/saber/saberdefinition.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
+#include <components/resource/scenemanager.hpp>
 
 #include <osg/ComputeBoundsVisitor>
 #include <osg/Geometry>
+#include <osg/Switch>
+#include <osgUtil/UpdateVisitor>
 
 #include <gtest/gtest.h>
 
@@ -84,6 +87,18 @@ Dual_1 {
         ASSERT_TRUE(coloured);
         EXPECT_EQ(coloured->mSaber, "dual_2");
         EXPECT_EQ(coloured->mColor, "green");
+        EXPECT_FALSE(coloured->mUnstable);
+        const auto unstable = parseSaberModelPath("meshes/jediwind/sabers/single_1.red.unstable.jwsaber");
+        ASSERT_TRUE(unstable);
+        EXPECT_EQ(unstable->mSaber, "single_1");
+        EXPECT_EQ(unstable->mColor, "red");
+        EXPECT_TRUE(unstable->mUnstable);
+        const auto uncoloured = parseSaberModelPath("meshes/jediwind/sabers/single_1.UNSTABLE.jwsaber");
+        ASSERT_TRUE(uncoloured);
+        EXPECT_EQ(uncoloured->mColor, "");
+        EXPECT_TRUE(uncoloured->mUnstable);
+        EXPECT_FALSE(parseSaberModelPath("meshes/jediwind/sabers/.unstable.jwsaber"));
+        EXPECT_TRUE(isSaberModel("meshes/jediwind/sabers/single_1.red.unstable.jwsaber"));
         EXPECT_FALSE(parseSaberModelPath("meshes/w/w_longsword.nif"));
         EXPECT_FALSE(parseSaberModelPath("meshes/jediwind/sabers/a/b.jwsaber"));
         EXPECT_FALSE(parseSaberModelPath("meshes/jediwind/sabers/.jwsaber"));
@@ -215,6 +230,27 @@ Dual_1 {
         EXPECT_GT(lit.getBoundingBox().yMax(), 45.f * sJediAcademyToMorrowind);
         EXPECT_LT(lit.getBoundingBox().yMax(), 48.f * sJediAcademyToMorrowind);
         EXPECT_LT(lit.getBoundingBox().xMax(), 3.5f * sJediAcademyToMorrowind); // thin
+    }
+
+    TEST(JediwindSaberModel, unstableBladeAnimatesAfterSceneClone)
+    {
+        const auto blade = buildBlade(40.f, bladeColor("red"), true);
+        const auto instance = Resource::SceneManager::cloneNode(blade);
+        ASSERT_NE(instance->asGroup(), nullptr);
+        ASSERT_EQ(instance->asGroup()->getNumChildren(), 3u);
+        const auto* frames = dynamic_cast<const osg::Switch*>(instance->asGroup()->getChild(2));
+        ASSERT_NE(frames, nullptr);
+
+        osg::ref_ptr<osg::FrameStamp> stamp = new osg::FrameStamp;
+        osgUtil::UpdateVisitor visitor;
+        visitor.setFrameStamp(stamp);
+        instance->accept(visitor);
+        ASSERT_TRUE(frames->getValue(0));
+
+        stamp->setSimulationTime(0.075);
+        instance->accept(visitor);
+        EXPECT_FALSE(frames->getValue(0));
+        EXPECT_TRUE(frames->getValue(1));
     }
 
     TEST(JediwindSaberModel, bladeColoursAndFrame)

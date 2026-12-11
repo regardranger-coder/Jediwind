@@ -92,7 +92,8 @@ What Jediwind changes:
   on the Jediwind page of the Options menu (off, rare, normal, dangerous).
 - Lairs: 26 side dungeons (tombs, caves, Dwemer ruins; none that a quest
   uses) hold 5 to 10 of the Ash or the Wind, led by one who may carry a
-  Prismsaber.
+  Prismsaber, or among the Ash an unstable saber, a red blade crackling
+  with lightning that sharpens its wielder's long blade skill.
 
 Third-person camera: Options > Jediwind > Camera moves the camera to your
 left or right shoulder (and up or down), so enemies in front are not hidden

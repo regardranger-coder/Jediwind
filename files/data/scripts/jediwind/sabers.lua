@@ -10,11 +10,13 @@
 --     I.Jediwind.giveSaber(world.players[1], 'single_1', 'green')
 --     I.Jediwind.giveSaber(world.players[1], 'dual_1', 'red')    -- double-bladed staff
 --     I.Jediwind.givePrism(world.players[1], 'ff8000')          -- a Prismsaber, any colour
+--     I.Jediwind.giveUnstableSaber(world.players[1])
 --
 -- A Prismsaber's colour is six hex digits (scripts/jediwind/prismrules.lua);
 -- scripts/jediwind/prism.lua (player) retunes it through the event
 -- JediwindRetunePrism, which swaps the item for one of the new colour.
 
+local core = require('openmw.core')
 local types = require('openmw.types')
 local world = require('openmw.world')
 local prism = require('scripts.jediwind.prismrules')
@@ -30,6 +32,13 @@ local kinds = {
         name = 'Lightsaber',
         chop = { 12, 34 }, slash = { 12, 34 }, thrust = { 10, 28 },
         speed = 1.5, reach = 1.1, weight = 3, health = 4000, value = 6000,
+    },
+    unstable = {
+        template = 'iron longsword',
+        type = Weapon.TYPE.LongBladeOneHand,
+        name = 'Unstable Lightsaber',
+        chop = { 18, 46 }, slash = { 18, 46 }, thrust = { 14, 38 },
+        speed = 1.5, reach = 1.1, weight = 3, health = 4000, value = 12000,
     },
     staff = {
         template = 'iron spear',
@@ -49,11 +58,13 @@ end
 
 local recordIds = {} -- "<saber>.<colour>" (and "prism.<rrggbb>") -> record id
 
-local function makeRecord(kind, name, model)
+local function makeRecord(kind, name, model, enchant)
     local record = world.createRecord(Weapon.createRecordDraft({
         template = Weapon.record(kind.template),
         name = name,
         model = model,
+        enchant = enchant,
+        isMagical = enchant and true or nil,
         type = kind.type,
         chopMinDamage = kind.chop[1], chopMaxDamage = kind.chop[2],
         slashMinDamage = kind.slash[1], slashMaxDamage = kind.slash[2],
@@ -96,6 +107,29 @@ local function prismRecord(hex)
     return recordIds[key]
 end
 
+local function unstableSaberRecord()
+    local cached = recordIds.unstable and Weapon.record(recordIds.unstable)
+    if cached then
+        return cached.id
+    end
+    local enchant = world.createRecord(core.magic.enchantments.createRecordDraft({
+        type = core.magic.ENCHANTMENT_TYPE.ConstantEffect,
+        effects = {
+            { id = 'FortifySkill', affectedSkill = 'LongBlade',
+                magnitudeMin = 20, magnitudeMax = 20 },
+        },
+    }))
+    local kind = kinds.unstable
+    recordIds.unstable = makeRecord(kind, kind.name, 'meshes/jediwind/sabers/single_1.red.unstable.jwsaber', enchant.id)
+    return recordIds.unstable
+end
+
+local function giveUnstableSaber(actor)
+    local item = world.createObject(unstableSaberRecord(), 1)
+    item:moveInto(types.Actor.inventory(actor))
+    return item
+end
+
 local function givePrism(actor, hex)
     local item = world.createObject(prismRecord(hex), 1)
     item:moveInto(types.Actor.inventory(actor))
@@ -136,6 +170,10 @@ return {
         prismRecord = prismRecord,
         --- Creates a Prismsaber of that colour in the actor's inventory.
         givePrism = givePrism,
+        --- Record id of the unstable saber (one record, made on first use).
+        unstableSaberRecord = unstableSaberRecord,
+        --- Creates an unstable, enchanted single-bladed saber in the actor's inventory.
+        giveUnstableSaber = giveUnstableSaber,
     },
     eventHandlers = {
         JediwindGiveSaber = function(e)

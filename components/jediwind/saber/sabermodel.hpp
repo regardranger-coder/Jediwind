@@ -31,7 +31,7 @@ namespace Jediwind::Saber
 
     /// A blade along local +Z from the origin, `length` long: an opaque white
     /// core and an additive coloured glow, both unlit.
-    osg::ref_ptr<osg::Node> buildBlade(float length, const osg::Vec4f& color);
+    osg::ref_ptr<osg::Node> buildBlade(float length, const osg::Vec4f& color, bool unstable = false);
 
     /// Frame of a hilt's blade tag: local +Z along the blade, origin at the
     /// emitter (hilt units).
@@ -41,9 +41,9 @@ namespace Jediwind::Saber
     /// becomes +Y, the grip stays at the origin, and Jedi Academy units are
     /// scaled to Morrowind units. One hidden blade per `*blade<n>` tag, up to
     /// the definition's blade count. `colorOverride` replaces the
-    /// definition's colours when not empty.
+    /// definition's colours when not empty. Unstable blades add branching arcs.
     osg::ref_ptr<osg::Group> buildSaberModel(const SaberDefinition& definition, const Ghoul2::GlmFile& hilt,
-        const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride);
+        const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable = false);
 
     /// The blade nodes of a saber model (or any subgraph), in blade order.
     std::vector<osg::MatrixTransform*> findBlades(osg::Node& root);

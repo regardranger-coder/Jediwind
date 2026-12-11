@@ -45,12 +45,18 @@ namespace Jediwind::Effects
     /// Number of segments in the main channel of a bolt of this shape.
     int mainChannelSegments(const BoltShape& shape);
 
-    /// A bolt drawn as glowing crossed ribbons (a white-blue core in a wide violet-blue
-    /// glow, added to the scene's colour). It fades out over `life` seconds.
+    struct BoltColours
+    {
+        osg::Vec4f mCore{ 0.85f, 0.9f, 1.f, 1.f };
+        osg::Vec4f mGlow{ 0.22f, 0.28f, 0.75f, 1.f };
+    };
+
+    /// A bolt drawn as glowing crossed ribbons, added to the scene's colour.
+    /// It fades out over `life` seconds.
     class LightningBolt
     {
     public:
-        LightningBolt(const std::vector<BoltSegment>& segments, float life);
+        LightningBolt(const std::vector<BoltSegment>& segments, float life, const BoltColours& colours = {});
         ~LightningBolt();
 
         osg::Node* getNode() const;

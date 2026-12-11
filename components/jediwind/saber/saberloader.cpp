@@ -44,6 +44,12 @@ namespace Jediwind::Saber
             return std::nullopt;
         name.remove_suffix(suffix.size());
         SaberModelName result;
+        constexpr std::string_view unstableSuffix = ".unstable";
+        if (Misc::StringUtils::ciEndsWith(name, unstableSuffix))
+        {
+            name.remove_suffix(unstableSuffix.size());
+            result.mUnstable = true;
+        }
         const std::size_t dot = name.find('.');
         result.mSaber = Misc::StringUtils::lowerCase(name.substr(0, dot));
         if (dot != std::string_view::npos)
@@ -130,7 +136,7 @@ namespace Jediwind::Saber
             texture->setWrap(osg::Texture::WRAP_T, osg::Texture::REPEAT);
             return texture;
         };
-        osg::ref_ptr<osg::Group> model = buildSaberModel(*definition, hilt, loadTexture, name->mColor);
+        osg::ref_ptr<osg::Group> model = buildSaberModel(*definition, hilt, loadTexture, name->mColor, name->mUnstable);
         model->setName(std::string(normalizedPath));
         return model;
     }

@@ -1,5 +1,6 @@
 #include "sabermodel.hpp"
 
+#include <components/jediwind/effects/lightningbolt.hpp>
 #include <components/misc/strings/lower.hpp>
 #include <components/sceneutil/depth.hpp>
 
@@ -7,6 +8,8 @@
 #include <osg/Depth>
 #include <osg/Geometry>
 #include <osg/Image>
+#include <osg/NodeCallback>
+#include <osg/Switch>
 #include <osg/Texture2D>
 #include <osg/Material>
 #include <osg/NodeVisitor>
@@ -14,6 +17,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <random>
 #include <string>
 
 namespace Jediwind::Saber
@@ -126,6 +130,74 @@ namespace Jediwind::Saber
             return material;
         }
 
+        class CrackleClock : public osg::NodeCallback
+        {
+        public:
+            CrackleClock() = default;
+
+            CrackleClock(const CrackleClock& other, const osg::CopyOp& copyop)
+                : osg::Object(other, copyop)
+                , osg::Callback(other, copyop)
+                , osg::NodeCallback(other, copyop)
+            {
+            }
+
+            // Weapon instances deep-copy callbacks from the cached saber model.
+            META_Object(Jediwind, CrackleClock)
+
+            void operator()(osg::Node* node, osg::NodeVisitor* visitor) override
+            {
+                auto* frames = static_cast<osg::Switch*>(node);
+                if (const osg::FrameStamp* stamp = visitor->getFrameStamp())
+                {
+                    const double tick = std::floor(std::max(0.0, stamp->getSimulationTime()) * 20.0);
+                    const auto frame = static_cast<unsigned int>(std::fmod(tick, frames->getNumChildren()));
+                    if (!frames->getValue(frame))
+                        frames->setSingleChildOn(frame);
+                }
+                traverse(node, visitor);
+            }
+        };
+
+        osg::ref_ptr<osg::Switch> makeCrackle(float length)
+        {
+            osg::ref_ptr<osg::Switch> frames = new osg::Switch;
+            frames->setDataVariance(osg::Object::DYNAMIC);
+            frames->setUpdateCallback(new CrackleClock);
+
+            Effects::BoltShape shape;
+            shape.mDepth = 3;
+            shape.mJitter = 0.23f;
+            shape.mWidth = 0.38f; // blade-local units
+            shape.mBranches = 2;
+            shape.mBranchLength = 0.32f;
+            const Effects::BoltColours colours{ { 1.f, 0.8f, 0.66f, 1.f }, { 0.95f, 0.16f, 0.06f, 1.f } };
+
+            // Build a changing sequence once per saber model. Its instances share the ribbon geometry.
+            std::mt19937 random(7351);
+            std::uniform_real_distribution<float> sample(0.f, 1.f);
+            for (int frame = 0; frame < 23; ++frame)
+            {
+                std::vector<Effects::BoltSegment> segments;
+                for (int arc = 0; arc < 4; ++arc)
+                {
+                    const float angle = sample(random) * (2.f * osg::PIf);
+                    const float radius = 2.4f + 2.8f * sample(random);
+                    const float start = length * (0.03f + (static_cast<float>(arc) + sample(random)) * 0.21f);
+                    const float end = std::min(length, start + length * (0.09f + 0.16f * sample(random)));
+                    // Leap away from the blade at different points along its edge.
+                    const osg::Vec3f from(0.f, 0.f, start);
+                    const osg::Vec3f to(std::cos(angle) * radius, std::sin(angle) * radius, end);
+                    const auto bolt = Effects::makeLightningBolt(from, to, shape, static_cast<unsigned int>(random()));
+                    segments.insert(segments.end(), bolt.begin(), bolt.end());
+                }
+
+                const Effects::LightningBolt model(segments, 1.f, colours);
+                frames->addChild(model.getNode(), frame == 0);
+            }
+            return frames;
+        }
+
         class BladeFinder : public osg::NodeVisitor
         {
         public:
@@ -168,7 +240,7 @@ namespace Jediwind::Saber
         return { 0.15f, 0.4f, 1.f, 1.f };
     }
 
-    osg::ref_ptr<osg::Node> buildBlade(float length, const osg::Vec4f& color)
+    osg::ref_ptr<osg::Node> buildBlade(float length, const osg::Vec4f& color, bool unstable)
     {
         osg::ref_ptr<osg::Group> blade = new osg::Group;
 
@@ -188,6 +260,8 @@ namespace Jediwind::Saber
         glowState->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
         glowState->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
         blade->addChild(glow);
+        if (unstable)
+            blade->addChild(makeCrackle(length));
         return blade;
     }
 
@@ -199,7 +273,7 @@ namespace Jediwind::Saber
     }
 
     osg::ref_ptr<osg::Group> buildSaberModel(const SaberDefinition& definition, const Ghoul2::GlmFile& hilt,
-        const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride)
+        const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable)
     {
         osg::ref_ptr<osg::MatrixTransform> root = new osg::MatrixTransform;
         root->setName(std::string(sSaberNodeName));
@@ -222,7 +296,7 @@ namespace Jediwind::Saber
             osg::ref_ptr<osg::MatrixTransform> extent = new osg::MatrixTransform;
             extent->setName(std::string(sBladeExtentNodeName));
             extent->setDataVariance(osg::Object::DYNAMIC); // keep it out of the scene optimizer
-            extent->addChild(buildBlade(definition.bladeLength(i), bladeColor(colorName)));
+            extent->addChild(buildBlade(definition.bladeLength(i), bladeColor(colorName), unstable));
 
             osg::ref_ptr<osg::MatrixTransform> blade = new osg::MatrixTransform;
             blade->setName(std::string(sBladeNodeName));
