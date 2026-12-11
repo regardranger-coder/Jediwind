@@ -88,6 +88,7 @@
 
 #include "../mwphysics/actor.hpp"
 #include "../mwphysics/collisiontype.hpp"
+#include <components/jediwind/effects/gore.hpp>
 #include "../mwphysics/object.hpp"
 #include "../mwphysics/physicssystem.hpp"
 
@@ -254,6 +255,19 @@ namespace MWWorld
         mWeatherManager = std::make_unique<MWWorld::WeatherManager>(*mRendering, mStore);
 
         mWorldScene = std::make_unique<Scene>(*this, *mRendering.get(), mPhysics.get(), *mNavigator);
+
+        // Saber gore's thrown pieces bounce off the world (not off actors).
+        mRendering->getJediwindGore().setSweep(
+            [physics = mPhysics.get()](const osg::Vec3f& from, const osg::Vec3f& to, osg::Vec3f& hit, osg::Vec3f& normal) {
+                constexpr int mask = MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap
+                    | MWPhysics::CollisionType_Door;
+                const MWPhysics::RayCastingResult result = physics->castRay(from, to, {}, {}, mask);
+                if (!result.mHit)
+                    return false;
+                hit = result.mHitPos;
+                normal = result.mHitNormal;
+                return true;
+            });
     }
 
     void World::fillGlobalVariables()
@@ -3615,6 +3629,11 @@ namespace MWWorld
         const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos, const osg::Vec3f& axis)
     {
         mRendering->spawnJediwindEffect(effect, worldPos, axis);
+    }
+
+    Jediwind::Effects::GoreSystem& World::getJediwindGore()
+    {
+        return mRendering->getJediwindGore();
     }
 
     void World::sampleJediwindSaberTrail(const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade)

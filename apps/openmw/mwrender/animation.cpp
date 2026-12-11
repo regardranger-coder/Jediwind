@@ -19,6 +19,7 @@
 
 #include <components/jediwind/effects/bodymarks.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
+#include <components/jediwind/effects/gore.hpp>
 #include <components/jediwind/effects/sabermarks.hpp>
 #include <components/misc/strings/lower.hpp>
 
@@ -1555,6 +1556,11 @@ namespace MWRender
         mResourceSystem->getSceneManager()->recreateShaders(place);
         parent->addChild(place);
         mJediwindBodyMarks.emplace_back(place, mark);
+    }
+
+    ::Jediwind::Effects::GoreLimb Animation::pickJediwindGoreLimb(const osg::Vec3f& contact) const
+    {
+        return ::Jediwind::Effects::GoreLimb::None;
     }
 
     bool Animation::playJediAcademy(std::string_view sequence, float speed, bool loop, bool hold)

@@ -608,6 +608,54 @@ slow, then puts it back as it was.
   move-in time (0.5 s), distance (160), height (30), sweep (120 degrees) and direction (random).
 - **Interface** `I.JediwindKillCam`: `isPlaying()`, `stop()`.
 
+## Saber gore
+
+A lit blade burns what it cuts. Every cut sizzles; a killing cut throws burned chunks, smoke and embers,
+and on a person it may take off the limb nearest the cut, which flies, lands and keeps smoking, leaving a
+burned end on both the body and the piece. Jediwind's own (`Jediwind::Effects::gore`): drawn in code, no
+game's art or code, and not Ghoul 2's gore system, whose source is kept out as the engine sources are.
+
+- **The cut** (`MWMechanics::jediwindBladeImpact`, a cut by a lit blade). The blade's hit is found on the
+  actor's collision cylinder, wider than the body, so the point is brought in toward the body's middle at
+  the same height, to 9 units out for a person (`onBody`). It is kept on the victim's Jediwind combat state
+  (`mLastCutAt`, `mLastCutOut`, `mLastCutSwing` = blade axis × out, `mLastCutTime` in simulation time).
+  With gore on, a sizzle (smoke and embers) comes off it, half the time one small chunk, and Jedi Academy's
+  `sound/player/fry.wav` at 0.6.
+- **The kill** (`MWMechanics::jediwindSaberKill`, from `Npc::onHit` and `Creature::onHit` when the hit
+  kills; damage comes from Lua after the hit, so the kill is matched to the cut within 0.75 s of simulation
+  time). 6-10 chunks (times the chunks setting), a stronger sizzle and the sound at full volume. Then, for a
+  person who is not the player, by the dismemberment chance: the limb.
+- **Which limb** (`NpcAnimation::pickJediwindGoreLimb`, `nearestGoreLimb`). Each limb is a segment from its
+  root bone to its far bone (`goreLimbInfo`: head, upper arms, forearms, thighs, shins; the head's runs 20
+  units on from the neck), only limbs with a part showing; the nearest within 14 units of the cut.
+- **Taking it off** (`NpcAnimation::severJediwindLimb`). Each showing part the limb takes (skin, clothes,
+  armour, and what the hand holds for an arm or forearm; the head takes the neck too) is copied as drawn:
+  placed where its bone is, update callbacks stripped, blades, body marks and gore left out, a skinned mesh
+  replaced by its last posed vertices (`RigGeometry::copyPosedGeometry`) and a morphed one by its source.
+  The originals are hidden. The limb's bit goes into `mSeveredLimbs` (saved as `JWSV`), so a loaded or
+  rebuilt body hides the parts and gets cold ends again (`applyJediwindSevered`); the player is never cut.
+- **Burned ends** (`makeGoreCap`). A ragged domed disc, char and ash with a meat ring, and an additive glow
+  that cools over 6 s (simulation time). The body's end hangs under the limb's root bone at the joint,
+  facing along the limb (for the head: out from the neck); the head's is cut low on the neck, 0.3 of the
+  way from the neck bone to the head bone and carried by the neck bone (`mCutAlong`), as a head's mesh holds
+  the top of the neck. The piece gets the same at its end.
+- **Flying** (`GoreSystem`, one in the effect manager under the scene root; `stepGoreBody`, Jediwind design
+  values). Pieces and chunks fall (627 units/s²) with a little drag, swept against the world (world,
+  terrain, doors: `PhysicsSystem::castRay`) and a short probe down so they never sink; they bounce (0.3) with
+  friction (0.45) and come to rest on ground flatter than about 53° when slower than 30 units/s, a limb then
+  turning to lie along the ground. A limb leaves out, along the swing and up (120-220); chunks scatter
+  (out 60-170, along the swing 0-130, up 90-230) spinning. While hot they smoke and drop embers.
+- **Chunks** (`makeGoreChunkMesh`). A lumpy 80-face stone, 2.4-5.6 units across, charred with orange cracks
+  that glow and cool (an additive copy of about 30% of its faces), 45% of them showing raw meat.
+- **Smoke and embers** (`GoreParticles`). Crossed sprites with a lumpy smoke image made in code, lit and
+  alpha blended, rising and spreading; embers additive, falling. At most 500 smoke and 400 embers.
+- **Limits.** 80 chunks (40 s each, ±20%) and 16 limbs (240 s); the oldest give way, and each sinks out over
+  its last 3 s. Pieces are not saved: a loaded game has the body's ends but not the pieces.
+- **Settings** (Jediwind page, Combat, sent with `types.Actor.setJediwindGore(self, enabled, chance,
+  chunks)`): gore on (default), dismemberment chance (50%), chunks (1×, 0-3).
+- **Verbose log**: `X dies of a saber cut at x y z, n chunks`, `X loses its <limb>`, `no limb near the cut
+  on X`, `X dies, not of a saber cut`.
+
 ## Third-person camera offset
 
 `scripts/jediwind/camera.lua` (player) moves the third-person camera to one side of the player, so a

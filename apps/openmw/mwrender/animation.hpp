@@ -57,6 +57,11 @@ namespace Jediwind::Retarget
     class SceneDriver;
 }
 
+namespace Jediwind::Effects
+{
+    enum class GoreLimb;
+}
+
 namespace MWRender
 {
 
@@ -557,6 +562,28 @@ namespace MWRender
         /// under the nearest bone so it moves with the body; nothing if the ray
         /// finds no surface. The oldest give way past a few per body.
         void addJediwindBodyMark(const osg::Vec3f& contact, const osg::Vec3f& along);
+        /// Jediwind saber gore: a limb taken off this body.
+        struct JediwindSeveredLimb
+        {
+            /// The limb as it was drawn when cut (world frame, its skin posed and
+            /// frozen): parts, clothes, armour and what the hand held.
+            osg::ref_ptr<osg::Node> mPiece;
+            /// The burned end left on the body (under the joint's bone).
+            osg::ref_ptr<osg::Node> mStump;
+            osg::Vec3f mJoint; ///< where it came off, world frame
+            osg::Vec3f mOut; ///< from the body out along the piece
+            float mCapRadius = 4.f;
+        };
+        /// Jediwind: the limb of this body nearest a cut at `contact` (world
+        /// frame) that can still come off; None if none is near.
+        virtual Jediwind::Effects::GoreLimb pickJediwindGoreLimb(const osg::Vec3f& contact) const;
+        /// Jediwind: takes `limb` off: its parts are hidden and a burned end is
+        /// left at the joint; returns the piece to throw. The caller marks it in
+        /// the actor's stats (JediwindCombatState::mSeveredLimbs) so it stays off.
+        virtual std::optional<JediwindSeveredLimb> severJediwindLimb(Jediwind::Effects::GoreLimb limb)
+        {
+            return std::nullopt;
+        }
         /// Jediwind: the skeleton is the first-person one (only the arms are driven).
         virtual bool isJediwindFirstPerson() const { return false; }
         /// Jediwind: a thrown saber, drawn at `position` (world space, the

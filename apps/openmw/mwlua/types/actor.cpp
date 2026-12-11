@@ -1,5 +1,6 @@
 #include "types.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <tuple>
@@ -21,6 +22,7 @@
 #include "apps/openmw/mwmechanics/actorutil.hpp"
 #include "apps/openmw/mwmechanics/creaturestats.hpp"
 #include "apps/openmw/mwmechanics/drawstate.hpp"
+#include "apps/openmw/mwmechanics/jediwindsaberfx.hpp"
 #include "apps/openmw/mwworld/class.hpp"
 #include "apps/openmw/mwworld/inventorystore.hpp"
 #include "apps/openmw/mwworld/worldmodel.hpp"
@@ -519,6 +521,18 @@ namespace MWLua
                     ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mEasyAcrobatics = easy;
                 },
                 "setJediwindEasyAcrobaticsAction");
+        };
+        // Saber gore for the whole world (the player's settings): on or off, the
+        // share of saber kills that take a limb off, and how many chunks fly.
+        actor["setJediwindGore"] = [context](const SelfObject& self, bool enabled, float chance, float chunks) {
+            context.mLuaManager->addAction(
+                [enabled, chance, chunks] {
+                    MWMechanics::JediwindGoreOptions& options = MWMechanics::jediwindGoreOptions();
+                    options.mEnabled = enabled;
+                    options.mDismemberChance = std::clamp(chance, 0.f, 1.f);
+                    options.mChunks = std::clamp(chunks, 0.f, 3.f);
+                },
+                "setJediwindGoreAction");
         };
         // Ranged weapons as blasters ([Jediwind] ranged weapons as blasters), for mods
         // that fire blasters themselves instead of through Morrowind's attack: play

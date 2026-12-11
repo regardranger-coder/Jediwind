@@ -28,6 +28,7 @@ namespace Jediwind::Effects
     class EffectInstance;
     struct BoltShape;
     class LightningBolt;
+    class GoreSystem;
     class SaberTrail;
     class SaberMarks;
 }
@@ -71,6 +72,9 @@ namespace MWRender
         void addJediwindSaberMark(
             const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size);
 
+        /// Jediwind: saber gore's chunks, limbs, smoke and embers (Jediwind::Effects::GoreSystem).
+        Jediwind::Effects::GoreSystem& getJediwindGore();
+
         /// Jediwind: a lightning bolt between two world positions, removed once it has faded (`life` seconds).
         void addJediwindLightning(
             const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life);
@@ -101,6 +105,7 @@ namespace MWRender
         };
         std::vector<JediwindEffect> mJediwindEffects;
         std::vector<std::unique_ptr<Jediwind::Effects::LightningBolt>> mJediwindBolts;
+        std::unique_ptr<Jediwind::Effects::GoreSystem> mJediwindGore;
         unsigned mJediwindEffectSeed = 0;
         std::map<std::pair<const void*, std::size_t>, std::unique_ptr<Jediwind::Effects::SaberTrail>> mJediwindTrails;
         std::unique_ptr<Jediwind::Effects::SaberMarks> mJediwindMarks;

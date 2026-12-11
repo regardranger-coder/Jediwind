@@ -11,6 +11,7 @@
 #include <components/misc/rng.hpp>
 #include <components/settings/values.hpp>
 
+#include "../mwmechanics/jediwindsaberfx.hpp"
 #include "../mwmechanics/actorutil.hpp"
 #include "../mwmechanics/aisetting.hpp"
 #include "../mwmechanics/combat.hpp"
@@ -355,6 +356,7 @@ namespace MWClass
         const MWWorld::Ptr& attacker, bool successful, const MWMechanics::DamageSourceType sourceType) const
     {
         MWMechanics::CreatureStats& stats = getCreatureStats(ptr);
+        const bool wasDead = stats.isDead();
 
         // Self defense
         bool setOnPcHitMe = true;
@@ -459,6 +461,10 @@ namespace MWClass
                     stats.setHitRecovery(true); // Is this supposed to always occur?
             }
         }
+
+        // Jediwind: killed by a saber's cut, burned chunks fly.
+        if (!wasDead && stats.isDead())
+            MWMechanics::jediwindSaberKill(ptr, attacker);
     }
 
     std::unique_ptr<MWWorld::Action> Creature::activate(const MWWorld::Ptr& ptr, const MWWorld::Ptr& actor) const

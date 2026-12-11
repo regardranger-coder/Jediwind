@@ -82,6 +82,15 @@ namespace MWMechanics
         /// Powers a Force trainer taught (Jediwind::Combat::forcePowerBit each), sent
         /// by scripts/jediwind/forcetraining.lua, which keeps them in the save.
         unsigned mTaughtPowers = 0;
+        /// The last cut a lit blade made on this actor (saber gore: a kill soon
+        /// after takes it apart there). World position, the way out of the body,
+        /// the way the blade swept, and the simulation time; mLastCutTime < 0 none.
+        float mLastCutAt[3] = { 0.f, 0.f, 0.f };
+        float mLastCutOut[3] = { 0.f, 0.f, 1.f };
+        float mLastCutSwing[3] = { 0.f, 0.f, 0.f };
+        double mLastCutTime = -1.0;
+        /// Limbs a saber took off this actor (Jediwind::Effects::goreLimbBit each). In the save.
+        unsigned mSeveredLimbs = 0;
 
         /// A power's Force cost and level for this actor: the player's
         /// alignment shapes them (Jediwind::Combat::alignedForceCost,

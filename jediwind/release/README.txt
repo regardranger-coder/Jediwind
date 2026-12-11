@@ -93,6 +93,9 @@ What Jediwind changes:
   off the belt and the blade ignites on the way up, with a flare at the
   emitter; putting it away, the blade snaps back into the hilt.
 - Saber trails, wall sparks and scorch marks, and Jedi Academy's sounds.
+- Saber gore: cuts sizzle, and a killing cut throws burned, smoking chunks
+  and can take off an arm, leg or head, burned at both ends. Turn it off or
+  set the dismemberment chance in Options, Scripts, Jediwind, Combat.
 - Easy acrobatics (on by default): jump sideways for a cartwheel or aerial,
   forwards or backwards for a flip, without waiting for the Acrobatics skill.
   The combos, dodges, Force jump hold time and easy acrobatics are all in

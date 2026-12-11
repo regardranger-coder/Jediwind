@@ -614,6 +614,7 @@ namespace MWWorld
 
         void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
             const osg::Vec3f& axis) override;
+        Jediwind::Effects::GoreSystem& getJediwindGore() override;
         void sampleJediwindSaberTrail(
             const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade) override;
         void addJediwindSaberMark(

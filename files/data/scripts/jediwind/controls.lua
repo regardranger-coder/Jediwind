@@ -65,6 +65,23 @@ I.Settings.registerGroup {
             default = 0.2,
             argument = { min = 0.05, max = 1 },
         },
+        { key = 'gore', renderer = 'checkbox', name = 'goreEnabled', description = 'goreEnabled_description', default = d.gore },
+        {
+            key = 'dismemberChance',
+            renderer = 'number',
+            name = 'dismemberChance',
+            description = 'dismemberChance_description',
+            default = d.dismemberChance,
+            argument = { min = 0, max = 1 },
+        },
+        {
+            key = 'goreChunks',
+            renderer = 'number',
+            name = 'goreChunks',
+            description = 'goreChunks_description',
+            default = d.goreChunks,
+            argument = { min = 0, max = 3 },
+        },
     },
 }
 local combat = storage.playerSection(sCombatGroup)
@@ -254,6 +271,19 @@ local function sendEasyAcrobatics()
     end
 end
 
+-- Saber gore is the same for everyone in the world; the player's settings set it.
+local goreSent = nil
+local function sendGore()
+    local enabled = option('gore', d.gore) and true or false
+    local chance = math.max(0, math.min(1, option('dismemberChance', d.dismemberChance)))
+    local chunks = math.max(0, math.min(3, option('goreChunks', d.goreChunks)))
+    local sent = tostring(enabled) .. ' ' .. chance .. ' ' .. chunks
+    if sent ~= goreSent then
+        goreSent = sent
+        types.Actor.setJediwindGore(self, enabled, chance, chunks)
+    end
+end
+
 local initialized = false
 return {
     engineHandlers = {
@@ -263,6 +293,7 @@ return {
                 setDefaults()
             end
             sendEasyAcrobatics()
+            sendGore()
             updateCombos(dt)
             if input.isActionPressed(input.ACTION.Jump) and I.UI.getMode() == nil then
                 jumpHeld = jumpHeld + dt

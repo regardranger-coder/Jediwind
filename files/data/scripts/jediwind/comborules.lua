@@ -21,6 +21,9 @@ M.defaults = {
     doubleTapWindow = 0.3, -- seconds between the two taps
     easyAcrobatics = true, -- flips, aerials and rolls do not wait for the Acrobatics skill
     comboMessages = true, -- name the move a combo starts
+    gore = true, -- saber cuts sizzle and throw burned chunks; kills take bodies apart
+    dismemberChance = 0.5, -- share of saber kills that take a limb off
+    goreChunks = 1, -- how many burned chunks fly, times the usual
 }
 
 -- Longest first: a kata's last two taps are not also read as something shorter.

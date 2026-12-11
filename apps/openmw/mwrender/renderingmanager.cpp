@@ -1024,6 +1024,11 @@ namespace MWRender
         mEffectManager->addJediwindEffect(effect, worldPosition, axis);
     }
 
+    Jediwind::Effects::GoreSystem& RenderingManager::getJediwindGore()
+    {
+        return mEffectManager->getJediwindGore();
+    }
+
     void RenderingManager::sampleJediwindSaberTrail(
         const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade)
     {

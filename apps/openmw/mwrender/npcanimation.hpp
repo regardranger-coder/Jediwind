@@ -101,6 +101,17 @@ namespace MWRender
         // painted eyes). Null for anyone but the player.
         osg::ref_ptr<osg::Uniform> mJediwindCorruption;
         void applyJediwindCorruption(ESM::PartReferenceType type, osg::Node* node);
+        // Jediwind saber gore: the burned ends left where limbs came off, by limb bit.
+        std::vector<std::pair<unsigned, osg::ref_ptr<osg::MatrixTransform>>> mJediwindStumps;
+        unsigned mJediwindStumpSeed = 0;
+        /// The limbs this body has lost (the actor's stats), 0 for the first-person body.
+        unsigned jediwindSeveredLimbs() const;
+        /// Hides the parts of lost limbs and leaves a burned end at each joint
+        /// (cold: one made here, not at the cut, has cooled already).
+        void applyJediwindSevered();
+        /// A burned end at `limb`'s joint, under its bone; nullptr if the bones are missing.
+        osg::ref_ptr<osg::MatrixTransform> makeJediwindStump(
+            Jediwind::Effects::GoreLimb limb, bool hot, osg::Vec3f* joint = nullptr, osg::Vec3f* out = nullptr);
         void updateJediwindCorruption();
 
         void updateNpcBase();
@@ -169,6 +180,8 @@ namespace MWRender
         bool hasJediwindSaber() const override { return mShowWeapons && mJediwindSaber.isActive(); }
         bool isJediwindFirstPerson() const override { return mViewMode == VM_FirstPerson; }
         void setJediwindThrownSaber(const osg::Vec3f* position, float spin) override;
+        Jediwind::Effects::GoreLimb pickJediwindGoreLimb(const osg::Vec3f& contact) const override;
+        std::optional<JediwindSeveredLimb> severJediwindLimb(Jediwind::Effects::GoreLimb limb) override;
         void showWeapons(bool showWeapon) override;
 
         bool updateCarriedLeftVisible(const int weaptype) const override;

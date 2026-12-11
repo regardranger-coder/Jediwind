@@ -39,6 +39,21 @@ namespace MWMechanics
         Parried, ///< stopped by the victim's blade
     };
 
+    /// Saber gore, set from the Jediwind settings page (scripts/jediwind/controls.lua).
+    struct JediwindGoreOptions
+    {
+        bool mEnabled = true; ///< cuts sizzle and throw burned chunks; kills take bodies apart
+        float mDismemberChance = 0.5f; ///< share of saber kills that take a limb off (0 to 1)
+        float mChunks = 1.f; ///< how many chunks fly, times the usual (0 none)
+    };
+    JediwindGoreOptions& jediwindGoreOptions();
+
+    /// Saber gore when an actor dies: if a lit blade cut it just before, burned
+    /// chunks fly from the cut, smoke and embers rise and, by chance, the limb
+    /// nearest the cut comes off (NPCs other than the player). Call once, when
+    /// the actor has just died of a hit from `attacker`.
+    void jediwindSaberKill(const MWWorld::Ptr& victim, const MWWorld::Ptr& attacker);
+
     /// The sound and effect of a lit blade landing on a body at `where`.
     void jediwindBladeImpact(const MWWorld::Ptr& attacker, const MWWorld::Ptr& victim, const osg::Vec3f& where,
         JediwindBladeImpact impact);

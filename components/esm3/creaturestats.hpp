@@ -88,6 +88,8 @@ namespace ESM
         TimeStamp mTimeOfDeath;
         int32_t mLevel;
         bool mMissingACDT;
+        /// Jediwind: limbs a saber took off (saber gore), 0 none.
+        uint32_t mJediwindSevered = 0;
 
         std::map<ESM::RefId, CorprusStats> mCorprusSpells;
         SpellState mSpells;

@@ -180,6 +180,8 @@ namespace ESM
             mMissingACDT = false;
             esm.getHNOT(mMissingACDT, "NOAC");
         }
+        mJediwindSevered = 0;
+        esm.getHNOT(mJediwindSevered, "JWSV");
     }
 
     void CreatureStats::save(ESMWriter& esm) const
@@ -270,6 +272,8 @@ namespace ESM
         }
         if (mMissingACDT)
             esm.writeHNT("NOAC", mMissingACDT);
+        if (mJediwindSevered != 0)
+            esm.writeHNT("JWSV", mJediwindSevered);
     }
 
     void CreatureStats::blank()
@@ -299,6 +303,7 @@ namespace ESM
         mLevel = 1;
         mCorprusSpells.clear();
         mMissingACDT = false;
+        mJediwindSevered = 0;
     }
 
 }

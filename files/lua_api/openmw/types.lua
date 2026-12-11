@@ -117,6 +117,16 @@
 -- @param #boolean easy
 
 ---
+-- Jediwind: saber gore for the whole world (the player's script sends its settings). With gore on, cuts by a lit
+-- saber sizzle and throw burned scraps, and a killing cut throws burned chunks and, by chance, takes the limb nearest
+-- the cut off (people only, not the player). Only for the actor itself.
+-- @function [parent=#Actor] setJediwindGore
+-- @param openmw.core#GameObject actor
+-- @param #boolean enabled
+-- @param #number dismemberChance share of saber kills that take a limb off, 0 to 1
+-- @param #number chunks how many chunks fly, times the usual, 0 to 3
+
+---
 -- Jediwind: the saber style the actor fights in now: "fast", "medium", "strong", "staff", or "none" without a
 -- saber-style weapon in hand.
 -- @function [parent=#Actor] getJediwindSaberStyle

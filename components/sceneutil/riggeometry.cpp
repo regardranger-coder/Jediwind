@@ -392,6 +392,39 @@ namespace SceneUtil
         getGeometry(mLastFrameNumber)->accept(func);
     }
 
+    osg::ref_ptr<osg::Geometry> RigGeometry::copyPosedGeometry() const
+    {
+        const osg::Geometry* from = mLastFrameNumber != 0 ? getGeometry(mLastFrameNumber) : mSourceGeometry.get();
+        if (from == nullptr || from->getVertexArray() == nullptr)
+            return nullptr;
+        osg::ref_ptr<osg::Geometry> result = new osg::Geometry(*from, osg::CopyOp::SHALLOW_COPY);
+        // The skinned arrays are rewritten while the original is drawn: the copy keeps its own.
+        osg::ref_ptr<osg::Array> vertices
+            = static_cast<osg::Array*>(from->getVertexArray()->clone(osg::CopyOp::DEEP_COPY_ALL));
+        vertices->setVertexBufferObject(new osg::VertexBufferObject);
+        result->setVertexArray(vertices);
+        if (const osg::Array* normals = from->getNormalArray())
+        {
+            osg::ref_ptr<osg::Array> copy = static_cast<osg::Array*>(normals->clone(osg::CopyOp::DEEP_COPY_ALL));
+            copy->setVertexBufferObject(new osg::VertexBufferObject);
+            result->setNormalArray(copy, osg::Array::BIND_PER_VERTEX);
+        }
+        if (const osg::Array* tangents = from->getTexCoordArray(7))
+        {
+            osg::ref_ptr<osg::Array> copy = static_cast<osg::Array*>(tangents->clone(osg::CopyOp::DEEP_COPY_ALL));
+            copy->setVertexBufferObject(new osg::VertexBufferObject);
+            result->setTexCoordArray(7, copy, osg::Array::BIND_PER_VERTEX);
+        }
+        result->setComputeBoundingBoxCallback(nullptr);
+        result->setComputeBoundingSphereCallback(nullptr);
+        result->setCullingActive(true);
+        result->setDataVariance(osg::Object::STATIC);
+        if (getStateSet() != nullptr && result->getStateSet() == nullptr)
+            result->setStateSet(const_cast<osg::StateSet*>(getStateSet()));
+        result->dirtyBound();
+        return result;
+    }
+
     osg::Geometry* RigGeometry::getGeometry(unsigned int frame) const
     {
         return mGeometry[frame % 2].get();
