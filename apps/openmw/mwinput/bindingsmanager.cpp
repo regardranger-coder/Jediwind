@@ -277,7 +277,10 @@ namespace MWInput
         defaultKeyBindings[A_Journal] = SDL_SCANCODE_J;
         defaultKeyBindings[A_Rest] = SDL_SCANCODE_T;
         defaultKeyBindings[A_GameMenu] = SDL_SCANCODE_ESCAPE;
-        defaultKeyBindings[A_TogglePOV] = SDL_SCANCODE_TAB;
+        // Jediwind: Tab opens the menus (as well as the right button) and P
+        // switches first and third person, as in Jedi Academy.
+        defaultKeyBindings[A_TogglePOV] = SDL_SCANCODE_P;
+        defaultKeyBindings[A_Inventory] = SDL_SCANCODE_TAB;
         defaultKeyBindings[A_QuickKey1] = SDL_SCANCODE_1;
         defaultKeyBindings[A_QuickKey2] = SDL_SCANCODE_2;
         defaultKeyBindings[A_QuickKey3] = SDL_SCANCODE_3;
@@ -311,8 +314,8 @@ namespace MWInput
         // F, E, Q are the Force keys and L the saber style
         // (scripts/jediwind/force.lua, controls.lua).
         // With Morrowind's controls (the default) every key stays Morrowind's
-        // except the number row, which is the hotbar's either way: the quick
-        // keys and spell cycling start unbound.
+        // except the number row, which is the hotbar's either way (the quick
+        // keys and spell cycling start unbound), and Tab and P (above).
         for (int quickKey = A_QuickKey1; quickKey <= A_QuickKey10; ++quickKey)
             defaultKeyBindings.erase(quickKey);
         defaultKeyBindings.erase(A_CycleSpellLeft);
@@ -325,8 +328,6 @@ namespace MWInput
             defaultKeyBindings[A_Activate] = SDL_SCANCODE_R;
             defaultKeyBindings[A_ToggleWeapon] = SDL_SCANCODE_X;
             defaultKeyBindings[A_ToggleSpell] = SDL_SCANCODE_B;
-            defaultKeyBindings[A_TogglePOV] = SDL_SCANCODE_P;
-            defaultKeyBindings[A_Inventory] = SDL_SCANCODE_TAB;
             defaultMouseButtonBindings.erase(A_Inventory);
             defaultKeyBindings.erase(A_QuickKeysMenu);
             defaultKeyBindings[A_QuickSave] = SDL_SCANCODE_F12;

@@ -255,7 +255,9 @@ namespace Jediwind::Retarget
         int mTargetWeaponBone = -1;
         osg::observer_ptr<osg::MatrixTransform> mWeaponAim;
         bool mWeaponAimWritten = false;
-        void aimWeapon(std::span<const Matrix3x4> source, float weight);
+        osg::Quat mLastAim; ///< the weapon aim last written
+        osg::Quat mCrossAim; ///< the aim the cross-fade starts from (the blade follows the body's blend)
+        void aimWeapon(std::span<const Matrix3x4> source, float weight, float cross = 1.f);
 
         std::unique_ptr<Ghoul2::AnimationSequence> mBaseSequence;
         Ghoul2::SequencePlayer mBasePlayer;

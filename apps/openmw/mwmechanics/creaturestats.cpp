@@ -577,6 +577,7 @@ namespace MWMechanics
             mAiSettings[i].writeState(state.mAiSettings[i]);
 
         state.mMissingACDT = false;
+        state.mJediwindSevered = mJediwindCombat.mSeveredLimbs;
     }
 
     void CreatureStats::readState(const ESM::CreatureStats& state)
@@ -614,6 +615,7 @@ namespace MWMechanics
         mDrawState = DrawState(state.mDrawState);
         mLevel = state.mLevel;
         mDeathAnimation = state.mDeathAnimation;
+        mJediwindCombat.mSeveredLimbs = state.mJediwindSevered;
         mTimeOfDeath = MWWorld::TimeStamp(state.mTimeOfDeath);
         // mHitAttemptActor = state.mHitAttemptActor;
 

@@ -33,6 +33,7 @@ namespace Jediwind::Effects
 {
     struct EffectFile;
     struct BoltShape;
+    class GoreSystem;
 }
 
 namespace Jediwind::Saber
@@ -548,6 +549,9 @@ namespace MWBase
         virtual void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
             const osg::Vec3f& axis)
             = 0;
+
+        /// Jediwind: saber gore's thrown chunks and limbs, smoke and embers.
+        virtual Jediwind::Effects::GoreSystem& getJediwindGore() = 0;
 
         /// Jediwind: where blade `index` of `owner` is this frame, for its trail.
         virtual void sampleJediwindSaberTrail(

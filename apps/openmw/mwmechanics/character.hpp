@@ -8,6 +8,7 @@
 
 #include <components/esm3/loadweap.hpp>
 #include <components/jediwind/combat/acrobatics.hpp>
+#include <components/jediwind/combat/blaster.hpp>
 #include <components/jediwind/combat/force.hpp>
 #include <components/jediwind/combat/saberchain.hpp>
 #include <components/jediwind/combat/skills.hpp>
@@ -255,6 +256,15 @@ namespace MWMechanics
         osg::Vec2f mJediwindMoveInput; ///< this frame's movement input (x right, y forward)
         float mJediwindInactiveTime{ 0.f }; ///< seconds the saber state has been inactive while still playing
         float mJediwindParryTime{ 0.f }; ///< seconds the guard pose has been held after a parry
+        /// The blaster grip being animated (ranged weapons as blasters); None when not.
+        Jediwind::Combat::BlasterGrip mJediwindBlaster{ Jediwind::Combat::BlasterGrip::None };
+        float mJediwindBlasterAimTime{ 0.f }; ///< seconds the blaster stays aimed
+        bool mJediwindBlasterFiring{ false }; ///< the shot sequence is playing
+        bool mJediwindBlasterReleased{ false }; ///< this attack's release has played its shot
+        /// Ranged weapons as blasters: Jedi Academy's pistol or rifle pose and shot on
+        /// the upper body. Returns false (and lets go of the pose) when not a blaster.
+        bool updateJediwindBlaster(float duration, bool owned);
+        void stopJediwindBlaster(bool owned);
         bool mJediwindClashed{ false }; ///< the current swing has met a blade or been parried
         std::optional<Jediwind::Combat::BladeSegment> mJediwindPreviousBlade;
         /// The released swing lands by blade contact (MWMechanics::Actors), not
@@ -336,6 +346,22 @@ namespace MWMechanics
         float mJediwindWallTime{ 0.f };
         /// Starts or plays rolls; true while a roll owns the animation.
         bool updateJediwindRoll(float duration, Jediwind::Combat::SaberStyle style);
+        /// Jedi Academy's saber draw (BOTH_STAND1TO2) and put-away (BOTH_STAND2TO1) over
+        /// Morrowind's equip and unequip: the hilt shows and the blade ignites, or the
+        /// blade retracts and the hilt goes, at their own times. True while one plays.
+        bool updateJediwindDraw(float duration, bool standing);
+        /// Whether a saber draw (`drawing`) or put-away can play now.
+        bool jediwindDrawPlays(bool drawing) const;
+        enum class JediwindDraw
+        {
+            None,
+            Drawing,
+            Sheathing,
+        };
+        JediwindDraw mJediwindDraw{ JediwindDraw::None };
+        float mJediwindDrawTime{ 0.f };
+        bool mJediwindDrawShown{ false }; ///< the hilt is shown (drawing) or still shown (sheathing)
+        bool mJediwindDrawLit{ false }; ///< the blade is lit (drawing) or still lit (sheathing)
         /// Plays a wall move; true while one owns the animation.
         bool updateJediwindWallMove(float duration);
         /// Starts a wall move if the actor, in the air, presses jump next to a wall.
@@ -412,7 +438,16 @@ namespace MWMechanics
         Jediwind::Combat::JumpSequences mJediwindJump;
         /// Starts a special move (in the air: a jump attack or an air kick) for
         /// the attack that is winding up, if one applies.
-        bool startJediwindSpecial(bool inAir = false);
+        /// `forced`: a move asked for by name (a direction combo) in place of the one
+        /// the situation would choose; it starts only if it has a sequence and can be paid for.
+        bool startJediwindSpecial(
+            bool inAir = false, Jediwind::Combat::SpecialMove forced = Jediwind::Combat::SpecialMove::None);
+        /// A direction combo waiting for the swing in flight to end, and how long it has waited.
+        Jediwind::Combat::SpecialMove mJediwindComboMove{ Jediwind::Combat::SpecialMove::None };
+        float mJediwindComboAge{ 0.f };
+        bool mJediwindRollAttackBefore{ false }; ///< last frame's attack flag during a roll (a press becomes a roll stab)
+        /// The Acrobatics skill the acrobatic moves go by (100 with easy acrobatics).
+        float jediwindAcrobatics() const;
         /// The kick's foot lands: the actor in reach in the kick's direction takes it.
         void landJediwindKick();
         /// The player's Jedi Academy move trains its Morrowind skill.

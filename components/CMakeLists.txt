@@ -146,7 +146,7 @@ add_component_dir (jediwind/retarget
     )
 
 add_component_dir (jediwind/combat
-    saberstyle saberchain bladeclash saberlock specialmove acrobatics skills force guard alignment locomotion reaction duel
+    saberstyle saberchain bladeclash saberlock specialmove acrobatics skills force guard alignment locomotion reaction duel blaster
     )
 
 add_component_dir (jediwind/saber
@@ -154,7 +154,7 @@ add_component_dir (jediwind/saber
     )
 
 add_component_dir (jediwind/effects
-    effectfile effectinstance effectloader lightningbolt sabertrail sabermarks bodymarks
+    effectfile effectinstance effectloader lightningbolt sabertrail sabermarks bodymarks gore
     )
 
 add_component_dir (jediwind/ui

@@ -1,5 +1,6 @@
 #include "types.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <tuple>
@@ -7,8 +8,10 @@
 #include <components/detournavigator/agentbounds.hpp>
 #include <components/lua/luastate.hpp>
 #include <components/esm3/loadweap.hpp>
+#include <components/jediwind/combat/acrobatics.hpp>
 #include <components/jediwind/combat/force.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
+#include <components/jediwind/combat/specialmove.hpp>
 #include <components/misc/finitevalues.hpp>
 #include <components/settings/values.hpp>
 
@@ -19,6 +22,7 @@
 #include "apps/openmw/mwmechanics/actorutil.hpp"
 #include "apps/openmw/mwmechanics/creaturestats.hpp"
 #include "apps/openmw/mwmechanics/drawstate.hpp"
+#include "apps/openmw/mwmechanics/jediwindsaberfx.hpp"
 #include "apps/openmw/mwworld/class.hpp"
 #include "apps/openmw/mwworld/inventorystore.hpp"
 #include "apps/openmw/mwworld/worldmodel.hpp"
@@ -473,6 +477,82 @@ namespace MWLua
                     ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mKataRequest = true;
                 },
                 "requestJediwindKataAction");
+        };
+        // A special saber move asked for by name ("kata", "lunge", "spinslash",
+        // "backstab"): the player's direction combos. It starts once no swing is in
+        // flight, if the style has it and the fatigue allows.
+        actor["requestJediwindSpecial"] = [context](const SelfObject& self, std::string_view name) {
+            const Jediwind::Combat::SpecialMove move = Jediwind::Combat::specialMoveFromName(name);
+            if (move == Jediwind::Combat::SpecialMove::None)
+                throw std::runtime_error("requestJediwindSpecial: unknown move " + std::string(name));
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), move] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mSpecialRequest = static_cast<int>(move);
+                },
+                "requestJediwindSpecialAction");
+        };
+        // A dodge roll ("forward", "back", "left", "right") with a saber ready.
+        actor["requestJediwindDodge"] = [context](const SelfObject& self, std::string_view direction) {
+            using Jediwind::Combat::Direction;
+            Direction dir = Direction::Up;
+            if (direction == "forward")
+                dir = Direction::Forward;
+            else if (direction == "back")
+                dir = Direction::Back;
+            else if (direction == "left")
+                dir = Direction::Left;
+            else if (direction == "right")
+                dir = Direction::Right;
+            else
+                throw std::runtime_error("requestJediwindDodge: unknown direction " + std::string(direction));
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), dir] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mDodgeRequest = static_cast<int>(dir);
+                },
+                "requestJediwindDodgeAction");
+        };
+        // Easy acrobatics: flips, aerials and rolls do not wait for the Acrobatics skill.
+        actor["setJediwindEasyAcrobatics"] = [context](const SelfObject& self, bool easy) {
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), easy] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mEasyAcrobatics = easy;
+                },
+                "setJediwindEasyAcrobaticsAction");
+        };
+        // Saber gore for the whole world (the player's settings): on or off, the
+        // share of saber kills that take a limb off, and how many chunks fly.
+        actor["setJediwindGore"] = [context](const SelfObject& self, bool enabled, float chance, float chunks) {
+            context.mLuaManager->addAction(
+                [enabled, chance, chunks] {
+                    MWMechanics::JediwindGoreOptions& options = MWMechanics::jediwindGoreOptions();
+                    options.mEnabled = enabled;
+                    options.mDismemberChance = std::clamp(chance, 0.f, 1.f);
+                    options.mChunks = std::clamp(chunks, 0.f, 3.f);
+                },
+                "setJediwindGoreAction");
+        };
+        // Ranged weapons as blasters ([Jediwind] ranged weapons as blasters), for mods
+        // that fire blasters themselves instead of through Morrowind's attack: play
+        // Jedi Academy's shot once, or keep Morrowind's animation while the mod
+        // animates the blaster itself (a reload).
+        actor["playJediwindBlasterShot"] = [context](const SelfObject& self) {
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr())] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mBlasterShot = true;
+                },
+                "playJediwindBlasterShotAction");
+        };
+        actor["setJediwindBlasterPaused"] = [context](const SelfObject& self, bool paused) {
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), paused] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mBlasterPaused = paused;
+                },
+                "setJediwindBlasterPausedAction");
         };
         // The saber style: the one in use ("fast", "medium", "strong", "staff",
         // "none") and, for single blades, the one chosen with the style key.

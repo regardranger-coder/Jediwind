@@ -46,17 +46,36 @@ namespace MWRender
 
         bool isActive() const { return !mBlades.empty(); }
 
+        /// Lit (the default) or not. A saber attached while unlit shows its hilt
+        /// with no blade and no sound; lighting it ignites it (the blade shoots
+        /// out from a flare at the emitter, a spark riding its tip), putting it
+        /// out retracts it the same way back.
+        void setLit(bool lit);
+        bool isLit() const { return mLit; }
+
         /// The blades showing now, in world space (none for an inventory preview).
         std::vector<Jediwind::Saber::LitBlade> getLitBlades() const;
 
-        static constexpr float sIgnitionTime = 0.15f;
+        static constexpr float sIgnitionTime = 0.18f;
+        static constexpr float sRetractionTime = 0.22f;
+        static constexpr float sFlareTime = 0.3f; ///< the emitter flare after ignition starts or retraction ends
 
     private:
         void setExtent(float extent);
+        void ignite();
+        void retract();
+        /// The flare at each emitter at `flare` (0 hidden .. 1 full) and the spark at the blade tip at `spark`.
+        void setEffects(float flare, float spark);
 
         std::vector<osg::observer_ptr<osg::MatrixTransform>> mBlades;
         std::vector<float> mBladeLengths; ///< per blade, in the blade node's units
         std::vector<osg::Vec4f> mBladeColors;
+        std::vector<osg::observer_ptr<osg::MatrixTransform>> mFlares;
+        std::vector<osg::observer_ptr<osg::MatrixTransform>> mSparks;
+        bool mLit = true;
+        bool mRetracting = false;
+        float mRetractElapsed = 0.f;
+        float mFlareElapsed = -1.f; ///< time since the flare started; negative = none
         MWWorld::Ptr mActor;
         Jediwind::Saber::SaberSounds mSounds;
         std::string mHumming; ///< loop sound currently playing, if any

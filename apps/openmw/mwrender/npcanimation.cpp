@@ -15,7 +15,9 @@
 
 #include <components/debug/debuglog.hpp>
 #include <components/jediwind/combat/alignment.hpp>
+#include <components/jediwind/combat/blaster.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
+#include <components/jediwind/effects/gore.hpp>
 #include <components/jediwind/retarget/scenedriver.hpp>
 
 #include <components/misc/rng.hpp>
@@ -32,6 +34,7 @@
 #include <components/sceneutil/keyframe.hpp>
 #include <components/sceneutil/lightcommon.hpp>
 #include <components/sceneutil/morphgeometry.hpp>
+#include <components/sceneutil/riggeometry.hpp>
 #include <components/sceneutil/visitor.hpp>
 #include <components/settings/values.hpp>
 
@@ -697,6 +700,8 @@ namespace MWRender
 
         if (wasArrowAttached)
             attachArrow();
+
+        applyJediwindSevered();
     }
 
     PartHolderPtr NpcAnimation::insertBoundedPart(VFS::Path::NormalizedView model, std::string_view bonename,
@@ -745,16 +750,26 @@ namespace MWRender
         osg::ref_ptr<osg::MatrixTransform> grip;
         if (!mJediwindGrip.lock(grip))
             return;
-        const float target = Jediwind::Combat::usesCenterGrip(getJediAcademySequence()) ? 1.f : 0.f;
+        const std::string_view sequence = getJediAcademySequence();
         const float blendTime = Settings::jediwind().mBlendTime;
         const float step = blendTime > 0.f ? duration / blendTime : 1.f;
-        const float previous = mJediwindGripBlend;
-        if (mJediwindGripBlend < target)
-            mJediwindGripBlend = std::min(target, mJediwindGripBlend + step);
-        else
-            mJediwindGripBlend = std::max(target, mJediwindGripBlend - step);
-        if (mJediwindGripBlend != previous)
-            grip->setMatrix(osg::Matrix::translate(mJediwindGripOffset * mJediwindGripBlend));
+        const auto approach = [step](float& value, float target) {
+            const float previous = value;
+            value = value < target ? std::min(target, value + step) : std::max(target, value - step);
+            return value != previous;
+        };
+        // A staff is held at its centre; a blaster is turned to point its barrel
+        // where the Jedi Academy pose aims (Jediwind::Combat::blasterGripPitch).
+        const bool staffPose
+            = mJediwindStaffGrip && (!sequence.empty() || !getJediAcademyMovement().empty());
+        const bool centre = approach(
+            mJediwindGripBlend, Jediwind::Combat::usesCenterGrip(sequence) || staffPose ? 1.f : 0.f);
+        const bool blaster
+            = approach(mJediwindBlasterGripBlend, Jediwind::Combat::isBlasterSequence(sequence) ? 1.f : 0.f);
+        if (centre || blaster)
+            grip->setMatrix(osg::Matrix::rotate(
+                                Jediwind::Combat::blasterGripPitch() * mJediwindBlasterGripBlend, osg::X_AXIS)
+                * osg::Matrix::translate(mJediwindGripOffset * mJediwindGripBlend));
     }
 
     std::vector<Jediwind::Saber::LitBlade> NpcAnimation::getJediwindLitBlades() const
@@ -954,6 +969,9 @@ namespace MWRender
         osg::Node* node = mObjectParts[type]->getNode();
         if (group == -1) // the body's own parts, not what is worn or carried
             applyJediwindCorruption(type, node);
+        // A limb a saber took off stays off, whatever is put on it.
+        if ((::Jediwind::Effects::goreSeveredParts(jediwindSeveredLimbs()) & (1u << type)) != 0)
+            node->setNodeMask(0);
         if (node->getNumChildrenRequiringUpdateTraversal() > 0)
         {
             std::shared_ptr<SceneUtil::ControllerSource> src;
@@ -1666,6 +1684,274 @@ namespace MWRender
     bool NpcAnimation::isArrowAttached() const
     {
         return mAmmunition != nullptr;
+    }
+
+    namespace
+    {
+        osg::Matrixf jediwindWorldMatrix(const osg::Node& node)
+        {
+            const osg::MatrixList matrices = node.getWorldMatrices();
+            return matrices.empty() ? osg::Matrixf() : osg::Matrixf(matrices.front());
+        }
+
+        /// Makes a copied part still: skinned meshes become their posed shape,
+        /// controllers stop, and a saber's blades are left out. Only the copy's
+        /// own nodes are changed; the drawables it shares with the body are not.
+        class JediwindFreezeVisitor : public osg::NodeVisitor
+        {
+        public:
+            JediwindFreezeVisitor()
+                : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN)
+            {
+            }
+
+            void apply(osg::Node& node) override
+            {
+                if (node.asDrawable() == nullptr)
+                    node.setUpdateCallback(nullptr);
+                traverse(node);
+            }
+
+            void apply(osg::Group& group) override
+            {
+                group.setUpdateCallback(nullptr);
+                for (unsigned int i = 0; i < group.getNumChildren();)
+                {
+                    osg::Node* child = group.getChild(i);
+                    const std::string& name = child->getName();
+                    if (Misc::StringUtils::ciStartsWith(name, "Jediwind Blade")
+                        || Misc::StringUtils::ciStartsWith(name, "Jediwind Body Mark")
+                        || Misc::StringUtils::ciStartsWith(name, "Jediwind Gore"))
+                    {
+                        group.removeChild(i);
+                        continue;
+                    }
+                    if (auto* rig = dynamic_cast<SceneUtil::RigGeometry*>(child))
+                    {
+                        osg::ref_ptr<osg::Geometry> posed = rig->copyPosedGeometry();
+                        if (posed == nullptr)
+                        {
+                            group.removeChild(i);
+                            continue;
+                        }
+                        group.setChild(i, posed);
+                    }
+                    else if (auto* morph = dynamic_cast<SceneUtil::MorphGeometry*>(child))
+                    {
+                        osg::ref_ptr<osg::Geometry> source = morph->getSourceGeometry();
+                        if (source == nullptr)
+                        {
+                            group.removeChild(i);
+                            continue;
+                        }
+                        osg::ref_ptr<osg::Geometry> still = new osg::Geometry(*source, osg::CopyOp::SHALLOW_COPY);
+                        if (still->getStateSet() == nullptr && morph->getStateSet() != nullptr)
+                            still->setStateSet(morph->getStateSet());
+                        group.setChild(i, still);
+                    }
+                    ++i;
+                }
+                traverse(group);
+            }
+        };
+    }
+
+    unsigned NpcAnimation::jediwindSeveredLimbs() const
+    {
+        if (mViewMode != VM_Normal || mPtr.isEmpty())
+            return 0;
+        return mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat().mSeveredLimbs;
+    }
+
+    osg::ref_ptr<osg::MatrixTransform> NpcAnimation::makeJediwindStump(
+        ::Jediwind::Effects::GoreLimb limb, bool hot, osg::Vec3f* joint, osg::Vec3f* out)
+    {
+        const ::Jediwind::Effects::GoreLimbInfo& info = ::Jediwind::Effects::goreLimbInfo(limb);
+        const NodeMap& nodes = getNodeMap();
+        const auto root = nodes.find(info.mRootBone);
+        if (info.mRootBone.empty() || root == nodes.end())
+            return nullptr;
+        osg::MatrixTransform* bone = root->second.get();
+        const osg::Matrixf rootWorld = jediwindWorldMatrix(*bone);
+        osg::Vec3f at = osg::Vec3f() * rootWorld;
+        const auto near = info.mNearBone.empty() ? nodes.end() : nodes.find(info.mNearBone);
+        const osg::Vec3f nearAt
+            = near != nodes.end() ? osg::Vec3f() * jediwindWorldMatrix(*near->second) : at;
+        // Out of the body: along the limb toward its end, or for the head on
+        // from the neck.
+        osg::Vec3f direction;
+        if (!info.mFarBone.empty())
+        {
+            const auto far = nodes.find(info.mFarBone);
+            if (far != nodes.end())
+                direction = osg::Vec3f() * jediwindWorldMatrix(*far->second) - at;
+        }
+        if (direction.length2() < 1e-4f)
+            direction = at - nearAt;
+        if (direction.normalize() < 1e-3f)
+            direction = osg::Vec3f(0.f, 0.f, 1.f);
+
+        // A cut short of the root bone (the head's, low on the neck) is carried by
+        // the near bone, so the end stays on what is left of the body.
+        if (info.mCutAlong < 1.f && near != nodes.end())
+        {
+            at = nearAt + (at - nearAt) * info.mCutAlong;
+            bone = near->second.get();
+        }
+        const osg::Matrixf boneWorld = bone == root->second.get() ? rootWorld : jediwindWorldMatrix(*bone);
+
+        osg::ref_ptr<osg::MatrixTransform> place = new osg::MatrixTransform(
+            ::Jediwind::Effects::goreCapFrame(at, direction) * osg::Matrixf::inverse(boneWorld));
+        place->setName("Jediwind Gore Stump");
+        place->setNodeMask(Mask_Effect);
+        place->addChild(::Jediwind::Effects::makeGoreCap(info.mStumpRadius, 6.f, !hot, ++mJediwindStumpSeed));
+        // Built in code, so it has not been through the scene manager's shader pass.
+        mResourceSystem->getSceneManager()->recreateShaders(place);
+        bone->addChild(place);
+        if (joint != nullptr)
+            *joint = at;
+        if (out != nullptr)
+            *out = direction;
+        return place;
+    }
+
+    void NpcAnimation::applyJediwindSevered()
+    {
+        const unsigned limbs = jediwindSeveredLimbs();
+        if (limbs == 0)
+            return;
+        const unsigned parts = ::Jediwind::Effects::goreSeveredParts(limbs);
+        for (int type = 0; type < ESM::PRT_Count; ++type)
+            if ((parts & (1u << type)) != 0 && mObjectParts[type] != nullptr)
+                mObjectParts[type]->getNode()->setNodeMask(0);
+
+        // A rebuilt skeleton has new bones: ends left on the old ones go.
+        const NodeMap& nodes = getNodeMap();
+        std::erase_if(mJediwindStumps, [&](const auto& stump) {
+            if (stump.second->getNumParents() == 0)
+                return true;
+            for (int i = 1; i < static_cast<int>(::Jediwind::Effects::GoreLimb::Count); ++i)
+            {
+                const auto limb = static_cast<::Jediwind::Effects::GoreLimb>(i);
+                if (::Jediwind::Effects::goreLimbBit(limb) != stump.first)
+                    continue;
+                // On the root bone, or the near bone for a cut short of the joint.
+                const ::Jediwind::Effects::GoreLimbInfo& info = ::Jediwind::Effects::goreLimbInfo(limb);
+                for (std::string_view name : { info.mRootBone, info.mNearBone })
+                {
+                    const auto bone = name.empty() ? nodes.end() : nodes.find(name);
+                    if (bone != nodes.end() && stump.second->getParent(0) == bone->second.get())
+                        return false;
+                }
+            }
+            stump.second->getParent(0)->removeChild(stump.second);
+            return true;
+        });
+        for (int i = 1; i < static_cast<int>(::Jediwind::Effects::GoreLimb::Count); ++i)
+        {
+            const auto limb = static_cast<::Jediwind::Effects::GoreLimb>(i);
+            const unsigned bit = ::Jediwind::Effects::goreLimbBit(limb);
+            if ((limbs & bit) == 0)
+                continue;
+            if (std::any_of(mJediwindStumps.begin(), mJediwindStumps.end(),
+                    [bit](const auto& stump) { return stump.first == bit; }))
+                continue;
+            if (osg::ref_ptr<osg::MatrixTransform> stump = makeJediwindStump(limb, false))
+                mJediwindStumps.emplace_back(bit, stump);
+        }
+    }
+
+    ::Jediwind::Effects::GoreLimb NpcAnimation::pickJediwindGoreLimb(const osg::Vec3f& contact) const
+    {
+        using ::Jediwind::Effects::GoreLimb;
+        if (mViewMode != VM_Normal)
+            return GoreLimb::None;
+        const unsigned severed = jediwindSeveredLimbs();
+        const NodeMap& nodes = getNodeMap();
+        std::vector<::Jediwind::Effects::GoreLimbSegment> limbs;
+        for (int i = 1; i < static_cast<int>(GoreLimb::Count); ++i)
+        {
+            const auto limb = static_cast<GoreLimb>(i);
+            if ((severed & ::Jediwind::Effects::goreLimbBit(limb)) != 0)
+                continue;
+            const ::Jediwind::Effects::GoreLimbInfo& info = ::Jediwind::Effects::goreLimbInfo(limb);
+            // Something of it must be there to take off.
+            bool shown = false;
+            for (int type = 0; type < ESM::PRT_Count && !shown; ++type)
+                shown = (info.mParts & (1u << type)) != 0 && mObjectParts[type] != nullptr
+                    && mObjectParts[type]->getNode()->getNodeMask() != 0;
+            const auto root = nodes.find(info.mRootBone);
+            if (!shown || root == nodes.end())
+                continue;
+            ::Jediwind::Effects::GoreLimbSegment segment;
+            segment.mLimb = limb;
+            segment.mFrom = osg::Vec3f() * jediwindWorldMatrix(*root->second);
+            const auto far = info.mFarBone.empty() ? nodes.end() : nodes.find(info.mFarBone);
+            const auto near = info.mNearBone.empty() ? nodes.end() : nodes.find(info.mNearBone);
+            if (far != nodes.end())
+                segment.mTo = osg::Vec3f() * jediwindWorldMatrix(*far->second);
+            else if (near != nodes.end())
+            {
+                // The head: from the top of the neck on up past the crown.
+                osg::Vec3f up = segment.mFrom - osg::Vec3f() * jediwindWorldMatrix(*near->second);
+                if (up.normalize() < 1e-3f)
+                    up = osg::Vec3f(0.f, 0.f, 1.f);
+                segment.mTo = segment.mFrom + up * 20.f;
+            }
+            else
+                continue;
+            limbs.push_back(segment);
+        }
+        // Close enough to the bone that the blade went through the limb.
+        return ::Jediwind::Effects::nearestGoreLimb(contact, limbs, 14.f);
+    }
+
+    std::optional<Animation::JediwindSeveredLimb> NpcAnimation::severJediwindLimb(::Jediwind::Effects::GoreLimb limb)
+    {
+        if (limb == ::Jediwind::Effects::GoreLimb::None || mViewMode != VM_Normal || mPtr == MWMechanics::getPlayer())
+            return std::nullopt;
+        const unsigned bit = ::Jediwind::Effects::goreLimbBit(limb);
+        if ((jediwindSeveredLimbs() & bit) != 0)
+            return std::nullopt;
+        const ::Jediwind::Effects::GoreLimbInfo& info = ::Jediwind::Effects::goreLimbInfo(limb);
+
+        // The limb as it is drawn now: each of its parts copied where it is.
+        osg::ref_ptr<osg::Group> piece = new osg::Group;
+        piece->setName("Severed Limb");
+        std::vector<osg::Node*> taken;
+        for (int type = 0; type < ESM::PRT_Count; ++type)
+        {
+            if ((info.mParts & (1u << type)) == 0 || mObjectParts[type] == nullptr)
+                continue;
+            osg::Node* node = mObjectParts[type]->getNode();
+            if (node == nullptr || node->getNodeMask() == 0 || node->getNumParents() == 0)
+                continue;
+            osg::NodePathList paths = node->getParentalNodePaths();
+            if (paths.empty())
+                continue;
+            osg::NodePath path = paths.front();
+            if (!path.empty() && path.back() == node)
+                path.pop_back();
+            osg::ref_ptr<osg::MatrixTransform> place = new osg::MatrixTransform(osg::computeLocalToWorld(path));
+            place->addChild(static_cast<osg::Node*>(node->clone(osg::CopyOp::DEEP_COPY_NODES)));
+            JediwindFreezeVisitor freeze;
+            place->accept(freeze);
+            piece->addChild(place);
+            taken.push_back(node);
+        }
+        if (taken.empty())
+            return std::nullopt;
+
+        JediwindSeveredLimb result;
+        result.mStump = makeJediwindStump(limb, true, &result.mJoint, &result.mOut);
+        if (result.mStump == nullptr)
+            return std::nullopt;
+        for (osg::Node* node : taken)
+            node->setNodeMask(0);
+        mJediwindStumps.emplace_back(bit, static_cast<osg::MatrixTransform*>(result.mStump.get()));
+        result.mPiece = piece;
+        result.mCapRadius = info.mStumpRadius;
+        return result;
     }
 
 }

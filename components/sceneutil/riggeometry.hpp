@@ -62,6 +62,11 @@ namespace SceneUtil
 
         osg::ref_ptr<osg::Geometry> getSourceGeometry() const;
 
+        /// Jediwind: a still copy of the mesh as it was last drawn (posed by the
+        /// skeleton), in this drawable's own frame; the bind pose if it has not been
+        /// drawn yet. Its vertices and normals are its own; the rest is shared.
+        osg::ref_ptr<osg::Geometry> copyPosedGeometry() const;
+
         void accept(osg::NodeVisitor& nv) override;
         bool supports(const osg::PrimitiveFunctor&) const override { return true; }
         void accept(osg::PrimitiveFunctor&) const override;

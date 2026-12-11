@@ -81,6 +81,52 @@
 -- @param openmw.core#GameObject actor
 
 ---
+-- Jediwind: with ranged weapons animated as blasters (`[Jediwind] ranged weapons as blasters`), plays Jedi Academy's
+-- blaster shot once, for mods that fire blasters themselves instead of through Morrowind's attack. Only for the actor
+-- itself.
+-- @function [parent=#Actor] playJediwindBlasterShot
+-- @param openmw.core#GameObject actor
+
+---
+-- Jediwind: while paused, a drawn blaster keeps Morrowind's (or a mod's) animation in place of Jedi Academy's pose,
+-- for a mod's own blaster animation such as a reload. Only for the actor itself.
+-- @function [parent=#Actor] setJediwindBlasterPaused
+-- @param openmw.core#GameObject actor
+-- @param #boolean paused
+
+---
+-- Jediwind: asks for a special saber move by name: `kata`, `lunge`, `spinslash` or `backstab` (the player's direction
+-- combos). It starts once no swing is in flight, if the saber style has the move and the actor has the fatigue for it.
+-- Only for the actor itself.
+-- @function [parent=#Actor] requestJediwindSpecial
+-- @param openmw.core#GameObject actor
+-- @param #string move
+
+---
+-- Jediwind: asks for a dodge roll, `forward`, `back`, `left` or `right`, with a saber ready. An attack during the roll
+-- becomes a roll stab. Only for the actor itself.
+-- @function [parent=#Actor] requestJediwindDodge
+-- @param openmw.core#GameObject actor
+-- @param #string direction
+
+---
+-- Jediwind: with easy acrobatics on, flips, aerials and cartwheels do not wait for the Acrobatics skill. Only for the
+-- actor itself.
+-- @function [parent=#Actor] setJediwindEasyAcrobatics
+-- @param openmw.core#GameObject actor
+-- @param #boolean easy
+
+---
+-- Jediwind: saber gore for the whole world (the player's script sends its settings). With gore on, cuts by a lit
+-- saber sizzle and throw burned scraps, and a killing cut throws burned chunks and, by chance, takes the limb nearest
+-- the cut off (people only, not the player). Only for the actor itself.
+-- @function [parent=#Actor] setJediwindGore
+-- @param openmw.core#GameObject actor
+-- @param #boolean enabled
+-- @param #number dismemberChance share of saber kills that take a limb off, 0 to 1
+-- @param #number chunks how many chunks fly, times the usual, 0 to 3
+
+---
 -- Jediwind: the saber style the actor fights in now: "fast", "medium", "strong", "staff", or "none" without a
 -- saber-style weapon in hand.
 -- @function [parent=#Actor] getJediwindSaberStyle

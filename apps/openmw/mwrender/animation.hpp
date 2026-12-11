@@ -57,6 +57,11 @@ namespace Jediwind::Retarget
     class SceneDriver;
 }
 
+namespace Jediwind::Effects
+{
+    enum class GoreLimb;
+}
+
 namespace MWRender
 {
 
@@ -271,6 +276,7 @@ namespace MWRender
         bool mJediwindLoop = false;
         bool mJediwindHold = false;
         std::string mJediwindStance;
+        bool mJediwindStaffGrip = false;
         /// Saber burn marks on the body: each a transform under a bone, and the mark in it.
         std::deque<std::pair<osg::ref_ptr<osg::Group>, osg::ref_ptr<osg::Node>>> mJediwindBodyMarks;
         osg::ref_ptr<osg::Texture2D> mJediwindBurnTexture;
@@ -539,15 +545,45 @@ namespace MWRender
         virtual std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const { return std::nullopt; }
         /// Jediwind: the lit saber blades in the hand, in world space.
         virtual std::vector<Jediwind::Saber::LitBlade> getJediwindLitBlades() const { return {}; }
+        /// Jediwind: light or put out the saber in the hand (see MWRender::JediwindSaber::setLit);
+        /// it stays so for a saber attached later, until changed.
+        virtual void setJediwindSaberLit(bool lit) {}
+        /// Jediwind: a saber is in the hand (lit or not).
+        virtual bool hasJediwindSaber() const { return false; }
         /// Jediwind: the fighting style's stance sequence (sets how the first-person
         /// arms are held).
         void setJediwindStance(std::string_view sequence);
+        /// Jediwind: a staff is held, so it is gripped at its middle in every Jedi
+        /// Academy pose (the stance, the gaits, rolls and kicks), not only the staff's own swings.
+        void setJediwindStaffGrip(bool staff) { mJediwindStaffGrip = staff; }
         /// Jediwind: a saber burn mark where a blade cut the body at `contact`
         /// (world space), its streak along `along`. Found on the posed skin or
         /// clothes by a ray from the cut's side in to the body's axis, and hung
         /// under the nearest bone so it moves with the body; nothing if the ray
         /// finds no surface. The oldest give way past a few per body.
         void addJediwindBodyMark(const osg::Vec3f& contact, const osg::Vec3f& along);
+        /// Jediwind saber gore: a limb taken off this body.
+        struct JediwindSeveredLimb
+        {
+            /// The limb as it was drawn when cut (world frame, its skin posed and
+            /// frozen): parts, clothes, armour and what the hand held.
+            osg::ref_ptr<osg::Node> mPiece;
+            /// The burned end left on the body (under the joint's bone).
+            osg::ref_ptr<osg::Node> mStump;
+            osg::Vec3f mJoint; ///< where it came off, world frame
+            osg::Vec3f mOut; ///< from the body out along the piece
+            float mCapRadius = 4.f;
+        };
+        /// Jediwind: the limb of this body nearest a cut at `contact` (world
+        /// frame) that can still come off; None if none is near.
+        virtual Jediwind::Effects::GoreLimb pickJediwindGoreLimb(const osg::Vec3f& contact) const;
+        /// Jediwind: takes `limb` off: its parts are hidden and a burned end is
+        /// left at the joint; returns the piece to throw. The caller marks it in
+        /// the actor's stats (JediwindCombatState::mSeveredLimbs) so it stays off.
+        virtual std::optional<JediwindSeveredLimb> severJediwindLimb(Jediwind::Effects::GoreLimb limb)
+        {
+            return std::nullopt;
+        }
         /// Jediwind: the skeleton is the first-person one (only the arms are driven).
         virtual bool isJediwindFirstPerson() const { return false; }
         /// Jediwind: a thrown saber, drawn at `position` (world space, the

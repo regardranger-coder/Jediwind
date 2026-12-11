@@ -8,6 +8,7 @@
 #include <components/sceneutil/controller.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
+#include <components/jediwind/effects/gore.hpp>
 #include <components/jediwind/effects/lightningbolt.hpp>
 #include <components/jediwind/effects/sabermarks.hpp>
 #include <components/jediwind/effects/sabertrail.hpp>
@@ -26,6 +27,16 @@ namespace MWRender
         : mParentNode(std::move(parent))
         , mResourceSystem(resourceSystem)
     {
+        mJediwindGore = std::make_unique<Jediwind::Effects::GoreSystem>(mParentNode.get(), [this](osg::Node& node) {
+            node.setNodeMask(Mask_Effect);
+            // Built in code, so it has not been through the scene manager's shader pass.
+            mResourceSystem->getSceneManager()->recreateShaders(&node);
+        });
+    }
+
+    Jediwind::Effects::GoreSystem& EffectManager::getJediwindGore()
+    {
+        return *mJediwindGore;
     }
 
     EffectManager::~EffectManager()
@@ -215,6 +226,8 @@ namespace MWRender
                                  }),
             mJediwindBolts.end());
 
+        mJediwindGore->update(dt);
+
         mJediwindTime += dt;
         for (auto it = mJediwindTrails.begin(); it != mJediwindTrails.end();)
         {
@@ -243,6 +256,8 @@ namespace MWRender
         for (const auto& bolt : mJediwindBolts)
             mParentNode->removeChild(bolt->getNode());
         mJediwindBolts.clear();
+        if (mJediwindGore != nullptr)
+            mJediwindGore->clear();
         for (const auto& [key, trail] : mJediwindTrails)
             mParentNode->removeChild(trail->getNode());
         mJediwindTrails.clear();

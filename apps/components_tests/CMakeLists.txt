@@ -98,9 +98,12 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testgroundfit.cpp
     jediwind/testretailrotation.cpp
     jediwind/testsaberstyle.cpp
+    jediwind/testblaster.cpp
+    jediwind/testcombos.cpp
     jediwind/testsaberchain.cpp
     jediwind/testbladeclash.cpp
     jediwind/testbodymarks.cpp
+    jediwind/testgore.cpp
     jediwind/testsaberlock.cpp
     jediwind/testspecialmove.cpp
     jediwind/testduel.cpp

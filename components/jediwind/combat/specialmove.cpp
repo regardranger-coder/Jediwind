@@ -20,6 +20,19 @@ namespace Jediwind::Combat
         }
     }
 
+    SpecialMove specialMoveFromName(std::string_view name)
+    {
+        if (name == "kata")
+            return SpecialMove::Kata;
+        if (name == "lunge")
+            return SpecialMove::Lunge;
+        if (name == "spinslash")
+            return SpecialMove::SpinSlash;
+        if (name == "backstab")
+            return SpecialMove::BackAttack;
+        return SpecialMove::None;
+    }
+
     SpecialMove chooseSpecialMove(SaberStyle style, const SpecialInput& input)
     {
         if (style == SaberStyle::None)
@@ -47,6 +60,8 @@ namespace Jediwind::Combat
             return ifAffordable(SpecialMove::BackAttack, input);
         if (style == SaberStyle::Fast && distanceToTarget >= 100.f && distanceToTarget <= 250.f && roll < 0.25f)
             return ifAffordable(SpecialMove::Lunge, input);
+        if (distanceToTarget <= 130.f && roll >= 0.12f && roll < 0.15f)
+            return ifAffordable(SpecialMove::SpinSlash, input);
         if (roll < 0.08f)
             return ifAffordable(SpecialMove::Kata, input);
         return SpecialMove::None;
@@ -61,9 +76,15 @@ namespace Jediwind::Combat
             case SpecialMove::None:
                 return {};
             case SpecialMove::Lunge:
-                return style == SaberStyle::Fast ? "BOTH_LUNGE2_B__T_" : "";
+                // Jedi Academy's lunge is the fast style's; a direction combo lets
+                // every single blade use it. The staff has none.
+                return style == SaberStyle::Staff ? "" : "BOTH_LUNGE2_B__T_";
             case SpecialMove::BackAttack:
-                return "BOTH_ATTACK_BACK";
+                return style == SaberStyle::Medium ? "BOTH_A2_STABBACK1" : "BOTH_ATTACK_BACK";
+            case SpecialMove::SpinSlash:
+                return style == SaberStyle::Staff ? "BOTH_SPINATTACK7" : "BOTH_ALORA_SPIN_SLASH";
+            case SpecialMove::RollStab:
+                return "BOTH_ROLL_STAB";
             case SpecialMove::StabDown:
                 return style == SaberStyle::Staff ? "BOTH_STABDOWN_STAFF" : "BOTH_STABDOWN";
             case SpecialMove::JumpAttack:
@@ -107,6 +128,10 @@ namespace Jediwind::Combat
                 return sJumpAttackFatigue;
             case SpecialMove::Kick:
                 return kickFatigueCost(false);
+            case SpecialMove::SpinSlash:
+                return 25.f;
+            case SpecialMove::RollStab:
+                return 10.f;
         }
         return 0.f;
     }
@@ -115,16 +140,33 @@ namespace Jediwind::Combat
     {
         constexpr float lungeSpeed = 260.f;
         constexpr float lungeTime = 0.45f;
-        return move == SpecialMove::Lunge && elapsed >= 0.f && elapsed < lungeTime ? lungeSpeed : 0.f;
+        constexpr float rollStabSpeed = 180.f; // the roll carries on into the stab
+        constexpr float rollStabTime = 0.4f;
+        if (elapsed < 0.f)
+            return 0.f;
+        if (move == SpecialMove::Lunge && elapsed < lungeTime)
+            return lungeSpeed;
+        if (move == SpecialMove::RollStab && elapsed < rollStabTime)
+            return rollStabSpeed;
+        return 0.f;
     }
 
     float specialRehitDelay(SpecialMove move)
     {
-        return move == SpecialMove::Kata ? 0.4f : std::numeric_limits<float>::infinity();
+        // The kata and the spin slash strike more than once.
+        if (move == SpecialMove::Kata)
+            return 0.4f;
+        if (move == SpecialMove::SpinSlash)
+            return 0.35f;
+        return std::numeric_limits<float>::infinity();
     }
 
     float specialFirstHitDelay(SpecialMove move)
     {
-        return move == SpecialMove::Kata ? 0.25f : 0.f;
+        if (move == SpecialMove::Kata)
+            return 0.25f;
+        if (move == SpecialMove::SpinSlash)
+            return 0.15f;
+        return 0.f;
     }
 }

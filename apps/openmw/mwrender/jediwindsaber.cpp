@@ -41,6 +41,8 @@ namespace MWRender
         mBlades.clear();
         mBladeLengths.clear();
         mBladeColors.clear();
+        mFlares.clear();
+        mSparks.clear();
         mDetached = false;
         mActor = actor;
         mSoundsEnabled = soundsEnabled;
@@ -50,11 +52,21 @@ namespace MWRender
             {
                 // Blades are hidden while the scene manager shades a new model,
                 // so they get their shaders here, once visible.
-                blade->setNodeMask(~0u);
+                // The flare and spark too (hidden again below until an ignition shows them).
+                osg::MatrixTransform* flare
+                    = Jediwind::Saber::findBladeChild(*blade, Jediwind::Saber::sBladeFlareNodeName);
+                osg::MatrixTransform* spark
+                    = Jediwind::Saber::findBladeChild(*blade, Jediwind::Saber::sBladeSparkNodeName);
+                for (osg::Node* node : { static_cast<osg::Node*>(blade), static_cast<osg::Node*>(flare),
+                         static_cast<osg::Node*>(spark) })
+                    if (node != nullptr)
+                        node->setNodeMask(~0u);
                 sceneManager.recreateShaders(blade);
                 mBlades.emplace_back(blade);
                 mBladeLengths.push_back(Jediwind::Saber::findBladeLength(*blade));
                 mBladeColors.push_back(Jediwind::Saber::findBladeColor(*blade));
+                mFlares.emplace_back(flare);
+                mSparks.emplace_back(spark);
             }
         if (mBlades.empty())
         {
@@ -69,8 +81,11 @@ namespace MWRender
         {
             mSounds = sounds;
             setExtent(1.f);
+            setEffects(0.f, 0.f);
             return;
         }
+        setEffects(0.f, 0.f);
+        mRetracting = false;
 
         const auto soundManager = MWBase::Environment::get().getSoundManager();
         if (!mHumming.empty() && mHumming != sounds.mLoop)
@@ -85,11 +100,50 @@ namespace MWRender
             return;
         }
         setExtent(0.f);
+        if (mLit)
+            ignite();
+    }
+
+    void JediwindSaber::ignite()
+    {
+        mRetracting = false;
         mIgnitionElapsed = 0.f;
+        mFlareElapsed = 0.f;
+        if (mBlades.empty() || !mSoundsEnabled)
+            return;
         Log(Debug::Verbose) << "Jediwind: saber of " << describe(mActor) << " ignites (" << mBlades.size() << " blades)";
         play(mActor, mSounds.mOn, MWSound::PlayMode::Normal);
         play(mActor, mSounds.mLoop, MWSound::PlayMode::Loop);
         mHumming = mSounds.mLoop;
+    }
+
+    void JediwindSaber::retract()
+    {
+        if (mBlades.empty() || mExtent <= 0.f)
+            return;
+        mRetracting = true;
+        mRetractElapsed = 0.f;
+        mFlareElapsed = -1.f;
+        if (mSoundsEnabled && !mHumming.empty() && !mActor.isEmpty())
+        {
+            Log(Debug::Verbose) << "Jediwind: saber of " << describe(mActor) << " retracts";
+            MWBase::Environment::get().getSoundManager()->stopSound3D(mActor, VFS::Path::Normalized(mHumming));
+            play(mActor, mSounds.mOff, MWSound::PlayMode::Normal);
+        }
+        mHumming.clear();
+    }
+
+    void JediwindSaber::setLit(bool lit)
+    {
+        if (lit == mLit)
+            return;
+        mLit = lit;
+        if (mBlades.empty())
+            return; // applies when a saber is next attached
+        if (lit)
+            ignite();
+        else
+            retract();
     }
 
     void JediwindSaber::extinguish()
@@ -104,7 +158,11 @@ namespace MWRender
         mBlades.clear();
         mBladeLengths.clear();
         mBladeColors.clear();
+        mFlares.clear();
+        mSparks.clear();
         mDetached = false;
+        mRetracting = false;
+        mFlareElapsed = -1.f;
     }
 
     std::vector<Jediwind::Saber::LitBlade> JediwindSaber::getLitBlades() const
@@ -116,7 +174,7 @@ namespace MWRender
         {
             osg::ref_ptr<osg::MatrixTransform> blade;
             if (!mBlades[i].lock(blade) || blade->getNodeMask() == 0 || blade->getNumChildren() == 0
-                || mBladeLengths[i] <= 0.f)
+                || blade->getChild(0)->getNodeMask() == 0 || mBladeLengths[i] <= 0.f)
                 continue;
             // The extent node scales the blade's length: its frame puts the tip at the core's full length.
             osg::Node* reach = blade->getChild(0);
@@ -135,6 +193,8 @@ namespace MWRender
         mBlades.clear();
         mBladeLengths.clear();
         mBladeColors.clear();
+        mFlares.clear();
+        mSparks.clear();
         mDetached = true;
     }
 
@@ -146,13 +206,82 @@ namespace MWRender
             extinguish();
             return;
         }
-        if (mBlades.empty() || mExtent >= 1.f)
+        if (mBlades.empty())
             return;
+        if (mRetracting)
+        {
+            // Drawn back in: slow to start, then snapping into the hilt; the emitter
+            // flares as the blade disappears.
+            mRetractElapsed += duration;
+            const float t = std::min(1.f, mRetractElapsed / sRetractionTime);
+            setExtent(std::max(0.f, 1.f - t * t * t));
+            if (t >= 1.f)
+            {
+                mRetracting = false;
+                mFlareElapsed = 0.f;
+            }
+            setEffects(t > 0.6f ? (t - 0.6f) / 0.4f : 0.f, t < 1.f ? 0.6f : 0.f);
+            if (mFlareElapsed < 0.f)
+                return;
+        }
+        if (mFlareElapsed >= 0.f)
+        {
+            // The flare: a burst at the emitter that fades out over sFlareTime.
+            mFlareElapsed += duration;
+            const float f = std::max(0.f, 1.f - mFlareElapsed / sFlareTime);
+            if (!mLit)
+            {
+                // The retraction's closing flash: a quick bright fade.
+                setEffects(f * f * (mFlareElapsed < 0.04f ? 1.3f : 1.f), 0.f);
+                if (f <= 0.f)
+                    mFlareElapsed = -1.f;
+                return;
+            }
+        }
+        if (!mLit || mExtent >= 1.f)
+        {
+            if (mFlareElapsed >= 0.f)
+            {
+                const float f = std::max(0.f, 1.f - mFlareElapsed / sFlareTime);
+                setEffects(f * f, 0.f);
+                if (f <= 0.f)
+                    mFlareElapsed = -1.f;
+            }
+            return;
+        }
+        // Ignition: the blade shoots out and settles with a small overshoot past
+        // full length; a spark rides the tip; the emitter flares bright at once.
         mIgnitionElapsed += duration;
-        setExtent(std::min(1.f, mExtent + duration / sIgnitionTime));
-        if (mExtent >= 1.f)
+        const float t = std::min(1.f, mIgnitionElapsed / sIgnitionTime);
+        constexpr float overshoot = 1.4f;
+        const float s = t - 1.f;
+        const float extent = t >= 1.f ? 1.f : 1.f + (overshoot + 1.f) * s * s * s + overshoot * s * s;
+        setExtent(std::max(0.f, extent));
+        const float flare = std::max(0.f, 1.f - mFlareElapsed / sFlareTime);
+        setEffects(std::min(1.f, mFlareElapsed / 0.03f) * flare, t < 1.f ? 1.f - t * 0.5f : 0.f);
+        if (t >= 1.f)
             Log(Debug::Verbose) << "Jediwind: saber of " << describe(mActor) << " fully extended after "
                                 << mIgnitionElapsed << " s";
+    }
+
+    void JediwindSaber::setEffects(float flare, float spark)
+    {
+        for (std::size_t i = 0; i < mBlades.size(); ++i)
+        {
+            osg::ref_ptr<osg::MatrixTransform> node;
+            if (i < mFlares.size() && mFlares[i].lock(node))
+            {
+                node->setNodeMask(flare > 0.f ? ~0u : 0u);
+                node->setMatrix(osg::Matrixf::scale(osg::Vec3f(1, 1, 1) * std::max(0.001f, flare)));
+            }
+            if (i < mSparks.size() && mSparks[i].lock(node))
+            {
+                const float length = i < mBladeLengths.size() ? mBladeLengths[i] : 0.f;
+                node->setNodeMask(spark > 0.f && mExtent > 0.02f ? ~0u : 0u);
+                node->setMatrix(osg::Matrixf::scale(osg::Vec3f(1, 1, 1) * std::max(0.001f, spark))
+                    * osg::Matrixf::translate(0.f, 0.f, length * std::min(mExtent, 1.f)));
+            }
+        }
     }
 
     void JediwindSaber::setExtent(float extent)
@@ -165,9 +294,13 @@ namespace MWRender
             osg::ref_ptr<osg::MatrixTransform> blade;
             if (!observed.lock(blade) || blade->getNumChildren() == 0)
                 continue;
-            blade->setNodeMask(extent > 0.f ? ~0u : 0u);
+            // The blade node stays shown (its flare and spark live under it); the extent hides.
+            blade->setNodeMask(~0u);
             if (auto* reach = dynamic_cast<osg::MatrixTransform*>(blade->getChild(0)))
+            {
+                reach->setNodeMask(extent > 0.f ? ~0u : 0u);
                 reach->setMatrix(osg::Matrixf::scale(1.f, 1.f, scale));
+            }
         }
     }
 }

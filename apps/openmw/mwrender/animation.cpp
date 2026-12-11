@@ -19,6 +19,7 @@
 
 #include <components/jediwind/effects/bodymarks.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
+#include <components/jediwind/effects/gore.hpp>
 #include <components/jediwind/effects/sabermarks.hpp>
 #include <components/misc/strings/lower.hpp>
 
@@ -1557,6 +1558,11 @@ namespace MWRender
         mJediwindBodyMarks.emplace_back(place, mark);
     }
 
+    ::Jediwind::Effects::GoreLimb Animation::pickJediwindGoreLimb(const osg::Vec3f& contact) const
+    {
+        return ::Jediwind::Effects::GoreLimb::None;
+    }
+
     bool Animation::playJediAcademy(std::string_view sequence, float speed, bool loop, bool hold)
     {
         if (!ensureJediwindDriver())
@@ -1601,6 +1607,9 @@ namespace MWRender
 
     void Animation::setJediAcademyUpperBodyOnly(bool upperOnly)
     {
+        if (upperOnly != mJediwindUpperBodyOnly && std::getenv("JEDIWIND_DEBUG_UPPERBODY") != nullptr)
+            Log(Debug::Info) << "Jediwind debug: " << mPtr.getCellRef().getRefId().toDebugString() << " upper body only "
+                             << upperOnly;
         mJediwindUpperBodyOnly = upperOnly;
         if (mJediwindDriver)
             mJediwindDriver->setUpperBodyOnly(upperOnly);

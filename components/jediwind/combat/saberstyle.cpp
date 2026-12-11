@@ -101,7 +101,10 @@ namespace Jediwind::Combat
             case SaberStyle::Strong:
                 return "BOTH_SABERSLOW_STANCE";
             case SaberStyle::Staff:
-                return "BOTH_SABERSTAFF_STANCE";
+                // Held two-handed at the side, one end up and forward, the other near
+                // the ground: the medium stance with the staff gripped at its middle.
+                // (Jedi Academy's own BOTH_SABERSTAFF_STANCE holds it out on one arm.)
+                return "BOTH_STAND2";
             case SaberStyle::None:
                 break;
         }

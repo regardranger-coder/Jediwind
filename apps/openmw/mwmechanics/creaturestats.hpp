@@ -41,6 +41,11 @@ namespace MWMechanics
         /// blades (chosenSaberStyle); 0 (None): the weapon's own style.
         int mSaberStyleChoice = 0;
         bool mKataRequest = false; ///< alternate attack with attack held (Lua): start the kata
+        int mSpecialRequest = 0; ///< Jediwind::Combat::SpecialMove asked for by Lua (a direction combo), 0 none
+        int mDodgeRequest = -1; ///< Jediwind::Combat::Direction a Lua script asked to roll toward, -1 none
+        bool mEasyAcrobatics = false; ///< acrobatic moves do not need the Acrobatics skill they otherwise do
+        bool mBlasterShot = false; ///< a Lua script fired this actor's blaster: play the shot
+        bool mBlasterPaused = false; ///< a Lua script animates this actor's blaster (a reload): stay native
         int mParriedFrom = -1; ///< this actor parried a swing from that quadrant (attacker's frame), -1 none
         bool mBounced = false; ///< this actor's swing was parried
         bool mBladeHit = false; ///< this actor's hit being applied came from blade contact (skips the reach check)
@@ -77,6 +82,15 @@ namespace MWMechanics
         /// Powers a Force trainer taught (Jediwind::Combat::forcePowerBit each), sent
         /// by scripts/jediwind/forcetraining.lua, which keeps them in the save.
         unsigned mTaughtPowers = 0;
+        /// The last cut a lit blade made on this actor (saber gore: a kill soon
+        /// after takes it apart there). World position, the way out of the body,
+        /// the way the blade swept, and the simulation time; mLastCutTime < 0 none.
+        float mLastCutAt[3] = { 0.f, 0.f, 0.f };
+        float mLastCutOut[3] = { 0.f, 0.f, 1.f };
+        float mLastCutSwing[3] = { 0.f, 0.f, 0.f };
+        double mLastCutTime = -1.0;
+        /// Limbs a saber took off this actor (Jediwind::Effects::goreLimbBit each). In the save.
+        unsigned mSeveredLimbs = 0;
 
         /// A power's Force cost and level for this actor: the player's
         /// alignment shapes them (Jediwind::Combat::alignedForceCost,

@@ -24,6 +24,11 @@ namespace Jediwind::Saber
     inline constexpr std::string_view sSaberNodeName = "Jediwind Saber";
     inline constexpr std::string_view sBladeNodeName = "Jediwind Blade";
     inline constexpr std::string_view sBladeExtentNodeName = "Jediwind Blade Extent";
+    /// Under each blade, beside its extent node (so not stretched with it), hidden
+    /// until the owner shows them: a flare at the emitter and a spark the owner
+    /// moves along the blade, for ignition and retraction (Jediwind's own effect).
+    inline constexpr std::string_view sBladeFlareNodeName = "Jediwind Blade Flare";
+    inline constexpr std::string_view sBladeSparkNodeName = "Jediwind Blade Spark";
 
     /// The blade colour drawn as a black core in a white glow (Jediwind's own).
     inline constexpr std::string_view sVoidBladeColor = "void";
@@ -74,6 +79,10 @@ namespace Jediwind::Saber
 
     /// The blade nodes of a saber model (or any subgraph), in blade order.
     std::vector<osg::MatrixTransform*> findBlades(osg::Node& root);
+    /// A blade's flare or spark node (sBladeFlareNodeName, sBladeSparkNodeName); null if it has none.
+    osg::MatrixTransform* findBladeChild(osg::MatrixTransform& blade, std::string_view name);
+    /// A soft round glow of `radius` (crossed quads, additive) in `color` with a white-hot centre.
+    osg::ref_ptr<osg::Node> buildFlare(float radius, const osg::Vec4f& color);
 
     /// The colour of a blade node's glow (white when it has none).
     osg::Vec4f findBladeColor(osg::Node& blade);

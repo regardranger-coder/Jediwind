@@ -6,6 +6,11 @@
 --     cycles fast, medium, strong.
 --   Holding jump: a Force jump (Jedi Academy's held +moveup), for those who
 --     know it.
+--   Dodge (mouse button 4 or H): a roll the way you are moving (back if
+--     standing); tapping a direction twice does the same.
+--   Direction combos while attacking (scripts/jediwind/comborules.lua):
+--     left-right-left the kata, back-forward a spin slash, forward-forward a
+--     lunge, back-back a backstab; attacking during a roll is a roll stab.
 -- With Jedi Academy's controls on ([Jediwind] jedi academy controls) the
 -- player also runs by default and walks with Shift, as Jedi Academy does.
 local async = require('openmw.async')
@@ -17,8 +22,74 @@ local types = require('openmw.types')
 local ui = require('openmw.ui')
 local I = require('openmw.interfaces')
 
+local rules = require('scripts.jediwind.comborules')
+
 local l10n = core.l10n('Jediwind')
 local jediAcademy = core.jediAcademyControls
+
+-- Combat options on the Jediwind settings page.
+local sCombatGroup = 'SettingsJediwindCombat'
+local d = rules.defaults
+I.Settings.registerGroup {
+    key = sCombatGroup,
+    page = 'Jediwind',
+    l10n = 'Jediwind',
+    name = 'combatGroup',
+    permanentStorage = true,
+    settings = {
+        { key = 'combos', renderer = 'checkbox', name = 'combosEnabled', description = 'combosEnabled_description', default = d.combos },
+        {
+            key = 'comboWindow',
+            renderer = 'number',
+            name = 'comboWindow',
+            description = 'comboWindow_description',
+            default = d.comboWindow,
+            argument = { min = 0.4, max = 2 },
+        },
+        { key = 'comboMessages', renderer = 'checkbox', name = 'comboMessages', description = 'comboMessages_description', default = d.comboMessages },
+        { key = 'doubleTapDodge', renderer = 'checkbox', name = 'doubleTapDodge', description = 'doubleTapDodge_description', default = d.doubleTapDodge },
+        {
+            key = 'doubleTapWindow',
+            renderer = 'number',
+            name = 'doubleTapWindow',
+            description = 'doubleTapWindow_description',
+            default = d.doubleTapWindow,
+            argument = { min = 0.15, max = 0.6 },
+        },
+        { key = 'easyAcrobatics', renderer = 'checkbox', name = 'easyAcrobatics', description = 'easyAcrobatics_description', default = d.easyAcrobatics },
+        {
+            key = 'forceJumpHold',
+            renderer = 'number',
+            name = 'forceJumpHold',
+            description = 'forceJumpHold_description',
+            default = 0.2,
+            argument = { min = 0.05, max = 1 },
+        },
+        { key = 'gore', renderer = 'checkbox', name = 'goreEnabled', description = 'goreEnabled_description', default = d.gore },
+        {
+            key = 'dismemberChance',
+            renderer = 'number',
+            name = 'dismemberChance',
+            description = 'dismemberChance_description',
+            default = d.dismemberChance,
+            argument = { min = 0, max = 1 },
+        },
+        {
+            key = 'goreChunks',
+            renderer = 'number',
+            name = 'goreChunks',
+            description = 'goreChunks_description',
+            default = d.goreChunks,
+            argument = { min = 0, max = 3 },
+        },
+    },
+}
+local combat = storage.playerSection(sCombatGroup)
+local function option(key, default)
+    local value = combat:get(key)
+    if value == nil then return default end
+    return value
+end
 
 local function sabreReady()
     return types.Actor.getStance(self) == types.Actor.STANCE.Weapon
@@ -32,6 +103,19 @@ local function altAttack()
     else
         types.Actor.useJediwindForcePower(self, 'saberthrow')
     end
+end
+
+-- The way the player is pushing the movement keys (or stick), nil for none.
+local function moveDirection()
+    local forward = input.getRangeActionValue('MoveForward') - input.getRangeActionValue('MoveBackward')
+    local right = input.getRangeActionValue('MoveRight') - input.getRangeActionValue('MoveLeft')
+    return rules.direction(right, forward)
+end
+
+-- A dodge roll the way the player is moving, or back when standing still.
+local function dodge()
+    if not sabreReady() or I.UI.getMode() ~= nil then return end
+    types.Actor.requestJediwindDodge(self, moveDirection() or 'back')
 end
 
 local chosenStyle = '' -- '' = the weapon's own
@@ -54,6 +138,8 @@ local triggers = {
     { key = 'JediwindAltAttackKey', handler = altAttack, default = { 'keyboard', input.KEY.LeftAlt } },
     { key = 'JediwindSaberStyle', handler = cycleStyle, default = { 'keyboard', input.KEY.L } },
     { key = 'JediwindSaberStyleMouse', handler = cycleStyle, default = { 'mouse', 2 } },
+    { key = 'JediwindDodge', handler = dodge, default = { 'keyboard', input.KEY.H } },
+    { key = 'JediwindDodgeMouse', handler = dodge, default = { 'mouse', 4 } },
     -- scripts/jediwind/prism.lua: the Prismsaber's tuning window
     { key = 'JediwindPrism', handler = function()
         if I.JediwindPrism then I.JediwindPrism.open() end
@@ -97,7 +183,7 @@ local function rightButton(binding)
 end
 local function setDefaults()
     -- Keys added after the first defaults: bound once, in either controls.
-    for _, key in ipairs({ 'JediwindPrism' }) do
+    for _, key in ipairs({ 'JediwindPrism', 'JediwindDodge', 'JediwindDodgeMouse' }) do
         if not state:get('bound.' .. key) then
             for _, t in ipairs(triggers) do
                 if t.key == key and bindings:get(key) == nil then
@@ -131,11 +217,72 @@ local function setDefaults()
     state:set('defaultsVersion', 2)
 end
 
--- Held jump: a Force jump once jump has been held this long, with either
--- set of controls (whatever key jump is bound to).
-local sForceJumpHold = 0.2
+-- Held jump: a Force jump once jump has been held this long (the combat
+-- option), with either set of controls (whatever key jump is bound to).
 local jumpHeld = 0
 local forceJumped = false
+
+-- Direction combos and double-tap dodges.
+local tracker = rules.newTracker()
+local clock = 0
+local lastAttackPress = -math.huge
+local attackBefore = false
+local easySent = nil
+
+local function updateCombos(dt)
+    clock = clock + dt
+    local direction = I.UI.getMode() == nil and moveDirection() or nil
+    local window = math.max(option('comboWindow', d.comboWindow), option('doubleTapWindow', d.doubleTapWindow))
+    local tapped = rules.feed(tracker, direction, clock, window)
+    local attackHeld = input.isActionPressed(input.ACTION.Use) and I.UI.getMode() == nil
+    local attackPressed = attackHeld and not attackBefore
+    attackBefore = attackHeld
+    if attackPressed then lastAttackPress = clock end
+    if not sabreReady() then
+        return
+    end
+    local attacking = attackHeld or clock - lastAttackPress <= d.attackGrace
+    if attacking and option('combos', d.combos) and (tapped or attackPressed) then
+        local move = rules.match(tracker, clock, option('comboWindow', d.comboWindow),
+            types.Actor.getJediwindSaberStyle(self))
+        if move then
+            rules.clear(tracker)
+            types.Actor.requestJediwindSpecial(self, move)
+            if option('comboMessages', d.comboMessages) then
+                ui.showMessage(l10n('combo_' .. move))
+            end
+            return
+        end
+    end
+    if tapped and not attacking and option('doubleTapDodge', d.doubleTapDodge) then
+        local twice = rules.doubleTap(tracker, option('doubleTapWindow', d.doubleTapWindow))
+        if twice then
+            rules.clear(tracker)
+            types.Actor.requestJediwindDodge(self, twice)
+        end
+    end
+end
+
+local function sendEasyAcrobatics()
+    local easy = option('easyAcrobatics', d.easyAcrobatics) and true or false
+    if easy ~= easySent then
+        easySent = easy
+        types.Actor.setJediwindEasyAcrobatics(self, easy)
+    end
+end
+
+-- Saber gore is the same for everyone in the world; the player's settings set it.
+local goreSent = nil
+local function sendGore()
+    local enabled = option('gore', d.gore) and true or false
+    local chance = math.max(0, math.min(1, option('dismemberChance', d.dismemberChance)))
+    local chunks = math.max(0, math.min(3, option('goreChunks', d.goreChunks)))
+    local sent = tostring(enabled) .. ' ' .. chance .. ' ' .. chunks
+    if sent ~= goreSent then
+        goreSent = sent
+        types.Actor.setJediwindGore(self, enabled, chance, chunks)
+    end
+end
 
 local initialized = false
 return {
@@ -145,9 +292,12 @@ return {
                 initialized = true
                 setDefaults()
             end
+            sendEasyAcrobatics()
+            sendGore()
+            updateCombos(dt)
             if input.isActionPressed(input.ACTION.Jump) and I.UI.getMode() == nil then
                 jumpHeld = jumpHeld + dt
-                if not forceJumped and jumpHeld >= sForceJumpHold then
+                if not forceJumped and jumpHeld >= option('forceJumpHold', 0.2) then
                     forceJumped = true
                     if types.Actor.getJediwindForcePowerLevel(self, 'jump') > 0 then
                         types.Actor.useJediwindForcePower(self, 'jump')

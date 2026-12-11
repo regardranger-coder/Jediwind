@@ -22,6 +22,7 @@ namespace Jediwind::Effects
 {
     struct EffectFile;
     struct BoltShape;
+    class GoreSystem;
 }
 
 namespace Jediwind::Saber
@@ -213,6 +214,7 @@ namespace MWRender
         void removeEffect(std::string_view effectId);
         void spawnJediwindEffect(
             const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis);
+        Jediwind::Effects::GoreSystem& getJediwindGore();
         void sampleJediwindSaberTrail(const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade);
         void addJediwindSaberMark(
             const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size);

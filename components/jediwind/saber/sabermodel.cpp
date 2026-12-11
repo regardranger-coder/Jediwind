@@ -19,6 +19,7 @@
 #include <cctype>
 #include <cmath>
 #include <random>
+#include <tuple>
 #include <string>
 
 namespace Jediwind::Saber
@@ -119,6 +120,61 @@ namespace Jediwind::Saber
                 return result;
             }();
             return texture;
+        }
+
+        /// White with a round alpha falloff from the centre: a soft outer halo
+        /// around a small bright middle.
+        osg::ref_ptr<osg::Texture2D> flareTexture()
+        {
+            static const osg::ref_ptr<osg::Texture2D> texture = [] {
+                constexpr int size = 32;
+                osg::ref_ptr<osg::Image> image = new osg::Image;
+                image->allocateImage(size, size, 1, GL_RGBA, GL_UNSIGNED_BYTE);
+                for (int y = 0; y < size; ++y)
+                    for (int x = 0; x < size; ++x)
+                    {
+                        const float u = ((static_cast<float>(x) + 0.5f) / size) * 2.f - 1.f;
+                        const float v = ((static_cast<float>(y) + 0.5f) / size) * 2.f - 1.f;
+                        const float r2 = u * u + v * v;
+                        const float alpha = r2 >= 1.f ? 0.f : std::min(1.f, 0.55f * std::exp(-r2 * 4.f) + 0.6f * std::exp(-r2 * 40.f));
+                        unsigned char* pixel = image->data(x, y);
+                        pixel[0] = pixel[1] = pixel[2] = 255;
+                        pixel[3] = static_cast<unsigned char>(std::lround(255.f * alpha));
+                    }
+                osg::ref_ptr<osg::Texture2D> result = new osg::Texture2D(image);
+                result->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);
+                result->setWrap(osg::Texture::WRAP_T, osg::Texture::CLAMP_TO_EDGE);
+                return result;
+            }();
+            return texture;
+        }
+
+        /// Three quads through the origin, one in each axis plane, `radius` from the centre to each edge.
+        osg::ref_ptr<osg::Geometry> makeFlareQuads(float radius)
+        {
+            osg::ref_ptr<osg::Vec3Array> vertices = new osg::Vec3Array;
+            osg::ref_ptr<osg::Vec3Array> normals = new osg::Vec3Array;
+            osg::ref_ptr<osg::Vec2Array> texCoords = new osg::Vec2Array;
+            const osg::Vec3f axes[3][2] = { { osg::Vec3f(1, 0, 0), osg::Vec3f(0, 1, 0) },
+                { osg::Vec3f(1, 0, 0), osg::Vec3f(0, 0, 1) }, { osg::Vec3f(0, 1, 0), osg::Vec3f(0, 0, 1) } };
+            for (const auto& [a, b] : axes)
+            {
+                const osg::Vec3f normal = a ^ b;
+                for (const auto& [sa, sb, uv] : { std::tuple{ -1.f, -1.f, osg::Vec2f(0, 0) },
+                         std::tuple{ 1.f, -1.f, osg::Vec2f(1, 0) }, std::tuple{ 1.f, 1.f, osg::Vec2f(1, 1) },
+                         std::tuple{ -1.f, 1.f, osg::Vec2f(0, 1) } })
+                {
+                    vertices->push_back((a * sa + b * sb) * radius);
+                    normals->push_back(normal);
+                    texCoords->push_back(uv);
+                }
+            }
+            osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry;
+            geometry->setVertexArray(vertices);
+            geometry->setNormalArray(normals, osg::Array::BIND_PER_VERTEX);
+            geometry->setTexCoordArray(0, texCoords, osg::Array::BIND_PER_VERTEX);
+            geometry->addPrimitiveSet(new osg::DrawArrays(GL_QUADS, 0, static_cast<GLsizei>(vertices->size())));
+            return geometry;
         }
 
         osg::ref_ptr<osg::Material> emissive(const osg::Vec4f& color)
@@ -304,6 +360,36 @@ namespace Jediwind::Saber
         return blade;
     }
 
+    osg::ref_ptr<osg::Node> buildFlare(float radius, const osg::Vec4f& color)
+    {
+        osg::ref_ptr<osg::Group> flare = new osg::Group;
+        // The coloured halo, and a smaller white-hot middle over it.
+        for (const auto& [scale, tint] :
+            { std::pair{ 1.f, osg::Vec4f(color.r(), color.g(), color.b(), 1.f) },
+                std::pair{ 0.35f, osg::Vec4f(1.f, 1.f, 1.f, 1.f) } })
+        {
+            osg::ref_ptr<osg::Geometry> quads = makeFlareQuads(radius * scale);
+            quads->setName("Jediwind Blade Flare Glow");
+            osg::StateSet* state = quads->getOrCreateStateSet();
+            state->setAttributeAndModes(emissive(tint));
+            state->setTextureAttributeAndModes(0, flareTexture());
+            state->setAttributeAndModes(new osg::BlendFunc(GL_SRC_ALPHA, GL_ONE));
+            state->setAttributeAndModes(new SceneUtil::AutoDepth(osg::Depth::LEQUAL, 0.0, 1.0, false));
+            state->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
+            state->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
+            flare->addChild(quads);
+        }
+        return flare;
+    }
+
+    osg::MatrixTransform* findBladeChild(osg::MatrixTransform& blade, std::string_view name)
+    {
+        for (unsigned int i = 0; i < blade.getNumChildren(); ++i)
+            if (blade.getChild(i)->getName() == name)
+                return dynamic_cast<osg::MatrixTransform*>(blade.getChild(i));
+        return nullptr;
+    }
+
     osg::Matrixf bladeFrame(const Ghoul2::GlmTag& tag)
     {
         osg::Matrixf frame = osg::Matrixf::rotate(osg::Vec3f(0, 0, 1), tag.mAxis);
@@ -344,6 +430,18 @@ namespace Jediwind::Saber
             blade->setMatrix(bladeFrame(hilt.getTag(tag)));
             blade->setNodeMask(0);
             blade->addChild(extent);
+            // Ignition and retraction: a flare at the emitter and a spark at the moving tip.
+            const osg::Vec4f glowColor = bladeColor(colorName);
+            for (const auto& [name, radius] :
+                { std::pair{ sBladeFlareNodeName, sGlowHalfWidth * 3.f }, std::pair{ sBladeSparkNodeName, sGlowHalfWidth * 1.6f } })
+            {
+                osg::ref_ptr<osg::MatrixTransform> effect = new osg::MatrixTransform;
+                effect->setName(std::string(name));
+                effect->setDataVariance(osg::Object::DYNAMIC);
+                effect->setNodeMask(0);
+                effect->addChild(buildFlare(radius, isVoidBladeColor(colorName) ? osg::Vec4f(1, 1, 1, 1) : glowColor));
+                blade->addChild(effect);
+            }
             root->addChild(blade);
         }
         osg::ref_ptr<osg::Group> group = new osg::Group;

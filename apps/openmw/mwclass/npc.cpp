@@ -867,6 +867,8 @@ namespace MWClass
             }
 
             MWBase::Environment::get().getMechanicsManager()->actorKilled(ptr, attacker);
+            // Jediwind: killed by a saber's cut, the body comes apart.
+            MWMechanics::jediwindSaberKill(ptr, attacker);
         }
     }
 

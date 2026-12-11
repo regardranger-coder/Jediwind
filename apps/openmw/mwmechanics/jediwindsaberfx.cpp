@@ -4,6 +4,7 @@
 #include <components/jediwind/effects/effectfile.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
+#include <components/jediwind/effects/gore.hpp>
 #include <components/misc/rng.hpp>
 #include <components/resource/resourcesystem.hpp>
 #include <components/settings/values.hpp>
@@ -16,6 +17,11 @@
 #include "../mwphysics/raycasting.hpp"
 #include "../mwrender/animation.hpp"
 #include "../mwworld/cellref.hpp"
+#include "../mwworld/class.hpp"
+#include "../mwworld/datetimemanager.hpp"
+
+#include "actorutil.hpp"
+#include "creaturestats.hpp"
 
 #include <algorithm>
 #include <string>
@@ -49,6 +55,48 @@ namespace MWMechanics
         {
             if (const Jediwind::Effects::EffectFile* effect = findJediwindEffect(path))
                 MWBase::Environment::get().getWorld()->spawnJediwindEffect(*effect, where, axis);
+        }
+
+        /// Jedi Academy's sound of flesh burning, for a saber's cuts.
+        constexpr std::string_view sSizzleSound = "sound/player/fry.wav";
+        /// A kill this long after the last cut is still that cut's (the damage is
+        /// applied by Lua after the hit, at the end of the frame).
+        constexpr double sKillAfterCut = 0.75;
+
+        double simulationTime()
+        {
+            return MWBase::Environment::get().getWorld()->getTimeManager()->getSimulationTime();
+        }
+
+        void playSizzle(const MWWorld::Ptr& actor, float volume)
+        {
+            const std::string sound = Jediwind::Effects::findEffectSound(
+                *MWBase::Environment::get().getResourceSystem()->getVFS(), sSizzleSound);
+            if (!sound.empty())
+                MWBase::Environment::get().getSoundManager()->playSound3D(
+                    actor, VFS::Path::Normalized(sound), volume, 1.f);
+        }
+
+        /// Where a cut at `where` meets the body itself: a blade's hit is found on the
+        /// actor's collision cylinder, wider than the body, so it is brought in toward
+        /// the body's middle, at the same height, to about the body's own width.
+        osg::Vec3f onBody(const MWWorld::Ptr& victim, const osg::Vec3f& where)
+        {
+            const osg::Vec3f base = victim.getRefData().getPosition().asVec3();
+            osg::Vec3f flat(where.x() - base.x(), where.y() - base.y(), 0.f);
+            const float reach = victim.getClass().isNpc()
+                ? 9.f
+                : std::max(6.f, MWBase::Environment::get().getWorld()->getHalfExtents(victim).x() * 0.6f);
+            const float distance = flat.length();
+            if (distance > reach)
+                flat *= reach / distance;
+            return osg::Vec3f(base.x() + flat.x(), base.y() + flat.y(), where.z());
+        }
+
+        float roll(float low, float high)
+        {
+            auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+            return low + (high - low) * Misc::Rng::rollClosedProbability(prng);
         }
 
         /// A burn mark on the victim where the attacker's blade cut them. Its streak
@@ -120,12 +168,42 @@ namespace MWMechanics
         switch (impact)
         {
             case JediwindBladeImpact::Cut:
+            {
                 // The cut effect's own sound is left out: Jedi Academy's body-hit sounds fit a blade.
                 spawn(sCutEffect, where, out);
                 playJediwindSaberSound(victim, "saberhit", 3);
                 if (Settings::jediwind().mSaberBodyMarks)
                     jediwindBodyMark(attacker, victim, where, out);
+
+                // Kept for saber gore, should this cut kill: across the blade, round the body.
+                osg::Vec3f swing;
+                const std::vector<Jediwind::Saber::LitBlade> blades = world->getAnimation(attacker) != nullptr
+                    ? world->getAnimation(attacker)->getJediwindLitBlades()
+                    : std::vector<Jediwind::Saber::LitBlade>();
+                if (!blades.empty())
+                    swing = (blades.front().mTip - blades.front().mBase) ^ out;
+                swing.normalize();
+                JediwindCombatState& combat = victim.getClass().getCreatureStats(victim).getJediwindCombat();
+                const osg::Vec3f flesh = onBody(victim, where);
+                for (int i = 0; i < 3; ++i)
+                {
+                    combat.mLastCutAt[i] = flesh[i];
+                    combat.mLastCutOut[i] = out[i];
+                    combat.mLastCutSwing[i] = swing[i];
+                }
+                combat.mLastCutTime = simulationTime();
+
+                const JediwindGoreOptions& gore = jediwindGoreOptions();
+                if (gore.mEnabled)
+                {
+                    // Every cut burns: a sizzle, and now and then a scrap thrown off.
+                    world->getJediwindGore().addSizzle(flesh, out, 1.f);
+                    if (gore.mChunks > 0.f && roll(0.f, 1.f) < 0.5f * std::min(gore.mChunks, 2.f))
+                        world->getJediwindGore().addChunks(flesh, out, swing, 1, 0.6f);
+                    playSizzle(victim, 0.6f);
+                }
                 break;
+            }
             case JediwindBladeImpact::Blocked:
                 spawn(sBlockEffect, where, out);
                 playJediwindSaberSound(victim, "saberblock", 9);
@@ -135,6 +213,73 @@ namespace MWMechanics
                 spawn(sBlockEffect, where, out);
                 break;
         }
+    }
+
+    JediwindGoreOptions& jediwindGoreOptions()
+    {
+        static JediwindGoreOptions options;
+        return options;
+    }
+
+    void jediwindSaberKill(const MWWorld::Ptr& victim, const MWWorld::Ptr& attacker)
+    {
+        const JediwindGoreOptions& options = jediwindGoreOptions();
+        if (!options.mEnabled || victim.isEmpty())
+            return;
+        JediwindCombatState& combat = victim.getClass().getCreatureStats(victim).getJediwindCombat();
+        const double cutTime = combat.mLastCutTime;
+        combat.mLastCutTime = -1.0;
+        if (cutTime < 0.0 || simulationTime() - cutTime > sKillAfterCut)
+        {
+            Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << " dies, not of a saber cut ("
+                                << (cutTime < 0.0 ? -1.0 : simulationTime() - cutTime) << " s after one)";
+            return;
+        }
+        const osg::Vec3f where(combat.mLastCutAt[0], combat.mLastCutAt[1], combat.mLastCutAt[2]);
+        const osg::Vec3f out(combat.mLastCutOut[0], combat.mLastCutOut[1], combat.mLastCutOut[2]);
+        const osg::Vec3f swing(combat.mLastCutSwing[0], combat.mLastCutSwing[1], combat.mLastCutSwing[2]);
+
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        Jediwind::Effects::GoreSystem& gore = world->getJediwindGore();
+        const int chunks = static_cast<int>(std::lround(roll(6.f, 10.f) * std::max(options.mChunks, 0.f)));
+        if (chunks > 0)
+            gore.addChunks(where, out, swing, chunks, 1.f);
+        gore.addSizzle(where, out, 2.5f);
+        playSizzle(victim, 1.f);
+
+        // By chance, the limb nearest the cut comes off, burned shut.
+        Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << " dies of a saber cut at " << where.x() << " " << where.y() << " " << where.z()
+                            << ", " << chunks << " chunks";
+        if (victim == getPlayer() || !victim.getClass().isNpc() || roll(0.f, 1.f) >= options.mDismemberChance)
+            return;
+        MWRender::Animation* body = world->getAnimation(victim);
+        if (body == nullptr)
+            return;
+        const Jediwind::Effects::GoreLimb limb = body->pickJediwindGoreLimb(where);
+        if (limb == Jediwind::Effects::GoreLimb::None)
+        {
+            Log(Debug::Verbose) << "Jediwind: no limb near the cut on " << victim.getCellRef().getRefId();
+            return;
+        }
+        std::optional<MWRender::Animation::JediwindSeveredLimb> severed = body->severJediwindLimb(limb);
+        if (!severed)
+        {
+            Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << "'s "
+                                << Jediwind::Effects::goreLimbInfo(limb).mName << " did not come off";
+            return;
+        }
+        combat.mSeveredLimbs |= Jediwind::Effects::goreLimbBit(limb);
+        // Off the way the blade went, out of the body and up.
+        osg::Vec3f away = severed->mOut;
+        away.z() = std::max(away.z(), 0.f);
+        const osg::Vec3f velocity = out * roll(70.f, 140.f) + away * roll(20.f, 60.f) + swing * roll(40.f, 120.f)
+            + osg::Vec3f(0.f, 0.f, roll(120.f, 220.f));
+        const osg::Vec3f spin = osg::Vec3f(roll(-1.f, 1.f), roll(-1.f, 1.f), roll(-1.f, 1.f)) * roll(3.f, 9.f);
+        gore.addLimb(severed->mPiece, severed->mJoint, -severed->mOut, severed->mOut, severed->mCapRadius, velocity,
+            spin);
+        gore.addSmokingCap(severed->mStump.get());
+        Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << " loses its "
+                            << Jediwind::Effects::goreLimbInfo(limb).mName;
     }
 
     void JediwindSaberContact::update(
