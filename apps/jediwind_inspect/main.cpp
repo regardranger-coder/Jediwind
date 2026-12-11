@@ -3,7 +3,7 @@
 //   jediwind-inspect [--data DIR]... [--bsa FILE]... [--jedi-academy DIR] COMMAND ARGS
 //
 //   gla  <vfs path>              skeleton, decode statistics, rigid-segment check
-//   cfg  <vfs path> [substring]  animation.cfg sequences
+//   (gla|cfg|nif|glm|handaxes|blade|pose|ls|dump)  <vfs path> [substring]  animation.cfg sequences
 //   nif  <vfs path>              Morrowind NIF node hierarchy with bind transforms
 //   glm  <vfs path>              Ghoul2 mesh: surfaces, LOD0 geometry statistics, tags
 //   handaxes <glm> [tag]         which hand-tag axis is the saber blade (default *r_hand)
@@ -333,6 +333,47 @@ namespace
         return 0;
     }
 
+    // The pose of sequences named exactly `name` (or, with a trailing *, starting with it): model-space joint
+    // positions at the first and last frame, in character terms (fwd, left, up).
+    int inspectPose(const VFS::Manager& vfs, const std::string& path, std::string name)
+    {
+        using namespace Jediwind::Ghoul2;
+        const auto glaBytes = readAll(vfs, path);
+        const auto gla = GlaFile::parse(Jediwind::BinaryView(glaBytes.data(), glaBytes.size()), path);
+        const std::string cfgPath = path.substr(0, path.find_last_of('/') + 1) + "animation.cfg";
+        const auto cfgText = readAll(vfs, cfgPath);
+        const auto config = AnimationConfig::parse(std::string_view(cfgText.data(), cfgText.size()));
+        const bool prefix = !name.empty() && name.back() == '*';
+        if (prefix)
+            name.pop_back();
+        std::vector<BoneTransform> skin(gla->getBones().size());
+        std::vector<Matrix3x4> model(gla->getBones().size());
+        std::cout << std::fixed << std::setprecision(1);
+        for (const auto& sequence : config.getSequences())
+        {
+            if (prefix ? sequence.mName.rfind(name, 0) != 0 : sequence.mName != name)
+                continue;
+            const int last = std::max(0, sequence.mFrameCount - 1);
+            for (int frame : { 0, last })
+            {
+                const FrameSample sample = sampleSequence(sequence, frame);
+                gla->sampleSkin(sample.mFrameA, sample.mFrameB, sample.mBlend, skin);
+                gla->toModelSpace(skin, model);
+                std::cout << sequence.mName << " frame " << frame << ": joint fwd left up\n";
+                for (std::size_t bone = 0; bone < model.size(); ++bone)
+                {
+                    const osg::Vec3f p = model[bone].transformPoint(
+                        gla->getBones()[bone].mBasePose.inverse().transformPoint(gla->getBones()[bone].mBasePose.translation()));
+                    std::cout << "  " << std::left << std::setw(16) << gla->getBones()[bone].mName << std::right
+                              << std::setw(7) << -p.y() << std::setw(7) << p.x() << std::setw(7) << p.z() << "\n";
+                }
+                if (last == 0)
+                    break;
+            }
+        }
+        return 0;
+    }
+
     // Where the saber is during sequences whose names contain `filter`: for the
     // first, middle and last frame, the hand-tag position, the blade tip 40
     // units along the blade (+Z of the tag's bone) and the blade direction, in
@@ -449,6 +490,8 @@ int main(int argc, char** argv)
             return inspectGlm(vfs, path);
         if (command == "blade")
             return inspectBlade(vfs, path, filter);
+        if (command == "pose")
+            return inspectPose(vfs, path, filter);
         if (command == "handaxes")
             return inspectHandAxes(vfs, path, filter.empty() ? std::string("*r_hand") : filter);
         if (command == "ls")

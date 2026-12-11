@@ -5,6 +5,10 @@ endif()
 set(BUILTIN_DATA_FILES
     jediwind/retarget/humanoid.jwprofile
     jediwind/retarget/beast.jwprofile
+    textures/jediwind/menu_backdrop.png
+    textures/jediwind/menu_fog.png
+    textures/jediwind/menu_clear.png
+    textures/jediwind/menu_focus.png
 
     textures/omw_map_color_palette.dds
     textures/omw_menu_scroll_down.dds

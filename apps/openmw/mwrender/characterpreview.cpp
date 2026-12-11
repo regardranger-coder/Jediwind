@@ -182,7 +182,7 @@ namespace MWRender
             camera->setComputeNearFarMode(osg::Camera::DO_NOT_COMPUTE_NEAR_FAR);
             SceneUtil::setCameraClearDepth(camera);
 
-            camera->setNodeMask(Mask_RenderToTexture);
+            camera->setNodeMask(mCameraMask);
             camera->addChild(mGroup);
         }
 
@@ -202,6 +202,10 @@ namespace MWRender
 
         void setViewMatrix(const osg::Matrixf& viewMatrix) { mViewMatrix = viewMatrix; }
 
+        /// The node mask of the camera, for a preview drawn while the scene is switched off (the main menu).
+        void setCameraMask(osg::Node::NodeMask mask) { mCameraMask = mask; }
+
+        osg::Node::NodeMask mCameraMask = Mask_RenderToTexture;
         osg::ref_ptr<osg::Group> mGroup = new osg::Group;
         osg::Matrixf mPerspectiveMatrix;
         osg::Matrixf mViewMatrix;
@@ -593,6 +597,99 @@ namespace MWRender
         }
         else
             Log(Debug::Error) << "Error: Bip01 Head node not found";
+    }
+
+    // --------------------------------------------------------------------------------------------------
+
+    namespace
+    {
+        constexpr std::string_view sMenuStandSequence = "BOTH_STAND10"; // arms crossed
+        constexpr float sMenuCharacterYaw = -0.2f;
+
+        // Updates the preview every frame. The main menu switches the scene off, which leaves the update
+        // visitor a mask that only reaches the interface, so the mask is widened for the character.
+        class MenuPreviewUpdateCallback : public SceneUtil::NodeCallback<MenuPreviewUpdateCallback>
+        {
+        public:
+            explicit MenuPreviewUpdateCallback(osg::Node* subgraph)
+                : mSubgraph(subgraph)
+            {
+            }
+
+            void operator()(osg::Node* node, osg::NodeVisitor* nv)
+            {
+                const osg::Node::NodeMask mask = nv->getTraversalMask();
+                nv->setTraversalMask(~0u);
+                mSubgraph->accept(*nv);
+                nv->setTraversalMask(mask);
+                traverse(node, nv);
+            }
+
+        private:
+            osg::ref_ptr<osg::Node> mSubgraph;
+        };
+    }
+
+    MenuCharacterPreview::MenuCharacterPreview(osg::Group* parent, Resource::ResourceSystem* resourceSystem,
+        const ESM::NPC& npc, const std::vector<std::pair<ESM::RefId, int>>& equipment)
+        : CharacterPreview(
+            parent, resourceSystem, MWWorld::Ptr(), 640, 1280, osg::Vec3f(0, 700, 71), osg::Vec3f(0, 0, 71))
+        , mBase(npc)
+        , mRef(ESM::makeBlankCellRef(), &mBase)
+    {
+        mBase.mId = ESM::RefId::stringRefId("Player");
+        mBase.mInventory.mList.clear();
+        mCharacter = MWWorld::Ptr(&mRef, nullptr);
+
+        MWWorld::InventoryStore& inventory = mCharacter.getClass().getInventoryStore(mCharacter);
+        for (const auto& [id, slot] : equipment)
+        {
+            try
+            {
+                inventory.equip(slot, inventory.ContainerStore::add(id, 1, false));
+            }
+            catch (const std::exception& e)
+            {
+                // An item of a mod that is not loaded, or one made during the game: the character goes without.
+                Log(Debug::Verbose) << "Jediwind: main menu character without " << id.toDebugString() << ": "
+                                    << e.what();
+            }
+        }
+
+        // Drawn every frame, and while the scene is off.
+        mRTTNode->removeUpdateCallback(mDrawOnceCallback);
+        mRTTNode->addUpdateCallback(new MenuPreviewUpdateCallback(mRTTNode->mGroup));
+        mRTTNode->setCameraMask(Mask_GUI);
+
+        rebuild();
+        mRTTNode->setNodeMask(Mask_GUI);
+    }
+
+    MenuCharacterPreview::~MenuCharacterPreview() = default;
+
+    void MenuCharacterPreview::onSetup()
+    {
+        CharacterPreview::onSetup();
+
+        osg::Vec3f scale(1.f, 1.f, 1.f);
+        mCharacter.getClass().adjustScale(mCharacter, scale, true);
+        mNode->setScale(scale);
+        mNode->setAttitude(osg::Quat(sMenuCharacterYaw, osg::Vec3f(0, 0, 1)));
+        mRTTNode->setViewMatrix(osg::Matrixf::lookAt(mPosition * scale.z(), mLookAt * scale.z(), osg::Vec3f(0, 0, 1)));
+
+        mAnimation->showWeapons(false);
+        mAnimation->showCarriedLeft(false);
+        mAnimation->play("idle", 1, BlendMask::BlendMask_All, false, 1.0f, "start", "stop", 0.0f,
+            std::numeric_limits<uint32_t>::max(), true);
+        // Without a Jedi Academy installation the character stands in Morrowind's idle.
+        mArmsCrossed = mAnimation->playJediAcademy(sMenuStandSequence, 1.f, true);
+        mAnimation->runAnimation(0.f);
+    }
+
+    void MenuCharacterPreview::update(float duration)
+    {
+        if (mAnimation)
+            mAnimation->runAnimation(duration);
     }
 
 }

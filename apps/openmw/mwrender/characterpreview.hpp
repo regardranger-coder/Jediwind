@@ -2,6 +2,9 @@
 #define MWRENDER_CHARACTERPREVIEW_H
 
 #include <memory>
+#include <utility>
+#include <vector>
+
 #include <osg/ref_ptr>
 
 #include <osg/PositionAttitudeTransform>
@@ -90,6 +93,29 @@ namespace MWRender
         osg::ref_ptr<osg::Viewport> mViewport;
 
         void onSetup() override;
+    };
+
+    /// The main menu's character: a full body that stands with its arms crossed, drawn every frame and while the
+    /// scene is switched off. It is a copy, so no game needs to be running.
+    class MenuCharacterPreview : public CharacterPreview
+    {
+        ESM::NPC mBase;
+        MWWorld::LiveCellRef<ESM::NPC> mRef;
+        bool mArmsCrossed = false;
+
+    protected:
+        void onSetup() override;
+
+    public:
+        /// @param equipment record ids with the inventory slot each is worn in; unknown ones are left out
+        MenuCharacterPreview(osg::Group* parent, Resource::ResourceSystem* resourceSystem, const ESM::NPC& npc,
+            const std::vector<std::pair<ESM::RefId, int>>& equipment);
+        ~MenuCharacterPreview() override;
+
+        /// Advances the pose; call once a frame.
+        void update(float duration);
+
+        bool hasArmsCrossed() const { return mArmsCrossed; }
     };
 
     class UpdateCameraCallback;
