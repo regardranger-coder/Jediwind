@@ -132,7 +132,7 @@ Saber fighters (NPCs and the player with a melee weapon animated as a saber) fig
 
 Morrowind's keys are the default (`[Jediwind] jedi academy controls = false`, since 2026-12-08: players kept pressing F to ready a weapon and used a Force power instead). The number row 1 through = is the hotbar's with either set: `loadKeyDefaults` leaves Morrowind's quick keys 1-10 and spell cycling (- / =) unbound, and `hotbar.lua` binds the row. With Morrowind's keys the Force powers are on the hotbar only (`force.lua` leaves its per-power and use / next / previous triggers unbound, and lets go of any still on an earlier default: F / E / Q, Z / X / C / V, G / N / B, F1-F4, the number row); the alternate attack is Alt and the saber style L or the middle button (`controls.lua`; the right button stays Morrowind's menus, and a right-button binding left from Jedi Academy's keys is let go); Force jump is a hotbar power rather than a held jump. Morrowind's own bindings already saved (`input_v3.xml`) stay as they are.
 
-`[Jediwind] jedi academy controls = true` gives new key bindings Jedi Academy's defaults, taken from the bindings in its own `default.cfg` (read once from the retail archive for reference; nothing is copied). Morrowind's actions get them in `MWInput::BindingsManager::loadKeyDefaults` (jump Space, sneak C, activate R, ready weapon X, third person P, the menus Tab, quick save F12; attack on Ctrl as well as the left button; ready magic moves to B, screenshots to Print Screen; the quick keys 1-10, their menu, spell cycling, auto-move and the post-processor HUD lose their key, so the number row is free for the hotbar). Morrowind's quick keys still work if the player binds them; their menu is not opened (`scripts/omw/input/playercontrols.lua`). The profiler and resource stats leave F3 / F4 for F5 / F6 (`components/resource/stats.cpp`). Bindings already saved stay as they are.
+`[Jediwind] jedi academy controls = true` gives new key bindings Jedi Academy's defaults, taken from the bindings in its own `default.cfg` (read once from the retail archive for reference; nothing is copied). Morrowind's actions get them in `MWInput::BindingsManager::loadKeyDefaults` (jump Space, sneak C, activate R, ready weapon X, third person P, the menus Tab, quick save F12; attack on Ctrl as well as the left button; ready magic moves to B, screenshots to Print Screen; the quick keys 1-10, their menu, spell cycling, auto-move and the post-processor HUD lose their key, so the number row is free for the hotbar). Morrowind's quick keys still work if the player binds them; their menu is not opened (`scripts/omw/input/playercontrols.lua`). The profiler and resource stats leave F3 / F4 for F5 / F6 (`components/resource/stats.cpp`). With Morrowind's controls too, Tab opens the menus (as well as the right button) and P switches first and third person. Bindings already saved stay as they are.
 
 The rest are Lua triggers. `scripts/jediwind/force.lua`: F the selected power, E / Q next and previous; the per-power triggers have no key (defaults version 5, which also clears bindings still on Jediwind's earlier defaults, F1-F4 or the number row). `scripts/jediwind/hotbar.lua`: the hotbar (below). `scripts/jediwind/controls.lua`: the alternate attack (right button, Alt) throws the saber, or with attack held asks for the kata (`types.Actor.requestJediwindKata` → `JediwindCombatState::mKataRequest`, started by the character controller with `SpecialInput::mAltAttack` unless a swing is in flight); the saber style key (L, middle button) cycles a single blade fast → medium → strong (`setJediwindSaberStyle` → `mSaberStyleChoice`; `chosenSaberStyle` applies it wherever the controller, the parry roll and the swing strength ask for the style; the script keeps it in the save); holding jump 0.2 s uses Force jump, which may now start from a jump in progress; always run is switched on once, so Shift walks. Lua reads the setting as `core.jediAcademyControls`.
 
@@ -234,6 +234,10 @@ Ground-based Jedi Academy saber specials. Jump attacks (Death From Above, flips,
 | Kata | `BOTH_A1_SPECIAL`, `A2_`, `A3_`, staff `BOTH_A7_SOULCAL` | alternate attack with attack held | 8% | 30 |
 | Back attack | `BOTH_ATTACK_BACK` | back + attack with an enemy within 200 behind | whenever an enemy is behind | 10 |
 | Stab down | `BOTH_STABDOWN`, staff `BOTH_STABDOWN_STAFF` | attack with a knocked-down enemy within 130 in front | always then | 10 |
+| Spin slash | `BOTH_ALORA_SPIN_SLASH`, staff `BOTH_SPINATTACK7` | combo back, forward (the staff: forward, forward too) | 3% within 130 | 25 |
+| Roll stab | `BOTH_ROLL_STAB` | attack during a roll, 0.1 s or more into it | no | 10 |
+
+The direction combos (below) also start the lunge (every single style, not only fast), the kata and a backstab (the medium style's `BOTH_A2_STABBACK1`, the others' `BOTH_ATTACK_BACK`) without their situation; a move started by name either plays or does nothing, never a plain attack or a kick in its place.
 
 (`Jediwind::Combat::chooseSpecialMove`, `chooseAiSpecialMove`; Jediwind design values. Jedi Academy spends Force on specials; here they cost fatigue, and an attacker without enough fatigue makes a plain attack.)
 
@@ -241,6 +245,18 @@ Ground-based Jedi Academy saber specials. Jump attacks (Death From Above, flips,
 - **Hits.** While the move plays, its blade hits by contact like a swing (`Actors::updateJediwindClashes` → `jediwindSpecialHit`). It can strike several actors; a kata cannot hit in its first 0.25 s (its wind-up, so a blade that starts inside an enemy does not strike at once; `specialFirstHitDelay`) and can strike the same actor again after 0.4 s, and the other moves hit each actor once. Each hit is a full-strength thrust (a slash for katas) that can still be blocked or parried. A knocked-down victim is tested as a low ball around where it stood (radius 0.9 × its half height), whichever way it fell.
 - **Movement.** The lunge carries the attacker forward at 260 units/s for its first 0.45 s. (A saber lock now also holds both fighters in place.)
 - Being hit, knocked down or killed ends a move early. Special-move blades do not clash with other blades yet.
+
+## Direction combos, dodges and easy acrobatics
+
+`scripts/jediwind/controls.lua` reads the movement keys (or stick) each frame and keeps the last taps: a direction pressed from no movement or from another direction (`scripts/jediwind/comborules.lua`, unit-tested in `testcombos.cpp`). While attacking (attack held, or pressed within 0.5 s) the latest taps, all within the combo time, make a move: left-right-left or right-left-right the style's kata, back-forward a spin slash, forward-forward a lunge (the staff: a spin slash), back-back a backstab. These combos are Jediwind's own: Jedi Academy starts its specials with a direction and the attack (or both attacks) at once, and those still work. The script asks by name (`types.Actor.requestJediwindSpecial` → `JediwindCombatState::mSpecialRequest`); the controller waits up to 0.6 s for a swing in flight to end and starts it with `startJediwindSpecial(false, move)`, which checks the style has the move and the fatigue is there.
+
+A dodge rolls with a saber ready: the dodge key (mouse button 4 or H, "Jediwind: saber controls"), or a direction tapped twice within the double-tap time while not attacking (`requestJediwindDodge` → `mDodgeRequest`, handled with the AI's roll requests in `updateJediwindRoll`). An attack pressed 0.1 s or more into any roll ends it in `BOTH_ROLL_STAB`. The sneak-press roll still works.
+
+Easy acrobatics (`setJediwindEasyAcrobatics` → `mEasyAcrobatics`) makes flips, aerials and cartwheels count the Acrobatics skill as 100 (`CharacterController::jediwindAcrobatics`), so any jump with a direction flips and a sideways one is an aerial.
+
+Options, Scripts, Jediwind, Combat (`SettingsJediwindCombat`): direction combos on or off, combo time (0.9 s), naming the move started, double-tap dodge on or off and its time (0.3 s), easy acrobatics (on), and how long jump is held before it becomes a Force jump (0.2 s).
+
+Smoothness. The saber's aim (the blade's turn under the hand, `SceneDriver::aimWeapon`) now cross-fades with the body when one sequence follows another; before, the body blended but the blade snapped, up to 54 units at the tip in one frame when a special move or roll started (measured with `JEDIWIND_DEBUG_BLADE`, which logs the player's blade tip each frame; now at most 18, inside a fast swing). Turning on the spot with JA movement keeps the saber stance (turning counts as standing), where the stance used to drop out and back while turning.
 
 ## Acrobatics and kicks (milestone 11, part 1)
 
@@ -546,6 +562,19 @@ The item (`scripts/jediwind/sabers.lua`, `I.Jediwind.giveUnstableSaber(actor)`) 
 named Unstable Lightsaber, harder hitting than a plain saber (chop and slash 18-46, thrust 14-38), with a
 constant Fortify Long Blade 20 enchantment; one record, kept in the save. A dark lair's leader without a
 Prismsaber may carry it: the Prismsaber roll, from 0.25 to 0.40 (`encounterrules.lua`, `unstableChance`).
+## Blasters
+
+With `[Jediwind] ranged weapons as blasters = true` (off by default: Morrowind's bows and crossbows look wrong held this way), a drawn bow or crossbow is animated as a Jedi Academy blaster, for games where ranged weapons are blasters, such as Starwind (`CharacterController::updateJediwindBlaster`, rules in `components/jediwind/combat/blaster`).
+
+- **Grip.** Bows are pistols (`TORSO_WEAPONIDLE2` lowered, `TORSO_WEAPONREADY2` aimed, `BOTH_ATTACK2` shot) and crossbows rifles (`TORSO_WEAPONIDLE3`, `TORSO_WEAPONREADY3`, `BOTH_ATTACK3`); thrown weapons stay native.
+- **Upper body only.** The legs keep Morrowind's (or Jedi Academy's) movement, so a blaster can be carried at a run.
+- **Aimed and lowered.** The pose is aimed while an attack winds up or is held, and for 1.5 s after each shot (`blasterAimHold`), then lowered, as Jedi Academy lowers a weapon not fired lately.
+- **Shots.** Each Morrowind attack release plays the shot once. Mods that fire blasters themselves, without Morrowind's attack, call `types.Actor.playJediwindBlasterShot(self)`; while such a mod animates the blaster itself (a reload) it calls `types.Actor.setJediwindBlasterPaused(self, true)` and the pose lets go until it is unpaused.
+- **Barrel.** The weapon sits in the aim node that points a saber along the Jedi Academy blade, which in a blaster pose runs up the pistol grip. During blaster sequences the grip node turns the weapon a quarter turn about its own X axis (`blasterGripPitch`), blended over `blend time`, so the barrel points forward.
+- **Not in first person.** The player in first person keeps Morrowind's (or a mod's) first-person animation, so sights and first-person mods are left alone.
+
+**Starwind - FPS Overhaul** fires and reloads by itself for the player and for NPCs. In the local Starwind profile (not part of Jediwind) a small player script calls the two functions when that mod's fire and reload animations start and stop, and moves its ammo bar above Jediwind's status panel.
+
 
 ## Kill cams
 

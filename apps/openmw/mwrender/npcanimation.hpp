@@ -87,6 +87,7 @@ namespace MWRender
         osg::observer_ptr<osg::MatrixTransform> mJediwindGrip;
         osg::Vec3f mJediwindGripOffset;
         float mJediwindGripBlend = 0.f;
+        float mJediwindBlasterGripBlend = 0.f; ///< 1 while a blaster pose turns the weapon to point its barrel
         void wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon);
         void updateJediwindGrip(float duration);
         JediwindSaber mJediwindSaber;

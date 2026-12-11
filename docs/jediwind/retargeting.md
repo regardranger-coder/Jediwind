@@ -82,7 +82,8 @@ Set `JEDIWIND_DEBUG_RETARGET=1` to print every chain above 1°.
 | long blade, blunt or axe, one-handed | medium | `BOTH_STAND2` | `BOTH_A2_*` |
 | long blade, blunt (close) or axe, two-handed | strong | `BOTH_SABERSLOW_STANCE` | `BOTH_A3_*` |
 | staff (blunt two-handed wide), spear | staff | `BOTH_SABERSTAFF_STANCE` | `BOTH_A7_*` |
-| hand-to-hand, bows, crossbows, thrown, spells | — | native | native |
+| hand-to-hand, thrown, spells | — | native | native |
+| bows, crossbows | — | native, or blaster poses with `ranged weapons as blasters` ([architecture.md](architecture.md#blasters)) | native |
 
 | Morrowind state | Jedi Academy sequence |
 |---|---|

@@ -169,6 +169,7 @@ set(BUILTIN_DATA_FILES
     scripts/omw/music/actor.lua
     scripts/omw/settings/player.lua
     scripts/omw/settings/global.lua
+    scripts/jediwind/comborules.lua
     scripts/omw/settings/common.lua
     scripts/omw/settings/renderers.lua
     scripts/omw/mwui/constants.lua

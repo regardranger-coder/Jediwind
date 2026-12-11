@@ -15,6 +15,7 @@
 
 #include <components/debug/debuglog.hpp>
 #include <components/jediwind/combat/alignment.hpp>
+#include <components/jediwind/combat/blaster.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/retarget/scenedriver.hpp>
 
@@ -745,16 +746,23 @@ namespace MWRender
         osg::ref_ptr<osg::MatrixTransform> grip;
         if (!mJediwindGrip.lock(grip))
             return;
-        const float target = Jediwind::Combat::usesCenterGrip(getJediAcademySequence()) ? 1.f : 0.f;
+        const std::string_view sequence = getJediAcademySequence();
         const float blendTime = Settings::jediwind().mBlendTime;
         const float step = blendTime > 0.f ? duration / blendTime : 1.f;
-        const float previous = mJediwindGripBlend;
-        if (mJediwindGripBlend < target)
-            mJediwindGripBlend = std::min(target, mJediwindGripBlend + step);
-        else
-            mJediwindGripBlend = std::max(target, mJediwindGripBlend - step);
-        if (mJediwindGripBlend != previous)
-            grip->setMatrix(osg::Matrix::translate(mJediwindGripOffset * mJediwindGripBlend));
+        const auto approach = [step](float& value, float target) {
+            const float previous = value;
+            value = value < target ? std::min(target, value + step) : std::max(target, value - step);
+            return value != previous;
+        };
+        // A staff is held at its centre; a blaster is turned to point its barrel
+        // where the Jedi Academy pose aims (Jediwind::Combat::blasterGripPitch).
+        const bool centre = approach(mJediwindGripBlend, Jediwind::Combat::usesCenterGrip(sequence) ? 1.f : 0.f);
+        const bool blaster
+            = approach(mJediwindBlasterGripBlend, Jediwind::Combat::isBlasterSequence(sequence) ? 1.f : 0.f);
+        if (centre || blaster)
+            grip->setMatrix(osg::Matrix::rotate(
+                                Jediwind::Combat::blasterGripPitch() * mJediwindBlasterGripBlend, osg::X_AXIS)
+                * osg::Matrix::translate(mJediwindGripOffset * mJediwindGripBlend));
     }
 
     std::vector<Jediwind::Saber::LitBlade> NpcAnimation::getJediwindLitBlades() const

@@ -62,13 +62,21 @@ Controls are Morrowind's own:
                (jump again in the air by a wall to run along it or flip off it)
   Space        activate
   Alt          alternate attack
+  Mouse button 4 or H   dodge: roll the way you are moving (back if
+               standing); tapping a direction twice also dodges. Attack
+               during the roll for a roll stab.
+  Combos       while attacking, tap directions for a unique saber move:
+               left-right-left (or right-left-right) the style's kata,
+               back-forward a spin slash, forward-forward a lunge,
+               back-back a backstab
   L or middle mouse button   change saber style (fast, medium, strong)
   K            tune the Prismsaber: pick its blade colour from a spectrum or
                set red, green and blue (or Options, Scripts, Jediwind,
                Prismsaber: type a hex colour or move the sliders)
   1 to =       the Jediwind hotbar: put Force powers on it, press to use them
   F1           Morrowind's quick-keys menu
-  Tab          switch first and third person
+  Tab or right mouse button   inventory and the other menus
+  P            switch first and third person
 
 What Jediwind changes:
 - Sabers fight with Jedi Academy's swings, chains, blocks, parries and saber
@@ -82,6 +90,10 @@ What Jediwind changes:
 - Movement, flinches, knockdowns and deaths use Jedi Academy's animation for
   you and the people of Morrowind. Bodies lie along slopes.
 - Saber trails, wall sparks and scorch marks, and Jedi Academy's sounds.
+- Easy acrobatics (on by default): jump sideways for a cartwheel or aerial,
+  forwards or backwards for a flip, without waiting for the Acrobatics skill.
+  The combos, dodges, Force jump hold time and easy acrobatics are all in
+  Options, Scripts, Jediwind, Combat.
 - Kill cams: when your blow kills the last enemy fighting you, the camera
   moves in and sweeps round the two of you in slow motion. Tune or turn them
   off in Options, Scripts, Jediwind, Kill cam.
@@ -105,6 +117,11 @@ behind you. A "Swap camera side" key can be bound in the Controls settings.
 Settings: the in-game Options menu, or the [Jediwind] section of
 Documents\My Games\Jediwind\settings.cfg (for example
 "jedi academy reactions = false" brings back Morrowind's hit reactions).
+
+Blasters: with Starwind or another mod whose ranged weapons are blasters,
+set "ranged weapons as blasters = true" in that [Jediwind] section. Bows are
+then held as Jedi Academy pistols and crossbows as rifles, aimed and fired
+with Jedi Academy's animation (not in first person).
 
 Jedi Academy mods: PK3 mods (saber hilts, trails, sounds, effects) can be
 added by putting lines like this at the end of

@@ -41,6 +41,11 @@ namespace MWMechanics
         /// blades (chosenSaberStyle); 0 (None): the weapon's own style.
         int mSaberStyleChoice = 0;
         bool mKataRequest = false; ///< alternate attack with attack held (Lua): start the kata
+        int mSpecialRequest = 0; ///< Jediwind::Combat::SpecialMove asked for by Lua (a direction combo), 0 none
+        int mDodgeRequest = -1; ///< Jediwind::Combat::Direction a Lua script asked to roll toward, -1 none
+        bool mEasyAcrobatics = false; ///< acrobatic moves do not need the Acrobatics skill they otherwise do
+        bool mBlasterShot = false; ///< a Lua script fired this actor's blaster: play the shot
+        bool mBlasterPaused = false; ///< a Lua script animates this actor's blaster (a reload): stay native
         int mParriedFrom = -1; ///< this actor parried a swing from that quadrant (attacker's frame), -1 none
         bool mBounced = false; ///< this actor's swing was parried
         bool mBladeHit = false; ///< this actor's hit being applied came from blade contact (skips the reach check)

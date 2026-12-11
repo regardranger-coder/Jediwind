@@ -255,6 +255,7 @@ namespace Jediwind::Retarget
         {
             mCrossFrom = mLastWritten;
             mHasCrossFrom = mHasWritten;
+            mCrossAim = mWeaponAimWritten ? mLastAim : osg::Quat();
             mCrossFade = 0.f;
         }
         auto copy = std::make_unique<Ghoul2::AnimationSequence>(*found);
@@ -532,7 +533,7 @@ namespace Jediwind::Retarget
             mHasWritten[b] = 1;
         }
         if (main)
-            aimWeapon(source, weight);
+            aimWeapon(source, weight, cross);
         else
             aimWeapon(baseSource, easeFade(mBaseWeight) * easeFade(mBaseUpper));
     }
@@ -634,7 +635,7 @@ namespace Jediwind::Retarget
         return nullptr;
     }
 
-    void SceneDriver::aimWeapon(std::span<const Matrix3x4> source, float weight)
+    void SceneDriver::aimWeapon(std::span<const Matrix3x4> source, float weight, float cross)
     {
         if (mSourceSaberBone < 0 || mTargetWeaponBone < 0)
             return;
@@ -652,7 +653,16 @@ namespace Jediwind::Retarget
             blade = rotationOnly(mArmRemap).transformPoint(blade);
         osg::Quat rotation;
         rotation.slerp(weight, osg::Quat(), weaponAimRotation(weaponBone, blade));
+        // The blade blends from where the last sequence left it, as the body does:
+        // without this a new swing, roll or special move snaps the blade at its start.
+        if (cross < 1.f)
+        {
+            osg::Quat blended;
+            blended.slerp(cross, mCrossAim, rotation);
+            rotation = blended;
+        }
         aim->setMatrix(osg::Matrix::rotate(rotation));
+        mLastAim = rotation;
         mWeaponAimWritten = true;
     }
 

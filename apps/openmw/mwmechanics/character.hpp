@@ -8,6 +8,7 @@
 
 #include <components/esm3/loadweap.hpp>
 #include <components/jediwind/combat/acrobatics.hpp>
+#include <components/jediwind/combat/blaster.hpp>
 #include <components/jediwind/combat/force.hpp>
 #include <components/jediwind/combat/saberchain.hpp>
 #include <components/jediwind/combat/skills.hpp>
@@ -255,6 +256,15 @@ namespace MWMechanics
         osg::Vec2f mJediwindMoveInput; ///< this frame's movement input (x right, y forward)
         float mJediwindInactiveTime{ 0.f }; ///< seconds the saber state has been inactive while still playing
         float mJediwindParryTime{ 0.f }; ///< seconds the guard pose has been held after a parry
+        /// The blaster grip being animated (ranged weapons as blasters); None when not.
+        Jediwind::Combat::BlasterGrip mJediwindBlaster{ Jediwind::Combat::BlasterGrip::None };
+        float mJediwindBlasterAimTime{ 0.f }; ///< seconds the blaster stays aimed
+        bool mJediwindBlasterFiring{ false }; ///< the shot sequence is playing
+        bool mJediwindBlasterReleased{ false }; ///< this attack's release has played its shot
+        /// Ranged weapons as blasters: Jedi Academy's pistol or rifle pose and shot on
+        /// the upper body. Returns false (and lets go of the pose) when not a blaster.
+        bool updateJediwindBlaster(float duration, bool owned);
+        void stopJediwindBlaster(bool owned);
         bool mJediwindClashed{ false }; ///< the current swing has met a blade or been parried
         std::optional<Jediwind::Combat::BladeSegment> mJediwindPreviousBlade;
         /// The released swing lands by blade contact (MWMechanics::Actors), not
@@ -412,7 +422,16 @@ namespace MWMechanics
         Jediwind::Combat::JumpSequences mJediwindJump;
         /// Starts a special move (in the air: a jump attack or an air kick) for
         /// the attack that is winding up, if one applies.
-        bool startJediwindSpecial(bool inAir = false);
+        /// `forced`: a move asked for by name (a direction combo) in place of the one
+        /// the situation would choose; it starts only if it has a sequence and can be paid for.
+        bool startJediwindSpecial(
+            bool inAir = false, Jediwind::Combat::SpecialMove forced = Jediwind::Combat::SpecialMove::None);
+        /// A direction combo waiting for the swing in flight to end, and how long it has waited.
+        Jediwind::Combat::SpecialMove mJediwindComboMove{ Jediwind::Combat::SpecialMove::None };
+        float mJediwindComboAge{ 0.f };
+        bool mJediwindRollAttackBefore{ false }; ///< last frame's attack flag during a roll (a press becomes a roll stab)
+        /// The Acrobatics skill the acrobatic moves go by (100 with easy acrobatics).
+        float jediwindAcrobatics() const;
         /// The kick's foot lands: the actor in reach in the kick's direction takes it.
         void landJediwindKick();
         /// The player's Jedi Academy move trains its Morrowind skill.

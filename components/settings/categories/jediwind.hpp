@@ -13,6 +13,10 @@ namespace Settings
         /// Melee weapons use Jedi Academy saber animation (stance and swings) in place
         /// of Morrowind's attack animation, with a saber style per weapon type.
         SettingValue<bool> mMeleeAsSabers{ mIndex, "Jediwind", "melee weapons as sabers" };
+        /// Drawn bows and crossbows are held and fired with Jedi Academy's blaster
+        /// animation (upper body; bows as pistols, crossbows as rifles). For
+        /// settings where ranged weapons are blasters, such as Starwind.
+        SettingValue<bool> mRangedAsBlasters{ mIndex, "Jediwind", "ranged weapons as blasters" };
         /// Humanoid actors walk, run, strafe, turn, crouch, swim and fall with Jedi
         /// Academy's movement animation in place of Morrowind's (third person).
         SettingValue<bool> mJediAcademyMovement{ mIndex, "Jediwind", "jedi academy movement" };

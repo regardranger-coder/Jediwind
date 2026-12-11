@@ -4,6 +4,7 @@
 #include "saberstyle.hpp"
 
 #include <string>
+#include <string_view>
 
 namespace Jediwind::Combat
 {
@@ -18,7 +19,14 @@ namespace Jediwind::Combat
         StabDown, ///< a downward stab at an enemy lying on the ground
         JumpAttack, ///< an attack begun in the air (acrobatics.hpp: jumpAttackSequence)
         Kick, ///< a kick (acrobatics.hpp); hits with the foot, not the blade
+        SpinSlash, ///< a full turn with the blade out: single blades BOTH_ALORA_SPIN_SLASH, the staff BOTH_SPINATTACK7
+        RollStab, ///< an attack during a roll: the roll ends in a rising stab (BOTH_ROLL_STAB)
     };
+
+    /// A special move asked for by name (the player's direction combos, Lua's
+    /// types.Actor.requestJediwindSpecial): "kata", "lunge", "spinslash",
+    /// "backstab"; None for any other name.
+    SpecialMove specialMoveFromName(std::string_view name);
 
     /// What the attacker is doing and what is around it when an attack begins.
     struct SpecialInput
