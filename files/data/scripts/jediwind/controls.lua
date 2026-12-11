@@ -131,7 +131,8 @@ local function setDefaults()
     state:set('defaultsVersion', 2)
 end
 
--- Held jump: a Force jump once jump has been held this long.
+-- Held jump: a Force jump once jump has been held this long, with either
+-- set of controls (whatever key jump is bound to).
 local sForceJumpHold = 0.2
 local jumpHeld = 0
 local forceJumped = false
@@ -144,7 +145,6 @@ return {
                 initialized = true
                 setDefaults()
             end
-            if not jediAcademy then return end
             if input.isActionPressed(input.ACTION.Jump) and I.UI.getMode() == nil then
                 jumpHeld = jumpHeld + dt
                 if not forceJumped and jumpHeld >= sForceJumpHold then
