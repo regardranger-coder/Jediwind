@@ -2103,6 +2103,19 @@ namespace MWMechanics
             // Jediwind: the swing direction comes from this frame's movement input,
             // which is cleared below once it has been turned into movement.
             mJediwindMoveInput = osg::Vec2f(movementSettings.mPosition[0], movementSettings.mPosition[1]);
+            // Jediwind duel AI: a leap at the target jumps forward from the ground, saber ready.
+            if (mJediwindAiLeap && onground && !inwater && !flying && mJediwindChain
+                && mUpperBodyState == UpperBodyState::WeaponEquipped && mJumpState == JumpState_None)
+            {
+                mJediwindAiLeap = false;
+                mJediwindAiLeapAttack = true;
+                mJediwindAiLeapWait = 0.f;
+                movementSettings.mPosition[1] = 1.f;
+                movementSettings.mPosition[2] = 1.f;
+                mJediwindMoveInput = osg::Vec2f(0.f, 1.f);
+                Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
+                                    << " leaps at its target";
+            }
             mJediwindJumpInputBefore = mJediwindJumpInput;
             mJediwindJumpInput = movementSettings.mPosition[2] > 0.f;
 
@@ -3583,9 +3596,20 @@ namespace MWMechanics
 
     Jediwind::Combat::SaberStyle CharacterController::jediwindStyle() const
     {
-        const int choice = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat().mSaberStyleChoice;
-        return Jediwind::Combat::chosenSaberStyle(Jediwind::Combat::styleForWeaponType(mWeaponType),
-            static_cast<Jediwind::Combat::SaberStyle>(choice));
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        int& choice = stats.getJediwindCombat().mSaberStyleChoice;
+        const Jediwind::Combat::SaberStyle weaponStyle = Jediwind::Combat::styleForWeaponType(mWeaponType);
+        if (choice == 0 && mPtr != getPlayer() && mPtr.getClass().isNpc())
+        {
+            // An NPC picks its single-blade style once, from its Strength and Agility, as a player picks with the
+            // style key.
+            const Jediwind::Combat::SaberStyle picked = Jediwind::Combat::aiSaberStyle(weaponStyle,
+                stats.getAttribute(ESM::Attribute::Strength).getModified(),
+                stats.getAttribute(ESM::Attribute::Agility).getModified());
+            if (picked != weaponStyle)
+                choice = static_cast<int>(picked);
+        }
+        return Jediwind::Combat::chosenSaberStyle(weaponStyle, static_cast<Jediwind::Combat::SaberStyle>(choice));
     }
 
     bool CharacterController::jediwindBladeHitsApply() const
@@ -3737,6 +3761,10 @@ namespace MWMechanics
         input.mRight = mJediwindMoveInput.x();
         input.mForward = mJediwindMoveInput.y();
         input.mFatigue = stats.getFatigue().getCurrent();
+        if (!mWeapon.isEmpty())
+            input.mSkill = mPtr.getClass().getSkill(mPtr, mWeapon.getClass().getEquipmentSkill(mWeapon));
+        const float kickChance
+            = isPlayer ? sAiKickChance : aiKickChance(mPtr.getClass().getSkill(mPtr, ESM::Skill::HandToHand));
 
         // Hostile actors close behind, or lying close in front.
         const osg::Vec3f position = mPtr.getRefData().getPosition().asVec3();
@@ -3788,7 +3816,7 @@ namespace MWMechanics
         {
             // In the air: a kick to the side or back, else the style's jump attack.
             kick = isPlayer ? chooseKick(input.mSneaking, true, input.mRight, input.mForward, input.mEnemyBehind)
-                            : chooseAiKick(distance, aiRoll("JEDIWIND_AI_KICK_ROLL"));
+                            : chooseAiKick(distance, aiRoll("JEDIWIND_AI_KICK_ROLL"), kickChance);
             if (kick == Direction::Up && input.mFatigue >= sJumpAttackFatigue)
                 move = SpecialMove::JumpAttack;
         }
@@ -3809,11 +3837,11 @@ namespace MWMechanics
                 // A kick: the four plain ones, the spin kick or the staff's hilt bash.
                 const float kickRoll = isPlayer ? 1.f : aiRoll("JEDIWIND_AI_KICK_ROLL");
                 kick = isPlayer ? chooseKick(input.mSneaking, false, input.mRight, input.mForward, input.mEnemyBehind)
-                                : chooseAiKick(distance, kickRoll);
+                                : chooseAiKick(distance, kickRoll, kickChance);
                 if (isPlayer)
                     kickKind = chooseKickKind(style, input.mSneaking, input.mRight, input.mForward);
                 else if (kick != Direction::Up)
-                    kickKind = chooseAiKickKind(style, kickRoll);
+                    kickKind = chooseAiKickKind(style, kickRoll, kickChance);
                 if (kickKind != KickKind::Plain
                     && (input.mFatigue < kickKindFatigueCost(kickKind, false)
                         || !mAnimation->hasJediAcademySequence(kickKindSequence(kickKind))))
@@ -3944,6 +3972,15 @@ namespace MWMechanics
                 mJediwindJumpPhase = JediwindJumpPhase::InAir;
                 return true;
             }
+            // An NPC's leap strikes 0.2 s into the air, as the player's attack in the air does.
+            constexpr float sAiLeapAttackTime = 0.2f;
+            if (mJediwindAiLeapAttack && mJediwindAiLeapWait >= sAiLeapAttackTime && !mJediwindSpecialAttack
+                && (mJediwindJumpPhase == JediwindJumpPhase::TakeOff || mJediwindJumpPhase == JediwindJumpPhase::InAir))
+            {
+                mJediwindAiLeapAttack = false;
+                if (startJediwindSpecial(true))
+                    return true;
+            }
             // Jump pressed again in the air next to a wall: run along it or flip off it.
             if (mJediwindJumpInput && !mJediwindJumpInputBefore && startJediwindWallMove())
                 return true;
@@ -3956,6 +3993,7 @@ namespace MWMechanics
         }
         if (mJediwindJumpPhase == JediwindJumpPhase::TakeOff || mJediwindJumpPhase == JediwindJumpPhase::InAir)
         {
+            mJediwindAiLeapAttack = false;
             // Still in the air (the controller drops its jump state for a frame
             // when a wall move lets go): keep the air hold.
             if (!MWBase::Environment::get().getWorld()->isOnGround(mPtr) && !MWBase::Environment::get().getWorld()->isFlying(mPtr))
@@ -4018,6 +4056,18 @@ namespace MWMechanics
                 break;
         }
         return forward;
+    }
+
+    bool CharacterController::jediwindTargetAhead(float reach) const
+    {
+        MWWorld::Ptr target;
+        if (!mPtr.getClass().getCreatureStats(mPtr).getAiSequence().getCombatTarget(target) || target.isEmpty())
+            return false;
+        osg::Vec3f toTarget = target.getRefData().getPosition().asVec3() - mPtr.getRefData().getPosition().asVec3();
+        toTarget.z() = 0.f;
+        const float distance = toTarget.normalize();
+        const float yaw = mPtr.getRefData().getPosition().rot[2];
+        return distance <= reach && osg::Vec3f(std::sin(yaw), std::cos(yaw), 0.f) * toTarget > 0.3f;
     }
 
     std::pair<MWWorld::Ptr, float> CharacterController::findJediwindKickTarget(
@@ -4348,13 +4398,20 @@ namespace MWMechanics
             {
                 mJediwindRoll = Direction::Up;
                 mJediwindHop = false;
+                mJediwindRollStabPlanned = false;
                 if (mJediwindChain)
                     playJediwindStep(mJediwindChain->ready());
                 return false;
             }
             // An attack pressed during the roll ends it in a rising stab (Jedi Academy's roll stab).
             constexpr float rollStabFrom = 0.1f;
-            if (!interrupted && !mJediwindHop && attackPressed && mJediwindRollTime >= rollStabFrom
+            // An NPC that planned the stab strikes once its target is close and in front.
+            constexpr float sAiRollStabFrom = 0.2f;
+            const bool aiStabNow = mJediwindRollStabPlanned && mJediwindRollTime >= sAiRollStabFrom
+                && jediwindTargetAhead(sAiRollStabReach);
+            if (aiStabNow)
+                mJediwindRollStabPlanned = false;
+            if (!interrupted && !mJediwindHop && (attackPressed || aiStabNow) && mJediwindRollTime >= rollStabFrom
                 && style != SaberStyle::None)
             {
                 const Direction rolled = mJediwindRoll;
@@ -4375,6 +4432,8 @@ namespace MWMechanics
         // The duel AI asks for its rolls directly (requestJediwindRoll).
         // A Lua script's dodge (double-tapped direction or the dodge key) is asked the same way.
         Direction aiRoll = std::exchange(mJediwindAiRoll, Direction::Up);
+        const bool aiHop = std::exchange(mJediwindAiHop, false) && aiRoll != Direction::Up;
+        const bool aiStab = std::exchange(mJediwindAiRollStab, false) && aiRoll != Direction::Up;
         if (dodgeRequest > static_cast<int>(Direction::Up) && dodgeRequest <= static_cast<int>(Direction::Right))
             aiRoll = static_cast<Direction>(dodgeRequest);
         const Direction direction
@@ -4382,9 +4441,17 @@ namespace MWMechanics
         if ((!crouchPressed && aiRoll == Direction::Up) || direction == Direction::Up || style == SaberStyle::None || !mJediwindChain || mJumpState != JumpState_None || isDead()
             || isKnockedDown() || isKnockedOut() || mHitState != CharState_None || mJediwindUnsupported
             || mUpperBodyState != UpperBodyState::WeaponEquipped)
+        {
+            if (aiRoll != Direction::Up)
+                Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
+                                    << " cannot dodge now (style " << static_cast<int>(style) << ", jump "
+                                    << static_cast<int>(mJumpState) << ", hit " << static_cast<int>(mHitState)
+                                    << ", upper body " << static_cast<int>(mUpperBodyState) << ")";
             return false;
+        }
         // A hop (a Lua script's double tap) where the library has it, else the roll.
-        const bool hop = hopRequest && aiRoll != Direction::Up && mAnimation->hasJediAcademySequence(hopSequence(direction));
+        const bool hop = (hopRequest || aiHop) && aiRoll != Direction::Up
+            && mAnimation->hasJediAcademySequence(hopSequence(direction));
         const float cost = hop ? sHopFatigue : sRollFatigue;
         if (stats.getFatigue().getCurrent() < cost)
             return false;
@@ -4395,6 +4462,7 @@ namespace MWMechanics
         mJediwindSequence = sequence;
         mJediwindRoll = direction;
         mJediwindHop = hop;
+        mJediwindRollStabPlanned = aiStab && !hop;
         mJediwindRollTime = 0.f;
         mJediwindChain->ready();
         DynamicStat<float> fatigue = stats.getFatigue();
@@ -5699,6 +5767,10 @@ namespace MWMechanics
         constexpr float sAiRollLapse = 0.25f;
         if (mJediwindAiRoll != Direction::Up && (mJediwindAiRollWait += duration) > sAiRollLapse)
             mJediwindAiRoll = Direction::Up;
+        if (mJediwindAiLeap || mJediwindAiLeapAttack)
+            mJediwindAiLeapWait += duration;
+        if (mJediwindAiLeap && mJediwindAiLeapWait > sAiRollLapse)
+            mJediwindAiLeap = false;
         // A thrown saber keeps flying back while its thrower is down.
         if (mJediwindThrow.mActive && (isDead() || isKnockedDown() || isKnockedOut()))
             updateJediwindSaberThrow(duration, true);

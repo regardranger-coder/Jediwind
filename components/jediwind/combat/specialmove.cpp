@@ -2,6 +2,7 @@
 
 #include "acrobatics.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -58,13 +59,23 @@ namespace Jediwind::Combat
             return ifAffordable(SpecialMove::StabDown, input);
         if (input.mEnemyBehind)
             return ifAffordable(SpecialMove::BackAttack, input);
-        if (style == SaberStyle::Fast && distanceToTarget >= 100.f && distanceToTarget <= 250.f && roll < 0.25f)
+        const float factor = aiSkillFactor(input.mSkill);
+        const bool lungeRange = distanceToTarget >= 100.f && distanceToTarget <= 250.f;
+        if (style == SaberStyle::Fast && lungeRange && roll < 0.25f * factor)
             return ifAffordable(SpecialMove::Lunge, input);
-        if (distanceToTarget <= 130.f && roll >= 0.12f && roll < 0.15f)
+        if ((style == SaberStyle::Medium || style == SaberStyle::Strong) && lungeRange
+            && roll < 0.16f * std::max(factor - 1.f, 0.f))
+            return ifAffordable(SpecialMove::Lunge, input);
+        if (distanceToTarget <= 130.f && roll >= 0.12f * factor && roll < 0.15f * factor)
             return ifAffordable(SpecialMove::SpinSlash, input);
-        if (roll < 0.08f)
+        if (roll < 0.08f * factor)
             return ifAffordable(SpecialMove::Kata, input);
         return SpecialMove::None;
+    }
+
+    float aiSkillFactor(float skill)
+    {
+        return 0.5f + std::clamp(skill, 0.f, 100.f) / 100.f;
     }
 
     std::string specialSequence(SaberStyle style, SpecialMove move)

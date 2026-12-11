@@ -95,6 +95,15 @@ namespace Jediwind::Effects
     /// flare and a burst of spark streaks, with generated textures.
     EffectFile builtinClashEffect();
 
+    /// Jediwind's cinematic layer drawn over every saber clash (on top of the
+    /// retail or built-in clash effect): a white-hot core flash, a flash in
+    /// the two blades' mixed colour, an expanding shock glow, a spray of
+    /// spark streaks that arc down under gravity, a delayed crackle in the
+    /// blade colours and glowing embers that fall and fade. `strength` (about
+    /// 1) scales the counts and sizes: two swings meeting hit harder than a
+    /// swing on a held blade. Pass the effect's axis as world up.
+    EffectFile cinematicClashEffect(const osg::Vec3f& colourA, const osg::Vec3f& colourB, float strength);
+
     /// Where Force lightning strikes: a blue-white flare and crackling
     /// streaks. Jediwind's own (Jedi Academy draws its bolts with an
     /// `Electricity` primitive, which Jediwind does not draw yet).

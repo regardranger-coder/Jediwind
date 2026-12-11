@@ -214,6 +214,7 @@ namespace MWRender
         void removeEffect(std::string_view effectId);
         void spawnJediwindEffect(
             const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis);
+        void spawnJediwindFlash(const osg::Vec3f& worldPosition, const osg::Vec4f& colour, float radius, float life);
         Jediwind::Effects::GoreSystem& getJediwindGore();
         void sampleJediwindSaberTrail(const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade);
         void addJediwindSaberMark(

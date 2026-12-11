@@ -6,6 +6,9 @@
 #include <components/resource/scenemanager.hpp>
 
 #include <components/sceneutil/controller.hpp>
+#include <components/sceneutil/lightmanager.hpp>
+#include <components/sceneutil/lightutil.hpp>
+#include <components/sceneutil/nodecallback.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
 #include <components/jediwind/effects/gore.hpp>
@@ -157,6 +160,54 @@ namespace MWRender
         mJediwindEffects.push_back(std::move(playing));
     }
 
+    namespace
+    {
+        /// Sets a clash flash's light each frame (the light is double-buffered by frame).
+        class JediwindFlashCallback : public SceneUtil::NodeCallback<JediwindFlashCallback, SceneUtil::LightSource*>
+        {
+        public:
+            explicit JediwindFlashCallback(const osg::Vec4f& colour)
+                : mColour(colour)
+            {
+            }
+
+            void operator()(SceneUtil::LightSource* node, osg::NodeVisitor* nv)
+            {
+                osg::Light* light = node->getLight(nv->getTraversalNumber());
+                light->setDiffuse(mColour * mStrength);
+                light->setSpecular(mColour * mStrength);
+                traverse(node, nv);
+            }
+
+            osg::Vec4f mColour;
+            float mStrength = 1.f;
+        };
+    }
+
+    void EffectManager::addJediwindFlash(
+        const osg::Vec3f& worldPosition, const osg::Vec4f& colour, float radius, float life)
+    {
+        osg::ref_ptr<osg::Light> light(new osg::Light);
+        light->setDiffuse(colour);
+        light->setSpecular(colour);
+        light->setAmbient(osg::Vec4f(0.f, 0.f, 0.f, 1.f));
+        SceneUtil::configureLight(light, radius, true);
+        osg::ref_ptr<SceneUtil::LightSource> source = new SceneUtil::LightSource;
+        source->setNodeMask(Mask_Lighting);
+        source->setRadius(radius);
+        source->setLight(light);
+        osg::ref_ptr<JediwindFlashCallback> callback = new JediwindFlashCallback(colour);
+        source->addUpdateCallback(callback);
+        JediwindFlash flash;
+        flash.mTransform = new osg::PositionAttitudeTransform;
+        flash.mTransform->setPosition(worldPosition);
+        flash.mTransform->addChild(source);
+        flash.mCallback = callback;
+        flash.mLife = std::max(life, 0.01f);
+        mParentNode->addChild(flash.mTransform);
+        mJediwindFlashes.push_back(std::move(flash));
+    }
+
     void EffectManager::addJediwindLightning(
         const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life)
     {
@@ -217,6 +268,22 @@ namespace MWRender
                                    }),
             mJediwindEffects.end());
 
+        mJediwindFlashes.erase(std::remove_if(mJediwindFlashes.begin(), mJediwindFlashes.end(),
+                                   [dt, this](JediwindFlash& flash) {
+                                       flash.mAge += dt;
+                                       if (flash.mAge < flash.mLife)
+                                       {
+                                           // Full at once, then a fast fall (squared), as a flash does.
+                                           const float left = 1.f - flash.mAge / flash.mLife;
+                                           static_cast<JediwindFlashCallback*>(flash.mCallback.get())->mStrength
+                                               = left * left;
+                                           return false;
+                                       }
+                                       mParentNode->removeChild(flash.mTransform);
+                                       return true;
+                                   }),
+            mJediwindFlashes.end());
+
         mJediwindBolts.erase(std::remove_if(mJediwindBolts.begin(), mJediwindBolts.end(),
                                  [dt, this](std::unique_ptr<Jediwind::Effects::LightningBolt>& bolt) {
                                      if (bolt->update(dt))
@@ -256,6 +323,9 @@ namespace MWRender
         for (const auto& bolt : mJediwindBolts)
             mParentNode->removeChild(bolt->getNode());
         mJediwindBolts.clear();
+        for (const auto& flash : mJediwindFlashes)
+            mParentNode->removeChild(flash.mTransform);
+        mJediwindFlashes.clear();
         if (mJediwindGore != nullptr)
             mJediwindGore->clear();
         for (const auto& [key, trail] : mJediwindTrails)

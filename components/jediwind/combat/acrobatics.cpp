@@ -81,9 +81,14 @@ namespace Jediwind::Combat
         return name;
     }
 
-    Direction chooseAiKick(float distanceToTarget, float roll)
+    Direction chooseAiKick(float distanceToTarget, float roll, float chance)
     {
-        return distanceToTarget <= sKickReach + sKickStep && roll < sAiKickChance ? Direction::Forward : Direction::Up;
+        return distanceToTarget <= sKickReach + sKickStep && roll < chance ? Direction::Forward : Direction::Up;
+    }
+
+    float aiKickChance(float handToHand)
+    {
+        return sAiKickChance * (0.5f + std::clamp(handToHand, 0.f, 100.f) / 100.f);
     }
 
     float kickStepSpeed(float distanceToTarget)
@@ -142,9 +147,9 @@ namespace Jediwind::Combat
         return KickKind::Plain;
     }
 
-    KickKind chooseAiKickKind(SaberStyle style, float roll)
+    KickKind chooseAiKickKind(SaberStyle style, float roll, float chance)
     {
-        if (style == SaberStyle::None || !(roll < sAiKickChance / 3.f))
+        if (style == SaberStyle::None || !(roll < chance / 3.f))
             return KickKind::Plain;
         return style == SaberStyle::Staff ? KickKind::HiltBash : KickKind::Spin;
     }

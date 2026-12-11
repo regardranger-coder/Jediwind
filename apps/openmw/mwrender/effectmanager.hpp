@@ -14,6 +14,8 @@ namespace osg
 {
     class Group;
     class Vec3f;
+    class Vec4f;
+    class Callback;
     class PositionAttitudeTransform;
 }
 
@@ -75,6 +77,10 @@ namespace MWRender
         /// Jediwind: saber gore's chunks, limbs, smoke and embers (Jediwind::Effects::GoreSystem).
         Jediwind::Effects::GoreSystem& getJediwindGore();
 
+        /// Jediwind: a brief point light at a world position (a saber clash's flash): `colour` at full
+        /// strength at once, fading out over `life` seconds, lighting `radius` units around.
+        void addJediwindFlash(const osg::Vec3f& worldPosition, const osg::Vec4f& colour, float radius, float life);
+
         /// Jediwind: a lightning bolt between two world positions, removed once it has faded (`life` seconds).
         void addJediwindLightning(
             const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life);
@@ -104,6 +110,14 @@ namespace MWRender
             std::unique_ptr<Jediwind::Effects::EffectInstance> mInstance;
         };
         std::vector<JediwindEffect> mJediwindEffects;
+        struct JediwindFlash
+        {
+            osg::ref_ptr<osg::PositionAttitudeTransform> mTransform;
+            osg::ref_ptr<osg::Callback> mCallback; ///< a JediwindFlashCallback
+            float mAge = 0.f;
+            float mLife = 0.f;
+        };
+        std::vector<JediwindFlash> mJediwindFlashes;
         std::vector<std::unique_ptr<Jediwind::Effects::LightningBolt>> mJediwindBolts;
         std::unique_ptr<Jediwind::Effects::GoreSystem> mJediwindGore;
         unsigned mJediwindEffectSeed = 0;

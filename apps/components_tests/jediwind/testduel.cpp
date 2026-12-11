@@ -140,4 +140,75 @@ namespace
         input.mRoll = 0.1f;
         EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::Dodge);
     }
+
+    TEST(JediwindDuel, statsDecideHopsLeapsAndRollStabs)
+    {
+        EXPECT_FLOAT_EQ(hopChance(0.f), 0.2f);
+        EXPECT_FLOAT_EQ(hopChance(50.f), 0.4f);
+        EXPECT_FLOAT_EQ(hopChance(100.f), 0.6f);
+        EXPECT_FLOAT_EQ(sideHopChance(100.f), 0.2f);
+        EXPECT_FLOAT_EQ(rollStabChance(0.f), 0.1f);
+        EXPECT_FLOAT_EQ(rollStabChance(100.f), 0.4f);
+        EXPECT_FLOAT_EQ(leapChance(50.f), 0.12f);
+        EXPECT_FLOAT_EQ(leapChance(300.f), 0.2f); // fortified skill does not go past a master
+    }
+
+    TEST(JediwindDuel, anAgileDuellistHops)
+    {
+        DuelInput input = inReach();
+        input.mTargetSwinging = true;
+        input.mRoll = 0.1f;
+        input.mRoll2 = 0.8f; // to the right
+        input.mAgility = 80.f;
+        input.mRoll3 = 0.3f; // under hopChance(80) = 0.52
+        DuelMove move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::Dodge);
+        EXPECT_TRUE(move.mHop);
+        EXPECT_FALSE(move.mRollStab);
+        EXPECT_EQ(move.mRoll, Direction::Right);
+
+        input.mAgility = 0.f; // hopChance(0) = 0.2: a roll, which may end in a stab
+        input.mRoll4 = 0.1f;
+        move = chooseDuelMove(input);
+        EXPECT_FALSE(move.mHop);
+        EXPECT_TRUE(move.mRollStab);
+
+        input.mRoll2 = 0.1f; // a roll back never stabs
+        EXPECT_FALSE(chooseDuelMove(input).mRollStab);
+    }
+
+    TEST(JediwindDuel, hopsAsideInsteadOfCircling)
+    {
+        DuelInput input = inReach();
+        input.mRoll = 0.1f; // circles
+        input.mCircleSide = 1;
+        input.mAgility = 50.f;
+        input.mRoll3 = 0.05f; // under sideHopChance(50) = 0.125
+        const DuelMove move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::Dodge);
+        EXPECT_TRUE(move.mHop);
+        EXPECT_EQ(move.mRoll, Direction::Right);
+    }
+
+    TEST(JediwindDuel, leapsAtATargetJustOutOfReach)
+    {
+        DuelInput input = inReach();
+        input.mDistance = input.mReach + 150.f;
+        input.mAcrobatics = 50.f;
+        input.mRoll3 = 0.1f; // under leapChance(50) = 0.12
+        DuelMove move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::Leap);
+        EXPECT_FLOAT_EQ(move.mForward, 1.f);
+        EXPECT_FLOAT_EQ(move.mDuration, sLeapTime);
+        EXPECT_FALSE(movesAway(move.mStep));
+
+        input.mDistance = input.mReach + sLeapRange + 1.f; // too far
+        EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::Hold);
+        input.mDistance = input.mReach + 150.f;
+        input.mFatigueFraction = 0.4f; // too tired to leap
+        EXPECT_NE(chooseDuelMove(input).mStep, DuelStep::Leap);
+        input.mFatigueFraction = 1.f;
+        input.mAcrobatics = 0.f; // leapChance(0) = 0.04
+        EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::Hold);
+    }
 }

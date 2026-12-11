@@ -332,6 +332,10 @@ namespace MWMechanics
         /// `maxDistance` that this actor may kick, and how far it is.
         /// The nearest actor a kick toward `aim` (a zero aim: any direction) can land on
         /// within `maxDistance`, and its distance; `all`, if given, gets every such actor.
+        /// An NPC's combat target is within `reach` (centre to centre) and in front of it.
+        bool jediwindTargetAhead(float reach) const;
+        /// How close an NPC's target must be for its planned roll stab.
+        static constexpr float sAiRollStabReach = 230.f;
         std::pair<MWWorld::Ptr, float> findJediwindKickTarget(
             const osg::Vec3f& aim, float maxDistance, std::vector<MWWorld::Ptr>* all = nullptr) const;
         /// The aim of the current kick in world coordinates.
@@ -358,6 +362,12 @@ namespace MWMechanics
         Jediwind::Combat::Direction mJediwindRoll{ Jediwind::Combat::Direction::Up };
         float mJediwindRollTime{ 0.f };
         bool mJediwindHop{ false }; ///< the dodge in mJediwindRoll is a hop, not a roll
+        bool mJediwindAiHop{ false }; ///< with mJediwindAiRoll: the AI asked for a hop
+        bool mJediwindAiRollStab{ false }; ///< with mJediwindAiRoll: end the roll in a stab if the target is close
+        bool mJediwindRollStabPlanned{ false }; ///< the roll under way ends in a stab when the target is close
+        bool mJediwindAiLeap{ false }; ///< the duel AI asked for a leap at its target (jump on the next update)
+        float mJediwindAiLeapWait{ 0.f }; ///< how long that request has waited
+        bool mJediwindAiLeapAttack{ false }; ///< in the air from a leap: attack (jump attack or air kick)
         bool mJediwindKnockAway{ false }; ///< the guard held is a knock-away: it plays to its end
         // Wall runs and wall flips.
         Jediwind::Combat::WallMove mJediwindWall{ Jediwind::Combat::WallMove::None };
@@ -604,10 +614,21 @@ namespace MWMechanics
         Jediwind::Combat::SaberStyle getJediwindDuelStyle() const;
         /// Jediwind duel AI: roll this way (relative to the actor's facing) on the next
         /// update, if a roll could start then; the same checks as the player's crouch roll.
-        void requestJediwindRoll(Jediwind::Combat::Direction direction)
+        /// `hop`: a hop instead (BOTH_HOP_*); `stab`: a roll that ends in the roll stab
+        /// when its target is close by then.
+        void requestJediwindRoll(Jediwind::Combat::Direction direction, bool hop = false, bool stab = false)
         {
             mJediwindAiRoll = direction;
             mJediwindAiRollWait = 0.f;
+            mJediwindAiHop = hop;
+            mJediwindAiRollStab = stab;
+        }
+        /// Jediwind duel AI: jump forward at the target on the next update and attack
+        /// in the air (the player's jump attack, a flip for an acrobat, or an air kick).
+        void requestJediwindLeap()
+        {
+            mJediwindAiLeap = true;
+            mJediwindAiLeapWait = 0.f;
         }
         /// Jediwind duel AI: the saber this actor threw, while it flies out (not back).
         bool getJediwindThrownSaber(osg::Vec3f& position, osg::Vec3f& direction) const;

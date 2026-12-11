@@ -22,10 +22,13 @@ namespace Jediwind::Combat
         bool mJustAttacked = false; ///< its own swing ended a moment ago
         float mSkill = 0.f; ///< its weapon skill, 0..100
         float mAcrobatics = 0.f; ///< 0..100
+        float mAgility = 50.f; ///< 0..100
         float mFatigueFraction = 1.f; ///< current over base fatigue
         int mCircleSide = 0; ///< the side it circled last: -1 left, +1 right, 0 not yet
         float mRoll = 0.f; ///< a uniform 0..1 draw
         float mRoll2 = 0.f; ///< another, independent
+        float mRoll3 = 1.f; ///< a third (hops and leaps; 1 never takes them)
+        float mRoll4 = 1.f; ///< a fourth (the roll stab; 1 never takes it)
     };
 
     enum class DuelStep
@@ -34,7 +37,8 @@ namespace Jediwind::Combat
         Circle, ///< sidestep around the target, still facing it
         StepBack, ///< a short step out of reach
         BackOff, ///< walk back further, to recover fatigue
-        Dodge, ///< a roll (`mRoll` gives its direction)
+        Dodge, ///< a roll or a hop (`mRoll` gives its direction)
+        Leap, ///< a jump at the target with an attack in the air (a flip for an acrobat)
     };
 
     /// The chosen move: movement relative to the actor's facing (right and
@@ -46,6 +50,8 @@ namespace Jediwind::Combat
         float mForward = 0.f;
         float mDuration = 0.f;
         Direction mRoll = Direction::Up; ///< Dodge only: Back, Left or Right
+        bool mHop = false; ///< Dodge only: a hop (BOTH_HOP_*) rather than a roll
+        bool mRollStab = false; ///< Dodge only (a roll to a side): end it in the roll stab if the target is close
     };
 
     /// The chance of reading a swing or a throw and rolling clear: 10%, plus
@@ -56,6 +62,26 @@ namespace Jediwind::Combat
     /// The chance of circling when nothing threatens: 25%, plus up to 35
     /// points from weapon skill. Skilled duellists keep moving.
     float circleChance(float skill);
+
+    /// The chance that a dodge is a hop rather than a roll: 20%, plus up to 40
+    /// points from Agility (40% at 50). Hops are quicker and cheaper; rolls
+    /// pass under high swings.
+    float hopChance(float agility);
+    /// The chance of hopping aside instead of circling: 5%, plus up to 15
+    /// points from Agility.
+    float sideHopChance(float agility);
+    /// The chance that a roll to a side ends in the roll stab when the target
+    /// is close: 10%, plus up to 30 points from weapon skill.
+    float rollStabChance(float skill);
+    /// The chance of leaping at a target just out of reach: 4%, plus up to 16
+    /// points from Acrobatics (12% at 50).
+    float leapChance(float acrobatics);
+    /// How far past its reach an NPC leaps from, and how long the leap's
+    /// run-up and flight are given.
+    inline constexpr float sLeapRange = 220.f;
+    inline constexpr float sLeapTime = 0.9f;
+    /// Below this fatigue fraction an NPC does not leap.
+    inline constexpr float sLeapFatigueFraction = 0.5f;
 
     /// Below this fatigue fraction an NPC backs off to recover.
     inline constexpr float sDuelTiredFraction = 0.25f;
@@ -84,13 +110,18 @@ namespace Jediwind::Combat
     /// The next move, first match wins:
     /// - a saber flying at it: a roll to a side (`mRoll2` < 0.5 left), with
     ///   `dodgeChance` + 15 points;
+    /// (any dodge is a hop for `mRoll3` < `hopChance`, and a roll to a side
+    /// carries the roll stab for `mRoll4` < `rollStabChance`)
     /// - the target swinging and within its reach (× `sThreatMargin`): a roll
     ///   with `dodgeChance` (back for `mRoll2` < 0.4, else left or right),
     ///   otherwise a step back with 25 more points;
     /// - tired: back off;
     /// - its own combo just ended: step back with `sStepBackAfterAttack`;
+    /// - out of its reach by up to `sLeapRange`, fatigue above
+    ///   `sLeapFatigueFraction`: leap with `leapChance` (`mRoll3`);
     /// - within its reach: circle with `circleChance`, keeping its last side
     ///   unless `mRoll2` < `sCircleSwitchChance`, for a time from `mRoll2`;
+    ///   it hops that way instead for `mRoll3` < `sideHopChance`;
     /// - otherwise hold for `sHoldTime`.
     /// The caller checks that the way is clear and the fatigue is there.
     DuelMove chooseDuelMove(const DuelInput& input);

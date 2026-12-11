@@ -550,6 +550,10 @@ namespace MWBase
             const osg::Vec3f& axis)
             = 0;
 
+        /// Jediwind: a brief point light at `worldPos` (a saber clash's flash), fading out over `life` seconds.
+        virtual void spawnJediwindFlash(const osg::Vec3f& worldPos, const osg::Vec4f& colour, float radius, float life)
+            = 0;
+
         /// Jediwind: saber gore's thrown chunks and limbs, smoke and embers.
         virtual Jediwind::Effects::GoreSystem& getJediwindGore() = 0;
 

@@ -187,4 +187,27 @@ namespace
         EXPECT_LT(bound.center().z(), -10.f); // fell along -x of the effect (world -Z)
         EXPECT_NEAR(bound.center().x(), 0.f, 1e-3f);
     }
+
+    TEST(JediwindEffectInstance, cinematicClashLayer)
+    {
+        const EffectFile weak = cinematicClashEffect(osg::Vec3f(0, 0, 1), osg::Vec3f(1, 0, 0), 1.f);
+        const EffectFile strong = cinematicClashEffect(osg::Vec3f(0, 0, 1), osg::Vec3f(1, 0, 0), 1.35f);
+        ASSERT_EQ(weak.mPrimitives.size(), 6u); // core, flash, shock, sparks, crackle, embers
+        EXPECT_GT(strong.mPrimitives[3].mCount.mMin, weak.mPrimitives[3].mCount.mMin);
+        EXPECT_LT(weak.mPrimitives[3].mGravity.mMin, 0.f); // the sparks arc down
+        EXPECT_LT(weak.mPrimitives[5].mGravity.mMin, 0.f); // the embers fall
+        // The flash is the blades' mixed colour, lifted toward white.
+        const osg::Vec3f flash = weak.mPrimitives[1].mRgb.mStart.mMin;
+        EXPECT_GT(flash.x(), 0.3f);
+        EXPECT_GT(flash.z(), 0.3f);
+        EXPECT_LT(flash.y(), flash.x());
+
+        const EffectTextureLoader loader = [](std::string_view) -> osg::ref_ptr<osg::Texture2D> { return nullptr; };
+        EffectInstance effect(strong, loader, osg::Vec3f(0, 0, 1), 2.15f, 11);
+        EXPECT_GE(effect.getLiveParticleCount(), 50u);
+        EXPECT_TRUE(effect.update(0.5f)); // embers outlive the flash
+        for (int i = 0; i < 20; ++i)
+            effect.update(0.1f);
+        EXPECT_FALSE(effect.update(0.1f));
+    }
 }

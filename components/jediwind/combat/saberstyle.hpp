@@ -38,6 +38,14 @@ namespace Jediwind::Combat
     /// choice of None or Staff keeps the weapon's style too.
     SaberStyle chosenSaberStyle(SaberStyle weaponStyle, SaberStyle choice);
 
+    /// The style an NPC chooses for a single blade, as the player chooses
+    /// with the style key (Jediwind design): the strong style when its
+    /// Strength leads its Agility by `sStyleStatLead` or more, the fast style
+    /// when Agility leads Strength by as much, else the weapon's own style.
+    /// Staves and None keep the weapon's style.
+    inline constexpr float sStyleStatLead = 15.f;
+    SaberStyle aiSaberStyle(SaberStyle weaponStyle, float strength, float agility);
+
     /// The next style in Jedi Academy's cycle: fast, medium, strong, fast.
     /// Anything else gives medium.
     SaberStyle nextSaberStyle(SaberStyle current);

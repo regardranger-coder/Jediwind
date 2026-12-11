@@ -183,6 +183,7 @@ A clash plays Jedi Academy's `effects/saber/saber_clash.efx`, read once from the
 - **Simulation.** `EffectInstance` spawns every primitive's particles at once (after their `delay`) and moves them on the CPU each frame: velocity, gravity along the effect axis, and the alpha, size, length and colour curves. The effect axis is world up for a clash; impacts on a body point out of it, and wall sparks along the surface's normal. Jedi Academy distances, speeds and sizes are multiplied by 2.15. Spawn `origin` offsets are not applied, so everything starts at the contact point.
 - **Drawing.** Each Particle is three crossed quads; each Tail is two crossed quads stretched behind its velocity. Colours are premultiplied by alpha and blended `GL_ONE, GL_ONE`, as the effects' own shader scripts ask. They use emissive vertex colour, depth test without depth writes, no culling and the transparent bin. Textures are the shader names resolved as image files (`.jpg`, `.tga`, `.png`). Shader scripts themselves are not read.
 - **Lifetime.** `MWRender::EffectManager` updates each instance and removes it when its last particle dies (under half a second for the clash). The Sound primitive is played by `updateJediwindClashes`, which picks one of its sounds.
+- **Cinematic layer.** Over whichever clash effect plays, every clash also draws Jediwind's own layer (`Jediwind::Effects::cinematicClashEffect`, drawn in code, no textures): a white-hot core flash (0.08 s), a flash in the two blades' mixed colour lifted toward white (0.17 s), an expanding shock glow (0.27 s), 26-38 spark streaks thrown out at 220-420 units/s that arc down under gravity and cool from white to orange (up to 0.65 s), a crackle in the blade colours just after the hit, and 8-14 embers that fall and fade from orange to red (up to 1.3 s). A brief point light at the contact (`World::spawnJediwindFlash`, `EffectManager::addJediwindFlash`) in the mixed colour lights the fighters and the ground for 0.22 s, fading fast (squared). Two swings meeting count 1.35 times as strong as a swing on a held blade: more sparks, bigger flashes, a wider light. The blade colours come from `Animation::getJediwindLitBlades`.
 
 ### Mod archives
 
@@ -417,10 +418,21 @@ match wins); `startJediwindDuelMove` in `aicombat.cpp` gathers its input and sta
 | The target's swing is under way and it is within the target's reach × 1.1 | roll back (40%), left or right; else step back 0.35 s | dodge; step back 25 points more |
 | Fatigue under 25% | back off at half speed for 1.5 s | always |
 | Its own swing ended under 0.5 s ago | step back 0.4 s | 50% |
-| Within its own reach | circle at 0.6 of a run for 0.6-1.2 s, keeping its side unless a 30% roll switches it | 25% + 35 points × weapon skill / 100 |
+| Out of its reach by up to 220 units, fatigue over 50% | leap: jump forward and attack in the air | 4% + 16 points × Acrobatics / 100 |
+| Within its own reach | circle at 0.6 of a run for 0.6-1.2 s, keeping its side unless a 30% roll switches it; or hop that way | 25% + 35 points × weapon skill / 100; the hop 5% + 15 points × Agility / 100 |
 | Otherwise | hold 0.5 s | |
 
 Dodge is 10% + 40 points × the mean of Acrobatics and weapon skill / 100 (30% at 50/50, at most 50%).
+
+**What the player can do, NPCs do by their stats** (Jediwind design; each chance is today's at 50 and scales from half at 0 to one and a half at 100, `duel.hpp`, `specialmove.hpp`, `acrobatics.hpp`, `saberstyle.hpp`):
+
+- **Hops.** A dodge is a hop (`BOTH_HOP_*`, the player's double tap) rather than a roll with 20% + 40 points × Agility / 100; NPCs also hop aside instead of circling (above).
+- **Roll stab.** A roll to a side ends in `BOTH_ROLL_STAB` when the target is within 230 units (centre to centre) and in front from 0.2 s in, planned with 10% + 30 points × weapon skill / 100 (`requestJediwindRoll(direction, hop, stab)`).
+- **Leaps, flips and air attacks.** A leap (`requestJediwindLeap`) jumps forward from the ground on the next update; 0.2 s into the air the NPC attacks as the player does: an air kick (its kick chance) or the style's jump attack, a staff's butterfly. From Acrobatics 50 the jump is a flip, from 75 an aerial, as for the player.
+- **Special moves.** Kata, spin slash and the fast lunge scale with weapon skill (`aiSkillFactor`); from skill 50 the medium and strong styles lunge too, up to 8% at 100, as the player can with a direction combo.
+- **Kicks.** 15% at Hand-to-hand 50, 7.5% at 0, 22.5% at 100 (`aiKickChance`); the spin kick and hilt bash stay a third of them.
+- **Saber style.** An NPC with a single blade picks its style once, as the player does with the style key (`aiSaberStyle`): strong when Strength leads Agility by 15 or more, fast when Agility leads Strength by 15, else the weapon's own.
+- Not yet: wall runs and wall flips (NPCs do not look for walls), the Force jump, and changing style mid-fight.
 A swing or a throw is answered once, at once, even mid-move; other moves run to their end before the next
 choice. Stepping and backing away hold off the pursuit until they end. Before a move starts, rays check
 that its way (at an assumed 300 units/s run) is free of walls at knee and chest height, and has ground
@@ -433,7 +445,7 @@ that asked for a roll.
 A Force gesture that something else cuts short before it takes effect (a flinch, a knockdown, a grip, a
 roll: updates that run before `updateJediwindForce` and skip it) now ends unreleased when the actor next
 gets there, logged as "gesture was cut off". Before, the gesture waited for an animation that was no
-longer playing, and the actor never swung again. `JEDIWIND_AI_DUEL_ROLL` and `JEDIWIND_AI_DUEL_ROLL2` (0..1) replace the
+longer playing, and the actor never swung again. `JEDIWIND_AI_DUEL_ROLL`, `JEDIWIND_AI_DUEL_ROLL2`, `_ROLL3` (hops and leaps) and `_ROLL4` (roll stabs) (0..1) replace the
 rolls for testing; each move is logged at verbose level ("Jediwind: <id> circles for ...").
 
 ## Road encounters

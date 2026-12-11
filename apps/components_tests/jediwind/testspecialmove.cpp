@@ -127,4 +127,23 @@ namespace
         EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Strong, input, 100.f, 0.13f), SpecialMove::SpinSlash);
         EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Strong, input, 200.f, 0.13f), SpecialMove::None); // out of reach
     }
+
+    TEST(JediwindSpecialMove, aiChancesFollowWeaponSkill)
+    {
+        EXPECT_FLOAT_EQ(aiSkillFactor(0.f), 0.5f);
+        EXPECT_FLOAT_EQ(aiSkillFactor(50.f), 1.f);
+        EXPECT_FLOAT_EQ(aiSkillFactor(200.f), 1.5f);
+        SpecialInput input;
+        input.mFatigue = 100.f;
+        input.mSkill = 0.f;
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Medium, input, 80.f, 0.05f), SpecialMove::None); // kata under 0.04
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Medium, input, 80.f, 0.03f), SpecialMove::Kata);
+        input.mSkill = 100.f;
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Medium, input, 80.f, 0.11f), SpecialMove::Kata); // under 0.12
+        // A master of the medium or strong style lunges too, as the player can with a combo.
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Strong, input, 150.f, 0.07f), SpecialMove::Lunge);
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Staff, input, 150.f, 0.07f), SpecialMove::Kata);
+        input.mSkill = 50.f;
+        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Strong, input, 150.f, 0.07f), SpecialMove::Kata);
+    }
 }

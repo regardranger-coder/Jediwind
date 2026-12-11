@@ -39,6 +39,17 @@ namespace Jediwind::Combat
         return singleBlade(weaponStyle) && singleBlade(choice) ? choice : weaponStyle;
     }
 
+    SaberStyle aiSaberStyle(SaberStyle weaponStyle, float strength, float agility)
+    {
+        if (!singleBlade(weaponStyle))
+            return weaponStyle;
+        if (strength >= agility + sStyleStatLead)
+            return SaberStyle::Strong;
+        if (agility >= strength + sStyleStatLead)
+            return SaberStyle::Fast;
+        return weaponStyle;
+    }
+
     SaberStyle nextSaberStyle(SaberStyle current)
     {
         switch (current)

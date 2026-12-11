@@ -183,6 +183,8 @@ namespace MWMechanics
                     return "backs off";
                 case Jediwind::Combat::DuelStep::Dodge:
                     return "rolls";
+                case Jediwind::Combat::DuelStep::Leap:
+                    return "leaps";
                 case Jediwind::Combat::DuelStep::Hold:
                     break;
             }
@@ -224,11 +226,14 @@ namespace MWMechanics
             input.mJustAttacked = storage.mJediwindSinceSwing < sJustAttackedTime;
             input.mSkill = cls.getSkill(actor, weaponType != nullptr ? weaponType->mSkill : ESM::Skill::HandToHand);
             input.mAcrobatics = cls.getSkill(actor, ESM::Skill::Acrobatics);
+            input.mAgility = cls.getCreatureStats(actor).getAttribute(ESM::Attribute::Agility).getModified();
             input.mFatigueFraction
                 = fatigue.getModified() > 0.f ? fatigue.getCurrent() / fatigue.getModified() : 1.f;
             input.mCircleSide = storage.mJediwindCircleSide;
             input.mRoll = jediwindDuelRoll("JEDIWIND_AI_DUEL_ROLL");
             input.mRoll2 = jediwindDuelRoll("JEDIWIND_AI_DUEL_ROLL2");
+            input.mRoll3 = jediwindDuelRoll("JEDIWIND_AI_DUEL_ROLL3");
+            input.mRoll4 = jediwindDuelRoll("JEDIWIND_AI_DUEL_ROLL4");
             DuelMove move = chooseDuelMove(input);
 
             // The way must be clear: at a run of about this many units a second.
@@ -250,21 +255,34 @@ namespace MWMechanics
             {
                 const float right = move.mRoll == Direction::Left ? -1.f : move.mRoll == Direction::Right ? 1.f : 0.f;
                 const float forward = move.mRoll == Direction::Back ? -1.f : 0.f;
-                if (fatigue.getCurrent() >= sRollFatigue
-                    && jediwindWayClear(actor, right, forward, sRollSpeed * sRollMoveTime + 20.f))
+                const float cost = move.mHop ? sHopFatigue : sRollFatigue;
+                const float travel = move.mHop ? sHopSpeed * sHopMoveTime : sRollSpeed * sRollMoveTime;
+                if (fatigue.getCurrent() >= cost && jediwindWayClear(actor, right, forward, travel + 20.f))
                 {
-                    controller.requestJediwindRoll(move.mRoll);
+                    controller.requestJediwindRoll(move.mRoll, move.mHop, move.mRollStab);
                     storage.mJediwindRollAsked = true;
                     storage.mMovement.mPosition[0] = 0.f;
                     storage.mMovement.mPosition[1] = 0.f;
                     storage.mJediwindDuelTime = 0.f;
                     storage.mJediwindDuelStep = DuelStep::Hold;
                     Log(Debug::Verbose) << "Jediwind: " << actor.getCellRef().getRefId().toDebugString()
-                                        << " tries to roll " << (forward < 0.f ? "back" : right < 0.f ? "left" : "right")
-                                        << (input.mSaberIncoming ? " from a thrown saber" : " from a swing");
+                                        << (move.mHop ? " tries to hop " : " tries to roll ")
+                                        << (forward < 0.f ? "back" : right < 0.f ? "left" : "right")
+                                        << (move.mRollStab ? " and stab" : "")
+                                        << (input.mSaberIncoming ? " from a thrown saber"
+                                                : input.mTargetSwinging ? " from a swing"
+                                                                        : " aside");
                     return true;
                 }
                 move = hold;
+            }
+            if (move.mStep == DuelStep::Leap)
+            {
+                if (controller.isJediwindSwinging() || !controller.readyToStartAttack()
+                    || !clear(0.f, 1.f, 1.f, 0.5f))
+                    move = hold;
+                else
+                    controller.requestJediwindLeap();
             }
             if (move.mStep == DuelStep::Circle
                 && !clear(move.mRight > 0.f ? 1.f : -1.f, 0.f, std::abs(move.mRight), move.mDuration))

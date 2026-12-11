@@ -51,9 +51,13 @@ namespace Jediwind::Combat
 
     /// The direction an AI kicks: at its target in front when within reach
     /// (plus the step),
-    /// `roll` (0..1) under `sAiKickChance`; Up: no kick.
+    /// `roll` (0..1) under `chance`; Up: no kick.
     inline constexpr float sAiKickChance = 0.15f;
-    Direction chooseAiKick(float distanceToTarget, float roll);
+    Direction chooseAiKick(float distanceToTarget, float roll, float chance = sAiKickChance);
+    /// How often an NPC kicks when an attack begins in reach: `sAiKickChance`
+    /// at Hand-to-hand 50, half that at 0 and half again more at 100
+    /// (fortified skill counts as 100).
+    float aiKickChance(float handToHand);
 
     /// How far a kick reaches, centre to centre, in Morrowind units, and how
     /// long after the kick starts the foot lands (the retail kicks run 0.7 to
@@ -82,7 +86,7 @@ namespace Jediwind::Combat
     /// An AI kick's kind from the roll that chose the kick (under
     /// `sAiKickChance`): its lowest third is the staff's hilt bash or, for a
     /// single blade, the spin kick.
-    KickKind chooseAiKickKind(SaberStyle style, float roll);
+    KickKind chooseAiKickKind(SaberStyle style, float roll, float chance = sAiKickChance);
     /// The sequence of a kick kind (empty for Plain: kickSequence has those).
     std::string kickKindSequence(KickKind kind);
     /// Seconds after the kick starts at which it lands: 0.3 plain; the spin's foot

@@ -321,6 +321,93 @@ namespace Jediwind::Effects
         return file;
     }
 
+    EffectFile cinematicClashEffect(const osg::Vec3f& colourA, const osg::Vec3f& colourB, float strength)
+    {
+        EffectFile file;
+        const float s = std::clamp(strength, 0.5f, 2.f);
+        const osg::Vec3f white(1.f, 0.98f, 0.92f);
+        const osg::Vec3f hot(1.f, 0.85f, 0.5f);
+        const osg::Vec3f ember(1.f, 0.45f, 0.12f);
+        // The blades' mixed colour, lifted toward white so dark blades still flash.
+        osg::Vec3f mix = (colourA + colourB) * 0.5f;
+        mix = mix * 0.7f + white * 0.3f;
+
+        Primitive core;
+        core.mType = PrimitiveType::Particle;
+        core.mTypeName = "Particle";
+        core.mLife = { 70.f, 90.f };
+        core.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::Linear };
+        core.mSize = { { 30.f * s, 38.f * s }, { 8.f, 10.f }, Interpolation::Linear };
+        core.mRgb.mStart = core.mRgb.mEnd = { white, white };
+        file.mPrimitives.push_back(core);
+
+        Primitive flash;
+        flash.mType = PrimitiveType::Particle;
+        flash.mTypeName = "Particle";
+        flash.mLife = { 150.f, 190.f };
+        flash.mAlpha = { { 0.8f, 0.9f }, { 0.f, 0.f }, Interpolation::Linear };
+        flash.mSize = { { 55.f * s, 70.f * s }, { 25.f, 30.f }, Interpolation::Linear };
+        flash.mRgb.mStart = flash.mRgb.mEnd = { mix, mix };
+        file.mPrimitives.push_back(flash);
+
+        Primitive shock;
+        shock.mType = PrimitiveType::Particle;
+        shock.mTypeName = "Particle";
+        shock.mLife = { 240.f, 300.f };
+        shock.mAlpha = { { 0.35f, 0.45f }, { 0.f, 0.f }, Interpolation::Linear };
+        shock.mSize = { { 12.f, 16.f }, { 100.f * s, 120.f * s }, Interpolation::Linear };
+        shock.mRgb = { { mix, mix }, { hot, hot }, Interpolation::Linear };
+        file.mPrimitives.push_back(shock);
+
+        Primitive sparks;
+        sparks.mType = PrimitiveType::Tail;
+        sparks.mTypeName = "Tail";
+        sparks.mOrgOnSphere = true;
+        sparks.mAxisFromSphere = true;
+        sparks.mCount = { 26.f * s, 38.f * s };
+        sparks.mLife = { 280.f, 650.f };
+        sparks.mRadius = { 1.f, 3.f };
+        sparks.mGravity = { -520.f, -680.f };
+        sparks.mVelocity = { osg::Vec3f(220.f, 0.f, 0.f), osg::Vec3f(420.f, 0.f, 0.f) };
+        sparks.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::NonLinear, 60.f };
+        sparks.mSize = { { 0.7f, 1.1f }, { 0.4f, 0.6f } };
+        sparks.mLength = { { 6.f, 8.f }, { 18.f, 32.f }, Interpolation::Linear };
+        sparks.mRgb = { { white, white }, { hot, hot }, Interpolation::Linear };
+        file.mPrimitives.push_back(sparks);
+
+        Primitive crackle;
+        crackle.mType = PrimitiveType::Tail;
+        crackle.mTypeName = "Tail";
+        crackle.mOrgOnSphere = true;
+        crackle.mAxisFromSphere = true;
+        crackle.mCount = { 6.f * s, 10.f * s };
+        crackle.mDelay = { 20.f, 90.f };
+        crackle.mLife = { 60.f, 120.f };
+        crackle.mRadius = { 2.f, 6.f };
+        crackle.mVelocity = { osg::Vec3f(140.f, 0.f, 0.f), osg::Vec3f(260.f, 0.f, 0.f) };
+        crackle.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::Linear };
+        crackle.mSize = { { 1.2f, 1.8f }, { 0.6f, 0.8f } };
+        crackle.mLength = { { 10.f, 16.f }, { 4.f, 6.f }, Interpolation::Linear };
+        crackle.mRgb = { { colourA, colourB }, { white, white }, Interpolation::Linear };
+        file.mPrimitives.push_back(crackle);
+
+        Primitive embers;
+        embers.mType = PrimitiveType::Particle;
+        embers.mTypeName = "Particle";
+        embers.mOrgOnSphere = true;
+        embers.mAxisFromSphere = true;
+        embers.mCount = { 8.f * s, 14.f * s };
+        embers.mLife = { 700.f, 1300.f };
+        embers.mRadius = { 2.f, 5.f };
+        embers.mGravity = { -180.f, -260.f };
+        embers.mVelocity = { osg::Vec3f(50.f, 0.f, 0.f), osg::Vec3f(130.f, 0.f, 0.f) };
+        embers.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::Linear };
+        embers.mSize = { { 1.6f, 2.4f }, { 0.4f, 0.6f }, Interpolation::Linear };
+        embers.mRgb = { { hot, hot }, { ember, ember }, Interpolation::Linear };
+        file.mPrimitives.push_back(embers);
+        return file;
+    }
+
     EffectFile builtinLightningEffect()
     {
         EffectFile file;

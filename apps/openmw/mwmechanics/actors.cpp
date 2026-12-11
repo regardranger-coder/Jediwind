@@ -12,7 +12,9 @@
 #include <components/misc/resourcehelpers.hpp>
 #include <components/jediwind/combat/bladeclash.hpp>
 #include <components/jediwind/combat/force.hpp>
+#include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
+#include <components/jediwind/saber/sabermodel.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
 #include <components/misc/rng.hpp>
 #include <components/resource/resourcesystem.hpp>
@@ -1572,7 +1574,31 @@ namespace MWMechanics
                 if (!sound.empty())
                     MWBase::Environment::get().getSoundManager()->playSound3D(
                         aSwinging ? a.mPtr : b.mPtr, VFS::Path::Normalized(sound), 1.f, 1.f);
-                MWBase::Environment::get().getWorld()->spawnJediwindEffect(clashEffect, *contact, osg::Vec3f(0, 0, 1));
+                MWBase::World* clashWorld = MWBase::Environment::get().getWorld();
+                clashWorld->spawnJediwindEffect(clashEffect, *contact, osg::Vec3f(0, 0, 1));
+                // Jediwind's cinematic layer over it: a flash in the blades' colours, a shock glow,
+                // a heavier spark spray arcing down, a crackle and falling embers, and a brief light
+                // that throws the clash onto the fighters and the ground. Two swings meeting hit
+                // harder than a swing on a held blade.
+                {
+                    const auto bladeColour = [clashWorld](const MWWorld::Ptr& ptr) {
+                        if (const MWRender::Animation* animation = clashWorld->getAnimation(ptr))
+                        {
+                            const std::vector<Jediwind::Saber::LitBlade> lit = animation->getJediwindLitBlades();
+                            if (!lit.empty())
+                                return osg::Vec3f(lit.front().mColor.r(), lit.front().mColor.g(), lit.front().mColor.b());
+                        }
+                        return osg::Vec3f(1.f, 0.9f, 0.7f);
+                    };
+                    const osg::Vec3f colourA = bladeColour(a.mPtr);
+                    const osg::Vec3f colourB = bladeColour(b.mPtr);
+                    const float strength = aSwinging && bSwinging ? 1.35f : 1.f;
+                    clashWorld->spawnJediwindEffect(Jediwind::Effects::cinematicClashEffect(colourA, colourB, strength),
+                        *contact, osg::Vec3f(0, 0, 1));
+                    const osg::Vec3f mix = (colourA + colourB) * 0.5f * 0.6f + osg::Vec3f(1.f, 0.95f, 0.85f) * 0.4f;
+                    clashWorld->spawnJediwindFlash(*contact, osg::Vec4f(mix * (2.5f * strength), 1.f),
+                        260.f * strength, 0.22f);
+                }
                 Jediwind::Combat::countClash();
             }
 

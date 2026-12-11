@@ -360,4 +360,14 @@ namespace
                 EXPECT_EQ(name.rfind("BOTH_PAIN", 0), 0u) << name;
         }
     }
+
+    TEST(JediwindKick, aiKickChanceFollowsHandToHand)
+    {
+        EXPECT_FLOAT_EQ(aiKickChance(50.f), sAiKickChance);
+        EXPECT_FLOAT_EQ(aiKickChance(0.f), sAiKickChance * 0.5f);
+        EXPECT_FLOAT_EQ(aiKickChance(150.f), sAiKickChance * 1.5f);
+        EXPECT_EQ(chooseAiKick(60.f, 0.2f, aiKickChance(100.f)), Direction::Forward);
+        EXPECT_EQ(chooseAiKick(60.f, 0.2f, aiKickChance(50.f)), Direction::Up);
+        EXPECT_EQ(chooseAiKickKind(SaberStyle::Medium, 0.07f, aiKickChance(100.f)), KickKind::Spin);
+    }
 }

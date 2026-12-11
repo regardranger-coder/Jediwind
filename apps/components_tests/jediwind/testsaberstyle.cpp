@@ -103,4 +103,16 @@ namespace
         EXPECT_EQ(saberStyleFromName("purple"), SaberStyle::None);
         EXPECT_EQ(saberStyleName(SaberStyle::None), "none");
     }
+
+    TEST(JediwindSaberStyle, npcsPickAStyleFromTheirStats)
+    {
+        using Jediwind::Combat::aiSaberStyle;
+        using Jediwind::Combat::SaberStyle;
+        EXPECT_EQ(aiSaberStyle(SaberStyle::Medium, 70.f, 50.f), SaberStyle::Strong);
+        EXPECT_EQ(aiSaberStyle(SaberStyle::Medium, 40.f, 60.f), SaberStyle::Fast);
+        EXPECT_EQ(aiSaberStyle(SaberStyle::Fast, 50.f, 55.f), SaberStyle::Fast); // no clear lead: the weapon's
+        EXPECT_EQ(aiSaberStyle(SaberStyle::Strong, 40.f, 40.f), SaberStyle::Strong);
+        EXPECT_EQ(aiSaberStyle(SaberStyle::Staff, 90.f, 20.f), SaberStyle::Staff);
+        EXPECT_EQ(aiSaberStyle(SaberStyle::None, 90.f, 20.f), SaberStyle::None);
+    }
 }
