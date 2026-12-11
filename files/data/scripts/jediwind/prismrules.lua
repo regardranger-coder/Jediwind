@@ -2,7 +2,10 @@
 -- runs it: JediwindPrism.*). A Prismsaber's blade can be any colour: its
 -- record's model names the colour as six hex digits,
 -- "jediwind/sabers/<saber>.<rrggbb>.jwsaber" (the engine reads them,
--- components/jediwind/saber/sabermodel.cpp).
+-- components/jediwind/saber/sabermodel.cpp). The blade may instead be
+-- "void": a black core in a white glow. An Unstable Prismsaber's blade
+-- crackles with lightning of a second colour:
+-- "jediwind/sabers/<saber>.<rrggbb|void>.unstable-<rrggbb>.jwsaber".
 
 local M = {}
 
@@ -11,6 +14,11 @@ M.saber = 'single_4'
 M.name = 'Prismsaber'
 --- The colour a new one starts with (the starter kit's).
 M.defaultColour = '40e0d0'
+--- The blade colour drawn as a black core in a white glow.
+M.void = 'void'
+--- The Unstable Prismsaber: its name and its first lightning colour.
+M.unstableName = 'Unstable Prismsaber'
+M.defaultArc = 'f22910'
 --- A blade adds light: below this brightness (its brightest channel, 0..1)
 --- it would hardly show, so darker colours are brightened to it.
 M.minBrightness = 0.25
@@ -76,17 +84,48 @@ function M.parse(hex)
     return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
 end
 
---- The colour of a Prismsaber's model path, or nil if it names none.
-function M.colourOfModel(model)
+local sHex = '%x%x%x%x%x%x'
+
+--- The blade ("rrggbb" or "void") and the lightning ("rrggbb", or nil when
+--- the blade is stable) of a Prismsaber's model path; nil if it names none.
+function M.parseModel(model)
     if type(model) ~= 'string' then
         return nil
     end
-    return string.lower(model):match('%.(%x%x%x%x%x%x)%.jwsaber$')
+    model = string.lower(model)
+    for _, blade in ipairs({ '(' .. sHex .. ')', '(void)' }) do
+        local colour, arc = model:match('%.' .. blade .. '%.unstable%-(' .. sHex .. ')%.jwsaber$')
+        if colour then
+            return colour, arc
+        end
+        colour = model:match('%.' .. blade .. '%.jwsaber$')
+        if colour then
+            return colour, nil
+        end
+    end
+    return nil
 end
 
---- The model path of a Prismsaber of that colour.
-function M.model(hex)
-    return 'meshes/jediwind/sabers/' .. M.saber .. '.' .. string.lower(hex) .. '.jwsaber'
+--- The blade colour ("rrggbb" or "void") of a Prismsaber's model path, or nil if it names none.
+function M.colourOfModel(model)
+    local colour = M.parseModel(model)
+    return colour
+end
+
+--- The lightning colour of an Unstable Prismsaber's model path, or nil.
+function M.arcOfModel(model)
+    local _, arc = M.parseModel(model)
+    return arc
+end
+
+--- The model path of a Prismsaber of that blade colour ("rrggbb" or "void"),
+--- an Unstable Prismsaber when `arc` ("rrggbb") is given.
+function M.model(hex, arc)
+    local path = 'meshes/jediwind/sabers/' .. M.saber .. '.' .. string.lower(hex)
+    if arc then
+        path = path .. '.unstable-' .. string.lower(arc)
+    end
+    return path .. '.jwsaber'
 end
 
 --- r, g, b of the spectrum's cell in `column` and `row` (both from 1): the

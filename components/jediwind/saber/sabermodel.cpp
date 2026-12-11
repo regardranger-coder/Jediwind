@@ -1,6 +1,7 @@
 #include "sabermodel.hpp"
 
 #include <components/jediwind/effects/lightningbolt.hpp>
+#include <components/misc/strings/algorithm.hpp>
 #include <components/misc/strings/lower.hpp>
 #include <components/sceneutil/depth.hpp>
 
@@ -159,7 +160,7 @@ namespace Jediwind::Saber
             }
         };
 
-        osg::ref_ptr<osg::Switch> makeCrackle(float length)
+        osg::ref_ptr<osg::Switch> makeCrackle(float length, const Effects::BoltColours& colours)
         {
             osg::ref_ptr<osg::Switch> frames = new osg::Switch;
             frames->setDataVariance(osg::Object::DYNAMIC);
@@ -171,7 +172,6 @@ namespace Jediwind::Saber
             shape.mWidth = 0.38f; // blade-local units
             shape.mBranches = 2;
             shape.mBranchLength = 0.32f;
-            const Effects::BoltColours colours{ { 1.f, 0.8f, 0.66f, 1.f }, { 0.95f, 0.16f, 0.06f, 1.f } };
 
             // Build a changing sequence once per saber model. Its instances share the ribbon geometry.
             std::mt19937 random(7351);
@@ -231,6 +231,8 @@ namespace Jediwind::Saber
             return { 0.2f, 1.f, 0.2f, 1.f };
         if (lower == "purple")
             return { 0.7f, 0.2f, 1.f, 1.f };
+        if (lower == sVoidBladeColor)
+            return { 0.92f, 0.94f, 1.f, 1.f };
         // Any other colour as six hex digits, "rrggbb" (the Prismsaber's).
         if (lower.size() == 6 && std::all_of(lower.begin(), lower.end(), [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; }))
         {
@@ -240,13 +242,50 @@ namespace Jediwind::Saber
         return { 0.15f, 0.4f, 1.f, 1.f };
     }
 
+    bool isVoidBladeColor(std::string_view name)
+    {
+        return Misc::StringUtils::ciEqual(name, sVoidBladeColor);
+    }
+
+    Effects::BoltColours crackleColours(std::string_view arcColor)
+    {
+        if (arcColor.empty())
+            return { { 1.f, 0.8f, 0.66f, 1.f }, { 0.95f, 0.16f, 0.06f, 1.f } };
+        const osg::Vec4f glow = bladeColor(arcColor);
+        const osg::Vec4f white(1.f, 1.f, 1.f, 1.f);
+        return { glow * 0.35f + white * 0.65f, glow };
+    }
+
+    BladeLook bladeLook(std::string_view colorName, bool unstable, std::string_view arcColor)
+    {
+        BladeLook look;
+        look.mColor = bladeColor(colorName);
+        look.mVoidCore = isVoidBladeColor(colorName);
+        look.mUnstable = unstable;
+        look.mArc = crackleColours(arcColor);
+        return look;
+    }
+
     osg::ref_ptr<osg::Node> buildBlade(float length, const osg::Vec4f& color, bool unstable)
     {
+        BladeLook look;
+        look.mColor = color;
+        look.mUnstable = unstable;
+        return buildBlade(length, look);
+    }
+
+    osg::ref_ptr<osg::Node> buildBlade(float length, const BladeLook& look)
+    {
+        const osg::Vec4f& color = look.mColor;
         osg::ref_ptr<osg::Group> blade = new osg::Group;
 
         osg::ref_ptr<osg::Geometry> core = makeTube(0.45f, length, 0.6f);
         core->setName("Jediwind Blade Core");
-        core->getOrCreateStateSet()->setAttributeAndModes(emissive(osg::Vec4f(1.f, 1.f, 1.f, 1.f)));
+        osg::StateSet* coreState = core->getOrCreateStateSet();
+        coreState->setAttributeAndModes(emissive(look.mVoidCore ? osg::Vec4f(0.f, 0.f, 0.f, 1.f) : osg::Vec4f(1.f, 1.f, 1.f, 1.f)));
+        // A black core goes after its additive glow (which writes no depth), so the glow cannot wash it grey.
+        if (look.mVoidCore)
+            coreState->setRenderBinDetails(11, "RenderBin");
         blade->addChild(core);
 
         osg::ref_ptr<osg::Geometry> glow = makeGlowQuads(sGlowHalfWidth, length + sGlowBeyondTip);
@@ -260,8 +299,8 @@ namespace Jediwind::Saber
         glowState->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
         glowState->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
         blade->addChild(glow);
-        if (unstable)
-            blade->addChild(makeCrackle(length));
+        if (look.mUnstable)
+            blade->addChild(makeCrackle(length, look.mArc));
         return blade;
     }
 
@@ -273,7 +312,8 @@ namespace Jediwind::Saber
     }
 
     osg::ref_ptr<osg::Group> buildSaberModel(const SaberDefinition& definition, const Ghoul2::GlmFile& hilt,
-        const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable)
+        const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable,
+        std::string_view arcColor)
     {
         osg::ref_ptr<osg::MatrixTransform> root = new osg::MatrixTransform;
         root->setName(std::string(sSaberNodeName));
@@ -296,7 +336,7 @@ namespace Jediwind::Saber
             osg::ref_ptr<osg::MatrixTransform> extent = new osg::MatrixTransform;
             extent->setName(std::string(sBladeExtentNodeName));
             extent->setDataVariance(osg::Object::DYNAMIC); // keep it out of the scene optimizer
-            extent->addChild(buildBlade(definition.bladeLength(i), bladeColor(colorName), unstable));
+            extent->addChild(buildBlade(definition.bladeLength(i), bladeLook(colorName, unstable, arcColor)));
 
             osg::ref_ptr<osg::MatrixTransform> blade = new osg::MatrixTransform;
             blade->setName(std::string(sBladeNodeName));

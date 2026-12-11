@@ -50,7 +50,10 @@ through Morrowind's character creation as usual.
 
 A new game puts a starter kit in your inventory: three sabers (green, blue
 and red), a red double-bladed staff and a Prismsaber, whose blade can be any
-colour. Equip one and ready it with F.
+colour. Every game also gives you one Unstable Prismsaber, whose blade
+crackles with lightning: K tunes both the blade's colour and the
+lightning's. Either Prismsaber's blade can also be Void: a black core in a
+white glow. Equip one and ready it with F.
 
 Controls are Morrowind's own:
   F            ready or put away your weapon

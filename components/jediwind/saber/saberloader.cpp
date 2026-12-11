@@ -11,6 +11,8 @@
 
 #include <osg/Texture2D>
 
+#include <algorithm>
+#include <cctype>
 #include <iterator>
 #include <stdexcept>
 
@@ -44,11 +46,24 @@ namespace Jediwind::Saber
             return std::nullopt;
         name.remove_suffix(suffix.size());
         SaberModelName result;
-        constexpr std::string_view unstableSuffix = ".unstable";
-        if (Misc::StringUtils::ciEndsWith(name, unstableSuffix))
+        // The last part may be "unstable" or "unstable-rrggbb" (the arcs' colour).
+        const std::size_t lastDot = name.rfind('.');
+        if (lastDot != std::string_view::npos)
         {
-            name.remove_suffix(unstableSuffix.size());
-            result.mUnstable = true;
+            const std::string_view last = name.substr(lastDot + 1);
+            constexpr std::string_view unstable = "unstable";
+            const auto isHex = [](std::string_view s) {
+                return s.size() == 6 && std::all_of(s.begin(), s.end(), [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; });
+            };
+            if (Misc::StringUtils::ciEqual(last, unstable))
+                result.mUnstable = true;
+            else if (Misc::StringUtils::ciStartsWith(last, std::string(unstable) + "-") && isHex(last.substr(unstable.size() + 1)))
+            {
+                result.mUnstable = true;
+                result.mArcColor = Misc::StringUtils::lowerCase(last.substr(unstable.size() + 1));
+            }
+            if (result.mUnstable)
+                name.remove_suffix(last.size() + 1);
         }
         const std::size_t dot = name.find('.');
         result.mSaber = Misc::StringUtils::lowerCase(name.substr(0, dot));
@@ -136,7 +151,7 @@ namespace Jediwind::Saber
             texture->setWrap(osg::Texture::WRAP_T, osg::Texture::REPEAT);
             return texture;
         };
-        osg::ref_ptr<osg::Group> model = buildSaberModel(*definition, hilt, loadTexture, name->mColor, name->mUnstable);
+        osg::ref_ptr<osg::Group> model = buildSaberModel(*definition, hilt, loadTexture, name->mColor, name->mUnstable, name->mArcColor);
         model->setName(std::string(normalizedPath));
         return model;
     }

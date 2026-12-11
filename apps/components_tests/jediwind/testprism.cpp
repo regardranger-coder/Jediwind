@@ -71,6 +71,26 @@ namespace
         EXPECT_EQ(eval<std::string>("prism.colourOfModel('meshes/jediwind/sabers/single_4.40E0D0.jwsaber')"), "40e0d0");
         EXPECT_TRUE(eval<bool>("prism.colourOfModel('meshes/jediwind/sabers/single_1.green.jwsaber') == nil"));
         EXPECT_TRUE(eval<bool>("prism.colourOfModel('meshes/w/w_longsword.nif') == nil"));
+    }
+
+    TEST_F(JediwindPrism, voidBladesAndUnstableLightning)
+    {
+        EXPECT_EQ(eval<std::string>("prism.model('void')"), "meshes/jediwind/sabers/single_4.void.jwsaber");
+        EXPECT_EQ(eval<std::string>("prism.model('FF8000', '40E0D0')"),
+            "meshes/jediwind/sabers/single_4.ff8000.unstable-40e0d0.jwsaber");
+        EXPECT_EQ(eval<std::string>("prism.colourOfModel('meshes/jediwind/sabers/single_4.VOID.jwsaber')"), "void");
+        EXPECT_TRUE(eval<bool>("prism.arcOfModel('meshes/jediwind/sabers/single_4.void.jwsaber') == nil"));
+        // Blade and lightning, back from a model path.
+        mLua.script("b, a = prism.parseModel(prism.model('void', 'ffffff'))");
+        EXPECT_EQ(eval<std::string>("b"), "void");
+        EXPECT_EQ(eval<std::string>("a"), "ffffff");
+        mLua.script("b, a = prism.parseModel(prism.model('ff8000', '40e0d0'))");
+        EXPECT_EQ(eval<std::string>("b"), "ff8000");
+        EXPECT_EQ(eval<std::string>("a"), "40e0d0");
+        // The plain unstable saber (a named colour, red-orange lightning) is no Prismsaber.
+        EXPECT_TRUE(eval<bool>("prism.parseModel('meshes/jediwind/sabers/single_1.red.unstable.jwsaber') == nil"));
+        EXPECT_TRUE(eval<bool>("prism.parseModel('meshes/jediwind/sabers/single_4.void.unstable-xyz.jwsaber') == nil"));
+        EXPECT_TRUE(eval<bool>("prism.parse(prism.defaultArc) ~= nil"));
         EXPECT_TRUE(eval<bool>("prism.parse(prism.defaultColour) ~= nil"));
     }
 

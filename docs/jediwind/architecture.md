@@ -492,6 +492,20 @@ one-handed saber record named Prismsaber with the `single_4` hilt and such a mod
 - **Getting one.** The starter kit gives one (colour 40e0d0), and a lair's leader carries one one time in
   four.
 
+- **Void blades.** The colour name `void` (`Jediwind::Saber::sVoidBladeColor`) draws a black core in a white
+  glow: `bladeColor` gives the glow (and so the trail) near-white, and `buildBlade` gives the core a black
+  emission and render bin 11, after the additive glow (which writes no depth), so the glow cannot wash it
+  grey. Jediwind's own geometry; no mod's files are used. The window's Void button picks it
+  (`single_4.void.jwsaber`); any colour picked afterwards makes the blade coloured again.
+- **Unstable Prismsaber.** A Prismsaber whose blade crackles like the [unstable saber](#unstable-saber)'s,
+  with lightning of a second colour: `single_4.<rrggbb|void>.unstable-<rrggbb>.jwsaber`
+  (`SaberModelName::mArcColor`; `crackleColours` glows that colour round a core 65% whiter). Its record
+  (`I.Jediwind.prismRecord(blade, arc)`, `givePrism(actor, blade, arc)`) has the unstable saber's damage and
+  its Fortify Long Blade 20 enchantment (one enchantment record shared by both). Its window has Blade and
+  Lightning buttons, which switch what the spectrum and bars choose; JediwindRetunePrism carries `arc` and
+  otherwise keeps the lightning the saber had. `sabers.lua` gives the player one, once per game, on
+  `onPlayerAdded` (new games and older saves alike): blade 40e0d0, lightning f22910.
+
 ## Force training
 
 A Force trainer in the Balmora Guild of Mages teaches, for gold, the powers not known from the start

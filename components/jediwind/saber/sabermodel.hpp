@@ -3,6 +3,7 @@
 
 #include "saberdefinition.hpp"
 
+#include <components/jediwind/effects/lightningbolt.hpp>
 #include <components/jediwind/ghoul2/glmscene.hpp>
 
 #include <osg/Group>
@@ -24,13 +25,37 @@ namespace Jediwind::Saber
     inline constexpr std::string_view sBladeNodeName = "Jediwind Blade";
     inline constexpr std::string_view sBladeExtentNodeName = "Jediwind Blade Extent";
 
+    /// The blade colour drawn as a black core in a white glow (Jediwind's own).
+    inline constexpr std::string_view sVoidBladeColor = "void";
+
     /// RGB(A) of a Jedi Academy colour name (red, orange, yellow, green, blue,
-    /// purple), or six hex digits "rrggbb" for any colour; anything else,
-    /// "random" included, gives blue.
+    /// purple), "void" (its white glow), or six hex digits "rrggbb" for any
+    /// colour; anything else, "random" included, gives blue.
     osg::Vec4f bladeColor(std::string_view name);
 
+    /// Whether a colour name is the void blade's (any case).
+    bool isVoidBladeColor(std::string_view name);
+
+    /// The colours of an unstable blade's arcs: red-orange when `arcColor` is
+    /// empty, else that colour (a name or "rrggbb", as bladeColor) in a glow
+    /// with a whiter core.
+    Effects::BoltColours crackleColours(std::string_view arcColor);
+
+    /// How a blade looks.
+    struct BladeLook
+    {
+        osg::Vec4f mColor{ 0.15f, 0.4f, 1.f, 1.f }; ///< the glow's
+        bool mVoidCore = false; ///< a black core, drawn over its glow
+        bool mUnstable = false; ///< crackling arcs
+        Effects::BoltColours mArc = crackleColours({});
+    };
+
+    /// The look of a blade of that colour name, unstable or not, with arcs of `arcColor`.
+    BladeLook bladeLook(std::string_view colorName, bool unstable = false, std::string_view arcColor = {});
+
     /// A blade along local +Z from the origin, `length` long: an opaque white
-    /// core and an additive coloured glow, both unlit.
+    /// core (black for a void blade) and an additive coloured glow, both unlit.
+    osg::ref_ptr<osg::Node> buildBlade(float length, const BladeLook& look);
     osg::ref_ptr<osg::Node> buildBlade(float length, const osg::Vec4f& color, bool unstable = false);
 
     /// Frame of a hilt's blade tag: local +Z along the blade, origin at the
@@ -41,9 +66,11 @@ namespace Jediwind::Saber
     /// becomes +Y, the grip stays at the origin, and Jedi Academy units are
     /// scaled to Morrowind units. One hidden blade per `*blade<n>` tag, up to
     /// the definition's blade count. `colorOverride` replaces the
-    /// definition's colours when not empty. Unstable blades add branching arcs.
+    /// definition's colours when not empty. Unstable blades add branching arcs
+    /// of `arcColor` (empty: red-orange).
     osg::ref_ptr<osg::Group> buildSaberModel(const SaberDefinition& definition, const Ghoul2::GlmFile& hilt,
-        const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable = false);
+        const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable = false,
+        std::string_view arcColor = {});
 
     /// The blade nodes of a saber model (or any subgraph), in blade order.
     std::vector<osg::MatrixTransform*> findBlades(osg::Node& root);

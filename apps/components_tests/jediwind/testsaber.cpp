@@ -8,6 +8,7 @@
 
 #include <osg/ComputeBoundsVisitor>
 #include <osg/Geometry>
+#include <osg/Material>
 #include <osg/Switch>
 #include <osgUtil/UpdateVisitor>
 
@@ -98,6 +99,23 @@ Dual_1 {
         EXPECT_EQ(uncoloured->mColor, "");
         EXPECT_TRUE(uncoloured->mUnstable);
         EXPECT_FALSE(parseSaberModelPath("meshes/jediwind/sabers/.unstable.jwsaber"));
+        EXPECT_EQ(unstable->mArcColor, "");
+        // An Unstable Prismsaber: blade and arcs each "rrggbb", or a void blade.
+        const auto arcs = parseSaberModelPath("meshes/jediwind/sabers/single_4.ff8000.unstable-40E0D0.jwsaber");
+        ASSERT_TRUE(arcs);
+        EXPECT_EQ(arcs->mSaber, "single_4");
+        EXPECT_EQ(arcs->mColor, "ff8000");
+        EXPECT_TRUE(arcs->mUnstable);
+        EXPECT_EQ(arcs->mArcColor, "40e0d0");
+        const auto voidArcs = parseSaberModelPath("meshes/jediwind/sabers/single_4.void.unstable-ffffff.jwsaber");
+        ASSERT_TRUE(voidArcs);
+        EXPECT_EQ(voidArcs->mColor, "void");
+        EXPECT_EQ(voidArcs->mArcColor, "ffffff");
+        // Not an arc colour: left as part of the name, not unstable.
+        const auto bad = parseSaberModelPath("meshes/jediwind/sabers/single_4.unstable-12345.jwsaber");
+        ASSERT_TRUE(bad);
+        EXPECT_FALSE(bad->mUnstable);
+        EXPECT_EQ(bad->mColor, "unstable-12345");
         EXPECT_TRUE(isSaberModel("meshes/jediwind/sabers/single_1.red.unstable.jwsaber"));
         EXPECT_FALSE(parseSaberModelPath("meshes/w/w_longsword.nif"));
         EXPECT_FALSE(parseSaberModelPath("meshes/jediwind/sabers/a/b.jwsaber"));
@@ -253,6 +271,45 @@ Dual_1 {
         EXPECT_TRUE(frames->getValue(1));
     }
 
+    TEST(JediwindSaberModel, arcColoursAndVoidCore)
+    {
+        // No arc colour: the unstable saber's red-orange.
+        const auto plain = crackleColours("");
+        EXPECT_GT(plain.mGlow.r(), 0.9f);
+        EXPECT_LT(plain.mGlow.b(), 0.1f);
+        // A chosen colour glows that colour round a whiter core.
+        const auto cyan = crackleColours("00ffff");
+        EXPECT_EQ(cyan.mGlow, osg::Vec4f(0.f, 1.f, 1.f, 1.f));
+        EXPECT_NEAR(cyan.mCore.r(), 0.65f, 1e-5f);
+        EXPECT_NEAR(cyan.mCore.g(), 1.f, 1e-5f);
+        EXPECT_EQ(bladeLook("void", true, "00ffff").mArc.mGlow, cyan.mGlow);
+
+        // A void blade's core is black and drawn after the (additive) glow; a plain one's is white, in place.
+        const auto findCore = [](osg::Node& blade) -> osg::Geometry* {
+            auto* group = blade.asGroup();
+            for (unsigned i = 0; group && i < group->getNumChildren(); ++i)
+                if (group->getChild(i)->getName() == "Jediwind Blade Core")
+                    return group->getChild(i)->asGeometry();
+            return nullptr;
+        };
+        const auto voidBlade = buildBlade(40.f, bladeLook("void", true, "ffffff"));
+        osg::Geometry* voidCore = findCore(*voidBlade);
+        ASSERT_NE(voidCore, nullptr);
+        const auto* material = dynamic_cast<const osg::Material*>(
+            voidCore->getStateSet()->getAttribute(osg::StateAttribute::MATERIAL));
+        ASSERT_NE(material, nullptr);
+        EXPECT_EQ(material->getEmission(osg::Material::FRONT), osg::Vec4f(0.f, 0.f, 0.f, 1.f));
+        EXPECT_EQ(voidCore->getStateSet()->getBinNumber(), 11);
+        EXPECT_EQ(voidBlade->asGroup()->getNumChildren(), 3u); // core, glow, arcs
+        EXPECT_GT(findBladeColor(*voidBlade).r(), 0.9f); // its trail is white
+
+        const auto redBlade = buildBlade(40.f, bladeLook("red"));
+        osg::Geometry* redCore = findCore(*redBlade);
+        ASSERT_NE(redCore, nullptr);
+        EXPECT_NE(redCore->getStateSet()->getRenderBinMode(), osg::StateSet::USE_RENDERBIN_DETAILS);
+        EXPECT_EQ(redBlade->asGroup()->getNumChildren(), 2u);
+    }
+
     TEST(JediwindSaberModel, bladeColoursAndFrame)
     {
         EXPECT_GT(bladeColor("RED").r(), 0.9f);
@@ -264,6 +321,13 @@ Dual_1 {
         EXPECT_EQ(bladeColor("00FF00"), osg::Vec4f(0.f, 1.f, 0.f, 1.f));
         EXPECT_EQ(bladeColor("12345g"), bladeColor("blue"));
         EXPECT_EQ(bladeColor("fff"), bladeColor("blue"));
+        // The void blade: a white glow round a black core.
+        EXPECT_TRUE(isVoidBladeColor("VOID"));
+        EXPECT_FALSE(isVoidBladeColor("ffffff"));
+        EXPECT_GT(bladeColor("void").r(), 0.9f);
+        EXPECT_GT(bladeColor("void").b(), 0.9f);
+        EXPECT_TRUE(bladeLook("void").mVoidCore);
+        EXPECT_FALSE(bladeLook("red").mVoidCore);
 
         const osg::Matrixf frame = bladeFrame({ osg::Vec3f(1, 2, 3), osg::Vec3f(0, 0, -1) });
         const osg::Vec3f tip = osg::Vec3f(0, 0, 10) * frame;

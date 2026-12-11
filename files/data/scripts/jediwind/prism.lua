@@ -7,6 +7,11 @@
 -- rules are scripts/jediwind/prismrules.lua.
 -- Other scripts open it with I.JediwindPrism.open().
 --
+-- Void makes the blade a black core in a white glow (any colour picked
+-- after makes it a coloured blade again). For an Unstable Prismsaber, Blade
+-- and Lightning switch what the spectrum and the bars choose: the blade's
+-- colour or its lightning's.
+--
 -- The colour is also a setting (Jediwind page, Prismsaber): a colour box
 -- (its hex) and red, green and blue sliders, kept in step. A change there
 -- retunes the Prismsaber in hand or carried, a moment after the last change
@@ -41,7 +46,11 @@ local sHeight = sButtonsTop + 24 + sPad
 local window = nil
 local item = nil -- the Prismsaber being tuned
 local wasInHand = false
-local colour = { 1, 1, 1 } -- r, g, b being chosen
+local colour = { 1, 1, 1 } -- r, g, b of the blade being chosen
+local voidBlade = false -- the blade chosen is a void one
+local arc = nil -- r, g, b of the lightning being chosen (an Unstable Prismsaber), else nil
+local target = 'blade' -- what the spectrum and bars choose: 'blade' or 'arc'
+local modeSeen = false -- the window's Interface mode has begun (setMode lands a frame later)
 local dragging = nil -- the bar being dragged (1, 2, 3)
 local pendingEquip = nil -- { item, timeLeft }: the tuned saber, to put in hand
 
@@ -134,11 +143,20 @@ local function setSetting(r, g, b)
     end
 end
 
+--- The blade ("rrggbb" or "void") and lightning ("rrggbb" or nil) of a Prismsaber, or nil.
 local function prismColour(object)
     if not object or not types.Weapon.objectIsInstance(object) then
         return nil
     end
-    return prism.colourOfModel(types.Weapon.record(object).model)
+    return prism.parseModel(types.Weapon.record(object).model)
+end
+
+--- The colour the spectrum and bars now choose.
+local function active()
+    if target == 'arc' and arc then
+        return arc
+    end
+    return colour
 end
 
 --- The Prismsaber in hand, else the first one carried; and whether in hand.
@@ -163,6 +181,15 @@ local function hex()
     return prism.hex(colour[1], colour[2], colour[3])
 end
 
+--- The blade's colour as a model names it: "rrggbb" or "void".
+local function bladeName()
+    return voidBlade and prism.void or hex()
+end
+
+local function arcHex()
+    return arc and prism.hex(arc[1], arc[2], arc[3]) or nil
+end
+
 local close, render
 
 local function image(position, size, tint, alpha)
@@ -184,7 +211,11 @@ local function paletteWidget()
         local column = math.floor(e.offset.x / sCell) + 1
         local row = math.floor(e.offset.y / sCell) + 1
         if column >= 1 and column <= prism.paletteColumns and row >= 1 and row <= prism.paletteRows then
-            colour = { prism.paletteColour(column, row) }
+            local c = active()
+            c[1], c[2], c[3] = prism.paletteColour(column, row)
+            if c == colour then
+                voidBlade = false
+            end
             render()
         end
     end
@@ -205,6 +236,7 @@ local function barWidget(channel, palette)
     local top = sBarsTop + (channel - 1) * (sBarHeight + 10)
     local content = {}
     local step = sBarWidth / sBarSegments
+    local colour = active()
     for i = 1, sBarSegments do
         local c = { colour[1], colour[2], colour[3] }
         c[channel] = (i - 0.5) / sBarSegments
@@ -216,6 +248,9 @@ local function barWidget(channel, palette)
     content[#content + 1] = image(util.vector2(x, -2), util.vector2(2, sBarHeight + 4), util.color.rgb(1, 1, 1))
     local function set(e)
         colour[channel] = math.max(0, math.min(1, e.offset.x / sBarWidth))
+        if colour == active() and target == 'blade' then
+            voidBlade = false
+        end
         render()
     end
     return {
@@ -255,12 +290,12 @@ local function barWidget(channel, palette)
     }
 end
 
-local function button(label, x, action, palette)
+local function button(label, x, action, palette, y, lit)
     return {
         type = ui.TYPE.Widget,
-        props = { position = util.vector2(x, sButtonsTop), size = util.vector2(96, 24) },
+        props = { position = util.vector2(x, y or sButtonsTop), size = util.vector2(96, 24) },
         content = ui.content {
-            image(util.vector2(0, 0), util.vector2(96, 24), palette.slotEdge),
+            image(util.vector2(0, 0), util.vector2(96, 24), lit and palette.accent or palette.slotEdge),
             image(util.vector2(1, 1), util.vector2(94, 22), palette.slot),
             hf.text(label, {
                 relativePosition = util.vector2(0.5, 0.5),
@@ -275,14 +310,18 @@ end
 
 local function tune()
     if item and item:isValid() and item.count > 0 then
-        local wanted = hex()
-        setSetting(colour[1], colour[2], colour[3])
+        local wanted, wantedArc = bladeName(), arcHex()
+        if not voidBlade then
+            setSetting(colour[1], colour[2], colour[3])
+        end
         retuneAt = nil -- the window tunes it itself
-        if wanted ~= prismColour(item) then
+        local blade, arcNow = prismColour(item)
+        if wanted ~= blade or wantedArc ~= arcNow then
             core.sendGlobalEvent('JediwindRetunePrism', {
                 actor = self.object,
                 item = item,
                 colour = wanted,
+                arc = wantedArc,
                 equip = wasInHand,
             })
         end
@@ -295,28 +334,54 @@ local function layout()
     local content = {}
     content[#content + 1] = image(util.vector2(0, 0), util.vector2(sWidth, sHeight), util.color.rgb(0.01, 0.01, 0.015), 0.92)
     hf.frame(content, util.vector2(0, 0), util.vector2(sWidth, sHeight), nil, true)
-    content[#content + 1] = hf.text(l10n('prismTitle'), {
+    content[#content + 1] = hf.text(l10n(arc and 'prismUnstableTitle' or 'prismTitle'), {
         position = util.vector2(sPad, 12),
         textSize = 18,
         textColor = palette.accent,
     })
+    if arc then
+        -- Blade or Lightning: what the spectrum and bars choose.
+        content[#content + 1] = button(l10n('prismBlade'), sWidth - sPad - 204, function()
+            target = 'blade'
+            render()
+        end, palette, 8, target == 'blade')
+        content[#content + 1] = button(l10n('prismLightning'), sWidth - sPad - 96, function()
+            target = 'arc'
+            render()
+        end, palette, 8, target == 'arc')
+    end
     content[#content + 1] = paletteWidget()
     for channel = 1, 3 do
         content[#content + 1] = barWidget(channel, palette)
     end
     -- The swatch: the colour the blade will have (brightened if too dark).
+    -- A void blade: a black core in a white rim.
     local swatchX = sPad + 56 + sBarWidth + 52
-    local shown = { prism.visible(colour[1], colour[2], colour[3]) }
-    content[#content + 1] = image(util.vector2(swatchX - 1, sBarsTop - 1), util.vector2(sWidth - sPad - swatchX + 2, 3 * (sBarHeight + 10) - 8), palette.slotEdge)
-    content[#content + 1] = image(util.vector2(swatchX, sBarsTop), util.vector2(sWidth - sPad - swatchX, 3 * (sBarHeight + 10) - 10),
-        util.color.rgb(shown[1], shown[2], shown[3]))
-    content[#content + 1] = hf.text('#' .. string.upper(hex()), {
+    local editing = active()
+    local voidShown = target == 'blade' and voidBlade
+    local shown = { prism.visible(editing[1], editing[2], editing[3]) }
+    local swatchW, swatchH = sWidth - sPad - swatchX, 3 * (sBarHeight + 10) - 10
+    content[#content + 1] = image(util.vector2(swatchX - 1, sBarsTop - 1), util.vector2(swatchW + 2, swatchH + 2),
+        voidShown and util.color.rgb(1, 1, 1) or palette.slotEdge)
+    if voidShown then
+        content[#content + 1] = image(util.vector2(swatchX, sBarsTop), util.vector2(swatchW, swatchH), util.color.rgb(0.85, 0.87, 0.92))
+        content[#content + 1] = image(util.vector2(swatchX + 6, sBarsTop + 6), util.vector2(swatchW - 12, swatchH - 12), util.color.rgb(0, 0, 0))
+    else
+        content[#content + 1] = image(util.vector2(swatchX, sBarsTop), util.vector2(swatchW, swatchH),
+            util.color.rgb(shown[1], shown[2], shown[3]))
+    end
+    content[#content + 1] = hf.text(voidShown and l10n('prismVoid') or ('#' .. string.upper(prism.hex(editing[1], editing[2], editing[3]))), {
         position = util.vector2(swatchX, sButtonsTop + 4),
         textSize = 14,
         textColor = palette.text,
     })
     content[#content + 1] = button(l10n('prismTune'), sPad, tune, palette)
     content[#content + 1] = button(l10n('prismCancel'), sPad + 108, function() close() end, palette)
+    content[#content + 1] = button(l10n('prismVoid'), sPad + 216, function()
+        voidBlade = not voidBlade
+        target = 'blade'
+        render()
+    end, palette, nil, voidBlade)
     return {
         layer = 'Windows',
         type = ui.TYPE.Widget,
@@ -339,6 +404,7 @@ render = function()
 end
 
 close = function()
+    modeSeen = false
     if window then
         window:destroy()
         window = nil
@@ -361,7 +427,12 @@ local function open()
         return
     end
     item, wasInHand = found, inHand
-    colour = { prism.parse(prismColour(found)) }
+    local blade, arcColour = prismColour(found)
+    voidBlade = blade == prism.void
+    colour = voidBlade and { prism.parse(prism.defaultColour) } or { prism.parse(blade) }
+    arc = arcColour and { prism.parse(arcColour) } or nil
+    target = 'blade'
+    modeSeen = I.UI.getMode() == 'Interface'
     if I.UI.getMode() == nil then
         I.UI.setMode('Interface', { windows = {} })
     end
@@ -377,8 +448,12 @@ return {
     },
     engineHandlers = {
         onFrame = function(dt)
-            if window and I.UI.getMode() ~= 'Interface' then
-                close()
+            if window then
+                if I.UI.getMode() == 'Interface' then
+                    modeSeen = true
+                elseif modeSeen then
+                    close() -- the player left the menu (Escape)
+                end
             end
             if pendingSync then
                 syncSettings()
@@ -389,7 +464,7 @@ return {
                 local found, inHand = findPrism()
                 if c and found and not window then
                     local wanted = prism.hex(c.r, c.g, c.b)
-                    if wanted ~= prismColour(found) then
+                    if wanted ~= (prismColour(found)) then
                         core.sendGlobalEvent('JediwindRetunePrism', {
                             actor = self.object,
                             item = found,

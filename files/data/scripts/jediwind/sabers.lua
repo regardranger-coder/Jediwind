@@ -11,6 +11,10 @@
 --     I.Jediwind.giveSaber(world.players[1], 'dual_1', 'red')    -- double-bladed staff
 --     I.Jediwind.givePrism(world.players[1], 'ff8000')          -- a Prismsaber, any colour
 --     I.Jediwind.giveUnstableSaber(world.players[1])
+--     I.Jediwind.givePrism(world.players[1], 'void', 'ffffff')  -- Unstable Prismsaber: void blade, white lightning
+--
+-- Every game's player is given one Unstable Prismsaber (once, new games and
+-- saves made before it alike); K tunes its blade and its lightning.
 --
 -- A Prismsaber's colour is six hex digits (scripts/jediwind/prismrules.lua);
 -- scripts/jediwind/prism.lua (player) retunes it through the event
@@ -92,25 +96,10 @@ local function saberRecord(saber, colour)
     return recordIds[key]
 end
 
---- Record id of the Prismsaber of colour "rrggbb" (made visible: see prismrules).
-local function prismRecord(hex)
-    local r, g, b = prism.parse(hex)
-    if not r then
-        r, g, b = prism.parse(prism.defaultColour)
-    end
-    hex = prism.hex(r, g, b)
-    local key = 'prism.' .. hex
-    if recordIds[key] and Weapon.record(recordIds[key]) then
-        return recordIds[key]
-    end
-    recordIds[key] = makeRecord(kinds.single, prism.name, prism.model(hex))
-    return recordIds[key]
-end
-
-local function unstableSaberRecord()
-    local cached = recordIds.unstable and Weapon.record(recordIds.unstable)
-    if cached then
-        return cached.id
+--- The unstable sabers' enchantment: Fortify Long Blade 20, constant (one record).
+local function unstableEnchant()
+    if recordIds.unstableEnchant and core.magic.enchantments.records[recordIds.unstableEnchant] then
+        return recordIds.unstableEnchant
     end
     local enchant = world.createRecord(core.magic.enchantments.createRecordDraft({
         type = core.magic.ENCHANTMENT_TYPE.ConstantEffect,
@@ -119,8 +108,47 @@ local function unstableSaberRecord()
                 magnitudeMin = 20, magnitudeMax = 20 },
         },
     }))
+    recordIds.unstableEnchant = enchant.id
+    return enchant.id
+end
+
+--- A colour as "rrggbb" (made visible: see prismrules), or `fallback`.
+local function visibleHex(hex, fallback)
+    local r, g, b = prism.parse(hex)
+    if not r then
+        r, g, b = prism.parse(fallback)
+    end
+    return prism.hex(r, g, b)
+end
+
+--- Record id of the Prismsaber of blade colour "rrggbb" or "void"; with
+--- `arc` ("rrggbb"), of the Unstable Prismsaber whose lightning is that colour.
+local function prismRecord(hex, arc)
+    hex = (type(hex) == 'string' and string.lower(hex) == prism.void) and prism.void
+        or visibleHex(hex, prism.defaultColour)
+    if arc then
+        arc = visibleHex(arc, prism.defaultArc)
+    end
+    local key = 'prism.' .. hex .. (arc and ('.' .. arc) or '')
+    if recordIds[key] and Weapon.record(recordIds[key]) then
+        return recordIds[key]
+    end
+    if arc then
+        local kind = kinds.unstable
+        recordIds[key] = makeRecord(kind, prism.unstableName, prism.model(hex, arc), unstableEnchant())
+    else
+        recordIds[key] = makeRecord(kinds.single, prism.name, prism.model(hex))
+    end
+    return recordIds[key]
+end
+
+local function unstableSaberRecord()
+    local cached = recordIds.unstable and Weapon.record(recordIds.unstable)
+    if cached then
+        return cached.id
+    end
     local kind = kinds.unstable
-    recordIds.unstable = makeRecord(kind, kind.name, 'meshes/jediwind/sabers/single_1.red.unstable.jwsaber', enchant.id)
+    recordIds.unstable = makeRecord(kind, kind.name, 'meshes/jediwind/sabers/single_1.red.unstable.jwsaber', unstableEnchant())
     return recordIds.unstable
 end
 
@@ -130,23 +158,25 @@ local function giveUnstableSaber(actor)
     return item
 end
 
-local function givePrism(actor, hex)
-    local item = world.createObject(prismRecord(hex), 1)
+local function givePrism(actor, hex, arc)
+    local item = world.createObject(prismRecord(hex, arc), 1)
     item:moveInto(types.Actor.inventory(actor))
     return item
 end
 
 --- Swaps a Prismsaber in the actor's inventory for one of the new colour
---- and tells the actor (the player's prism.lua equips it again).
+--- (and, for an Unstable Prismsaber, lightning: e.arc, else as it was) and
+--- tells the actor (the player's prism.lua equips it again).
 local function retunePrism(e)
     local actor, item = e.actor, e.item
     if not (actor and actor:isValid() and item and item:isValid() and item.count > 0) then
         return
     end
-    if not prism.colourOfModel(Weapon.record(item).model) then
+    local blade, arc = prism.parseModel(Weapon.record(item).model)
+    if not blade then
         return
     end
-    local tuned = givePrism(actor, e.colour)
+    local tuned = givePrism(actor, e.colour or blade, arc and (e.arc or arc) or nil)
     item:remove(1)
     actor:sendEvent('JediwindPrismTuned', { item = tuned, equip = e.equip })
 end
@@ -166,9 +196,10 @@ return {
         saberRecord = saberRecord,
         --- Creates that lightsaber in the actor's inventory.
         giveSaber = giveSaber,
-        --- Record id of the Prismsaber of a colour ("rrggbb").
+        --- Record id of the Prismsaber of a blade colour ("rrggbb" or "void"),
+        -- or with a lightning colour ("rrggbb") of the Unstable Prismsaber.
         prismRecord = prismRecord,
-        --- Creates a Prismsaber of that colour in the actor's inventory.
+        --- Creates that Prismsaber in the actor's inventory.
         givePrism = givePrism,
         --- Record id of the unstable saber (one record, made on first use).
         unstableSaberRecord = unstableSaberRecord,
@@ -182,6 +213,14 @@ return {
         JediwindRetunePrism = retunePrism,
     },
     engineHandlers = {
+        onPlayerAdded = function(player)
+            -- Once per game, saves from before it included.
+            if not recordIds.gaveUnstablePrism then
+                recordIds.gaveUnstablePrism = true
+                local item = givePrism(player, prism.defaultColour, prism.defaultArc)
+                print('Jediwind: gave an Unstable Prismsaber (' .. item.recordId .. ')')
+            end
+        end,
         onSave = function()
             return { recordIds = recordIds }
         end,
