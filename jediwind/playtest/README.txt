@@ -30,6 +30,9 @@ WHAT TO TRY (not yet judged by a person playing)
   - Two or three opponents at once; a staff opponent.
   - Indoors, and at midnight (test menu): flare, saber light and trails.
   - First person.
+  - The Saber tab of the inventory: a new game carries every crystal and lens.
+    Attune a colourless kyber crystal, fit a lens, bleed or heal a crystal.
+  - Use a holocron from the inventory (two Jedi, two Sith in a new game).
 Too bright? Turn down "clash flare strength" in settings.cfg under [Jediwind]
 (0 = off).
 

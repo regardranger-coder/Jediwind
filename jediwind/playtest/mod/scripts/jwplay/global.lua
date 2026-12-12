@@ -76,6 +76,16 @@ return {
                 I.Jediwind.giveSaber(player, s[1], s[2])
             end
             I.Jediwind.givePrism(player, '40e0d0')
+            -- Holocrons, every saber crystal (colourless kyber to attune, bleed and heal) and every lens.
+            I.Jediwind.giveHolocron(player, 'jedi', 2)
+            I.Jediwind.giveHolocron(player, 'sith', 2)
+            I.Jediwind.givePart(player, 'crystal', 'clear', 3)
+            for _, id in ipairs({ 'blue', 'green', 'yellow', 'purple', 'orange', 'red', 'white', 'void' }) do
+                I.Jediwind.givePart(player, 'crystal', id)
+            end
+            for _, id in ipairs({ 'cracked', 'needle', 'wide', 'shoto' }) do
+                I.Jediwind.givePart(player, 'lens', id)
+            end
             print('jwplay: starter kit given')
         end,
         onUpdate = function()
