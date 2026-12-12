@@ -90,6 +90,10 @@ namespace ESM
         bool mMissingACDT;
         /// Jediwind: limbs a saber took off (saber gore), 0 none.
         uint32_t mJediwindSevered = 0;
+        /// Jediwind: the death sequence a dead actor lies in, empty none, and where the
+        /// points of its body rest (x, y, z each, world space), empty unknown.
+        std::string mJediwindDeath;
+        std::vector<float> mJediwindBody;
 
         std::map<ESM::RefId, CorprusStats> mCorprusSpells;
         SpellState mSpells;

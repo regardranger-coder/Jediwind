@@ -578,6 +578,10 @@ namespace MWMechanics
 
         state.mMissingACDT = false;
         state.mJediwindSevered = mJediwindCombat.mSeveredLimbs;
+        state.mJediwindDeath = mJediwindCombat.mDeathSequence;
+        state.mJediwindBody.clear();
+        for (const osg::Vec3f& point : mJediwindCombat.mBodyAtRest)
+            state.mJediwindBody.insert(state.mJediwindBody.end(), { point.x(), point.y(), point.z() });
     }
 
     void CreatureStats::readState(const ESM::CreatureStats& state)
@@ -616,6 +620,11 @@ namespace MWMechanics
         mLevel = state.mLevel;
         mDeathAnimation = state.mDeathAnimation;
         mJediwindCombat.mSeveredLimbs = state.mJediwindSevered;
+        mJediwindCombat.mDeathSequence = state.mJediwindDeath;
+        mJediwindCombat.mBodyAtRest.clear();
+        for (std::size_t i = 0; i + 2 < state.mJediwindBody.size(); i += 3)
+            mJediwindCombat.mBodyAtRest.emplace_back(
+                state.mJediwindBody[i], state.mJediwindBody[i + 1], state.mJediwindBody[i + 2]);
         mTimeOfDeath = MWWorld::TimeStamp(state.mTimeOfDeath);
         // mHitAttemptActor = state.mHitAttemptActor;
 

@@ -385,6 +385,23 @@ namespace ESM
             saveAndLoadRecord(record, GetParam(), result);
             EXPECT_EQ(record.mLastHitAttemptObject, result.mLastHitAttemptObject);
             EXPECT_EQ(record.mLastHitObject, result.mLastHitObject);
+            EXPECT_TRUE(result.mJediwindDeath.empty());
+            EXPECT_TRUE(result.mJediwindBody.empty());
+        }
+
+        TEST_P(Esm3SaveLoadRecordTest, jediwindBodyShouldNotChange)
+        {
+            CreatureStats record;
+            record.blank();
+            record.mJediwindSevered = 5;
+            record.mJediwindDeath = "BOTH_DEATH13";
+            for (int i = 0; i < 45; ++i)
+                record.mJediwindBody.push_back(-71222.125f + i * 1.5f);
+            CreatureStats result;
+            saveAndLoadRecord(record, GetParam(), result);
+            EXPECT_EQ(record.mJediwindSevered, result.mJediwindSevered);
+            EXPECT_EQ(record.mJediwindDeath, result.mJediwindDeath);
+            EXPECT_EQ(record.mJediwindBody, result.mJediwindBody);
         }
 
         TEST_P(Esm3SaveLoadRecordTest, containerShouldNotChange)

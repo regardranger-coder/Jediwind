@@ -1420,7 +1420,9 @@ namespace MWRender
                 [](const osg::Vec3f& from, const osg::Vec3f& to) -> std::optional<std::pair<osg::Vec3f, osg::Vec3f>> {
                     const MWPhysics::RayCastingResult hit
                         = MWBase::Environment::get().getWorld()->getRayCasting()->castRay(
-                            from, to, MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap);
+                            from, to,
+                            MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap
+                                | MWPhysics::CollisionType_Door);
                     if (!hit.mHit)
                         return std::nullopt;
                     return std::make_pair(hit.mHitPos, hit.mHitNormal);
@@ -1689,6 +1691,23 @@ namespace MWRender
             mJediwindDriver->setProgress(fraction);
     }
 
+    void Animation::skipJediAcademyFade()
+    {
+        if (mJediwindDriver)
+            mJediwindDriver->skipFade();
+    }
+
+    void Animation::layJediAcademyRagdoll(const std::vector<osg::Vec3f>& points)
+    {
+        if (mJediwindDriver)
+            mJediwindDriver->layRagdoll(points);
+    }
+
+    bool Animation::isJediAcademyRagdollAtRest() const
+    {
+        return mJediwindDriver && mJediwindDriver->isRagdollAtRest();
+    }
+
     bool Animation::hasJediAcademySequence(std::string_view sequence)
     {
         return ensureJediwindDriver() && mJediwindDriver->hasSequence(sequence);
@@ -1735,6 +1754,33 @@ namespace MWRender
     {
         if (mJediwindDriver)
             mJediwindDriver->setRagdoll(enabled, push);
+    }
+
+    bool Animation::isJediAcademyRagdoll() const
+    {
+        return mJediwindDriver && mJediwindDriver->isRagdoll();
+    }
+
+    void Animation::strikeJediAcademyRagdoll(const osg::Vec3f& at, const osg::Vec3f& velocity, bool whole)
+    {
+        if (mJediwindDriver)
+            mJediwindDriver->strikeRagdoll(at, velocity, whole);
+    }
+
+    void Animation::holdJediAcademyRagdoll(const osg::Vec3f& at, float seconds)
+    {
+        if (mJediwindDriver)
+            mJediwindDriver->holdRagdoll(at, seconds);
+    }
+
+    bool Animation::isJediAcademyRagdollAlone() const
+    {
+        return mJediwindDriver && mJediwindDriver->isRagdollAlone();
+    }
+
+    std::vector<osg::Vec3f> Animation::getJediAcademyRagdollPoints() const
+    {
+        return mJediwindDriver ? mJediwindDriver->getRagdollPoints() : std::vector<osg::Vec3f>();
     }
 
     void Animation::stopJediAcademyMovement()
@@ -1789,7 +1835,13 @@ namespace MWRender
             // The skeleton was rebuilt: rebind and resume the same sequences.
             const std::string sequence = mJediwindSequence;
             const std::string movement = mJediwindMovement;
+            const bool finished = mJediwindDriver->isSequenceFinished();
             const bool resumed = !sequence.empty() && playJediAcademy(sequence, mJediwindSpeed, mJediwindLoop, mJediwindHold);
+            if (resumed && finished)
+            {
+                mJediwindDriver->setProgress(1.f);
+                mJediwindDriver->skipFade();
+            }
             const bool moving = !movement.empty()
                 && playJediAcademyMovement(movement, mJediwindMovementSpeed, mJediwindMovementLoop);
             if (!resumed && !moving)

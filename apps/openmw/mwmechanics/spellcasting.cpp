@@ -22,6 +22,7 @@
 
 #include "actorutil.hpp"
 #include "creaturestats.hpp"
+#include "jediwindbodies.hpp"
 #include "spelleffects.hpp"
 #include "spellutil.hpp"
 #include "weapontype.hpp"
@@ -42,6 +43,7 @@ namespace MWMechanics
     {
         const auto world = MWBase::Environment::get().getWorld();
         std::map<MWWorld::Ptr, std::vector<ESM::IndexedENAMstruct>> toApply;
+        float blastRadius = 0.f; // of what bursts with force (Jediwind)
         for (const ESM::IndexedENAMstruct& effectInfo : effects.mList)
         {
             const ESM::MagicEffect* effect = world->getStore().get<ESM::MagicEffect>().find(effectInfo.mData.mEffectID);
@@ -95,6 +97,9 @@ namespace MWMechanics
             static const int unitsPerFoot = static_cast<int>(std::ceil(Constants::UnitsPerFoot));
             MWBase::Environment::get().getMechanicsManager()->getObjectsInRange(
                 mHitPosition, static_cast<float>(effectInfo.mData.mArea * unitsPerFoot), objects);
+            if (effect->mId == ESM::MagicEffect::FireDamage || effect->mId == ESM::MagicEffect::FrostDamage
+                || effect->mId == ESM::MagicEffect::ShockDamage || effect->mId == ESM::MagicEffect::DamageHealth)
+                blastRadius = std::max(blastRadius, static_cast<float>(effectInfo.mData.mArea * unitsPerFoot));
             for (const MWWorld::Ptr& affected : objects)
             {
                 // Ignore actors without collisions here, otherwise it will be possible to hit actors outside processing
@@ -122,6 +127,7 @@ namespace MWMechanics
             effectsToApply.mList = applyPair.second;
             inflict(applyPair.first, effectsToApply, rangeType, true);
         }
+        jediwindBlastBodies(mHitPosition, blastRadius, mCaster);
     }
 
     void CastSpell::launchMagicBolt() const

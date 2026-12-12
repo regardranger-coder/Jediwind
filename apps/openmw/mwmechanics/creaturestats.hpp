@@ -120,8 +120,21 @@ namespace MWMechanics
         float mLastCutOut[3] = { 0.f, 0.f, 1.f };
         float mLastCutSwing[3] = { 0.f, 0.f, 0.f };
         double mLastCutTime = -1.0;
+        /// The last blow this actor took (mwmechanics/jediwindbodies): where, the speed it
+        /// gives the body (world units a second), whether it throws the whole body, and
+        /// the simulation time. Its body falls by it, should it die of it.
+        float mBlowAt[3] = { 0.f, 0.f, 0.f };
+        float mBlowVelocity[3] = { 0.f, 0.f, 0.f };
+        bool mBlowWhole = false;
+        double mBlowTime = -1.0;
+        double mNextBodyCut = -1.0; ///< dead: when a blade may cut the body (again)
         /// Limbs a saber took off this actor (Jediwind::Effects::goreLimbBit each). In the save.
         unsigned mSeveredLimbs = 0;
+        /// Dead: the Jedi Academy death this actor died with, and where the points of its body
+        /// came to rest (world space; empty while it moves), so that it lies the same when it
+        /// is seen again. In the save.
+        std::string mDeathSequence;
+        std::vector<osg::Vec3f> mBodyAtRest;
 
         /// A power's Force cost and level for this actor: the player's
         /// alignment shapes them (Jediwind::Combat::alignedForceCost,

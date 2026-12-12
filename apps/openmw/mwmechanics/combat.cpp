@@ -34,6 +34,7 @@
 
 #include "actorutil.hpp"
 #include "jediwindblaster.hpp"
+#include "jediwindbodies.hpp"
 #include "jediwindsaberfx.hpp"
 #include "difficultyscaling.hpp"
 #include "movement.hpp"
@@ -576,6 +577,7 @@ namespace MWMechanics
                     victim.getClass().getContainerStore(victim).add(projectile, 1);
             }
 
+            jediwindWeaponBlow(attacker, victim, hitPosition, ESM::Weapon::AT_Thrust, damage);
             MWBase::Environment::get().getLuaManager()->onHit(attacker, victim, weapon, projectile, 0, attackStrength,
                 damage, true, hitPosition, true, MWMechanics::DamageSourceType::Ranged);
         }

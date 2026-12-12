@@ -378,6 +378,20 @@ namespace MWMechanics
         playJediwindSaberSound(victim, "saberhit", 3);
     }
 
+    void jediwindBodyCut(
+        const MWWorld::Ptr& attacker, const MWWorld::Ptr& body, const osg::Vec3f& where, const osg::Vec3f& middle)
+    {
+        if (!hasJediwindLitBlade(attacker))
+            return;
+        osg::Vec3f out = where - middle;
+        if (out.normalize() == 0.f)
+            out = sUp;
+        const std::vector<Jediwind::Saber::LitBlade> blades
+            = MWBase::Environment::get().getWorld()->getAnimation(attacker)->getJediwindLitBlades();
+        burnBody(body, where, out, sweepOf(blades.front().mTip - blades.front().mBase, out), bladeColour(attacker));
+        playJediwindSaberSound(body, "saberhit", 3);
+    }
+
     void debugJediwindCut(const MWWorld::Ptr& victim)
     {
         MWBase::World* world = MWBase::Environment::get().getWorld();

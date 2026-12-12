@@ -68,6 +68,10 @@ namespace MWMechanics
     /// A thrown saber passing through a body at `where`, flying along `path`.
     void jediwindThrownSaberImpact(const MWWorld::Ptr& victim, const osg::Vec3f& where, const osg::Vec3f& path);
 
+    /// A lit blade going into a dead body at `where`; `middle` is inside the part it cuts.
+    void jediwindBodyCut(
+        const MWWorld::Ptr& attacker, const MWWorld::Ptr& body, const osg::Vec3f& where, const osg::Vec3f& middle);
+
     /// Diagnostics (JEDIWIND_DEBUG_CUTS): a harmless cut somewhere on the side of
     /// `victim` that faces the camera, to look at.
     void debugJediwindCut(const MWWorld::Ptr& victim);

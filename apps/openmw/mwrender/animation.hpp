@@ -515,6 +515,8 @@ namespace MWRender
         bool isJediAcademyFinished() const;
         /// Jumps the current Jedi Academy sequence to `fraction` (0..1) of its length.
         void setJediAcademyProgress(float fraction);
+        /// Shows it in full from now on, without fading or blending in.
+        void skipJediAcademyFade();
         /// Jediwind: the actor can play this sequence.
         bool hasJediAcademySequence(std::string_view sequence);
         /// Jediwind: drive only the upper body; the legs fade to the movement
@@ -533,6 +535,18 @@ namespace MWRender
         /// Jediwind: the body falls by itself, mixed with the death sequence that is
         /// playing (Retarget::SceneDriver::setRagdoll); `push` in the actor's axes.
         void setJediAcademyRagdoll(bool enabled, const osg::Vec3f& push = {});
+        bool isJediAcademyRagdoll() const;
+        /// The body lies as it did when getJediAcademyRagdollPoints gave `points`
+        /// (Retarget::SceneDriver::layRagdoll).
+        void layJediAcademyRagdoll(const std::vector<osg::Vec3f>& points);
+        bool isJediAcademyRagdollAtRest() const;
+        /// Jediwind: blows to that body and holding it up, in world space
+        /// (Retarget::SceneDriver::strikeRagdoll, holdRagdoll, getRagdollPoints).
+        void strikeJediAcademyRagdoll(const osg::Vec3f& at, const osg::Vec3f& velocity, bool whole);
+        void holdJediAcademyRagdoll(const osg::Vec3f& at, float seconds);
+        std::vector<osg::Vec3f> getJediAcademyRagdollPoints() const;
+        /// The body has left the animation and moves by itself: its actor should follow it.
+        bool isJediAcademyRagdollAlone() const;
         /// Jediwind: the movement layer drives the upper body too, or only the
         /// pelvis and legs (the arms stay native: a bow, a spell, a weapon drawn).
         void setJediAcademyMovementUpperBody(bool upperBody);

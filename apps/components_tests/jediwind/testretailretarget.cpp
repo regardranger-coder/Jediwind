@@ -1018,6 +1018,140 @@ namespace
         }
     }
 
+    // The body falls by itself where it can be seen to: it starts with the death's
+    // animation, lets go of it, and comes to rest lying down, clearly elsewhere.
+    TEST_F(JediwindRetailRetarget, ragdollDeathsLeaveTheAnimation)
+    {
+        using namespace Jediwind::Combat;
+        const Skeleton source = skeletonFromGla(*sGla);
+        const Skeleton target = loadNifSkeleton("meshes/xbase_anim.nif");
+        const Profile profile = loadProfile("humanoid");
+        const auto* stand = sConfig->find(profile.mGroundSequence);
+        ASSERT_NE(stand, nullptr);
+        GlaSampler standSampler;
+        const Retargeter retargeter(
+            profile, source, target, standSampler.sample(*sGla, Ghoul2::sampleSequence(*stand, 0.f)));
+        const auto bones = findRagdollBones(target);
+        ASSERT_TRUE(bones.has_value());
+        const float standing = target.mBindModel[bones->mPelvis].translation().z();
+        GlaSampler sampler;
+        Ragdoll::World world;
+        world.mHeightAt = [](float, float) { return 0.f; };
+        const auto pointBones = std::array{ bones->mPelvis, bones->mNeck, bones->mArms[0][1], bones->mArms[1][1],
+            bones->mArms[0][2], bones->mArms[1][2], bones->mLegs[0][1], bones->mLegs[1][1], bones->mLegs[0][2],
+            bones->mLegs[1][2] };
+        const auto modelOf = [&](const std::vector<Matrix3x4>& local) {
+            std::vector<Matrix3x4> model(local.size());
+            for (int b : bones->mOrder)
+                model[b] = target.mParents[b] < 0 ? local[b] : model[target.mParents[b]] * local[b];
+            return model;
+        };
+        for (HitSide side : { HitSide::Front, HitSide::Back, HitSide::Left, HitSide::Right })
+            for (std::string_view name : deathSequences(side))
+            {
+                const auto* sequence = sConfig->find(name);
+                ASSERT_NE(sequence, nullptr) << name;
+                Ragdoll ragdoll(target, *bones);
+                ragdoll.push(side == HitSide::Front ? osg::Vec3f(0, -70, 0)
+                        : side == HitSide::Back     ? osg::Vec3f(0, 70, 0)
+                        : side == HitSide::Left     ? osg::Vec3f(70, 0, 0)
+                                                    : osg::Vec3f(-70, 0, 0));
+                const float length = (sequence->mFrameCount - 1) / sequence->framesPerSecond();
+                float alone = -1.f, apart = 0.f, rest = -1.f, peak = 0.f, animationPeak = 0.f;
+                for (float time = 0.f; time < length + 8.f && rest < 0.f; time += 1.f / 60.f)
+                {
+                    const float progress = std::min(1.f, time / length);
+                    Pose pose{ target.mBindLocal };
+                    retargeter.apply(sampler.sample(*sGla,
+                                         Ghoul2::sampleSequence(*sequence, progress * (sequence->mFrameCount - 1))),
+                        pose);
+                    const auto before = modelOf(pose.mLocal);
+                    ragdoll.fall(pose.mLocal, 1.f / 60.f, world);
+                    const auto after = modelOf(pose.mLocal);
+                    peak = std::max(peak, after[bones->mPelvis].translation().z());
+                    animationPeak = std::max(animationPeak, before[bones->mPelvis].translation().z());
+                    apart = 0.f;
+                    for (int b : pointBones)
+                        apart += (after[b].translation() - before[b].translation()).length() / pointBones.size();
+                    if (time <= 0.1f)
+                        EXPECT_LT(apart, 5.f) << name; // the blow lands as animated (a fast start is trailed a little)
+                    if (alone < 0.f && ragdoll.getLead() <= 0.f)
+                        alone = time;
+                    if (ragdoll.isAsleep())
+                        rest = time;
+                }
+                float highest = 0.f;
+                for (const osg::Vec3f& point : ragdoll.getPoints())
+                    highest = std::max(highest, point.z());
+                std::cout << name << ": " << length << " s, alone from " << alone << " s, at rest at " << rest << " s, "
+                          << apart << " from the animation, highest point " << highest << ", hips rose to " << peak
+                          << " (animation " << animationPeak << ")" << std::endl;
+                const auto lies = ragdoll.getPoints();
+                for (int side = 0; side < 2; ++side)
+                {
+                    const Jediwind::Combat::BladeSegment trunk{ lies[Ragdoll::Pelvis], lies[Ragdoll::Chest] };
+                    EXPECT_GT(segmentDistance({ lies[Ragdoll::ElbowL + side], lies[Ragdoll::HandL + side] }, trunk),
+                        standing * 0.11f) << name << " arm in the body";
+                    EXPECT_GT(segmentDistance({ lies[Ragdoll::KneeL + side], lies[Ragdoll::FootL + side] }, trunk),
+                        standing * 0.11f) << name << " leg in the body";
+                }
+                EXPECT_GE(alone, 0.f) << name;
+                EXPECT_LT(alone, 1.5f) << name;
+                EXPECT_GE(rest, 0.f) << name;
+                EXPECT_LT(rest - alone, 5.f) << name; // it settles, and is not just cut off
+                EXPECT_GT(apart, 8.f) << name;
+                EXPECT_LT(highest, standing * 0.6f) << name << [&] {
+                    std::ostringstream out;
+                    for (const osg::Vec3f& point : ragdoll.getPoints())
+                        out << " (" << point.x() << " " << point.y() << " " << point.z() << ")";
+                    return out.str();
+                }();
+                EXPECT_LT(peak, animationPeak + 12.f) << name; // thrown no higher than animated
+
+                // Picked up, swung and dropped over a hump, it settles again with no leg in the air.
+                Pose last{ target.mBindLocal };
+                retargeter.apply(
+                    sampler.sample(*sGla, Ghoul2::sampleSequence(*sequence, sequence->mFrameCount - 1.f)), last);
+                Ragdoll::World hump;
+                hump.mHeightAt = [](float x, float y) { return -(x * x + y * y) / 900.f; };
+                for (int way = 0; way < 6; ++way)
+                {
+                    Ragdoll dropped = ragdoll;
+                    const osg::Vec3f aside(std::sin(way * 1.05f), std::cos(way * 1.05f), 0.f);
+                    std::vector<Matrix3x4> local;
+                    for (int frame = 0; frame < 120; ++frame)
+                    {
+                        const osg::Vec3f place = aside * (frame < 70 ? -60.f : -60.f + (frame - 70) * 1.2f)
+                            + osg::Vec3f(0.f, 0.f, standing * 1.6f);
+                        local = last.mLocal;
+                        dropped.hold(&place);
+                        dropped.update(local, 1.f / 60.f, 0.f, hump);
+                    }
+                    dropped.hold(nullptr);
+                    float settled = 0.f;
+                    for (; settled < 7.f && !dropped.isAsleep(); settled += 1.f / 60.f)
+                    {
+                        local = last.mLocal;
+                        dropped.update(local, 1.f / 60.f, 0.f, hump);
+                    }
+                    float top = 0.f;
+                    int which = 0;
+                    for (int p = 0; p < Ragdoll::PointCount; ++p)
+                    {
+                        const osg::Vec3f& point = dropped.getPoints()[p];
+                        const float above = point.z() - hump.mHeightAt(point.x(), point.y());
+                        if (above > top)
+                        {
+                            top = above;
+                            which = p;
+                        }
+                    }
+                    EXPECT_LT(settled, 5.f) << name << " dropped " << way << ", highest " << top << " point " << which;
+                    EXPECT_LT(top, standing * 0.65f) << name << " dropped " << way << ", at rest after " << settled << " s, point " << which;
+                }
+            }
+    }
+
     TEST_F(JediwindRetailRetarget, writesStickFigures)
     {
         const char* dir = std::getenv("JEDIWIND_STICK_DIR");

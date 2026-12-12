@@ -84,6 +84,7 @@
 #include "jediwindblaster.hpp"
 
 #include <components/jediwind/weapons/viewweapon.hpp>
+#include "jediwindbodies.hpp"
 #include "jediwindsaberfx.hpp"
 #include "movement.hpp"
 #include "npcstats.hpp"
@@ -2719,6 +2720,34 @@ namespace MWMechanics
                 movement.x() = roll.x();
                 movement.y() = roll.y();
             }
+            else if (mJediwindReaction == JediwindReaction::Death)
+            {
+                // A Jedi Academy death has its own travel in the pose: Morrowind's death,
+                // which runs unseen under it, must not carry the body along the ground.
+                movement.x() = 0.f;
+                movement.y() = 0.f;
+                if (mAnimation->isJediAcademyRagdollAlone())
+                {
+                    // A body that moves by itself takes its actor along: it is searched,
+                    // seen and saved where it lies.
+                    const osg::Vec3f position = mPtr.getRefData().getPosition().asVec3();
+                    osg::Vec3f off = jediwindBodyPosition(mPtr) - position;
+                    const float height = off.z() - 10.f; // a pelvis lying on the ground
+                    off.z() = 0.f;
+                    // It goes straight there: walking, it would be stopped by what the body
+                    // flew over. Its own weight keeps it on the ground.
+                    if (std::abs(height) > 30.f)
+                        off.z() = height;
+                    if (off.length2() > 5.f * 5.f)
+                    {
+                        osg::Vec3f follow = off * std::min(1.f, 8.f * duration);
+                        constexpr float most = 60.f;
+                        if (const float length = follow.length(); length > most)
+                            follow *= most / length;
+                        world->moveObjectBy(mPtr, follow, false);
+                    }
+                }
+            }
             else if (mJediwindRoll != Jediwind::Combat::Direction::Up)
             {
                 // A roll or cartwheel travels for most of its length.
@@ -4364,6 +4393,31 @@ namespace MWMechanics
         const MWWorld::Ptr victim = findJediwindKickTarget(jediwindKickAim(), sKickReach).first;
         if (victim.isEmpty())
         {
+            // Nobody alive there: a dead body at its feet is kicked away.
+            const osg::Vec3f position = mPtr.getRefData().getPosition().asVec3();
+            std::vector<MWWorld::Ptr> near;
+            MWBase::Environment::get().getMechanicsManager()->getActorsInRange(position, sKickReach + 60.f, near);
+            for (const MWWorld::Ptr& body : near)
+            {
+                if (body == mPtr || !jediwindIsLooseBody(body))
+                    continue;
+                const osg::Vec3f at = jediwindBodyPosition(body);
+                osg::Vec3f to = at - position;
+                if (std::abs(to.z()) > 80.f)
+                    continue;
+                to.z() = 0.f;
+                const float distance = to.normalize();
+                if (distance > sKickReach + 20.f || (distance > 25.f && jediwindKickAim() * to < 0.4f))
+                    continue;
+                osg::Vec3f away = jediwindKickAim() * 230.f;
+                away.z() = 110.f;
+                jediwindStrikeBody(body, at, away, true);
+                MWBase::Environment::get().getSoundManager()->playSound3D(
+                    body, ESM::RefId::stringRefId("Hand To Hand Hit"), 1.f, 1.f);
+                Log(Debug::Verbose) << "Jediwind: kick of " << who << " moves the body of "
+                                    << body.getCellRef().getRefId().toDebugString();
+                return;
+            }
             Log(Debug::Verbose) << "Jediwind: kick of " << who << " misses";
             return;
         }
@@ -4371,6 +4425,12 @@ namespace MWMechanics
         const KickEffect effect = kickEffect(stats.getAttribute(ESM::Attribute::Strength).getModified(),
             victimStats.getAttribute(ESM::Attribute::Agility).getModified(), mJediwindKickInAir);
         std::map<std::string, float> damages{ { "health", effect.mHealth }, { "fatigue", effect.mFatigue } };
+        {
+            osg::Vec3f away = victim.getRefData().getPosition().asVec3() - mPtr.getRefData().getPosition().asVec3();
+            away.z() = 0.f;
+            away.normalize();
+            jediwindStrikeBody(victim, jediwindMiddleOf(victim), away * 260.f + osg::Vec3f(0.f, 0.f, 60.f));
+        }
         victim.getClass().onHit(victim, damages, ESM::RefId(), mPtr, true, DamageSourceType::Melee);
         MWBase::Environment::get().getSoundManager()->playSound3D(
             victim, ESM::RefId::stringRefId("Hand To Hand Hit"), 1.f, 1.f);
@@ -4563,20 +4623,38 @@ namespace MWMechanics
         Misc::Rng::Generator& prng = MWBase::Environment::get().getWorld()->getPrng();
         if (isDead())
         {
-            if (mJediwindReaction != JediwindReaction::Death)
+            // Something stopped its animation, or its model was made anew: the body is laid
+            // down again, or Morrowind's own death would show.
+            const bool lost = mJediwindReaction == JediwindReaction::Death
+                && (mAnimation->getJediAcademySequence().empty()
+                    || (Settings::jediwind().mRagdollDeaths && !mAnimation->isJediAcademyRagdoll()));
+            if (mJediwindReaction != JediwindReaction::Death || lost)
             {
                 // A body that was already dead when it came into view lies as it fell.
-                const bool alreadyDown = !mJediwindSeenAlive;
-                if (!start(deathSequence(side, Misc::Rng::rollDice(64, prng)), JediwindReaction::Death))
+                const bool alreadyDown = !mJediwindSeenAlive || lost;
+                std::string death = alreadyDown ? combat.mDeathSequence : std::string();
+                if (death.empty() || !mAnimation->hasJediAcademySequence(death))
+                {
+                    death = deathSequence(side, Misc::Rng::rollDice(64, prng));
+                    combat.mBodyAtRest.clear();
+                }
+                if (!start(death, JediwindReaction::Death))
                     return false;
+                combat.mDeathSequence = death;
                 if (alreadyDown)
+                {
                     mAnimation->setJediAcademyProgress(1.f);
+                    mAnimation->skipJediAcademyFade();
+                }
                 if (Settings::jediwind().mRagdollDeaths)
                 {
                     // The body is shoved away from the blow that killed it (+Y is its front).
                     constexpr float shove = 70.f;
                     osg::Vec3f push;
-                    if (!alreadyDown)
+                    const std::optional<JediwindBlow> blow
+                        = alreadyDown ? std::nullopt : jediwindTakeLastBlow(mPtr);
+                    const bool shoved = !alreadyDown && combat.mShoveTime > 0.f;
+                    if (!alreadyDown && !blow && !shoved)
                         switch (side)
                         {
                             case HitSide::Front:
@@ -4592,12 +4670,37 @@ namespace MWMechanics
                                 push.x() = -shove;
                                 break;
                         }
+                    if (lost)
+                        mAnimation->setJediAcademyRagdoll(false);
                     mAnimation->setJediAcademyRagdoll(true, push);
+                    if (alreadyDown)
+                        mAnimation->layJediAcademyRagdoll(combat.mBodyAtRest);
+                    if (blow)
+                        mAnimation->strikeJediAcademyRagdoll(blow->mAt, blow->mVelocity, blow->mWhole);
+                    if (shoved)
+                    {
+                        // Killed while a Force push or pull carries it: it flies on.
+                        mAnimation->strikeJediAcademyRagdoll(
+                            jediwindMiddleOf(mPtr), osg::Vec3f(combat.mShoveX, combat.mShoveY, 90.f), true);
+                        combat.mShoveTime = 0.f;
+                    }
+                    Log(Debug::Verbose) << "Jediwind: the body of " << mPtr.getCellRef().getRefId().toDebugString()
+                                        << (alreadyDown ? " lies as it fell"
+                                                : shoved     ? " is thrown by the Force"
+                                                : blow ? " takes its killing blow along"
+                                                       : " falls from the side it was hit")
+                                        << (blow ? " at " + std::to_string(blow->mVelocity.length()) : std::string());
                 }
             }
+            else if (mAnimation->isJediAcademyRagdollAtRest())
+                combat.mBodyAtRest = mAnimation->getJediAcademyRagdollPoints();
+            else if (mAnimation->isJediAcademyRagdollAlone())
+                combat.mBodyAtRest.clear(); // on the move
             return true;
         }
         mJediwindSeenAlive = true;
+        combat.mDeathSequence.clear();
+        combat.mBodyAtRest.clear();
         if (mJediwindReaction == JediwindReaction::Death) // brought back to life
             end();
         if (mHitState == CharState_Hit || mHitState == CharState_SwimHit)
@@ -4921,6 +5024,34 @@ namespace MWMechanics
                     return aTarget != bTarget ? aTarget : a.mDistance < b.mDistance;
                 });
             return victims;
+        }
+
+        /// Dead bodies that move by themselves, within `reach` and `coneCos` of the
+        /// caster's facing, in sight, nearest first.
+        std::vector<JediwindForceVictim> jediwindLooseBodies(const MWWorld::Ptr& caster, float reach, float coneCos)
+        {
+            std::vector<JediwindForceVictim> bodies;
+            const osg::Vec3f position = caster.getRefData().getPosition().asVec3();
+            const float yaw = caster.getRefData().getPosition().rot[2];
+            const osg::Vec3f forward(std::sin(yaw), std::cos(yaw), 0.f);
+            std::vector<MWWorld::Ptr> nearby;
+            MWBase::Environment::get().getMechanicsManager()->getActorsInRange(position, reach + 100.f, nearby);
+            for (const MWWorld::Ptr& actor : nearby)
+            {
+                if (actor == caster || !jediwindIsLooseBody(actor))
+                    continue;
+                osg::Vec3f to = jediwindBodyPosition(actor) - position;
+                if (std::abs(to.z()) > 200.f)
+                    continue;
+                to.z() = 0.f;
+                const float distance = to.normalize();
+                if (distance > reach || (distance > 30.f && forward * to < coneCos) || !jediwindInSight(caster, actor))
+                    continue;
+                bodies.push_back({ actor, distance, distance > 1.f ? to : forward });
+            }
+            std::sort(bodies.begin(), bodies.end(),
+                [](const JediwindForceVictim& a, const JediwindForceVictim& b) { return a.mDistance < b.mDistance; });
+            return bodies;
         }
 
         /// The actor holds a lit saber (a melee weapon drawn while melee weapons are sabers).
@@ -5727,6 +5858,30 @@ namespace MWMechanics
                                 << victimName << " at " << distance << " units"
                                 << (knocked ? " and knocks it down" : alreadyDown ? " while it is down" : "");
         }
+        if (power == ForcePower::Push || power == ForcePower::Pull)
+            for (const JediwindForceVictim& body :
+                jediwindLooseBodies(mPtr, forcePowerReach(power, mysticism, level), forcePowerConeCos(power, level)))
+            {
+                // The dead offer no resistance: they fly as far as the power's level throws them.
+                osg::Vec3f velocity;
+                if (power == ForcePower::Push)
+                    velocity = body.mDirection * (sForceShoveSpeed * (0.8f + 0.2f * level));
+                else
+                {
+                    // Just fast enough to slide to a stop before the caster on level ground
+                    // (a body thrown at v units a second goes about v * v / 900 units).
+                    const float far = std::max(0.f, body.mDistance - 80.f);
+                    velocity = body.mDirection * -std::min(700.f, 30.f * std::sqrt(far));
+                }
+                velocity.z() = std::min(140.f, 0.35f * velocity.length());
+                jediwindStrikeBody(body.mActor, jediwindBodyPosition(body.mActor), velocity, true);
+                ++affected;
+                Log(Debug::Verbose) << "Jediwind: Force " << forcePowerName(power) << " of " << who
+                                    << " throws the body of " << jediwindName(body.mActor) << " at " << body.mDistance
+                                    << " units";
+                if (!forcePowerTakesAll(power, level))
+                    break;
+            }
         if (affected == 0)
             Log(Debug::Verbose) << "Jediwind: Force " << forcePowerName(power) << " of " << who << " takes no one";
     }
@@ -5940,15 +6095,25 @@ namespace MWMechanics
                 {
                     const std::vector<JediwindForceVictim> victims = jediwindForceVictims(
                         mPtr, forcePowerReach(power, mysticism, level), forcePowerConeCos(power, level));
-                    if (victims.empty())
+                    mJediwindBodyDistance = 0.f;
+                    mJediwindBodyWait = 0.f;
+                    // With no one alive there, the player's grip picks up a body.
+                    std::vector<JediwindForceVictim> bodies;
+                    if (victims.empty() && power == ForcePower::Grip && mPtr == getPlayer())
+                        bodies = jediwindLooseBodies(
+                            mPtr, forcePowerReach(power, mysticism, level), forcePowerConeCos(power, level));
+                    if (victims.empty() && bodies.empty())
                     {
                         Log(Debug::Verbose) << "Jediwind: Force " << forcePowerName(power) << " of " << who
                                             << " takes no one";
                         release("no one in reach");
                         return mJediwindForcePower != ForcePower::None;
                     }
-                    const MWWorld::Ptr& victim = victims.front().mActor;
-                    if (absorbs(jediwindAbsorbLevel(victim), level))
+                    const MWWorld::Ptr victim = victims.empty() ? bodies.front().mActor : victims.front().mActor;
+                    if (victims.empty())
+                        Log(Debug::Verbose) << "Jediwind: Force grip of " << who << " picks up the body of "
+                                            << jediwindName(victim) << " at " << bodies.front().mDistance << " units";
+                    else if (absorbs(jediwindAbsorbLevel(victim), level))
                     {
                         JediwindCombatState& victimCombat = victim.getClass().getCreatureStats(victim).getJediwindCombat();
                         victimCombat.mForce = std::min(std::max(victimCombat.mForceMax, 0.f),
@@ -5960,10 +6125,13 @@ namespace MWMechanics
                         return mJediwindForcePower != ForcePower::None;
                     }
                     mJediwindForceTarget = victim;
-                    victim.getClass().getCreatureStats(victim).getJediwindCombat().mGripBroken = false;
-                    jediwindProvoke(victim, mPtr, 2.f);
-                    Log(Debug::Verbose) << "Jediwind: Force " << forcePowerName(power) << " of " << who << " takes "
-                                        << jediwindName(victim) << " at " << victims.front().mDistance << " units";
+                    if (!victims.empty())
+                    {
+                        victim.getClass().getCreatureStats(victim).getJediwindCombat().mGripBroken = false;
+                        jediwindProvoke(victim, mPtr, 2.f);
+                        Log(Debug::Verbose) << "Jediwind: Force " << forcePowerName(power) << " of " << who << " takes "
+                                            << jediwindName(victim) << " at " << victims.front().mDistance << " units";
+                    }
                 }
                 if (!mAnimation->playJediAcademy(sequences.mHold, 1.f, true))
                 {
@@ -6064,6 +6232,10 @@ namespace MWMechanics
 
                 // Grip and drain: the one victim, while alive and in reach.
                 const MWWorld::Ptr victim = mJediwindForceTarget;
+                // A grip keeps hold of the body of whoever dies in it.
+                if (power == ForcePower::Grip
+                    && holdJediwindBody(victim, forcePowerReach(power, mysticism, level), duration))
+                    return true;
                 if (victim.isEmpty() || victim.getClass().getCreatureStats(victim).isDead())
                 {
                     release("victim gone");
@@ -6133,6 +6305,43 @@ namespace MWMechanics
         return false;
     }
 
+    bool CharacterController::holdJediwindBody(const MWWorld::Ptr& body, float reach, float duration)
+    {
+        if (mPtr != getPlayer() || body.isEmpty() || !body.getClass().getCreatureStats(body).isDead())
+            return false;
+        if (!jediwindIsLooseBody(body))
+        {
+            // It has only just died.
+            mJediwindBodyWait += duration;
+            return mJediwindBodyWait < 0.3f;
+        }
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        const osg::Vec3f eye = mPtr.getRefData().getPosition().asVec3()
+            + osg::Vec3f(0.f, 0.f, 1.8f * world->getHalfExtents(mPtr).z());
+        const osg::Vec3f at = jediwindBodyPosition(body);
+        const float distance = (at - eye).length();
+        if (mJediwindBodyDistance <= 0.f)
+            mJediwindBodyDistance = std::clamp(distance, 130.f, std::max(reach, 130.f));
+        if (distance > 1.5f * reach + 150.f)
+            return false;
+        // It hangs where the player looks, and swings round with the look.
+        const float pitch = mPtr.getRefData().getPosition().rot[0];
+        const float yaw = mPtr.getRefData().getPosition().rot[2];
+        const osg::Vec3f look(std::sin(yaw) * std::cos(pitch), std::cos(yaw) * std::cos(pitch), -std::sin(pitch));
+        osg::Vec3f target = eye + look * mJediwindBodyDistance + osg::Vec3f(0.f, 0.f, 20.f);
+        const MWPhysics::RayCastingResult wall = world->getRayCasting()->castRay(eye, target, { mPtr, body }, {},
+            MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap | MWPhysics::CollisionType_Door);
+        if (wall.mHit)
+            target = wall.mHitPos - look * 25.f + osg::Vec3f(0.f, 0.f, 20.f);
+        world->getAnimation(body)->holdJediAcademyRagdoll(target, 0.1f);
+        if (jediwindBeat(mJediwindChannelTime, duration, 0.05f))
+            playJediwindForceEffect(Jediwind::Effects::sForcePushBlurEffect, jediwindForceHand());
+        if (jediwindBeat(mJediwindChannelTime, duration, 0.5f))
+            Log(Debug::Verbose) << "Jediwind: Force grip of " << jediwindName(mPtr) << " holds the body of "
+                                << jediwindName(body) << ", " << (at - target).length() << " from where it should be";
+        return true;
+    }
+
     bool CharacterController::updateJediwindSaberThrow(float duration, bool interrupted)
     {
         using namespace Jediwind::Combat;
@@ -6184,6 +6393,14 @@ namespace MWMechanics
         MWBase::Environment::get().getMechanicsManager()->getActorsInRange(to, 200.f, nearby);
         for (const MWWorld::Ptr& actor : nearby)
         {
+            if (!caught && actor != mPtr && std::find(saber.mHit.begin(), saber.mHit.end(), actor) == saber.mHit.end()
+                && jediwindThrowThroughBody(actor, from, to))
+            {
+                saber.mHit.push_back(actor);
+                Log(Debug::Verbose) << "Jediwind: thrown saber of " << who << " strikes the body of "
+                                    << jediwindName(actor);
+                continue;
+            }
             if (caught || actor == mPtr || !actor.getClass().isActor()
                 || actor.getClass().getCreatureStats(actor).isDead() || !jediwindForceMayTake(mPtr, actor)
                 || std::find(saber.mHit.begin(), saber.mHit.end(), actor) != saber.mHit.end())
@@ -6213,7 +6430,11 @@ namespace MWMechanics
                 : saber.mDamage;
             std::map<std::string, float> damages{ { "health", cut }, { "fatigue", sSaberThrowFatigue } };
             const osg::Vec2f at = a + ab * t;
-            jediwindThrownSaberImpact(actor, osg::Vec3f(at.x(), at.y(), std::clamp(z, feet.z(), feet.z() + 2.f * half.z())), to - from);
+            const osg::Vec3f cutAt(at.x(), at.y(), std::clamp(z, feet.z(), feet.z() + 2.f * half.z()));
+            jediwindThrownSaberImpact(actor, cutAt, to - from);
+            osg::Vec3f flight = to - from;
+            flight.normalize();
+            jediwindStrikeBody(actor, cutAt, flight * 240.f);
             actor.getClass().onHit(actor, damages, ESM::RefId(), mPtr, true, DamageSourceType::Melee);
             Log(Debug::Verbose) << "Jediwind: thrown saber of " << who << " hits " << jediwindName(actor) << " for "
                                 << cut << (saber.mReturning ? " on the way back" : "");

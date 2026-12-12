@@ -182,6 +182,15 @@ namespace ESM
         }
         mJediwindSevered = 0;
         esm.getHNOT(mJediwindSevered, "JWSV");
+        mJediwindDeath = esm.getHNOString("JWDS");
+        mJediwindBody.clear();
+        if (esm.isNextSub("JWBP"))
+        {
+            esm.getSubHeader();
+            mJediwindBody.resize(esm.getSubSize() / sizeof(float));
+            for (float& value : mJediwindBody)
+                esm.getT(value);
+        }
     }
 
     void CreatureStats::save(ESMWriter& esm) const
@@ -274,6 +283,15 @@ namespace ESM
             esm.writeHNT("NOAC", mMissingACDT);
         if (mJediwindSevered != 0)
             esm.writeHNT("JWSV", mJediwindSevered);
+        if (!mJediwindDeath.empty())
+            esm.writeHNString("JWDS", mJediwindDeath);
+        if (!mJediwindBody.empty())
+        {
+            esm.startSubRecord("JWBP");
+            for (float value : mJediwindBody)
+                esm.writeT(value);
+            esm.endRecord("JWBP");
+        }
     }
 
     void CreatureStats::blank()
@@ -304,6 +322,8 @@ namespace ESM
         mCorprusSpells.clear();
         mMissingACDT = false;
         mJediwindSevered = 0;
+        mJediwindDeath.clear();
+        mJediwindBody.clear();
     }
 
 }

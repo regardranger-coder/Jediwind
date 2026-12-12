@@ -37,6 +37,7 @@
 #include "actorutil.hpp"
 #include "creaturestats.hpp"
 #include "combat.hpp"
+#include "jediwindbodies.hpp"
 #include "jediwindsaberfx.hpp"
 
 namespace MWMechanics
@@ -258,6 +259,8 @@ namespace MWMechanics
             at, shot.mColour, (body ? 180.f : 300.f) * burst, 0.14f * burst);
         playAt(at, shot.mHitSound.empty() ? Jediwind::Saber::sBlasterHitWallSound : std::string_view(shot.mHitSound),
             body && shot.mSplash <= 0.f ? 0.7f : 1.f, pitchRoll());
+        if (!body && shot.mSplash <= 0.f)
+            jediwindShotAtBodies(where, velocity);
     }
 
     void jediwindSplash(const MWWorld::Ptr& caster, const MWWorld::Ptr& direct, const MWWorld::Ptr& bow,
@@ -286,6 +289,7 @@ namespace MWMechanics
                                 << " at " << distance << " units (" << part << " of the damage)";
             projectileHit(caster, actor, bow, projectile, centre, 1.f, true, shot.mDamage * part);
         }
+        jediwindBlastBodies(where, shot.mSplash, {});
     }
 
     bool jediwindScriptsUseItem(const ESM::RefId& id)

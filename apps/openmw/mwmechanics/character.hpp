@@ -452,6 +452,9 @@ namespace MWMechanics
         float mJediwindChannelTick{ 0.f }; ///< since the last stagger, sound and effect on the victims
         bool mJediwindChannelLetGo{ false }; ///< the key was pressed again
         MWWorld::Ptr mJediwindForceTarget; ///< a grip's or drain's victim
+        float mJediwindBodyDistance{ 0.f }; ///< how far off a grip holds a dead body (0: not yet)
+        float mJediwindBodyWait{ 0.f }; ///< since the gripped victim died, until its body is loose
+        bool holdJediwindBody(const MWWorld::Ptr& body, float reach, float duration);
         // A thrown saber.
         struct JediwindThrownSaber
         {

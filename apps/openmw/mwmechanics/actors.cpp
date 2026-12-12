@@ -53,6 +53,7 @@
 
 #include "actor.hpp"
 #include "actorutil.hpp"
+#include "jediwindbodies.hpp"
 #include "aicombataction.hpp"
 #include "aifollow.hpp"
 #include "aipursue.hpp"
@@ -1751,8 +1752,16 @@ namespace MWMechanics
             for (Actor& actor : mActors)
             {
                 const MWWorld::Ptr victim = actor.getPtr();
-                if (actor.isInvalid() || victim == blade.mPtr || victim.getClass().getCreatureStats(victim).isDead())
+                if (actor.isInvalid() || victim == blade.mPtr)
                     continue;
+                if (victim.getClass().getCreatureStats(victim).isDead())
+                {
+                    // It goes through the dead, and shoves them about.
+                    if (jediwindCutBody(blade.mPtr, victim, blade.mPrevious, blade.mCurrent, duration))
+                        Log(Debug::Verbose) << "Jediwind: blade of " << blade.mPtr.getCellRef().getRefId().toDebugString()
+                                            << " cuts the body of " << victim.getCellRef().getRefId().toDebugString();
+                    continue;
+                }
                 if (blade.mPtr != player && !attackerAi.isInCombat(victim))
                     continue;
                 const osg::Vec3f feet = victim.getRefData().getPosition().asVec3();
@@ -1776,6 +1785,9 @@ namespace MWMechanics
                     = Jediwind::Combat::sweptBodyContact(blade.mPrevious, blade.mCurrent, body, samples);
                 if (!contact)
                     continue;
+                // Should it kill, the body falls the way the blade went.
+                jediwindStrikeBody(
+                    victim, *contact, jediwindBladeBlow(blade.mPrevious, blade.mCurrent, *contact, duration));
                 if (special)
                 {
                     if (blade.mController->jediwindSpecialHit(victim, *contact))

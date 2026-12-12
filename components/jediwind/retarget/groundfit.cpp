@@ -146,7 +146,8 @@ namespace Jediwind::Retarget
         tilt.makeRotate(osg::Vec3f(0, 0, 1), normal);
         tilt = limitAngle(tilt, sMaxBodyTilt, amount);
         const float ground = heightAt(middle.x(), middle.y());
-        applyModelChange(target, local, flat, bones.mTop,
+        // (On the pelvis: the root over it is drawn as Morrowind has it.)
+        applyModelChange(target, local, flat, bones.mPelvis,
             rotateAbout(tilt, osg::Vec3f(middle.x(), middle.y(), 0.f), osg::Vec3f(0, 0, ground * amount)));
 
         // The limbs: a hand or foot resting on the floor stays on the ground.

@@ -41,6 +41,7 @@
 #include "../mwmechanics/creaturestats.hpp"
 #include "../mwmechanics/difficultyscaling.hpp"
 #include "../mwmechanics/disease.hpp"
+#include "../mwmechanics/jediwindbodies.hpp"
 #include "../mwmechanics/jediwindsaberfx.hpp"
 #include "../mwmechanics/inventory.hpp"
 #include "../mwmechanics/movement.hpp"
@@ -729,6 +730,7 @@ namespace MWClass
 
         MWMechanics::diseaseContact(victim, ptr);
 
+        MWMechanics::jediwindWeaponBlow(ptr, victim, hitPosition, type, damage);
         jediwind.mDuelHit = duel;
         MWBase::Environment::get().getLuaManager()->onHit(ptr, victim, weapon, MWWorld::Ptr(), type, attackStrength,
             damage, healthdmg, hitPosition, true, MWMechanics::DamageSourceType::Melee);

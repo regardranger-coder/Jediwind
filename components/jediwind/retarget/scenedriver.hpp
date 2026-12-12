@@ -138,17 +138,31 @@ namespace Jediwind::Retarget
         void setWallProbe(WallProbe probe) { mWallProbe = std::move(probe); }
         /// A death: while the root is held at rest and there is a ground probe,
         /// the body falls by itself, mixed with the sequence it dies with
-        /// (retarget/ragdoll.hpp): it follows the sequence closely at first, ever
-        /// more loosely as the sequence goes on (ragdollLead), and comes to rest on
-        /// its own once the sequence has ended. A sequence already at its end (a
+        /// (retarget/ragdoll.hpp): it follows the sequence until that has it
+        /// toppling, then falls by itself. A sequence already at its end (a
         /// body found dead) comes to rest at once. `push`: a shove away from the
         /// blow, in units per second, in the actor's own axes (+Y forward).
         void setRagdoll(bool enabled, const osg::Vec3f& push = {});
         bool isRagdoll() const { return mRagdollOn; }
+        /// After setRagdoll, with the sequence at its end: the body lies as it did when
+        /// getRagdollPoints gave `points`, instead of coming to rest anew.
+        void layRagdoll(std::vector<osg::Vec3f> points) { mRagdollLaid = std::move(points); }
+        /// The body moves by itself and has come to rest.
+        bool isRagdollAtRest() const { return isRagdollAlone() && mRagdoll->isAsleep(); }
+        /// A blow to the falling or lying body, in world space: where it lands,
+        /// and the speed it gives what is there (Ragdoll::strike); with
+        /// `whole`, the speed the whole body is thrown at (Ragdoll::toss).
+        /// Given with the next frame.
+        void strikeRagdoll(const osg::Vec3f& at, const osg::Vec3f& velocity, bool whole);
+        /// Holds the body up by the chest at `at` (world) for `seconds`; call
+        /// again to keep holding or to move it. Let go, it keeps its speed.
+        void holdRagdoll(const osg::Vec3f& at, float seconds);
+        /// The body's points in world space (Ragdoll::Point), empty before it starts.
+        std::vector<osg::Vec3f> getRagdollPoints() const;
+        /// The body has left its animation and moves by itself.
+        bool isRagdollAlone() const;
         /// The body, once it has started (diagnostics, tests).
         const Ragdoll* getRagdoll() const { return mRagdoll.get(); }
-        /// How far a death sequence leads the body at `progress` (0..1) of its length.
-        static float ragdollLead(float progress);
         /// How fast a movement loop carries the feet over the ground when played
         /// at speed 1, in target units per second: the travel of the lower
         /// (planted) foot over one cycle, scaled by the retargeter's root scale.
@@ -170,6 +184,8 @@ namespace Jediwind::Retarget
         bool isSequenceFinished() const { return mSequence && mPlayer.isFinished(); }
         /// Jumps the current sequence to `fraction` (0..1) of its length.
         void setProgress(float fraction) { mPlayer.setProgress(fraction); }
+        /// Shows the current sequence in full from now on, without fading or blending in.
+        void skipFade();
         /// The animation library has this sequence.
         bool hasSequence(std::string_view sequence) const { return mLibrary->mConfig->find(sequence) != nullptr; }
         std::string_view getSequenceName() const;
@@ -354,6 +370,22 @@ namespace Jediwind::Retarget
         std::optional<RagdollBones> mRagdollBones;
         std::unique_ptr<Ragdoll> mRagdoll;
         osg::Vec3f mRagdollPush;
+        std::vector<osg::Vec3f> mRagdollLaid; ///< world space, for its first frame
+        struct RagdollBlow
+        {
+            osg::Vec3f mAt;
+            osg::Vec3f mVelocity;
+            bool mWhole;
+        };
+        std::vector<RagdollBlow> mRagdollBlows; ///< world space, for the next frame
+        osg::Vec3f mRagdollHeldAt;
+        float mRagdollHeld = 0.f; ///< seconds it is still held up
+        osg::Matrixd mRagdollWorld; ///< mWorld when the body last moved
+        osg::Vec3f mRagdollCarried; ///< how fast its actor was moving, in model space
+        bool mGroundDeep = false; ///< sampled for a body on its own
+        osg::Vec2f mGroundCentre; ///< middle of the ground grid, in the model space of mGroundWorld
+        void sampleGround(const osg::Vec2f& centre, float top, float bottom, float missing, bool extend);
+        float groundUnder(float x, float y) const;
         float mRagdollSeconds = 0.f; ///< advanced since the body last moved
         bool mRagdollAtRest = false; ///< logged as at rest
         void fallRagdoll();

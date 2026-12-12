@@ -11,6 +11,7 @@
 #include <components/misc/rng.hpp>
 #include <components/settings/values.hpp>
 
+#include "../mwmechanics/jediwindbodies.hpp"
 #include "../mwmechanics/jediwindsaberfx.hpp"
 #include "../mwmechanics/actorutil.hpp"
 #include "../mwmechanics/aisetting.hpp"
@@ -348,6 +349,7 @@ namespace MWClass
 
         MWMechanics::diseaseContact(victim, ptr);
 
+        MWMechanics::jediwindWeaponBlow(ptr, victim, hitPosition, type, damage);
         MWBase::Environment::get().getLuaManager()->onHit(ptr, victim, weapon, MWWorld::Ptr(), type, attackStrength,
             damage, healthdmg, hitPosition, true, MWMechanics::DamageSourceType::Melee);
     }
