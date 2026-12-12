@@ -62,6 +62,7 @@ NPC, CREATURE: scripts/jediwind/dialogueactor.lua
 # Jediwind: blasters, and a blaster in place of the bow or crossbow of everyone who carries one
 GLOBAL: scripts/jediwind/blasters.lua
 CUSTOM: scripts/jediwind/blasterwielder.lua
+PLAYER: scripts/jediwind/gun.lua
 # Jediwind: an NPC with two single-bladed lightsabers fights with both
 NPC: scripts/jediwind/dualwielder.lua
 PLAYER: scripts/jediwind/forcetraining.lua

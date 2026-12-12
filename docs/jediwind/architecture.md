@@ -1020,3 +1020,45 @@ play; rules in `blasterrules.lua`.
   searched for in every script and dialogue record. Left exchangeable on purpose: `steel crossbow`,
   `steel longbow`, `steel arrow`, `steel bolt` (only the developers' `testPlayerStats` adds them) and
   `bonemold long bow`, `dire viperarrow` (only given to an assassin, never checked).
+
+## Jedi Academy's guns and shooting
+
+The eleven projectile guns of Jedi Academy are items of Jediwind's, and the player fires them the way
+Jedi Academy does, not the way Morrowind fires a crossbow. Code: `components/jediwind/weapons/`
+(`gun`: the rules; `weapondata`: `ext_data/weapons.dat`; `md3file`, `viewweapon`: the first-person
+models), `apps/openmw/mwmechanics/jediwindblaster.cpp` (firing, impacts, splash),
+`CharacterController::updateJediwindGun` (the trigger), `NpcAnimation::updateJediwindViewWeapon` (the gun
+in view), `ProjectileManager` (the bolt in flight), `scripts/jediwind/gun.lua` (second trigger, loading).
+
+- **The guns.** `pistol` (Bryar), `dl44`, `rifle` (E-11), `disruptor`, `bowcaster`, `repeater`, `demp2`,
+  `flechette`, `rocket`, `concussion`, `tusken`. Each is a crossbow-type weapon record whose model is
+  `meshes/jediwind/blasters/<gun>.jwblaster`; `I.JediwindBlasters.giveBlaster(actor, '<gun>')` makes one
+  with power cells (`blasterrules.kinds`). Left out: the thermal detonator, trip mine and detonation pack,
+  the stun baton, the rocket's homing, the disruptor's scope and the bowcaster's bounce.
+- **From the install.** At run time, never shipped: each gun's block in `ext_data/weapons.dat` gives its
+  first-person model, barrel count, the time between shots for both triggers, muzzle effects and the sound
+  of taking it up (`Weapons::installedGun`). The file holds no speeds, damage or spread: those are
+  written in `gun.cpp` from how the guns behave in play (speeds are Jedi Academy's units times 2.15).
+- **The trigger** (`Weapons::Trigger`, player only). A drawn gun fires in the frame attack is pressed and
+  again every fire time while it is held. The block key (mouse 5 or Y unless rebound) is the second
+  trigger: the gun's other way of firing. Modes that charge (Bryar and DL-44 second trigger, bowcaster,
+  disruptor and DEMP 2 second trigger) fire when let go, with more damage, bolts or cells the longer they
+  were held. An empty gun clicks once a pull. Morrowind's wind-up and release never start for such a gun.
+- **The shot.** `MWMechanics::jediwindFireGun` takes the cells, sends each bolt along the line of sight
+  (`Weapons::shotDirection`: the mode's spread plus up to 2.5 degrees for low Marksman, or a fan of bolts),
+  from beside the eye in first person and from the muzzle otherwise (`World::launchJediwindShot`, which
+  also lands a shot fired with the muzzle against something). A bolt carries its `Weapons::Shot`: speed,
+  fall, colour and size (`bolt.<rrggbb>-<length>-<width>.jwblaster`), damage in the item's own, splash
+  radius, sounds and effects. The player's bolts hit what they touch with no roll to hit; damage is the
+  weapon's and the cell's as Morrowind counts it (armour, skill use and crime as for any arrow). Shots
+  that burst (repeater orb, DEMP 2 charge, flechette charges, rocket, concussion) hurt everyone in the
+  radius, falling to a quarter at the edge, the shooter at half; they cannot be turned back by a saber.
+- **In first person** the gun is Jedi Academy's own first-person model (MD3, with the 1024-pixel textures
+  where the outside model has 512), placed by its `_hand` model's `tag_weapon` in Jedi Academy's view
+  space and drawn fixed to the eye with a 62 degree field of view. Morrowind's first-person arms are not
+  drawn while it is up. It bobs with the walk, kicks with each shot and comes up when drawn
+  (`Weapons::viewOffset`). `JEDIWIND_VIEW_GUN="fov scale forward left up"` overrides the placement (tests).
+- **NPCs** keep Morrowind's attack (its timing and roll to hit), with each gun's own bolt, speed, sound
+  and flash (`ProjectileManager::jediwindPlainShot`).
+- **Not saved:** a bolt in flight is loaded as its gun's plain shot.
+- **Lua:** `types.Actor.setJediwindAltFire(self, held)`, `types.Actor.getJediwindGun(actor)`.

@@ -9,6 +9,7 @@
 #include <components/esm3/loadweap.hpp>
 #include <components/jediwind/combat/acrobatics.hpp>
 #include <components/jediwind/combat/blaster.hpp>
+#include <components/jediwind/weapons/gun.hpp>
 #include <components/jediwind/combat/force.hpp>
 #include <components/jediwind/combat/guard.hpp>
 #include <components/jediwind/combat/saberchain.hpp>
@@ -284,6 +285,13 @@ namespace MWMechanics
         /// Ranged weapons as blasters: Jedi Academy's pistol or rifle pose and shot on
         /// the upper body. Returns false (and lets go of the pose) when not a blaster.
         bool updateJediwindBlaster(float duration, bool owned);
+        /// The player's gun (one of Jediwind's: components/jediwind/weapons/gun.hpp) is fired Jedi
+        /// Academy's way: at once when the trigger is pulled, again while it is held, the second
+        /// trigger for its other way of firing. Returns true while such a gun is in hand: Morrowind's
+        /// own attack, with its drawing back and letting go, is then not to start.
+        bool updateJediwindGun(float duration);
+        Jediwind::Weapons::Trigger mJediwindTrigger;
+        std::optional<Jediwind::Weapons::Gun> mJediwindGun; ///< the gun in the player's hand
         void stopJediwindBlaster(bool owned);
         bool mJediwindClashed{ false }; ///< the current swing has met a blade or been parried
         std::optional<Jediwind::Combat::BladeSegment> mJediwindPreviousBlade;

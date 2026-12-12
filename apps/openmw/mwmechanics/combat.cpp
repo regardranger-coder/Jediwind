@@ -476,7 +476,8 @@ namespace MWMechanics
     }
 
     void projectileHit(const MWWorld::Ptr& attacker, const MWWorld::Ptr& victim, MWWorld::Ptr weapon,
-        const MWWorld::Ptr& projectile, const osg::Vec3f& hitPosition, float attackStrength, bool certain)
+        const MWWorld::Ptr& projectile, const osg::Vec3f& hitPosition, float attackStrength, bool certain,
+        float damageScale)
     {
         MWBase::World* world = MWBase::Environment::get().getWorld();
         const MWWorld::Store<ESM::GameSetting>& gmst = world->getStore().get<ESM::GameSetting>();
@@ -514,6 +515,7 @@ namespace MWMechanics
                 const auto& attack = projectile.get<ESM::Weapon>()->mBase->mData.mChop;
                 damage += attack[0] + ((attack[1] - attack[0]) * attackStrength);
             }
+            damage *= damageScale;
             adjustWeaponDamage(damage, weapon, attacker);
         }
 

@@ -639,6 +639,10 @@ namespace MWRender
         }
         /// Jediwind: the skeleton is the first-person one (only the arms are driven).
         virtual bool isJediwindFirstPerson() const { return false; }
+        /// Jediwind: where the muzzle of the gun in this actor's hand is in the world, if it holds one that shows.
+        virtual std::optional<osg::Vec3f> getJediwindMuzzle() { return std::nullopt; }
+        /// Jediwind: the gun in hand went off: it kicks in view (first person), that hard in a blaster's kick.
+        virtual void jediwindGunKick(float kick) {}
         /// Jediwind: a thrown saber, drawn at `position` (world space, the
         /// saber's middle) and turned `spin` radians about the vertical while
         /// the hand is empty; nullptr puts it back in the hand.

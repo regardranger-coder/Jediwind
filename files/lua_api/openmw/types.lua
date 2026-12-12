@@ -138,6 +138,21 @@
 -- `blockShots` (the player's auto-block meets shots) and `opponentBlock` (everyone else's, 0 to 100)
 
 ---
+-- Jediwind: whether the player holds the second trigger of a gun fired Jedi Academy's way (its other way of
+-- firing). Only for the actor itself.
+-- @function [parent=#Actor] setJediwindAltFire
+-- @param openmw.core#GameObject actor
+-- @param #boolean held
+
+---
+-- Jediwind: the gun the actor has drawn, if it is one of Jedi Academy's: `nil` without one, else a table with
+-- `name` (the gun: "pistol", "rifle", "bowcaster", ...), `cells` (power cells loaded), `charge` (0..1 while a shot
+-- is held to charge), `primaryCells` and `altCells` (what a pull of each trigger takes).
+-- @function [parent=#Actor] getJediwindGun
+-- @param openmw.core#GameObject actor
+-- @return #table
+
+---
 -- Jediwind: whether the player holds the block key (Duel Mode). Only for the actor itself.
 -- @function [parent=#Actor] setJediwindBlocking
 -- @param openmw.core#GameObject actor

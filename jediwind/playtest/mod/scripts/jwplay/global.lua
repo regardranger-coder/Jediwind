@@ -88,8 +88,12 @@ return {
             end
             -- A blaster rifle and pistol with power cells, to shoot at saber fighters.
             if I.JediwindBlasters then
-                I.JediwindBlasters.giveBlaster(player, 'rifle', 60)
-                I.JediwindBlasters.giveBlaster(player, 'pistol', 0)
+                I.JediwindBlasters.giveBlaster(player, 'rifle', 300)
+                -- The rest of Jedi Academy's guns, which all draw on the same cells.
+                for _, gun in ipairs({ 'pistol', 'dl44', 'disruptor', 'bowcaster', 'repeater', 'demp2', 'flechette',
+                    'rocket', 'concussion', 'tusken' }) do
+                    I.JediwindBlasters.giveBlaster(player, gun, 0)
+                end
             end
             print('jwplay: starter kit given')
         end,

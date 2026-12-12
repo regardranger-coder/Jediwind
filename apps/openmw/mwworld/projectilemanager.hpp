@@ -1,12 +1,14 @@
 #ifndef OPENMW_MWWORLD_PROJECTILEMANAGER_H
 #define OPENMW_MWWORLD_PROJECTILEMANAGER_H
 
+#include <optional>
 #include <string>
 
 #include <osg/PositionAttitudeTransform>
 #include <osg/ref_ptr>
 
 #include <components/esm3/effectlist.hpp>
+#include <components/jediwind/weapons/gun.hpp>
 #include <components/vfs/pathutil.hpp>
 
 #include "../mwbase/soundmanager.hpp"
@@ -54,7 +56,14 @@ namespace MWWorld
             ESM::RefNum item);
 
         void launchProjectile(const MWWorld::Ptr& actor, const MWWorld::ConstPtr& projectile, const osg::Vec3f& pos,
-            const osg::Quat& orient, const MWWorld::Ptr& bow, float speed, float attackStrength);
+            const osg::Quat& orient, const MWWorld::Ptr& bow, float speed, float attackStrength,
+            const Jediwind::Weapons::Shot* jediwindShot = nullptr);
+
+        /// Jediwind: a blaster's bolt ends at `where` on `target` (empty: the world): the effect, the
+        /// damage, and the burst around it.
+        void jediwindShotLands(const Ptr& caster, const Ptr& target, const Ptr& bow, const Ptr& projectile,
+            const osg::Vec3f& where, const osg::Vec3f& velocity, float attackStrength, bool certain,
+            const Jediwind::Weapons::Shot& shot);
 
         void updateCasters();
 
@@ -124,6 +133,9 @@ namespace MWWorld
 
             /// Jediwind: fired by a blaster: a bolt of light that flies straight.
             bool mJediwindBolt = false;
+            /// Jediwind: what a blaster's bolt carries: its look, its fall, its damage and its burst
+            /// (components/jediwind/weapons/gun.hpp). Not kept in a save: a loaded bolt is the gun's plain one.
+            std::optional<Jediwind::Weapons::Shot> mJediwindShot;
             /// Jediwind: turned back by a lightsaber: mCaster is now whoever turned it,
             /// and mBowId still the blaster it came from.
             bool mJediwindDeflected = false;
@@ -134,6 +146,8 @@ namespace MWWorld
         /// Jediwind: what this launcher fires is a blaster bolt that a lightsaber can turn back: one of
         /// Jediwind's blasters, or any bow or crossbow record while "ranged weapons as blasters" is on.
         bool firesJediwindBolts(const ESM::RefId& bowId, const ESM::RefId& projectileId) const;
+        /// Jediwind: the plain shot of the gun that the weapon record `bowId` is, if it is one.
+        std::optional<Jediwind::Weapons::Shot> jediwindPlainShot(const ESM::RefId& bowId) const;
 
         std::vector<MagicBoltState> mMagicBolts;
         std::vector<ProjectileState> mProjectiles;

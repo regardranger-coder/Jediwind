@@ -23,7 +23,16 @@ M.pistolModel = 'meshes/jediwind/blasters/pistol.jwblaster'
 M.rifleModel = 'meshes/jediwind/blasters/rifle.jwblaster'
 M.cellModel = 'meshes/jediwind/props/cell.ff401a.jwprop'
 
---- The two guns as items of their own (I.JediwindBlasters.giveBlaster).
+local function gunModel(name)
+    return 'meshes/jediwind/blasters/' .. name .. '.jwblaster'
+end
+local pistolIcon = 'icons/jediwind/items/blaster_pistol.png'
+local rifleIcon = 'icons/jediwind/items/blaster_rifle.png'
+
+--- The guns as items of their own (I.JediwindBlasters.giveBlaster): Jedi Academy's, each named as the
+--- engine names it (components/jediwind/weapons/gun.hpp). `damage` is one bolt's; how a gun fires (how
+--- fast, how many bolts, what its second trigger does) is the engine's business. `cells` is how many
+--- power cells come with one.
 M.kinds = {
     pistol = {
         name = 'Blaster Pistol', model = M.pistolModel, icon = 'icons/jediwind/items/blaster_pistol.png',
@@ -32,6 +41,42 @@ M.kinds = {
     rifle = {
         name = 'Blaster Rifle', model = M.rifleModel, icon = 'icons/jediwind/items/blaster_rifle.png',
         damage = 18, speed = 1.3, weight = 8, value = 220, health = 800, enchantCapacity = 5,
+    },
+    dl44 = {
+        name = 'DL-44 Heavy Blaster Pistol', model = gunModel('dl44'), icon = pistolIcon,
+        damage = 14, speed = 1.6, weight = 3, value = 180, health = 600, enchantCapacity = 3,
+    },
+    disruptor = {
+        name = 'Disruptor Rifle', model = gunModel('disruptor'), icon = rifleIcon,
+        damage = 30, speed = 1, weight = 9, value = 600, health = 700, enchantCapacity = 5, cells = 60,
+    },
+    bowcaster = {
+        name = 'Wookiee Bowcaster', model = gunModel('bowcaster'), icon = rifleIcon,
+        damage = 24, speed = 1, weight = 10, value = 450, health = 900, enchantCapacity = 5, cells = 60,
+    },
+    repeater = {
+        name = 'Imperial Heavy Repeater', model = gunModel('repeater'), icon = rifleIcon,
+        damage = 7, speed = 2, weight = 14, value = 700, health = 1200, enchantCapacity = 5, cells = 200,
+    },
+    demp2 = {
+        name = 'DEMP 2 Gun', model = gunModel('demp2'), icon = rifleIcon,
+        damage = 16, speed = 1, weight = 9, value = 500, health = 800, enchantCapacity = 5, cells = 60,
+    },
+    flechette = {
+        name = 'Golan Arms Flechette', model = gunModel('flechette'), icon = rifleIcon,
+        damage = 9, speed = 1, weight = 12, value = 650, health = 1000, enchantCapacity = 5, cells = 80,
+    },
+    rocket = {
+        name = 'Merr-Sonn Missile Launcher', model = gunModel('rocket'), icon = rifleIcon,
+        damage = 60, speed = 1, weight = 18, value = 1500, health = 600, enchantCapacity = 5, cells = 50,
+    },
+    concussion = {
+        name = 'Stouker Concussion Rifle', model = gunModel('concussion'), icon = rifleIcon,
+        damage = 70, speed = 1, weight = 16, value = 2500, health = 800, enchantCapacity = 5, cells = 80,
+    },
+    tusken = {
+        name = 'Tusken Rifle', model = gunModel('tusken'), icon = rifleIcon,
+        damage = 26, speed = 1, weight = 9, value = 250, health = 500, enchantCapacity = 3,
     },
 }
 

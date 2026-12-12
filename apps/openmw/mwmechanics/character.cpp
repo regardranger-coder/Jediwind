@@ -59,6 +59,7 @@
 #include <components/sceneutil/positionattitudetransform.hpp>
 
 #include "../mwrender/animation.hpp"
+#include "../mwrender/camera.hpp"
 #include "../mwphysics/raycasting.hpp"
 #include "damagesourcetype.hpp"
 
@@ -81,6 +82,8 @@
 #include "combat.hpp"
 #include "creaturestats.hpp"
 #include "jediwindblaster.hpp"
+
+#include <components/jediwind/weapons/viewweapon.hpp>
 #include "jediwindsaberfx.hpp"
 #include "movement.hpp"
 #include "npcstats.hpp"
@@ -1642,6 +1645,9 @@ namespace MWMechanics
         // Jediwind: no attack starts in a saber lock or while its end (or a stagger) plays, and the
         // player's attacks keep a moment between them in which a parry can be seen.
         bool attackWanted = getAttackingOrSpell();
+        // Jediwind: a gun is fired Jedi Academy's way, not drawn back and let go.
+        if (updateJediwindGun(duration))
+            attackWanted = false;
         if (mPtr == getPlayer())
         {
             if (weapclass == ESM::WeaponType::Melee && jediwindBladeHitsApply())
@@ -3327,8 +3333,80 @@ namespace MWMechanics
         }
     }
 
+    bool CharacterController::updateJediwindGun(float duration)
+    {
+        using namespace Jediwind::Weapons;
+        if (mPtr != getPlayer())
+            return false;
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        JediwindCombatState& combat = stats.getJediwindCombat();
+        std::optional<Gun> gun;
+        if (mWeaponType == ESM::Weapon::MarksmanCrossbow && !mWeapon.isEmpty())
+            gun = jediwindGun(mWeapon);
+        if (!gun)
+        {
+            if (mJediwindGun)
+            {
+                mJediwindGun.reset();
+                mJediwindTrigger.reset();
+                combat.mGunCharge = 0.f;
+            }
+            return false;
+        }
+        const bool drawn = mUpperBodyState == UpperBodyState::WeaponEquipped && stats.getDrawState() == DrawState::Weapon;
+        if (gun != mJediwindGun)
+        {
+            mJediwindGun = gun;
+            mJediwindTrigger.reset();
+        }
+        const MWBase::World* world = MWBase::Environment::get().getWorld();
+        const GunSpec& spec = installedGun(*gun, *MWBase::Environment::get().getResourceSystem()->getVFS()).mSpec;
+
+        TriggerInput input;
+        input.mDuration = duration;
+        input.mPrimary = getAttackingOrSpell();
+        input.mAlt = combat.mHoldsAltFire;
+        input.mReady = drawn && !isDead() && !isKnockedDown() && !isKnockedOut()
+            && (mHitState == CharState_None || mHitState == CharState_Block);
+        input.mCells = jediwindLoadedCells(mPtr);
+        const TriggerResult result = mJediwindTrigger.update(spec, input);
+        if (result.mEmpty)
+            jediwindGunEmpty(mPtr);
+        if (result.mChargeStarted)
+            jediwindGunCharging(mPtr, *gun, input.mAlt);
+        if (result.mShot)
+        {
+            // Along the line of sight, from beside the eye in first person (where the gun is
+            // drawn) and from the gun's muzzle otherwise.
+            const ESM::Position& position = mPtr.getRefData().getPosition();
+            const osg::Quat orient = osg::Quat(position.rot[0], osg::Vec3f(-1, 0, 0))
+                * osg::Quat(position.rot[2], osg::Vec3f(0, 0, -1));
+            JediwindGunAim aim;
+            aim.mForward = orient * osg::Vec3f(0, 1, 0);
+            aim.mRight = orient * osg::Vec3f(1, 0, 0);
+            aim.mUp = orient * osg::Vec3f(0, 0, 1);
+            if (world->isFirstPerson())
+                aim.mMuzzle = osg::Vec3f(MWBase::Environment::get().getWorld()->getCamera()->getTrackedPosition())
+                    + aim.mForward * 18.f + aim.mRight * 7.f - aim.mUp * 7.f;
+            else if (const std::optional<osg::Vec3f> muzzle = mAnimation->getJediwindMuzzle())
+                aim.mMuzzle = *muzzle;
+            else
+                aim.mMuzzle = world->getActorHeadTransform(mPtr).getTrans() + aim.mForward * 30.f;
+            if (jediwindFireGun(mPtr, result.mShot->mAlt, result.mShot->mCharge, aim))
+            {
+                const FireMode& mode = result.mShot->mAlt ? spec.mAlt : spec.mPrimary;
+                mAnimation->jediwindGunKick(mode.mKick * (1.f + 0.6f * result.mShot->mCharge));
+                // Seen from outside: Jedi Academy's firing sequence, and the gun stays aimed.
+                combat.mBlasterShot = true;
+            }
+        }
+        combat.mGunCharge = mJediwindTrigger.charge(spec);
+        return true;
+    }
+
     void CharacterController::stopJediwindBlaster(bool owned)
     {
+
         mJediwindBlaster = Jediwind::Combat::BlasterGrip::None;
         mJediwindBlasterFiring = false;
         mJediwindBlasterAimTime = 0.f;

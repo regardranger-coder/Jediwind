@@ -63,6 +63,8 @@ namespace MWMechanics
         bool mUnblockable = false; ///< this actor's hit being applied cannot be blocked or parried (lock break)
         bool mDuelHit = false; ///< this actor's hit being applied follows Duel Mode: no armour, no difficulty
         bool mHoldsBlock = false; ///< the player holds the block key (Duel Mode)
+        bool mHoldsAltFire = false; ///< the player holds the second trigger (a gun's other way of firing)
+        float mGunCharge = 0.f; ///< 0..1 while a gun in this actor's hand is charging a shot
         float mGuardWear = 0.f; ///< how far blocks in a row have worn this actor's guard down (Duel Mode)
         bool mKnockedFromBehind = false; ///< the blow that is knocking this actor down came from behind
         int mHitFrom = 0; ///< Jediwind::Combat::HitSide of the last blow from an attacker (0: front)

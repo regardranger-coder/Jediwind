@@ -19,6 +19,9 @@
 #include <components/jediwind/effects/effectloader.hpp>
 #include <components/jediwind/installation.hpp>
 #include <components/jediwind/saber/blastermodel.hpp>
+#include <components/jediwind/weapons/viewweapon.hpp>
+#include <components/jediwind/weapons/weapondata.hpp>
+#include <components/jediwind/weapons/md3file.hpp>
 #include <components/jediwind/saber/saberdefinition.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
@@ -326,6 +329,83 @@ namespace
             sounds.push_back(forcePowerSound(power));
         for (const std::string& sound : sounds)
             EXPECT_FALSE(Jediwind::Saber::findJediAcademyFile(*sVfs, sound, { ".wav", ".mp3" }).empty()) << sound;
+    }
+
+    // Jedi Academy's guns: each one's block in weapons.dat, its model in a hand (with the muzzle
+    // its bolts start at), its first-person model with the tags that place it, its barrels, and
+    // every sound and effect of both ways of firing.
+    TEST_F(JediwindRetail, everyGunIsInTheInstall)
+    {
+        using namespace Jediwind::Saber;
+        using namespace Jediwind::Weapons;
+        const auto text = readFile(*sVfs, findJediAcademyFile(*sVfs, sWeaponDataPath, {}));
+        std::vector<WeaponDataIssue> issues;
+        const std::vector<WeaponBlock> blocks = parseWeaponData(std::string_view(text.data(), text.size()), &issues);
+        EXPECT_TRUE(issues.empty()) << (issues.empty() ? "" : issues.front().mMessage);
+        const auto hasSound = [&](std::string_view sound) {
+            return !findJediAcademyFile(*sVfs, sound, { ".wav", ".mp3" }).empty();
+        };
+        const auto hasFile = [&](std::string_view path) { return !findJediAcademyFile(*sVfs, path, {}).empty(); };
+        const auto md3 = [&](const std::string& path) {
+            const auto bytes = readFile(*sVfs, findJediAcademyFile(*sVfs, path, {}));
+            return Md3File::parse(Jediwind::BinaryView(bytes.data(), bytes.size()), path);
+        };
+        for (const GunSpec& spec : gunSpecs())
+        {
+            SCOPED_TRACE(std::string(spec.mName));
+            const WeaponBlock* block = findWeaponBlock(blocks, spec.mWeaponType);
+            ASSERT_NE(block, nullptr);
+            EXPECT_GT(block->fireTime(false).value_or(0.f), 0.f);
+            const GunData& data = installedGun(spec.mGun, *sVfs);
+            EXPECT_FLOAT_EQ(data.mSpec.mPrimary.mFireTime, block->fireTime(false).value_or(0.f));
+
+            // In a hand: Ghoul2, with the muzzle.
+            const std::vector<std::string_view> sources = blasterGunSources(spec.mGun);
+            ASSERT_FALSE(sources.empty());
+            bool found = false;
+            for (std::string_view source : sources)
+            {
+                const std::string path = findJediAcademyFile(*sVfs, source, {});
+                if (path.empty())
+                    continue;
+                found = true;
+                const auto bytes = readFile(*sVfs, path);
+                const GlmFile glm = GlmFile::parse(Jediwind::BinaryView(bytes.data(), bytes.size()), path);
+                EXPECT_GE(glm.findSurface("*flash"), 0) << source;
+                break;
+            }
+            EXPECT_TRUE(found);
+
+            // In view: the model, the hand that places it, its barrels.
+            ASSERT_TRUE(hasFile(data.mViewModel)) << data.mViewModel;
+            const Md3File view = md3(data.mViewModel);
+            EXPECT_FALSE(view.surfaces().empty());
+            EXPECT_NE(view.findTag("tag_flash", 0), nullptr);
+            const std::string hand = viewHandPath(data.mViewModel);
+            if (hasFile(hand))
+                EXPECT_NE(md3(hand).findTag("tag_weapon", 0), nullptr) << hand;
+            for (int i = 0; i < data.mBarrels; ++i)
+                EXPECT_TRUE(hasFile(viewBarrelPath(data.mViewModel, i))) << viewBarrelPath(data.mViewModel, i);
+
+            if (!data.mSelectSound.empty())
+                EXPECT_TRUE(hasSound(data.mSelectSound)) << data.mSelectSound;
+            for (bool alt : { false, true })
+            {
+                const FireMode& mode = data.mode(alt);
+                EXPECT_TRUE(hasSound(mode.mFireSound)) << mode.mFireSound;
+                if (!mode.mHitSound.empty())
+                    EXPECT_TRUE(hasSound(mode.mHitSound)) << mode.mHitSound;
+                if (!data.muzzleEffect(alt).empty())
+                    EXPECT_TRUE(hasFile(data.muzzleEffect(alt))) << data.muzzleEffect(alt);
+                EXPECT_TRUE(hasFile(mode.mWallEffect)) << mode.mWallEffect;
+                if (!mode.mFleshEffect.empty())
+                    EXPECT_TRUE(hasFile(mode.mFleshEffect)) << mode.mFleshEffect;
+            }
+        }
+        EXPECT_TRUE(hasSound(sEmptySound));
+        for (std::string_view charge : { "sound/weapons/bryar/altcharge", "sound/weapons/bowcaster/altcharge",
+                 "sound/weapons/disruptor/altcharge", "sound/weapons/demp2/altcharge" })
+            EXPECT_TRUE(hasSound(charge)) << charge;
     }
 
     // Blasters: the guns, with the muzzle tag their bolts start at, and every sound and effect.

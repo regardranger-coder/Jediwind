@@ -216,3 +216,23 @@ Read off the names and checked with `jediwind-inspect blade`: `BOTH_LK_<own>_<ot
 | `B_1_W`, `B_1_L` | a plainer break (not present for `S_S`) | not used yet |
 
 Same-family pairs have `L_1` and `L_2`; mixed pairs have only `L_1` from each side. Several names share frames (for example `LK_S_S_S_SB_1_W` with `LK_S_DL_S_SB_1_W`). The older names `BOTH_BF1LOCK`, `BOTH_BF2LOCK`, `BOTH_CWCIRCLELOCK` and `BOTH_CCWCIRCLELOCK` alias the `S_S` struggle poses, and `BOTH_BF1BREAK`, `BOTH_BF2BREAK`, `BOTH_CWCIRCLEBREAK` and `BOTH_CCWCIRCLEBREAK` have frames of their own. Lock poses run at 20 or 30 fps, 1.03 to 1.55 s, and none loops.
+
+## weapons.dat (`ext_data/weapons.dat`)
+
+Text. `//` starts a comment. Blocks in braces, one `key value` pair a line, keys in any case; a repeated
+key's last value counts. A block with `weapontype WP_...` describes a weapon (blocks with `ammoType` are
+skipped). Read: `weaponmodel` (first-person MD3), `barrelcount`, `firetime` and `altfiretime`
+(milliseconds), `muzzleEffect` and `altmuzzleEffect` (under `effects/`, without `.efx`), `selectSound`.
+The file has no damage, speed or spread. Parser: `components/jediwind/weapons/weapondata`.
+
+## MD3 (`IDP3`, version 15)
+
+Little endian. Header (108 bytes): ident, version, name[64], flags, frame count, tag count, surface count,
+skin count, then offsets to frames, tags, surfaces and the end. Tags: one set a frame, each 112 bytes
+(name[64], origin, three axis vectors). Surface header (108 bytes): ident, name[64], flags, frame, shader,
+vertex and triangle counts, offsets to triangles, shaders, texture coordinates, vertices and the end,
+relative to the surface. Shader: name[64] and an index. Vertex: three int16 in sixty-fourths of a unit and
+a normal as two angles in bytes (low byte from +Z, high byte around it). Texture coordinates are used as
+stored. A first-person gun is `<name>.md3` (one frame; `tag_flash`), `<name>_hand.md3` (no surfaces;
+`tag_weapon` places the gun in view space: +X forward, +Y left, +Z up, the eye at the origin) and
+`<name>_barrel.md3` for each barrel. Parser: `components/jediwind/weapons/md3file`.

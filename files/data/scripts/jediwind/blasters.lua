@@ -10,6 +10,8 @@
 --
 -- From the console:
 --   luag  I.JediwindBlasters.giveBlaster(world.players[1], 'rifle', 60)
+-- The guns: pistol, rifle, dl44, disruptor, bowcaster, repeater, demp2, flechette, rocket,
+-- concussion, tusken (scripts/jediwind/blasterrules.lua, M.kinds).
 
 local core = require('openmw.core')
 local types = require('openmw.types')
@@ -37,7 +39,7 @@ local function cached(key, model)
     return nil
 end
 
---- Record id of a blaster as an item of its own: 'pistol' or 'rifle'.
+--- Record id of a blaster as an item of its own: 'pistol', 'rifle', or another of rules.kinds.
 local function blasterRecord(kind)
     local k = rules.kinds[kind]
     if not k then
@@ -105,12 +107,13 @@ local function cellInPlaceOf(source)
     return id
 end
 
---- Creates a blaster ('pistol' or 'rifle') and `cells` power cells (default 40) in the actor's inventory.
+--- Creates a blaster (a key of rules.kinds: 'pistol', 'rifle', 'bowcaster', ...) and `cells` power cells
+--- (default: what the kind comes with, else 40) in the actor's inventory.
 local function giveBlaster(actor, kind, cells)
     local inventory = Actor.inventory(actor)
     local weapon = world.createObject(blasterRecord(kind), 1)
     weapon:moveInto(inventory)
-    cells = cells or 40
+    cells = cells or rules.kinds[kind].cells or 40
     local ammunition
     if cells > 0 then
         ammunition = world.createObject(cellRecord(), cells)

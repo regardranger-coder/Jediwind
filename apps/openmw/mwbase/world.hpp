@@ -46,6 +46,11 @@ namespace Jediwind::Saber
     struct LitBlade;
 }
 
+namespace Jediwind::Weapons
+{
+    struct Shot;
+}
+
 namespace Loading
 {
     class Listener;
@@ -494,6 +499,11 @@ namespace MWBase
             = 0;
         virtual void launchProjectile(MWWorld::Ptr& actor, MWWorld::Ptr& projectile, const osg::Vec3f& worldPos,
             const osg::Quat& orient, MWWorld::Ptr& bow, float speed, float attackStrength)
+            = 0;
+        /// Jediwind: one bolt of a gun fired Jedi Academy's way (components/jediwind/weapons/gun.hpp), from
+        /// `worldPos` along `orient`'s +Y.
+        virtual void launchJediwindShot(MWWorld::Ptr& actor, MWWorld::Ptr& projectile, const osg::Vec3f& worldPos,
+            const osg::Quat& orient, MWWorld::Ptr& bow, const Jediwind::Weapons::Shot& shot)
             = 0;
         virtual void updateProjectilesCasters() = 0;
 

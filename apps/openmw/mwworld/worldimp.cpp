@@ -89,6 +89,7 @@
 #include "../mwphysics/actor.hpp"
 #include "../mwphysics/collisiontype.hpp"
 #include <components/jediwind/effects/gore.hpp>
+#include <components/jediwind/weapons/gun.hpp>
 #include "../mwphysics/object.hpp"
 #include "../mwphysics/physicssystem.hpp"
 
@@ -3017,6 +3018,27 @@ namespace MWWorld
         }
 
         mProjectileManager->launchProjectile(actor, projectile, worldPos, orient, bow, speed, attackStrength);
+    }
+
+    void World::launchJediwindShot(MWWorld::Ptr& actor, MWWorld::Ptr& projectile, const osg::Vec3f& worldPos,
+        const osg::Quat& orient, MWWorld::Ptr& bow, const Jediwind::Weapons::Shot& shot)
+    {
+        // As above: what stands between the shooter and the muzzle is hit at once. The ray starts
+        // inside the shooter, a short way behind the muzzle.
+        const osg::Vec3f direction = orient * osg::Vec3f(0, 1, 0);
+        const osg::Vec3f sourcePos = worldPos - direction * 24.f;
+        std::vector<MWWorld::Ptr> targetActors;
+        if (!actor.isEmpty() && actor.getClass().isActor() && actor != MWMechanics::getPlayer())
+            actor.getClass().getCreatureStats(actor).getAiSequence().getCombatTargets(targetActors);
+        const MWPhysics::RayCastingResult result = mPhysics->castRay(
+            sourcePos, worldPos, { actor }, targetActors, 0xff, MWPhysics::CollisionType_Projectile);
+        if (result.mHit)
+        {
+            mProjectileManager->jediwindShotLands(actor, result.mHitObject, bow, projectile, result.mHitPos,
+                direction * shot.mSpeed, 1.f, shot.mCertain, shot);
+            return;
+        }
+        mProjectileManager->launchProjectile(actor, projectile, worldPos, orient, bow, shot.mSpeed, 1.f, &shot);
     }
 
     void World::launchMagicBolt(

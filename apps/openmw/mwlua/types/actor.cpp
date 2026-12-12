@@ -25,6 +25,7 @@
 #include "apps/openmw/mwmechanics/combat.hpp"
 #include "apps/openmw/mwmechanics/creaturestats.hpp"
 #include "apps/openmw/mwmechanics/drawstate.hpp"
+#include "apps/openmw/mwmechanics/jediwindblaster.hpp"
 #include "apps/openmw/mwmechanics/jediwindsaberfx.hpp"
 #include "apps/openmw/mwworld/class.hpp"
 #include "apps/openmw/mwworld/inventorystore.hpp"
@@ -579,6 +580,43 @@ namespace MWLua
                     ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mHoldsBlock = blocking;
                 },
                 "setJediwindBlockingAction");
+        };
+        // Guns fired Jedi Academy's way (components/jediwind/weapons/gun.hpp): the player holds
+        // the second trigger, which is a gun's other way of firing.
+        actor["setJediwindAltFire"] = [context](const SelfObject& self, bool held) {
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), held] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mHoldsAltFire = held;
+                },
+                "setJediwindAltFireAction");
+        };
+        // The gun in the actor's hand: nil without one, else { name, cells, charge, primaryCells, altCells }:
+        // which gun (its name in a model path), the power cells loaded, how far a held shot has
+        // charged (0..1), and what a pull of each trigger takes.
+        actor["getJediwindGun"] = [](sol::this_state lua, const Object& object) -> sol::object {
+            const MWWorld::Ptr ptr = object.ptr();
+            if (!ptr.getClass().isActor() || !ptr.getClass().hasInventoryStore(ptr))
+                return sol::nil;
+            const MWMechanics::CreatureStats& stats = ptr.getClass().getCreatureStats(ptr);
+            if (stats.getDrawState() != MWMechanics::DrawState::Weapon)
+                return sol::nil;
+            const MWWorld::InventoryStore& inventory = ptr.getClass().getInventoryStore(ptr);
+            const MWWorld::ConstContainerStoreIterator held
+                = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+            if (held == inventory.end())
+                return sol::nil;
+            const std::optional<Jediwind::Weapons::Gun> gun = MWMechanics::jediwindGun(*held);
+            if (!gun)
+                return sol::nil;
+            const Jediwind::Weapons::GunSpec& spec = Jediwind::Weapons::gunSpec(*gun);
+            sol::table result(lua, sol::create);
+            result["name"] = std::string(spec.mName);
+            result["cells"] = MWMechanics::jediwindLoadedCells(ptr);
+            result["charge"] = stats.getJediwindCombat().mGunCharge;
+            result["primaryCells"] = spec.mPrimary.mCells;
+            result["altCells"] = spec.mAlt.mCells;
+            return result;
         };
         // Ranged weapons as blasters ([Jediwind] ranged weapons as blasters), for mods
         // that fire blasters themselves instead of through Morrowind's attack: play

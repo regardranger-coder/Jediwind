@@ -169,7 +169,11 @@ namespace MWRender
                 MWWorld::Ptr ammoPtr = *ammo;
                 MWBase::Environment::get().getWorld()->launchProjectile(
                     actor, ammoPtr, launchPos, orient, weaponPtr, MWMechanics::sJediwindBoltSpeed, attackStrength);
-                MWMechanics::jediwindBlasterFired(actor, *gun, launchPos, orient * osg::Vec3f(0, 1, 0));
+                // (The bolt is the gun's own: ProjectileManager::jediwindPlainShot.)
+                if (const auto which = MWMechanics::jediwindGun(*weapon))
+                    MWMechanics::jediwindGunFired(actor, *which, launchPos, orient * osg::Vec3f(0, 1, 0));
+                else
+                    MWMechanics::jediwindBlasterFired(actor, *gun, launchPos, orient * osg::Vec3f(0, 1, 0));
                 inv.remove(ammoPtr, 1);
                 mAmmunition.reset();
                 return;

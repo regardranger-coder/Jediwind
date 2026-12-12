@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <limits>
 
@@ -25,6 +26,7 @@
 #include <components/jediwind/effects/gore.hpp>
 #include <components/jediwind/retarget/scenedriver.hpp>
 #include <components/jediwind/saber/blastermodel.hpp>
+#include <components/jediwind/weapons/viewweapon.hpp>
 
 #include <components/misc/rng.hpp>
 
@@ -450,6 +452,7 @@ namespace MWRender
 
     void NpcAnimation::rebuild()
     {
+        removeJediwindViewWeapon();
         mScabbard.reset();
         mHolsteredShield.reset();
         updateNpcBase();
@@ -802,8 +805,224 @@ namespace MWRender
                 * osg::Matrix::translate(mJediwindGripOffset * mJediwindGripBlend));
     }
 
+    namespace
+    {
+        /// Draws its subgraph fixed to the eye, with a field of view of its own: the gun in
+        /// first person. The subgraph is in Jedi Academy's view space (the eye at the origin
+        /// looking along +X, +Y to the left, +Z up, Jedi Academy units); `mPlace` moves it
+        /// within that space (the bob, the kick, coming up).
+        class JediwindViewWeaponCallback : public osg::NodeCallback
+        {
+        public:
+            JediwindViewWeaponCallback(float fov, float scale, RenderingManager* renderingManager)
+                : mFov(fov)
+                , mRenderingManager(renderingManager)
+            {
+                // Jedi Academy's forward, left and up are the eye's -Z, -X and +Y.
+                mToEye = osg::Matrixf::scale(scale, scale, scale)
+                    * osg::Matrixf(0, 0, -1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
+            }
+
+            void setPlace(const osg::Matrixf& place) { mPlace = place; }
+
+            void operator()(osg::Node* node, osg::NodeVisitor* nv) override
+            {
+                osgUtil::CullVisitor* cv = static_cast<osgUtil::CullVisitor*>(nv);
+                osg::ref_ptr<osg::RefMatrix> modelView = new osg::RefMatrix(mPlace * mToEye);
+                float fov, aspect, zNear, zFar;
+                if (cv->getProjectionMatrix()->getPerspective(fov, aspect, zNear, zFar))
+                {
+                    // As OverrideFieldOfViewCallback does: the projection wanted, then the one in use undone.
+                    osg::Matrix projection;
+                    projection.makePerspective(mFov, aspect, zNear, zFar);
+                    const osg::Vec2f offset = mRenderingManager->getProjectionOffset();
+                    projection.postMult(osg::Matrix::translate((offset.x() / cv->getViewport()->width()) * 2.0,
+                        (offset.y() / cv->getViewport()->height()) * 2.0, 0.0));
+                    modelView->postMult(projection);
+                    modelView->postMult(osg::Matrix::inverse(*cv->getProjectionMatrix()));
+                }
+                cv->pushModelViewMatrix(modelView, osg::Transform::ReferenceFrame::ABSOLUTE_RF);
+                traverse(node, nv);
+                cv->popModelViewMatrix();
+            }
+
+        private:
+            float mFov;
+            RenderingManager* mRenderingManager;
+            osg::Matrixf mToEye;
+            osg::Matrixf mPlace;
+        };
+
+        /// A cull callback that draws nothing below it (Morrowind's arms behind the gun).
+        class JediwindHideCallback : public osg::NodeCallback
+        {
+        public:
+            void operator()(osg::Node*, osg::NodeVisitor*) override {}
+        };
+
+        osg::ref_ptr<JediwindHideCallback> jediwindHideCallback()
+        {
+            static const osg::ref_ptr<JediwindHideCallback> sCallback = new JediwindHideCallback;
+            return sCallback;
+        }
+
+        struct JediwindViewSettings
+        {
+            float mFov = 62.f; ///< degrees, top to bottom (Jedi Academy's 80 from side to side on a 4:3 screen)
+            float mScale = 2.15f; ///< Jedi Academy units to Morrowind's
+            osg::Vec3f mOffset; ///< Jedi Academy units forward, left, up, on top of the model's own place
+        };
+
+        /// JEDIWIND_VIEW_GUN="fov scale forward left up" overrides them (tests).
+        const JediwindViewSettings& jediwindViewSettings()
+        {
+            static const JediwindViewSettings sSettings = [] {
+                JediwindViewSettings settings;
+                if (const char* value = std::getenv("JEDIWIND_VIEW_GUN"))
+                {
+                    float f = 0.f, s = 0.f, x = 0.f, y = 0.f, z = 0.f;
+                    if (std::sscanf(value, "%f %f %f %f %f", &f, &s, &x, &y, &z) == 5 && f > 1.f && f < 170.f && s > 0.f)
+                    {
+                        settings.mFov = f;
+                        settings.mScale = s;
+                        settings.mOffset = osg::Vec3f(x, y, z);
+                    }
+                }
+                return settings;
+            }();
+            return sSettings;
+        }
+    }
+
+    void NpcAnimation::removeJediwindViewWeapon()
+    {
+        for (const osg::observer_ptr<osg::Node>& hidden : mJediwindHiddenArms)
+        {
+            osg::ref_ptr<osg::Node> node;
+            if (hidden.lock(node))
+                node->removeCullCallback(jediwindHideCallback().get());
+        }
+        mJediwindHiddenArms.clear();
+        if (mJediwindViewWeapon)
+        {
+            while (mJediwindViewWeapon->getNumParents() > 0)
+                mJediwindViewWeapon->getParent(0)->removeChild(mJediwindViewWeapon);
+            mJediwindViewWeapon = nullptr;
+        }
+        mJediwindViewGun.reset();
+        mJediwindViewRaise = 0.f;
+    }
+
+    void NpcAnimation::updateJediwindViewWeapon(float duration)
+    {
+        std::optional<Jediwind::Weapons::Gun> gun;
+        if (mViewMode == VM_FirstPerson && mShowWeapons && mObjectRoot && mPtr.getClass().hasInventoryStore(mPtr))
+        {
+            const MWWorld::InventoryStore& inv = mPtr.getClass().getInventoryStore(mPtr);
+            const MWWorld::ConstContainerStoreIterator weapon = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+            if (weapon != inv.end() && weapon->getType() == ESM::Weapon::sRecordId)
+                gun = Jediwind::Saber::blasterGun(weapon->get<ESM::Weapon>()->mBase->mModel);
+        }
+        if (!gun)
+        {
+            if (mJediwindViewWeapon || !mJediwindHiddenArms.empty())
+                removeJediwindViewWeapon();
+            return;
+        }
+        const JediwindViewSettings& settings = jediwindViewSettings();
+        if (gun != mJediwindViewGun || !mJediwindViewWeapon)
+        {
+            removeJediwindViewWeapon();
+            osg::ref_ptr<osg::Node> model;
+            try
+            {
+                model = mResourceSystem->getSceneManager()->getInstance(
+                    VFS::Path::Normalized(Jediwind::Saber::blasterViewModelPath(*gun)));
+            }
+            catch (const std::exception& e)
+            {
+                Log(Debug::Warning) << "Jediwind: no first-person model for the gun in hand: " << e.what();
+            }
+            mJediwindViewGun = gun;
+            if (!model)
+                return; // Morrowind's arms and the gun's outside model, as before
+            mJediwindViewWeapon = new osg::Group;
+            mJediwindViewWeapon->setName("Jediwind View Weapon Mount");
+            mJediwindViewWeapon->addChild(model);
+            mJediwindViewWeapon->setCullCallback(new JediwindViewWeaponCallback(settings.mFov, settings.mScale,
+                MWBase::Environment::get().getWorld()->getRenderingManager()));
+            // Never culled by where the eye-space model would be in the world.
+            mJediwindViewWeapon->setCullingActive(false);
+            mJediwindViewSinceShot = 1000.f;
+        }
+        if (!mJediwindViewWeapon)
+            return;
+        if (mJediwindViewWeapon->getNumParents() == 0)
+            mObjectRoot->addChild(mJediwindViewWeapon);
+
+        // Everything else under the root is Morrowind's arms and what they hold.
+        const osg::ref_ptr<JediwindHideCallback> hide = jediwindHideCallback();
+        for (unsigned i = 0; i < mObjectRoot->getNumChildren(); ++i)
+        {
+            osg::Node* child = mObjectRoot->getChild(i);
+            if (child == mJediwindViewWeapon.get())
+                continue;
+            const bool known = std::any_of(mJediwindHiddenArms.begin(), mJediwindHiddenArms.end(),
+                [&](const osg::observer_ptr<osg::Node>& hidden) { return hidden.get() == child; });
+            if (!known)
+            {
+                child->addCullCallback(hide.get());
+                mJediwindHiddenArms.emplace_back(child);
+            }
+        }
+
+        // The walk's bob, the last shot's kick, and coming up into view.
+        mJediwindViewRaise = std::min(1.f, mJediwindViewRaise + duration / Jediwind::Weapons::sRaiseTime);
+        mJediwindViewSinceShot += duration;
+        const MWBase::World* world = MWBase::Environment::get().getWorld();
+        const float most = mPtr.getClass().getMaxSpeed(mPtr);
+        const float pace = most > 1.f && world->isOnGround(mPtr)
+            ? std::clamp(mPtr.getClass().getCurrentSpeed(mPtr) / most, 0.f, 1.f)
+            : 0.f;
+        if (pace > 0.05f)
+            mJediwindViewBob += duration * (0.6f + 0.6f * pace);
+        const Jediwind::Weapons::ViewOffset offset = Jediwind::Weapons::viewOffset(
+            mJediwindViewBob, pace, mJediwindViewSinceShot, mJediwindViewKick, mJediwindViewRaise);
+        // The pitch turns the gun about where the hand would be.
+        const osg::Vec3f pivot = Jediwind::Weapons::sDefaultViewPlace;
+        const osg::Matrixf place = osg::Matrixf::translate(-pivot)
+            * osg::Matrixf::rotate(-osg::DegreesToRadians(offset.mPitch), osg::Vec3f(0, 1, 0))
+            * osg::Matrixf::translate(pivot + offset.mOffset + settings.mOffset);
+        if (auto* callback = dynamic_cast<JediwindViewWeaponCallback*>(mJediwindViewWeapon->getCullCallback()))
+            callback->setPlace(place);
+    }
+
+    void NpcAnimation::jediwindGunKick(float kick)
+    {
+        mJediwindViewSinceShot = 0.f;
+        mJediwindViewKick = kick;
+    }
+
+    std::optional<osg::Vec3f> NpcAnimation::getJediwindMuzzle()
+    {
+        if (!mShowWeapons || mViewMode == VM_FirstPerson)
+            return std::nullopt;
+        osg::Node* weaponNode = getWeaponNode();
+        if (!weaponNode)
+            return std::nullopt;
+        SceneUtil::FindByNameVisitor findMuzzle(Jediwind::Saber::sMuzzleNodeName);
+        weaponNode->accept(findMuzzle);
+        if (!findMuzzle.mFoundNode)
+            return std::nullopt;
+        const osg::NodePathList paths = findMuzzle.mFoundNode->getParentalNodePaths();
+        if (paths.empty())
+            return std::nullopt;
+        return osg::Vec3f(osg::computeLocalToWorld(paths[0]).getTrans());
+    }
+
     std::vector<Jediwind::Saber::LitBlade> NpcAnimation::getJediwindLitBlades() const
     {
+
         if (!mShowWeapons)
             return {};
         std::vector<Jediwind::Saber::LitBlade> blades = mJediwindSaber.getLitBlades();
@@ -997,6 +1216,7 @@ namespace MWRender
 
         WeaponAnimation::configureControllers(mPtr.getRefData().getPosition().rot[0] + getBodyPitchRadians());
         updateJediwindGrip(timepassed);
+        updateJediwindViewWeapon(timepassed);
         mJediwindSaber.update(timepassed);
         updateJediwindOffhand();
         mJediwindOffhand.update(timepassed);

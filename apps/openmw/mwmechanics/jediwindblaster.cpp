@@ -20,11 +20,13 @@
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
+#include <components/jediwind/weapons/viewweapon.hpp>
 #include <components/misc/rng.hpp>
 #include <components/resource/resourcesystem.hpp>
 #include <components/vfs/pathutil.hpp>
 
 #include "../mwbase/environment.hpp"
+#include "../mwbase/mechanicsmanager.hpp"
 #include "../mwbase/soundmanager.hpp"
 #include "../mwbase/world.hpp"
 
@@ -117,8 +119,178 @@ namespace MWMechanics
         playAt(at, Jediwind::Saber::sBlasterHitWallSound, body ? 0.7f : 1.f, pitchRoll());
     }
 
+    std::optional<Jediwind::Weapons::Gun> jediwindGun(const MWWorld::ConstPtr& item)
+    {
+        if (item.isEmpty() || item.getType() != ESM::Weapon::sRecordId)
+            return std::nullopt;
+        return Jediwind::Saber::blasterGun(item.get<ESM::Weapon>()->mBase->mModel);
+    }
+
+    namespace
+    {
+        const Jediwind::Weapons::GunData& gunData(Jediwind::Weapons::Gun gun)
+        {
+            return Jediwind::Weapons::installedGun(gun, *MWBase::Environment::get().getResourceSystem()->getVFS());
+        }
+
+        void playOn(const MWWorld::Ptr& actor, std::string_view path, float volume, float pitch = 1.f)
+        {
+            const std::string sound = findSound(path);
+            if (!sound.empty())
+                MWBase::Environment::get().getSoundManager()->playSound3D(
+                    actor, VFS::Path::Normalized(sound), volume, pitch);
+        }
+
+        osg::Quat lookAlong(const osg::Vec3f& direction)
+        {
+            osg::Quat orient;
+            orient.makeRotate(osg::Vec3f(0, 1, 0), direction);
+            return orient;
+        }
+    }
+
+    void jediwindGunFired(const MWWorld::Ptr& shooter, Jediwind::Weapons::Gun gun, const osg::Vec3f& muzzle,
+        const osg::Vec3f& direction)
+    {
+        const Jediwind::Weapons::GunData& data = gunData(gun);
+        const Jediwind::Weapons::FireMode& mode = data.mode(false);
+        playOn(shooter, mode.mFireSound, 1.f, pitchRoll());
+        spawn(data.muzzleEffect(false), muzzle, direction);
+        MWBase::Environment::get().getWorld()->spawnJediwindFlash(
+            muzzle, Jediwind::Weapons::boltColour(mode), 260.f, 0.09f);
+    }
+
+    int jediwindLoadedCells(const MWWorld::Ptr& actor)
+    {
+        if (actor.isEmpty() || !actor.getClass().hasInventoryStore(actor))
+            return 0;
+        const MWWorld::InventoryStore& inventory = actor.getClass().getInventoryStore(actor);
+        const MWWorld::ConstContainerStoreIterator ammo = inventory.getSlot(MWWorld::InventoryStore::Slot_Ammunition);
+        if (ammo == inventory.end() || ammo->getType() != ESM::Weapon::sRecordId
+            || ammo->get<ESM::Weapon>()->mBase->mData.mType != ESM::Weapon::Bolt)
+            return 0;
+        return ammo->getCellRef().getCount();
+    }
+
+    bool jediwindFireGun(const MWWorld::Ptr& actor, bool alt, float charge, const JediwindGunAim& aim)
+    {
+        using namespace Jediwind::Weapons;
+        if (actor.isEmpty() || !actor.getClass().hasInventoryStore(actor))
+            return false;
+        MWWorld::InventoryStore& inventory = actor.getClass().getInventoryStore(actor);
+        const MWWorld::ContainerStoreIterator held = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+        const MWWorld::ContainerStoreIterator ammo = inventory.getSlot(MWWorld::InventoryStore::Slot_Ammunition);
+        if (held == inventory.end() || ammo == inventory.end())
+            return false;
+        const std::optional<Gun> gun = jediwindGun(*held);
+        if (!gun)
+            return false;
+        const GunData& data = gunData(*gun);
+        const FireMode& mode = data.mode(alt);
+        const int loaded = jediwindLoadedCells(actor);
+        if (loaded < mode.mCells)
+            return false;
+        // A charge held longer than the cells allow fires as what they do allow.
+        const int cells = std::min(loaded, shotCells(mode, charge));
+
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        auto& prng = world->getPrng();
+        MWWorld::Ptr weapon = *held;
+        MWWorld::Ptr cell = *ammo;
+        MWWorld::Ptr shooter = actor;
+
+        Shot shot = Jediwind::Saber::blasterShot(mode, charge);
+        shot.mCertain = true;
+        const int count = shotCount(mode, charge);
+        const int marksman = static_cast<int>(actor.getClass().getSkill(actor, ESM::Skill::Marksman));
+        const float spread = mode.mSpread + skillSpread(marksman);
+        for (int i = 0; i < count; ++i)
+        {
+            const osg::Vec3f direction = shotDirection(aim.mForward, aim.mRight, aim.mUp, i, count, spread, mode.mFan,
+                Misc::Rng::rollClosedProbability(prng), Misc::Rng::rollClosedProbability(prng));
+            world->launchJediwindShot(shooter, cell, aim.mMuzzle, lookAlong(direction), weapon, shot);
+        }
+        inventory.remove(cell, cells);
+
+        playOn(actor, mode.mFireSound, 1.f, pitchRoll());
+        spawn(data.muzzleEffect(alt), aim.mMuzzle, aim.mForward);
+        world->spawnJediwindFlash(aim.mMuzzle, boltColour(mode), 220.f + 60.f * mode.mKick, 0.09f);
+        Log(Debug::Verbose) << "Jediwind: " << actor.getCellRef().getRefId().toDebugString() << " fires the "
+                            << data.mSpec.mName << (alt ? " (second trigger)" : "") << ": " << count << " bolt"
+                            << (count == 1 ? "" : "s") << ", charge " << charge << ", " << cells << " cell"
+                            << (cells == 1 ? "" : "s") << ", " << loaded - cells << " left";
+        return true;
+    }
+
+    void jediwindGunEmpty(const MWWorld::Ptr& actor)
+    {
+        playOn(actor, Jediwind::Weapons::sEmptySound, 1.f);
+    }
+
+    void jediwindGunSelected(const MWWorld::Ptr& actor, Jediwind::Weapons::Gun gun)
+    {
+        playOn(actor, gunData(gun).mSelectSound, 0.8f);
+    }
+
+    void jediwindGunCharging(const MWWorld::Ptr& actor, Jediwind::Weapons::Gun gun, bool alt)
+    {
+        // Jedi Academy's charging sounds: the Bryar's for every gun that has none of its own.
+        const std::string_view name = Jediwind::Weapons::gunSpec(gun).mName;
+        std::string path = "sound/weapons/bryar/altcharge";
+        if (name == "bowcaster" || name == "disruptor" || name == "demp2")
+            path = "sound/weapons/" + std::string(name) + "/altcharge";
+        playOn(actor, path, 0.8f);
+    }
+
+    void jediwindShotImpact(const MWWorld::Ptr& victim, const osg::Vec3f& where, const osg::Vec3f& velocity,
+        const Jediwind::Weapons::Shot& shot)
+    {
+        osg::Vec3f back = -velocity;
+        if (back.normalize() < 1e-6f)
+            back = sUp;
+        const osg::Vec3f at = where + back * 3.f;
+        const bool body = !victim.isEmpty() && victim.getClass().isActor();
+        const std::string& effect = body && !shot.mFleshEffect.empty() ? shot.mFleshEffect : shot.mWallEffect;
+        // What bursts, bursts upward from where it lands; a bolt's sparks fly back the way it came.
+        spawn(effect, at, shot.mSplash > 0.f ? sUp : back);
+        const float burst = shot.mSplash > 0.f ? 2.f : 1.f;
+        MWBase::Environment::get().getWorld()->spawnJediwindFlash(
+            at, shot.mColour, (body ? 180.f : 300.f) * burst, 0.14f * burst);
+        playAt(at, shot.mHitSound.empty() ? Jediwind::Saber::sBlasterHitWallSound : std::string_view(shot.mHitSound),
+            body && shot.mSplash <= 0.f ? 0.7f : 1.f, pitchRoll());
+    }
+
+    void jediwindSplash(const MWWorld::Ptr& caster, const MWWorld::Ptr& direct, const MWWorld::Ptr& bow,
+        const MWWorld::Ptr& projectile, const osg::Vec3f& where, const Jediwind::Weapons::Shot& shot)
+    {
+        if (shot.mSplash <= 0.f || caster.isEmpty() || bow.isEmpty())
+            return;
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        std::vector<MWWorld::Ptr> near;
+        // Bodies have some size: reach a little past the radius, and measure to each one's nearest side.
+        MWBase::Environment::get().getMechanicsManager()->getActorsInRange(where, shot.mSplash + 80.f, near);
+        for (const MWWorld::Ptr& actor : near)
+        {
+            if (actor == direct || actor.getClass().getCreatureStats(actor).isDead())
+                continue;
+            const osg::Vec3f half = world->getHalfExtents(actor);
+            osg::Vec3f centre = actor.getRefData().getPosition().asVec3();
+            centre.z() += half.z();
+            const float distance = std::max(0.f, (centre - where).length() - std::max(half.x(), half.y()));
+            float part = Jediwind::Weapons::splashFalloff(distance, shot.mSplash);
+            if (part <= 0.f)
+                continue;
+            if (actor == caster)
+                part *= 0.5f;
+            Log(Debug::Verbose) << "Jediwind: the burst takes " << actor.getCellRef().getRefId().toDebugString()
+                                << " at " << distance << " units (" << part << " of the damage)";
+            projectileHit(caster, actor, bow, projectile, centre, 1.f, true, shot.mDamage * part);
+        }
+    }
+
     bool jediwindScriptsUseItem(const ESM::RefId& id)
     {
+
         static std::map<ESM::RefId, bool> sKnown;
         if (const auto found = sKnown.find(id); found != sKnown.end())
             return found->second;

@@ -1,6 +1,9 @@
 #ifndef OPENMW_COMPONENTS_JEDIWIND_SABER_BLASTERMODEL_H
 #define OPENMW_COMPONENTS_JEDIWIND_SABER_BLASTERMODEL_H
 
+#include <components/jediwind/weapons/gun.hpp>
+
+#include <osg/Matrixf>
 #include <osg/Node>
 #include <osg/Vec4f>
 #include <osg/ref_ptr>
@@ -27,17 +30,24 @@ namespace Jediwind::Saber
     /// power cells), so that no mesh file is shipped. A record names one
     /// instead of a mesh file:
     ///
-    ///     meshes/jediwind/blasters/<kind>[.<colour>].jwblaster
+    ///     meshes/jediwind/blasters/<gun>.jwblaster          a gun in a hand or in the world
+    ///     meshes/jediwind/blasters/<gun>.view.jwblaster     the same gun as seen in first person
+    ///     meshes/jediwind/blasters/bolt[.<colour>[-<length>-<width>]].jwblaster
     ///
-    /// `pistol` and `rifle` are weapons (Jedi Academy's DL-44 and E-11);
-    /// `bolt` is the shot in flight, in a blade colour name or "rrggbb" (red
-    /// when none is given). The ammunition as an item is a prop
+    /// <gun> is one of Jedi Academy's guns (components/jediwind/weapons/gun.hpp):
+    /// `pistol` (the Bryar), `rifle` (the E-11), `dl44`, `disruptor`,
+    /// `bowcaster`, `repeater`, `demp2`, `flechette`, `rocket`, `concussion`,
+    /// `tusken`. `bolt` is the shot in flight, in a blade colour name or
+    /// "rrggbb" (red when none is given), its length and width in hundredths
+    /// of a blaster bolt's. The ammunition as an item is a prop
     /// (components/jediwind/props/propmodel.hpp, kind "cell").
     inline constexpr std::string_view sBlasterModelExtension = "jwblaster";
 
     /// The node at a gun's muzzle (Jedi Academy's *flash tag), where its bolts start.
     inline constexpr std::string_view sMuzzleNodeName = "Jediwind Muzzle";
 
+    /// What a blaster model is, as far as holding it goes: a gun held as a
+    /// pistol, a gun held as a rifle, or a bolt.
     enum class BlasterModelKind
     {
         Pistol,
@@ -48,7 +58,11 @@ namespace Jediwind::Saber
     struct BlasterModelName
     {
         BlasterModelKind mKind = BlasterModelKind::Pistol;
-        std::string mColor; ///< lower case; empty: red
+        std::optional<Weapons::Gun> mGun; ///< which gun; none for a bolt
+        bool mView = false; ///< the gun as seen in first person
+        std::string mColor; ///< a bolt's, lower case; empty: red
+        float mLength = 1.f; ///< a bolt's, in a blaster bolt's
+        float mWidth = 1.f;
     };
 
     std::optional<BlasterModelKind> blasterModelKindFromName(std::string_view name);
@@ -61,14 +75,28 @@ namespace Jediwind::Saber
     /// without "meshes/") names, or nullopt if it is not a blaster model.
     std::optional<BlasterModelKind> blasterModelKind(std::string_view model);
 
-    /// Whether a weapon record's model is one of the guns (a pistol or rifle).
+    /// The gun a weapon record's model (as stored) names, or nullopt.
+    std::optional<Weapons::Gun> blasterGun(std::string_view model);
+
+    /// Whether a weapon record's model is one of the guns.
     bool isBlasterGunModel(std::string_view model);
 
-    /// The model path (with "meshes/") of a bolt in flight of that colour.
-    std::string blasterBoltModelPath(std::string_view color = {});
+    /// The model path (with "meshes/") of a bolt in flight of that colour and size.
+    std::string blasterBoltModelPath(std::string_view color = {}, float length = 1.f, float width = 1.f);
+    /// The bolt of one of a gun's ways of firing.
+    std::string blasterBoltModelPath(const Weapons::FireMode& mode);
+    /// A bolt of that way of firing at that charge (0..1), with its model.
+    Weapons::Shot blasterShot(const Weapons::FireMode& mode, float charge = 0.f);
+    /// The model path (with "meshes/") of a gun as seen in first person.
+    std::string blasterViewModelPath(Weapons::Gun gun);
 
-    /// Jedi Academy engine paths of a gun's model, the first that exists is used.
+    /// Jedi Academy engine paths of a gun's model as held, the first that exists is used.
+    std::vector<std::string_view> blasterGunSources(Weapons::Gun gun);
     std::vector<std::string_view> blasterGunSources(BlasterModelKind kind);
+
+    /// The turn about a gun model's up axis that brings its barrel, which
+    /// ends at `muzzle` (the *flash tag, in the model), on to +X.
+    osg::Matrixf blasterBarrelTurn(const osg::Vec3f& muzzle);
 
     /// Jedi Academy engine paths (without extension) of a gun's firing sound and
     /// of a bolt's sounds when it hits a wall, a body, or is turned by a saber.
@@ -83,7 +111,7 @@ namespace Jediwind::Saber
     inline constexpr std::string_view sBlasterDeflectEffect = "effects/blaster/deflect.efx";
 
     /// A bolt of light along +Y, centred on the origin, Morrowind units.
-    osg::ref_ptr<osg::Node> buildBlasterBolt(const osg::Vec4f& color);
+    osg::ref_ptr<osg::Node> buildBlasterBolt(const osg::Vec4f& color, float length = 1.f, float width = 1.f);
 
     /// The model named by a blaster model path; throws std::runtime_error if it
     /// is not one, or if the user's Jedi Academy install has no such gun.

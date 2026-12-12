@@ -5,17 +5,23 @@
 
 #include <components/jediwind/ghoul2/glmfile.hpp>
 #include <components/jediwind/ghoul2/glmscene.hpp>
+#include <components/jediwind/weapons/viewweapon.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/misc/strings/lower.hpp>
 #include <components/resource/imagemanager.hpp>
 #include <components/vfs/manager.hpp>
 #include <components/vfs/pathutil.hpp>
+#include <components/debug/debuglog.hpp>
 
+#include <osg/ComputeBoundsVisitor>
 #include <osg/MatrixTransform>
+#include <osg/io_utils>
 #include <osg/Texture2D>
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <cmath>
 #include <iterator>
 #include <stdexcept>
 
@@ -24,12 +30,32 @@ namespace Jediwind::Saber
     namespace
     {
         constexpr std::string_view sModelDirectory = "meshes/jediwind/blasters/";
-        constexpr std::array<BlasterModelKind, 3> sKinds{ BlasterModelKind::Pistol, BlasterModelKind::Rifle,
-            BlasterModelKind::Bolt };
+        constexpr std::string_view sBoltName = "bolt";
+        constexpr std::string_view sViewPart = "view";
 
         /// A bolt's length and thickness against a saber blade's, Jedi Academy units.
         constexpr float sBoltLength = 26.f;
         constexpr float sBoltThickness = 0.55f;
+
+        BlasterModelKind kindOf(Weapons::Gun gun)
+        {
+            return Weapons::gunSpec(gun).mGrip == Weapons::GunGrip::Pistol ? BlasterModelKind::Pistol
+                                                                           : BlasterModelKind::Rifle;
+        }
+
+        std::optional<int> parsePercent(std::string_view text)
+        {
+            int value = 0;
+            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+            if (error != std::errc() || end != text.data() + text.size() || value < 1 || value > 2000)
+                return std::nullopt;
+            return value;
+        }
+
+        int toPercent(float scale)
+        {
+            return std::clamp(static_cast<int>(std::lround(scale * 100.f)), 1, 2000);
+        }
     }
 
     std::string_view blasterModelKindName(BlasterModelKind kind)
@@ -39,7 +65,7 @@ namespace Jediwind::Saber
             case BlasterModelKind::Rifle:
                 return "rifle";
             case BlasterModelKind::Bolt:
-                return "bolt";
+                return sBoltName;
             case BlasterModelKind::Pistol:
                 break;
         }
@@ -48,9 +74,10 @@ namespace Jediwind::Saber
 
     std::optional<BlasterModelKind> blasterModelKindFromName(std::string_view name)
     {
-        for (BlasterModelKind kind : sKinds)
-            if (Misc::StringUtils::ciEqual(name, blasterModelKindName(kind)))
-                return kind;
+        if (Misc::StringUtils::ciEqual(name, sBoltName))
+            return BlasterModelKind::Bolt;
+        if (const std::optional<Weapons::Gun> gun = Weapons::gunFromName(name))
+            return kindOf(*gun);
         return std::nullopt;
     }
 
@@ -65,53 +92,136 @@ namespace Jediwind::Saber
         name.remove_suffix(suffix.size());
         BlasterModelName result;
         const std::size_t dot = name.find('.');
-        const std::optional<BlasterModelKind> kind = blasterModelKindFromName(name.substr(0, dot));
-        if (!kind)
-            return std::nullopt;
-        result.mKind = *kind;
+        const std::string_view first = name.substr(0, dot);
+        std::string_view part;
         if (dot != std::string_view::npos)
         {
-            const std::string_view colour = name.substr(dot + 1);
-            if (colour.empty() || colour.find('.') != std::string_view::npos)
+            part = name.substr(dot + 1);
+            if (part.empty() || part.find('.') != std::string_view::npos)
                 return std::nullopt;
-            result.mColor = Misc::StringUtils::lowerCase(colour);
+        }
+        if (Misc::StringUtils::ciEqual(first, sBoltName))
+        {
+            result.mKind = BlasterModelKind::Bolt;
+            // <colour>[-<length %>-<width %>]
+            const std::size_t dash = part.find('-');
+            result.mColor = Misc::StringUtils::lowerCase(part.substr(0, dash));
+            if (dash != std::string_view::npos)
+            {
+                const std::string_view sizes = part.substr(dash + 1);
+                const std::size_t second = sizes.find('-');
+                if (second == std::string_view::npos)
+                    return std::nullopt;
+                const std::optional<int> length = parsePercent(sizes.substr(0, second));
+                const std::optional<int> width = parsePercent(sizes.substr(second + 1));
+                if (!length || !width || result.mColor.empty())
+                    return std::nullopt;
+                result.mLength = static_cast<float>(*length) / 100.f;
+                result.mWidth = static_cast<float>(*width) / 100.f;
+            }
+            return result;
+        }
+        const std::optional<Weapons::Gun> gun = Weapons::gunFromName(first);
+        if (!gun)
+            return std::nullopt;
+        result.mGun = gun;
+        result.mKind = kindOf(*gun);
+        if (!part.empty())
+        {
+            if (!Misc::StringUtils::ciEqual(part, sViewPart))
+                return std::nullopt;
+            result.mView = true;
         }
         return result;
     }
 
+    namespace
+    {
+        std::optional<BlasterModelName> parseRecordModel(std::string_view model)
+        {
+            if (!Misc::StringUtils::ciEndsWith(model, "." + std::string(sBlasterModelExtension)))
+                return std::nullopt;
+            std::string path = Misc::StringUtils::lowerCase(model);
+            std::replace(path.begin(), path.end(), '\\', '/');
+            constexpr std::string_view meshes = "meshes/";
+            if (!path.starts_with(meshes))
+                path.insert(0, meshes);
+            return parseBlasterModelPath(path);
+        }
+    }
+
     std::optional<BlasterModelKind> blasterModelKind(std::string_view model)
     {
-        if (!Misc::StringUtils::ciEndsWith(model, "." + std::string(sBlasterModelExtension)))
-            return std::nullopt;
-        std::string path = Misc::StringUtils::lowerCase(model);
-        std::replace(path.begin(), path.end(), '\\', '/');
-        constexpr std::string_view meshes = "meshes/";
-        if (!path.starts_with(meshes))
-            path.insert(0, meshes);
-        const std::optional<BlasterModelName> name = parseBlasterModelPath(path);
+        const std::optional<BlasterModelName> name = parseRecordModel(model);
         if (!name)
             return std::nullopt;
         return name->mKind;
     }
 
-    bool isBlasterGunModel(std::string_view model)
+    std::optional<Weapons::Gun> blasterGun(std::string_view model)
     {
-        const std::optional<BlasterModelKind> kind = blasterModelKind(model);
-        return kind && *kind != BlasterModelKind::Bolt;
+        const std::optional<BlasterModelName> name = parseRecordModel(model);
+        if (!name || name->mView)
+            return std::nullopt;
+        return name->mGun;
     }
 
-    std::string blasterBoltModelPath(std::string_view color)
+    bool isBlasterGunModel(std::string_view model)
+    {
+        return blasterGun(model).has_value();
+    }
+
+    std::string blasterBoltModelPath(std::string_view color, float length, float width)
     {
         std::string path(sModelDirectory);
-        path += blasterModelKindName(BlasterModelKind::Bolt);
-        if (!color.empty())
+        path += sBoltName;
+        const bool sized = toPercent(length) != 100 || toPercent(width) != 100;
+        if (!color.empty() || sized)
         {
             path += '.';
-            path += Misc::StringUtils::lowerCase(color);
+            path += color.empty() ? std::string("red") : Misc::StringUtils::lowerCase(color);
+        }
+        if (sized)
+        {
+            path += '-';
+            path += std::to_string(toPercent(length));
+            path += '-';
+            path += std::to_string(toPercent(width));
         }
         path += '.';
         path += sBlasterModelExtension;
         return path;
+    }
+
+    std::string blasterBoltModelPath(const Weapons::FireMode& mode)
+    {
+        return blasterBoltModelPath(Weapons::boltColourName(mode), mode.mBoltLength, mode.mBoltWidth);
+    }
+
+    Weapons::Shot blasterShot(const Weapons::FireMode& mode, float charge)
+    {
+        Weapons::Shot shot = Weapons::makeShot(mode, charge);
+        shot.mBoltModel = blasterBoltModelPath(mode);
+        return shot;
+    }
+
+    std::string blasterViewModelPath(Weapons::Gun gun)
+    {
+        std::string path(sModelDirectory);
+        path += Weapons::gunSpec(gun).mName;
+        path += '.';
+        path += sViewPart;
+        path += '.';
+        path += sBlasterModelExtension;
+        return path;
+    }
+
+    std::vector<std::string_view> blasterGunSources(Weapons::Gun gun)
+    {
+        // The Bryar pistol is not in every install's first archive: Jedi Academy's own pistol then.
+        if (gun == Weapons::Gun::BryarPistol)
+            return { Weapons::gunSpec(gun).mWorldModel, Weapons::gunSpec(Weapons::Gun::BlasterPistol).mWorldModel };
+        return { Weapons::gunSpec(gun).mWorldModel };
     }
 
     std::vector<std::string_view> blasterGunSources(BlasterModelKind kind)
@@ -119,10 +229,9 @@ namespace Jediwind::Saber
         switch (kind)
         {
             case BlasterModelKind::Pistol:
-                return { "models/weapons2/briar_pistol/briar_pistol_w.glm",
-                    "models/weapons2/blaster_pistol/blaster_pistol_w.glm" };
+                return blasterGunSources(Weapons::Gun::BryarPistol);
             case BlasterModelKind::Rifle:
-                return { "models/weapons2/blaster_r/blaster_w.glm" };
+                return blasterGunSources(Weapons::Gun::Blaster);
             case BlasterModelKind::Bolt:
                 break;
         }
@@ -131,20 +240,35 @@ namespace Jediwind::Saber
 
     std::string_view blasterFireSound(BlasterModelKind kind)
     {
-        return kind == BlasterModelKind::Rifle ? "sound/weapons/blaster/fire" : "sound/weapons/bryar/fire";
+        return Weapons::gunSpec(kind == BlasterModelKind::Rifle ? Weapons::Gun::Blaster : Weapons::Gun::BryarPistol)
+            .mPrimary.mFireSound;
     }
 
-    osg::ref_ptr<osg::Node> buildBlasterBolt(const osg::Vec4f& color)
+    osg::Matrixf blasterBarrelTurn(const osg::Vec3f& muzzle)
+    {
+        // Jedi Academy's guns lie along one of their own horizontal axes (most along -Y) with
+        // +Z up and the grip at the origin. Turned about that up axis by quarter turns until
+        // the muzzle is ahead on +X, the barrel points where the blaster poses aim once they
+        // have turned the weapon in the hand (Combat::blasterGripPitch).
+        if (std::abs(muzzle.x()) < 1e-3f && std::abs(muzzle.y()) < 1e-3f)
+            return osg::Matrixf::rotate(osg::PI_2f, osg::Vec3f(0, 0, 1));
+        const float quarter = std::round(std::atan2(muzzle.y(), muzzle.x()) / osg::PI_2f);
+        return osg::Matrixf::rotate(-quarter * osg::PI_2f, osg::Vec3f(0, 0, 1));
+    }
+
+    osg::ref_ptr<osg::Node> buildBlasterBolt(const osg::Vec4f& color, float length, float width)
     {
         // A short, thin saber blade (a white core in a glow of the colour), turned to lie along
         // +Y about the origin: where Morrowind's projectiles point.
+        const float boltLength = sBoltLength * std::max(length, 0.01f);
+        const float thickness = sBoltThickness * std::max(width, 0.01f);
         osg::ref_ptr<osg::MatrixTransform> root = new osg::MatrixTransform;
         root->setName("Jediwind Blaster Bolt");
-        root->setMatrix(osg::Matrixf::translate(0.f, 0.f, -sBoltLength * 0.5f)
-            * osg::Matrixf::scale(sBoltThickness, sBoltThickness, 1.f)
+        root->setMatrix(osg::Matrixf::translate(0.f, 0.f, -boltLength * 0.5f)
+            * osg::Matrixf::scale(thickness, thickness, 1.f)
             * osg::Matrixf::rotate(-osg::PI_2f, osg::Vec3f(1, 0, 0))
             * osg::Matrixf::scale(osg::Vec3f(1, 1, 1) * sJediAcademyToMorrowind));
-        root->addChild(buildBlade(sBoltLength, color));
+        root->addChild(buildBlade(boltLength, color));
         return root;
     }
 
@@ -154,26 +278,33 @@ namespace Jediwind::Saber
         const std::optional<BlasterModelName> name = parseBlasterModelPath(normalizedPath);
         if (!name)
             throw std::runtime_error("not a blaster model path: " + std::string(normalizedPath));
+        osg::ref_ptr<osg::Group> group = new osg::Group;
+        group->setName(std::string(normalizedPath));
         if (name->mKind == BlasterModelKind::Bolt)
         {
-            osg::ref_ptr<osg::Node> bolt
-                = buildBlasterBolt(bladeColor(name->mColor.empty() ? std::string_view("red") : std::string_view(name->mColor)));
-            osg::ref_ptr<osg::Group> group = new osg::Group;
-            group->setName(std::string(normalizedPath));
-            group->addChild(bolt);
+            group->addChild(buildBlasterBolt(
+                bladeColor(name->mColor.empty() ? std::string_view("red") : std::string_view(name->mColor)),
+                name->mLength, name->mWidth));
+            return group;
+        }
+        const Weapons::Gun gun = name->mGun.value();
+        const Weapons::GunSpec& spec = Weapons::gunSpec(gun);
+        if (name->mView)
+        {
+            group->addChild(Weapons::loadViewWeapon(gun, vfs, imageManager));
             return group;
         }
 
         std::string glmPath;
-        for (std::string_view source : blasterGunSources(name->mKind))
+        for (std::string_view source : blasterGunSources(gun))
         {
             glmPath = findJediAcademyFile(vfs, source, {});
             if (!glmPath.empty())
                 break;
         }
         if (glmPath.empty())
-            throw std::runtime_error("blaster '" + std::string(blasterModelKindName(name->mKind))
-                + "': no model in the Jedi Academy install");
+            throw std::runtime_error(
+                "blaster '" + std::string(spec.mName) + "': no model in the Jedi Academy install");
         const Files::IStreamPtr stream = vfs.get(VFS::Path::Normalized(glmPath));
         const std::vector<char> bytes{ std::istreambuf_iterator<char>(*stream), std::istreambuf_iterator<char>() };
         const Ghoul2::GlmFile glm = Ghoul2::GlmFile::parse(BinaryView(bytes.data(), bytes.size()), glmPath);
@@ -188,23 +319,37 @@ namespace Jediwind::Saber
             return texture;
         };
 
-        // Jedi Academy's guns lie along -Y with +Z up and the grip at the origin. Turned a
-        // quarter about that up axis, the barrel points where the blaster poses aim once they
-        // have turned the weapon in the hand (Combat::blasterGripPitch); checked in game.
+        const int flash = glm.findSurface("*flash");
+        const osg::Vec3f muzzleAt = flash >= 0 ? osg::Vec3f(bladeFrame(glm.getTag(flash)).getTrans()) : osg::Vec3f();
         osg::ref_ptr<osg::MatrixTransform> root = new osg::MatrixTransform;
         root->setName("Jediwind Blaster");
-        root->setMatrix(osg::Matrixf::rotate(osg::PI_2f, osg::Vec3f(0, 0, 1))
-            * osg::Matrixf::scale(osg::Vec3f(1, 1, 1) * sJediAcademyToMorrowind));
-        root->addChild(Ghoul2::buildRigidGlm(glm, 0, loadTexture));
-        if (const int flash = glm.findSurface("*flash"); flash >= 0)
+        osg::ref_ptr<osg::Node> body = Ghoul2::buildRigidGlm(glm, 0, loadTexture);
+        // Which way the barrel lies: along the longer of the model's two level sides, toward
+        // the end the muzzle is nearer. (The muzzle's own place alone does not say: a gun
+        // fired from the shoulder has its muzzle well off the line through its grip.)
+        osg::Vec3f barrel = muzzleAt;
+        osg::ComputeBoundsVisitor bounds;
+        body->accept(bounds);
+        const osg::BoundingBox box = bounds.getBoundingBox();
+        if (box.valid())
+        {
+            const bool alongX = box.xMax() - box.xMin() > box.yMax() - box.yMin();
+            const osg::Vec3f from = muzzleAt - box.center();
+            barrel = alongX ? osg::Vec3f(from.x() < 0.f ? -1.f : 1.f, 0.f, 0.f)
+                            : osg::Vec3f(0.f, from.y() < 0.f ? -1.f : 1.f, 0.f);
+        }
+        Log(Debug::Verbose) << "Jediwind: gun " << glmPath << " muzzle " << muzzleAt << ", box " << box.xMin() << ' '
+                            << box.yMin() << ' ' << box.zMin() << " .. " << box.xMax() << ' ' << box.yMax() << ' '
+                            << box.zMax() << ", barrel along " << barrel;
+        root->setMatrix(blasterBarrelTurn(barrel) * osg::Matrixf::scale(osg::Vec3f(1, 1, 1) * sJediAcademyToMorrowind));
+        root->addChild(body);
+        if (flash >= 0)
         {
             osg::ref_ptr<osg::MatrixTransform> muzzle = new osg::MatrixTransform;
             muzzle->setName(std::string(sMuzzleNodeName));
-            muzzle->setMatrix(osg::Matrixf::translate(bladeFrame(glm.getTag(flash)).getTrans()));
+            muzzle->setMatrix(osg::Matrixf::translate(muzzleAt));
             root->addChild(muzzle);
         }
-        osg::ref_ptr<osg::Group> group = new osg::Group;
-        group->setName(std::string(normalizedPath));
         group->addChild(root);
         return group;
     }

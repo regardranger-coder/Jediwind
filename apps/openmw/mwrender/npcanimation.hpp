@@ -4,6 +4,11 @@
 #include "actoranimation.hpp"
 #include "animation.hpp"
 #include "jediwindsaber.hpp"
+
+#include <components/jediwind/weapons/gun.hpp>
+
+#include <optional>
+#include <vector>
 #include "weaponanimation.hpp"
 
 #include <components/vfs/pathutil.hpp>
@@ -90,6 +95,19 @@ namespace MWRender
         float mJediwindBlasterGripBlend = 0.f; ///< 1 while a blaster pose turns the weapon to point its barrel
         bool mJediwindGunGrip = false; ///< the held weapon is one of Jediwind's blasters (its own hold)
         void wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon, bool gun);
+        // Jediwind: a gun in first person is drawn as Jedi Academy draws it: its own
+        // first-person model (meshes/jediwind/blasters/<gun>.view.jwblaster) fixed to the eye,
+        // lower right, with no arms. Morrowind's first-person arms and their crossbow animation
+        // are then not drawn (they still animate, so the camera keeps its place).
+        osg::ref_ptr<osg::Group> mJediwindViewWeapon; ///< under mObjectRoot; its cull callback places it at the eye
+        std::optional<Jediwind::Weapons::Gun> mJediwindViewGun;
+        std::vector<osg::observer_ptr<osg::Node>> mJediwindHiddenArms;
+        float mJediwindViewRaise = 0.f; ///< 0 below the view .. 1 up
+        float mJediwindViewBob = 0.f; ///< seconds spent moving
+        float mJediwindViewSinceShot = 1000.f;
+        float mJediwindViewKick = 1.f;
+        void updateJediwindViewWeapon(float duration);
+        void removeJediwindViewWeapon();
         void updateJediwindGrip(float duration);
         JediwindSaber mJediwindSaber;
         // Dual wielding: the second saber, in the left hand (MWMechanics::jediwindOffhandSaber).
@@ -195,6 +213,8 @@ namespace MWRender
         }
         bool hasJediwindSaber() const override { return mShowWeapons && mJediwindSaber.isActive(); }
         bool isJediwindFirstPerson() const override { return mViewMode == VM_FirstPerson; }
+        std::optional<osg::Vec3f> getJediwindMuzzle() override;
+        void jediwindGunKick(float kick) override;
         void setJediwindThrownSaber(const osg::Vec3f* position, float spin) override;
         Jediwind::Effects::CutSurface getJediwindCutSurface(const osg::NodePath& path) const override;
         Jediwind::Effects::GoreLimb pickJediwindGoreLimb(const osg::Vec3f& contact) const override;
