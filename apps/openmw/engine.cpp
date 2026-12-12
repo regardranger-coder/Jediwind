@@ -1149,13 +1149,22 @@ void OMW::Engine::go()
         // start in main menu
         mWindowManager->pushGuiMode(MWGui::GM_MainMenu);
 
+        // Jediwind's logo film (jediwind/tools/logo-film) in place of Morrowind's title
+        // movie: it has its own sound, so it plays before the title music starts, and
+        // its last second dissolves into the artwork menu's backdrop.
+        constexpr VFS::Path::NormalizedView logoFilm("video/jediwind_logo.mp4");
+        const bool playLogoFilm = Settings::jediwind().mInterfaceTheme && Settings::jediwind().mLogoFilm
+            && mVFS->exists(logoFilm);
+        if (playLogoFilm)
+            mWindowManager->playVideo("jediwind_logo.mp4", /*allowSkipping*/ true);
+
         if (mVFS->exists(MWSound::titleMusic))
             mSoundManager->streamMusic(MWSound::titleMusic, MWSound::MusicType::Normal);
         else
             Log(Debug::Warning) << "Title music not found";
 
         std::string_view logo = Fallback::Map::getString("Movies_Morrowind_Logo");
-        if (!logo.empty())
+        if (!playLogoFilm && !logo.empty())
             mWindowManager->playVideo(logo, /*allowSkipping*/ true, /*overrideSounds*/ false);
     }
     else

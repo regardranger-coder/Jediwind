@@ -9,6 +9,7 @@ set(BUILTIN_DATA_FILES
     textures/jediwind/menu_fog.png
     textures/jediwind/menu_clear.png
     textures/jediwind/menu_focus.png
+    video/jediwind_logo.mp4
 
     textures/omw_map_color_palette.dds
     textures/omw_menu_scroll_down.dds

@@ -50,6 +50,8 @@ namespace Settings
         /// marks are drawn beside the body instead of on it.
         SettingValue<bool> mSaberBodyMarks{ mIndex, "Jediwind", "saber body marks" };
         SettingValue<bool> mInterfaceTheme{ mIndex, "Jediwind", "interface theme" };
+        /// Under the theme, play the logo film (video/jediwind_logo.mp4) before the main menu.
+        SettingValue<bool> mLogoFilm{ mIndex, "Jediwind", "logo film" };
         SettingValue<bool> mJediAcademyControls{ mIndex, "Jediwind", "jedi academy controls" };
         /// Jediwind's own HUD (scripts/jediwind/hud.lua and hotbar.lua): the engine
         /// hides its health, magicka and fatigue bars and weapon and spell boxes and
