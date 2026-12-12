@@ -116,12 +116,17 @@ namespace MWGui
         MyGUI::Button* mCharacterTab = nullptr;
         MyGUI::Button* mAlignmentTab = nullptr;
         MyGUI::Widget* mAlignmentPage = nullptr;
-        MyGUI::Widget* mAlignmentGauge = nullptr;
+        MyGUI::Widget* mAlignmentPortrait = nullptr;
+        MyGUI::Widget* mAlignmentInfo = nullptr;
+        MyGUI::Widget* mAlignmentAbout = nullptr;
+        MyGUI::Widget* mAlignmentGlow = nullptr; ///< behind the player
+        MyGUI::Widget* mAlignmentMeter = nullptr; ///< before the player
         MyGUI::Widget* mAlignmentMarker = nullptr;
-        std::vector<MyGUI::Widget*> mAlignmentSegments;
-        MyGUI::Widget* mAlignmentLeft = nullptr;
-        MyGUI::Widget* mAlignmentMiddle = nullptr;
-        MyGUI::Widget* mAlignmentRight = nullptr;
+        std::vector<MyGUI::Widget*> mAlignmentSegments; ///< the meter, light (top) to dark
+        std::vector<MyGUI::Widget*> mAlignmentMirror; ///< its dim twin on the right
+        std::vector<MyGUI::ImageBox*> mAlignmentGlowBands; ///< top to bottom
+        MyGUI::TextBox* mAlignmentLightLabel = nullptr;
+        MyGUI::TextBox* mAlignmentDarkLabel = nullptr;
         float mAlignmentLean = 0.f; ///< +1 light .. -1 dark, for the marker
         MyGUI::ImageBox* mAlignmentTint = nullptr;
         MyGUI::ImageBox* mAlignmentLightEmblem = nullptr;

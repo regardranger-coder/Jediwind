@@ -1,5 +1,7 @@
 #include "statswindow.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <string_view>
 
@@ -43,6 +45,25 @@
 
 #include <components/myguiplatform/myguitexture.hpp>
 
+namespace
+{
+    constexpr int sAlignmentMarkerWidth = 22;
+    constexpr int sAlignmentMarkerHeight = 21;
+
+    /// Jediwind: the Alignment page's colour for a lean of +1 (light, blue) through 0 (violet) to
+    /// -1 (dark, red).
+    MyGUI::Colour alignmentColour(float lean)
+    {
+        const MyGUI::Colour blue(0.22f, 0.55f, 1.f);
+        const MyGUI::Colour violet(0.46f, 0.26f, 0.80f);
+        const MyGUI::Colour red(0.95f, 0.12f, 0.10f);
+        const MyGUI::Colour& to = lean >= 0.f ? blue : red;
+        const float u = std::min(std::abs(lean), 1.f);
+        return MyGUI::Colour(violet.red + (to.red - violet.red) * u, violet.green + (to.green - violet.green) * u,
+            violet.blue + (to.blue - violet.blue) * u);
+    }
+}
+
 namespace MWGui
 {
     StatsWindow::StatsWindow(DragAndDrop* drag, osg::Group* previewParent, Resource::ResourceSystem* resourceSystem)
@@ -59,44 +80,63 @@ namespace MWGui
         getWidget(mCharacterTab, "CharacterTab");
         getWidget(mAlignmentTab, "AlignmentTab");
         getWidget(mAlignmentPage, "AlignmentPage");
-        getWidget(mAlignmentGauge, "AlignmentGauge");
+        getWidget(mAlignmentGlow, "AlignmentGlow");
+        getWidget(mAlignmentMeter, "AlignmentMeter");
+        getWidget(mAlignmentLightLabel, "AlignmentLightLabel");
+        getWidget(mAlignmentDarkLabel, "AlignmentDarkLabel");
         getWidget(mAlignmentTint, "AlignmentTint");
         getWidget(mAlignmentLightEmblem, "AlignmentLightEmblem");
         getWidget(mAlignmentDarkEmblem, "AlignmentDarkEmblem");
         getWidget(mAlignmentAvatar, "AlignmentAvatar");
         mCharacterTab->eventMouseButtonClick += MyGUI::newDelegate(this, &StatsWindow::onStatsTabClicked);
         mAlignmentTab->eventMouseButtonClick += MyGUI::newDelegate(this, &StatsWindow::onStatsTabClicked);
-        getWidget(mAlignmentLeft, "AlignmentLeft");
-        getWidget(mAlignmentMiddle, "AlignmentMiddle");
-        getWidget(mAlignmentRight, "AlignmentRight");
-        // The gauge: thirteen segments from the light side's blue through white to the dark side's red,
-        // and a marker at the rating (placed by layoutAlignmentPage).
-        constexpr int segments = 13;
-        for (int i = 0; i < segments; ++i)
-        {
-            const float t = i / static_cast<float>(segments - 1); // 0 light .. 1 dark
-            const MyGUI::Colour blue(0.18f, 0.36f, 0.95f);
-            const MyGUI::Colour white(0.92f, 0.90f, 0.84f);
-            const MyGUI::Colour red(0.90f, 0.12f, 0.10f);
-            const MyGUI::Colour& from = t < 0.5f ? blue : white;
-            const MyGUI::Colour& to = t < 0.5f ? white : red;
-            const float u = t < 0.5f ? t * 2.f : (t - 0.5f) * 2.f;
-            auto* segment = mAlignmentGauge->createWidget<MyGUI::ImageBox>(
+        getWidget(mAlignmentPortrait, "AlignmentPortrait");
+        getWidget(mAlignmentInfo, "AlignmentInfo");
+        getWidget(mAlignmentAbout, "AlignmentAbout");
+        const auto addPlain = [](MyGUI::Widget* parent, const MyGUI::Colour& colour) {
+            auto* box = parent->createWidget<MyGUI::ImageBox>(
                 "ImageBox", MyGUI::IntCoord(0, 0, 1, 1), MyGUI::Align::Default);
-            segment->setImageTexture("white");
-            segment->setColour(MyGUI::Colour(from.red + (to.red - from.red) * u,
-                from.green + (to.green - from.green) * u, from.blue + (to.blue - from.blue) * u));
-            segment->setNeedMouseFocus(false);
-            mAlignmentSegments.push_back(segment);
+            box->setImageTexture("white");
+            box->setColour(colour);
+            box->setNeedMouseFocus(false);
+            return box;
+        };
+        // The meter: an upright bow of thin slices, the light side's blue at the top through violet to
+        // the dark side's red at the bottom, with a dim twin on the far side and an arrowhead at the
+        // rating (all placed by layoutAlignmentPage).
+        constexpr int slices = 64;
+        for (int i = 0; i < slices; ++i)
+        {
+            mAlignmentSegments.push_back(addPlain(mAlignmentMeter, alignmentColour(1.f - 2.f * (i + 0.5f) / slices)));
+            auto* twin = addPlain(mAlignmentMeter, MyGUI::Colour(0.35f, 0.45f, 0.6f));
+            twin->setAlpha(0.3f);
+            mAlignmentMirror.push_back(twin);
         }
-        auto* marker = mAlignmentGauge->getParent()->createWidget<MyGUI::ImageBox>(
-            "ImageBox", MyGUI::IntCoord(0, 0, 3, 24), MyGUI::Align::Default);
-        marker->setImageTexture("white");
-        marker->setColour(MyGUI::Colour(1.f, 1.f, 1.f));
-        marker->setNeedMouseFocus(false);
-        mAlignmentMarker = marker;
+        // The arrowhead points left at the meter: a white one with a blue one inside it.
+        mAlignmentMarker = mAlignmentMeter->createWidget<MyGUI::Widget>(
+            "", MyGUI::IntCoord(0, 0, sAlignmentMarkerWidth, sAlignmentMarkerHeight), MyGUI::Align::Default);
+        mAlignmentMarker->setNeedMouseFocus(false);
+        const int middleRow = sAlignmentMarkerHeight / 2;
+        for (int row = 0; row < sAlignmentMarkerHeight; ++row)
+        {
+            const int left = std::abs(row - middleRow) * 2;
+            addPlain(mAlignmentMarker, MyGUI::Colour(1.f, 1.f, 1.f))
+                ->setCoord(left, row, sAlignmentMarkerWidth - left, 1);
+        }
+        for (int row = 4; row < sAlignmentMarkerHeight - 4; ++row)
+        {
+            const int left = std::abs(row - middleRow) * 2 + 7;
+            addPlain(mAlignmentMarker, MyGUI::Colour(0.2f, 0.45f, 1.f))
+                ->setCoord(left, row, sAlignmentMarkerWidth - 3 - left, 1);
+        }
+        // The glow behind the player: bands that thicken towards the floor.
+        constexpr int bands = 32;
+        for (int i = 0; i < bands; ++i)
+            mAlignmentGlowBands.push_back(addPlain(mAlignmentGlow, MyGUI::Colour(1.f, 1.f, 1.f)));
         mAlignmentLightEmblem->setColour(MyGUI::Colour(0.80f, 0.88f, 1.f));
         mAlignmentDarkEmblem->setColour(MyGUI::Colour(1.f, 0.25f, 0.18f));
+        mAlignmentLightLabel->setTextColour(alignmentColour(1.f));
+        mAlignmentDarkLabel->setTextColour(alignmentColour(-1.f));
 
         const MWWorld::ESMStore& store = *MWBase::Environment::get().getESMStore();
         MyGUI::Widget* attributeView = getWidget("AttributeView");
@@ -238,53 +278,91 @@ namespace MWGui
             name->setCaptionWithReplacing("#{Jediwind:alignmentNeutral}");
         mAlignmentLean = lean;
         layoutAlignmentPage(); // the marker
-        // The light of the side leaned to; the other emblem fades.
-        const float lightness = std::max(0.f, lean);
-        const float darkness = std::max(0.f, -lean);
-        mAlignmentTint->setColour(lean >= 0 ? MyGUI::Colour(0.25f, 0.45f, 1.f) : MyGUI::Colour(1.f, 0.15f, 0.1f));
-        mAlignmentTint->setAlpha(0.05f + 0.2f * std::abs(lean));
-        mAlignmentLightEmblem->setAlpha(0.25f + 0.75f * lightness);
-        mAlignmentDarkEmblem->setAlpha(0.25f + 0.75f * darkness);
+        // The backdrop takes the meter's colour at the marker: a faint wash, and a glow that rises
+        // from the floor, stronger the further the lean. The emblem leaned away from fades.
+        const MyGUI::Colour colour = alignmentColour(lean);
+        const float strength = 0.45f + 0.55f * std::abs(lean);
+        mAlignmentTint->setColour(colour);
+        mAlignmentTint->setAlpha(0.06f + 0.08f * std::abs(lean));
+        const int bands = static_cast<int>(mAlignmentGlowBands.size());
+        for (int i = 0; i < bands; ++i)
+        {
+            const float depth = (i + 1) / static_cast<float>(bands); // 0 top .. 1 floor
+            mAlignmentGlowBands[i]->setColour(colour);
+            mAlignmentGlowBands[i]->setAlpha(0.6f * strength * depth * depth);
+        }
+        mAlignmentLightEmblem->setAlpha(0.3f + 0.7f * std::max(0.f, lean));
+        mAlignmentDarkEmblem->setAlpha(0.3f + 0.7f * std::max(0.f, -lean));
     }
 
     void StatsWindow::layoutAlignmentPage()
     {
-        // Three panels across the page: points and gauge, the player, the description.
+        // The player's portrait with the meter on the left; on the right the points above the description.
         const MyGUI::IntSize page = mAlignmentPage->getSize();
         constexpr int margin = 8;
         constexpr int gap = 6;
+        constexpr int infoHeight = 126;
         const int height = std::max(page.height - 6, 60);
-        const int left = std::clamp(page.width * 30 / 100, 200, 300);
-        const int right = std::clamp(page.width * 28 / 100, 150, 320);
-        const int middle = std::max(page.width - left - right - 2 * margin - 2 * gap, 60);
-        mAlignmentLeft->setCoord(margin, 0, left, height);
-        mAlignmentMiddle->setCoord(margin + left + gap, 0, middle, height);
-        mAlignmentRight->setCoord(margin + left + gap + middle + gap, 0, right, height);
+        const int room = page.width - 2 * margin - gap;
+        const int portrait = std::clamp(height * 4 / 5, 150, std::max(room - 200, 150));
+        const int right = std::max(room - portrait, 60);
+        const int rightX = margin + portrait + gap;
+        mAlignmentPortrait->setCoord(margin, 0, portrait, height);
+        mAlignmentInfo->setCoord(rightX, 0, right, std::min(infoHeight, height));
+        mAlignmentAbout->setVisible(height >= infoHeight + gap + 60);
+        mAlignmentAbout->setCoord(rightX, infoHeight + gap, right, std::max(height - infoHeight - gap, 1));
 
-        // The gauge's segments and the marker (left is light, right is dark).
-        const MyGUI::IntSize gauge = mAlignmentGauge->getSize();
-        const int count = static_cast<int>(mAlignmentSegments.size());
-        for (int i = 0; i < count; ++i)
-        {
-            const int x0 = gauge.width * i / count;
-            const int x1 = gauge.width * (i + 1) / count;
-            mAlignmentSegments[i]->setCoord(x0 + 1, 1, std::max(x1 - x0 - 2, 1), std::max(gauge.height - 2, 1));
-        }
-        const MyGUI::IntCoord gaugeCoord = mAlignmentGauge->getCoord();
-        const int markerX = gaugeCoord.left + static_cast<int>((0.5f - 0.5f * mAlignmentLean) * gaugeCoord.width) - 1;
-        mAlignmentMarker->setCoord(markerX, gaugeCoord.top - 4, 3, gaugeCoord.height + 8);
-
-        // The middle: the tint fills it, the emblems in its upper corners, the player standing in the centre.
-        const int innerWidth = middle - 4;
+        // Inside the portrait: the wash and the glow fill it, the player stands in the centre.
+        const int innerWidth = portrait - 4;
         const int innerHeight = height - 4;
         mAlignmentTint->setCoord(2, 2, innerWidth, innerHeight);
-        const int emblem = std::max(std::min(innerWidth * 2 / 5, innerHeight * 2 / 5), 16);
-        mAlignmentLightEmblem->setCoord(2 + innerWidth / 20, 2 + innerHeight / 20, emblem, emblem);
-        mAlignmentDarkEmblem->setCoord(
-            2 + innerWidth - innerWidth / 20 - emblem, 2 + innerHeight / 20, emblem, emblem);
+        mAlignmentGlow->setCoord(2, 2, innerWidth, innerHeight);
+        mAlignmentMeter->setCoord(2, 2, innerWidth, innerHeight);
+        const int bands = static_cast<int>(mAlignmentGlowBands.size());
+        for (int i = 0; i < bands; ++i)
+        {
+            const int y0 = innerHeight * i / bands;
+            const int y1 = innerHeight * (i + 1) / bands;
+            mAlignmentGlowBands[i]->setCoord(0, y0, innerWidth, std::max(y1 - y0, 1));
+        }
         const int avatarHeight = innerHeight - 4;
         const int avatarWidth = std::min(innerWidth - 4, avatarHeight * 3 / 4);
         mAlignmentAvatar->setCoord(2 + (innerWidth - avatarWidth) / 2, 4, avatarWidth, avatarHeight);
+
+        // The meter: "Light" and its emblem at the top, "Dark" and its emblem at the bottom, and
+        // between them the bow, widest and furthest left at its middle.
+        constexpr int labelHeight = 22;
+        constexpr int edge = 6;
+        mAlignmentLightEmblem->setCoord(edge, 4, labelHeight, labelHeight);
+        mAlignmentLightLabel->setCoord(edge + labelHeight + 4, 4, 90, labelHeight);
+        mAlignmentDarkEmblem->setCoord(edge, innerHeight - 4 - labelHeight, labelHeight, labelHeight);
+        mAlignmentDarkLabel->setCoord(edge + labelHeight + 4, innerHeight - 4 - labelHeight, 90, labelHeight);
+        const int top = 4 + labelHeight + 6;
+        const int barHeight = std::max(innerHeight - 2 * top, 16);
+        const float bow = std::clamp(barHeight / 12.f, 3.f, 16.f);
+        constexpr float thickness = 15.f;
+        const auto sliceLeft = [&](float t) { // t: 0 at the top .. 1 at the bottom
+            const float s = 2.f * t - 1.f;
+            return edge + 4 + bow * s * s;
+        };
+        const auto sliceWidth = [&](float t) {
+            const float s = 2.f * t - 1.f;
+            return thickness * (0.45f + 0.55f * (1.f - s * s * s * s));
+        };
+        const int count = static_cast<int>(mAlignmentSegments.size());
+        for (int i = 0; i < count; ++i)
+        {
+            const float t = (i + 0.5f) / count;
+            const int y0 = top + barHeight * i / count;
+            const int y1 = top + barHeight * (i + 1) / count;
+            const int x = static_cast<int>(std::lround(sliceLeft(t)));
+            const int width = std::max(static_cast<int>(std::lround(sliceWidth(t))), 2);
+            mAlignmentSegments[i]->setCoord(x, y0, width, std::max(y1 - y0, 1));
+            mAlignmentMirror[i]->setCoord(innerWidth - x - width, y0, width, std::max(y1 - y0, 1));
+        }
+        const float markerT = 0.5f - 0.5f * mAlignmentLean;
+        mAlignmentMarker->setPosition(static_cast<int>(std::lround(sliceLeft(markerT) + sliceWidth(markerT))) + 3,
+            top + static_cast<int>(std::lround(markerT * barHeight)) - sAlignmentMarkerHeight / 2);
         updateAlignmentPreviewSize();
     }
 
