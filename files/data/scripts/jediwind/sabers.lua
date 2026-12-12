@@ -26,8 +26,11 @@ local core = require('openmw.core')
 local types = require('openmw.types')
 local world = require('openmw.world')
 local prism = require('scripts.jediwind.prismrules')
+local crystals = require('scripts.jediwind.crystalrules')
+local holocrons = require('scripts.jediwind.holocronrules')
 
 local Weapon = types.Weapon
+local Misc = types.Miscellaneous
 
 -- Placeholder balance: a saber cuts like the best Morrowind blades, weighs
 -- little and does not wear out quickly.
@@ -107,9 +110,223 @@ local function makeRecord(kind, name, model, icon, enchant)
     return record.id
 end
 
+--- Whether the record of `id` in `store` still has that model (its file name
+--- says what it is; a record from an older version is made again).
+local function hasModel(record, model)
+    if not record then
+        return false
+    end
+    local file = model:match('[^/]+$'):lower()
+    return record.model:lower():sub(-#file) == file
+end
+
+--- The constant enchantment of a list of crystalrules effects (one record per
+--- list), or nil for none.
+local function effectsEnchant(effects)
+    if #effects == 0 then
+        return nil
+    end
+    local key = 'enchant.' .. crystals.effectsKey(effects)
+    if recordIds[key] and core.magic.enchantments.records[recordIds[key]] then
+        return recordIds[key]
+    end
+    local list = {}
+    for _, e in ipairs(effects) do
+        list[#list + 1] = {
+            id = e.id, affectedAttribute = e.attribute, affectedSkill = e.skill,
+            magnitudeMin = e.magnitude, magnitudeMax = e.magnitude,
+        }
+    end
+    recordIds[key] = world.createRecord(core.magic.enchantments.createRecordDraft({
+        type = core.magic.ENCHANTMENT_TYPE.ConstantEffect,
+        effects = list,
+    })).id
+    return recordIds[key]
+end
+
+--- Record id of the saber of a hilt (a Jedi Academy saber definition), a
+--- crystal and a lens (scripts/jediwind/crystalrules.lua): { hilt, crystal,
+--- lens }. One record per combination, made on first use; nil if there is no
+--- such crystal or lens.
+local function customRecord(config)
+    local saber = crystals.saber(config)
+    if not saber then
+        return nil
+    end
+    local key = 'custom.' .. crystals.key(config)
+    local cached = recordIds[key] and Weapon.record(recordIds[key])
+    if cached and hasModel(cached, saber.model) and cached.icon == saber.icon then
+        return cached.id
+    end
+    local kind = kinds[saber.kind]
+    recordIds[key] = makeRecord({
+        template = kind.template, type = kind.type,
+        chop = saber.chop, slash = saber.slash, thrust = saber.thrust,
+        speed = saber.speed, reach = saber.reach, weight = saber.weight,
+        health = saber.health, value = saber.value,
+    }, saber.name, saber.model, saber.icon, effectsEnchant(saber.effects))
+    return recordIds[key]
+end
+
+local function giveCustom(actor, config)
+    local id = customRecord(config)
+    if not id then
+        error('Jediwind: no saber of ' .. tostring(config.hilt) .. ', ' .. tostring(config.crystal) .. ', ' .. tostring(config.lens))
+    end
+    local item = world.createObject(id, 1)
+    item:moveInto(types.Actor.inventory(actor))
+    return item
+end
+
+--- Record id of a saber part as an item: kind 'crystal' or 'lens' and its id
+--- (crystalrules), or nil. One miscellaneous item record each.
+local function partRecord(kind, id)
+    local part = crystals.part(kind, id)
+    if not part then
+        return nil
+    end
+    local key = 'part.' .. kind .. '.' .. id
+    local cached = recordIds[key] and Misc.record(recordIds[key])
+    if cached and hasModel(cached, part.model) and cached.icon == part.icon then
+        return cached.id
+    end
+    recordIds[key] = world.createRecord(Misc.createRecordDraft({
+        name = part.name, model = part.model, icon = part.icon, weight = part.weight, value = part.value,
+    })).id
+    return recordIds[key]
+end
+
+local function givePart(actor, kind, id, count)
+    local record = partRecord(kind, id)
+    if not record then
+        error('Jediwind: no ' .. tostring(kind) .. ' named ' .. tostring(id))
+    end
+    local item = world.createObject(record, count or 1)
+    item:moveInto(types.Actor.inventory(actor))
+    return item
+end
+
+--- Record id of a holocron: 'jedi' or 'sith' (scripts/jediwind/holocronrules.lua), or nil.
+local function holocronRecord(kind)
+    local holocron = holocrons.holocrons[kind]
+    if not holocron then
+        return nil
+    end
+    local key = 'holocron.' .. kind
+    local cached = recordIds[key] and Misc.record(recordIds[key])
+    if cached and hasModel(cached, holocron.model) and cached.icon == holocron.icon then
+        return cached.id
+    end
+    recordIds[key] = world.createRecord(Misc.createRecordDraft({
+        name = holocron.name, model = holocron.model, icon = holocron.icon,
+        weight = holocron.weight, value = holocron.value,
+    })).id
+    return recordIds[key]
+end
+
+local function giveHolocron(actor, kind, count)
+    local record = holocronRecord(kind)
+    if not record then
+        error('Jediwind: no holocron named ' .. tostring(kind))
+    end
+    local item = world.createObject(record, count or 1)
+    item:moveInto(types.Actor.inventory(actor))
+    return item
+end
+
+--- The item a find of holocronrules is, made in `inventory` (a container's or an actor's).
+local function putFind(inventory, find)
+    local record = find.kind == 'holocron' and holocronRecord(find.id) or partRecord(find.kind, find.id)
+    if not record then
+        return nil
+    end
+    local item = world.createObject(record, 1)
+    item:moveInto(inventory)
+    return item
+end
+
+--- Changes the crystal or the lens of a saber an actor carries (the Saber
+--- tab: scripts/jediwind/saberbench.lua). e: actor, item (the saber), crystal
+--- and lens (the ones wanted; nil: as it is), rite (the crystal itself
+--- changes: attuned, bled or healed; no crystal is taken or given), equip.
+--- A part put in is taken from the actor's inventory and the one it replaces
+--- is given back. The saber is swapped for the new combination's and the
+--- actor told (JediwindSaberModified; on failure with `failed`).
+local function modifySaber(e)
+    local actor, item = e.actor, e.item
+    if not (actor and actor:isValid() and item and item:isValid() and item.count > 0
+            and Weapon.objectIsInstance(item)) then
+        return
+    end
+    local function fail(why)
+        actor:sendEvent('JediwindSaberModified', { failed = why })
+    end
+    local inventory = types.Actor.inventory(actor)
+    if item.parentContainer ~= actor then
+        return fail('gone')
+    end
+    local now = crystals.parseModel(Weapon.record(item).model)
+    if not now then
+        return fail('sealed')
+    end
+    local wanted = { hilt = now.hilt, crystal = now.crystal, lens = now.lens }
+    local taken, given = {}, {}
+    if e.crystal and e.crystal ~= now.crystal and crystals.crystals[e.crystal] then
+        if not e.rite then
+            local part = inventory:find(partRecord('crystal', e.crystal))
+            if not part then
+                return fail('missing')
+            end
+            taken[#taken + 1] = part
+            given[#given + 1] = { 'crystal', now.crystal }
+        end
+        wanted.crystal = e.crystal
+    end
+    if e.lens and e.lens ~= now.lens and crystals.lenses[e.lens] then
+        if e.lens ~= 'none' then
+            local part = inventory:find(partRecord('lens', e.lens))
+            if not part then
+                return fail('missing')
+            end
+            taken[#taken + 1] = part
+        end
+        if now.lens ~= 'none' then
+            given[#given + 1] = { 'lens', now.lens }
+        end
+        wanted.lens = e.lens
+    end
+    if wanted.crystal == now.crystal and wanted.lens == now.lens then
+        return fail('same')
+    end
+    local saber = giveCustom(actor, wanted)
+    -- The blade is new; the hilt is as worn as it was.
+    local worn = types.Item.itemData(item).condition
+    if worn then
+        types.Item.itemData(saber).condition = math.min(worn, Weapon.record(saber).health)
+    end
+    item:remove(1)
+    for _, part in ipairs(taken) do
+        part:remove(1)
+    end
+    for _, part in ipairs(given) do
+        givePart(actor, part[1], part[2])
+    end
+    actor:sendEvent('JediwindSaberModified', {
+        item = saber, equip = e.equip, crystal = wanted.crystal, lens = wanted.lens,
+        was = now, rite = e.rite,
+    })
+end
+
 local function saberRecord(saber, colour)
     saber = string.lower(saber)
     colour = colour and string.lower(colour) or ''
+    -- A colour a crystal gives: the saber of that crystal, with its gift.
+    if crystals.crystals[colour] and colour ~= 'clear' and saber:match('^[%w_]+$') then
+        local custom = customRecord({ hilt = saber, crystal = colour, lens = 'none' })
+        if custom then
+            return custom
+        end
+    end
     local shape = kindOf(saber)
     local icon = iconDirectory .. shape .. '_' .. (bladeColours[colour] and colour or 'blue') .. '.png'
     local key = saber .. '.' .. colour
@@ -283,8 +500,38 @@ return {
         hatesaberRecord = hatesaberRecord,
         --- Creates a Daedric Hatesaber (or Bathax's Hateblade) in the actor's inventory.
         giveHatesaber = giveHatesaber,
+        --- Record id of the saber of { hilt, crystal, lens } (scripts/jediwind/crystalrules.lua).
+        customRecord = customRecord,
+        --- Creates that saber in the actor's inventory:
+        -- I.Jediwind.giveCustom(world.players[1], { hilt = 'single_2', crystal = 'white', lens = 'needle' })
+        giveCustom = giveCustom,
+        --- Record id of a saber part's item: kind 'crystal' or 'lens', and its id.
+        partRecord = partRecord,
+        --- Creates saber parts in the actor's inventory:
+        -- I.Jediwind.givePart(world.players[1], 'crystal', 'clear')
+        -- I.Jediwind.givePart(world.players[1], 'lens', 'wide')
+        givePart = givePart,
+        --- Record id of a holocron: 'jedi' or 'sith'.
+        holocronRecord = holocronRecord,
+        --- Creates holocrons in the actor's inventory: I.Jediwind.giveHolocron(world.players[1], 'jedi')
+        giveHolocron = giveHolocron,
+        --- Makes the item of a find ({ kind = 'holocron' | 'crystal' | 'lens', id }) in an inventory.
+        putFind = putFind,
     },
     eventHandlers = {
+        JediwindModifySaber = modifySaber,
+        JediwindGiveFind = function(e)
+            if e.actor and e.actor:isValid() and e.find then
+                putFind(types.Actor.inventory(e.actor), e.find)
+            end
+        end,
+        JediwindHolocronSpent = function(e)
+            -- The player's script studied it (scripts/jediwind/holocron.lua).
+            local item = e.item
+            if item and item:isValid() and item.count > 0 and holocrons.kindOfModel(Misc.record(item).model) then
+                item:remove(1)
+            end
+        end,
         JediwindGiveSaber = function(e)
             giveSaber(e.actor, e.saber, e.colour)
         end,

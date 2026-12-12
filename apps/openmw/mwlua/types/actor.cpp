@@ -605,6 +605,18 @@ namespace MWLua
                 },
                 "setJediwindForcePowerTaughtAction");
         };
+        // Force added to the most an actor can hold (holocrons: scripts/jediwind/holocron.lua
+        // keeps the player's in the save and sends it again on load).
+        actor["setJediwindForceBonus"] = [context](const SelfObject& self, float bonus) {
+            if (!std::isfinite(bonus))
+                throw std::runtime_error("setJediwindForceBonus: bonus must be a finite number");
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), bonus] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mForceBonus = std::max(bonus, 0.f);
+                },
+                "setJediwindForceBonusAction");
+        };
         actor["getJediwindForcePowerLevel"] = [](const Object& object, std::string_view name) -> int {
             const Jediwind::Combat::ForcePower power = Jediwind::Combat::forcePowerFromName(name);
             if (power == Jediwind::Combat::ForcePower::None)

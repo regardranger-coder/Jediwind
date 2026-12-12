@@ -5852,7 +5852,8 @@ namespace MWMechanics
             // The Force pool refills, after a pause once a power is used.
             const CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
             const float willpower = stats.getAttribute(ESM::Attribute::Willpower).getModified();
-            combat.mForceMax = maxForce(willpower, mPtr.getClass().getSkill(mPtr, ESM::Skill::Mysticism));
+            combat.mForceMax = maxForce(willpower, mPtr.getClass().getSkill(mPtr, ESM::Skill::Mysticism))
+                + std::max(combat.mForceBonus, 0.f);
             if (combat.mForce < 0.f)
                 combat.mForce = combat.mForceMax;
             if (combat.mForceRegenDelay > 0.f)

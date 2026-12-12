@@ -10,6 +10,7 @@
 #include <osg/MatrixTransform>
 #include <osg/Vec4f>
 
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -54,6 +55,23 @@ namespace Jediwind::Saber
         Gladius,
     };
 
+    /// A beam blade's proportions (the focusing lens of a saber, Jediwind's own):
+    /// the standard blade, a long thin needle, a thick heavy blade or a short one.
+    enum class BladeForm
+    {
+        Standard,
+        Rapier,
+        Broad,
+        Shoto,
+    };
+
+    /// The form named "rapier", "broad" or "shoto" (any case); nullopt for any other name.
+    std::optional<BladeForm> bladeFormFromName(std::string_view name);
+    std::string_view bladeFormName(BladeForm form);
+    /// A form's blade length and thickness as multiples of the standard blade's.
+    float bladeFormLength(BladeForm form);
+    float bladeFormWidth(BladeForm form);
+
     /// How a blade looks.
     struct BladeLook
     {
@@ -63,6 +81,7 @@ namespace Jediwind::Saber
         Effects::BoltColours mArc = crackleColours({});
         BladeShape mShape = BladeShape::Beam;
         float mHalfWidth = 1.8f; ///< of a gladius at its widest, Jedi Academy units (local X; it is thin along Y)
+        BladeForm mForm = BladeForm::Standard; ///< a beam's proportions (a gladius has its own)
     };
 
     /// The look of a blade of that colour name, unstable or not, with arcs of `arcColor`.
@@ -85,7 +104,7 @@ namespace Jediwind::Saber
     /// of `arcColor` (empty: red-orange).
     osg::ref_ptr<osg::Group> buildSaberModel(const SaberDefinition& definition, const Ghoul2::GlmFile& hilt,
         const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable = false,
-        std::string_view arcColor = {});
+        std::string_view arcColor = {}, BladeForm form = BladeForm::Standard);
 
     /// A saber on a Morrowind sword's handle (Jediwind's own: the Daedric
     /// Hatesaber). `sword` is that sword's loaded mesh, in Morrowind weapon

@@ -30,6 +30,7 @@
 
 #include <components/nif/niffile.hpp>
 
+#include <components/jediwind/props/propmodel.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
 
 #include <components/misc/algorithm.hpp>
@@ -823,6 +824,9 @@ namespace Resource
                     return NifOsg::Loader::load(
                         *nifFileManager->get(VFS::Path::Normalized(mesh)), imageManager, materialMgr);
                 });
+        // Jediwind integration: holocrons, saber crystals and lenses are made in code.
+        else if (ext == Jediwind::Props::sPropModelExtension)
+            return Jediwind::Props::loadPropModel(normalizedFilename.value());
         else
             return loadNonNif(normalizedFilename, *vfs->get(normalizedFilename), imageManager);
     }

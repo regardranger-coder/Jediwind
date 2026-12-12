@@ -153,6 +153,10 @@ add_component_dir (jediwind/saber
     saberdefinition sabermodel saberloader
     )
 
+add_component_dir (jediwind/props
+    propmodel
+    )
+
 add_component_dir (jediwind/effects
     clashflare effectfile effectinstance effectloader lightningbolt sabertrail sabermarks bodymarks gore corruption
     )

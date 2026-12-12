@@ -148,7 +148,12 @@ local function prismColour(object)
     if not object or not types.Weapon.objectIsInstance(object) then
         return nil
     end
-    return prism.parseModel(types.Weapon.record(object).model)
+    -- Told by its name too: a saber of a white or void crystal on the same hilt is no Prismsaber.
+    local record = types.Weapon.record(object)
+    if record.name ~= prism.name and record.name ~= prism.unstableName then
+        return nil
+    end
+    return prism.parseModel(record.model)
 end
 
 --- The colour the spectrum and bars now choose.

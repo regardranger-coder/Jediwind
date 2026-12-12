@@ -142,6 +142,22 @@ namespace MWBase
         virtual std::string_view getJediwindSide() const = 0;
         /// Jediwind: light and dark side points for the Stats window's Alignment tab.
         virtual void setJediwindAlignment(int light, int dark) = 0;
+        /// Jediwind: what the inventory's Saber tab shows, top to bottom
+        /// (scripts/jediwind/saberbench.lua sends it; MWGui::InventoryWindow draws it).
+        struct JediwindBenchRow
+        {
+            std::string mKind; ///< "title", "text" (wrapped), or "item": an icon, a name, a line of detail
+            std::string mText;
+            std::string mDetail;
+            std::string mIcon; ///< an item row's icon path, may be empty
+            std::string mColor; ///< "rrggbb" tint of an item row's name, may be empty
+            std::string mButton; ///< caption of the row's button; empty: none
+            std::string mAction; ///< sent back when the button is pressed (LuaManager::jediwindSaberBench)
+            std::string mTooltip; ///< of the button
+            bool mEnabled = true; ///< the button can be pressed
+            bool operator==(const JediwindBenchRow&) const = default;
+        };
+        virtual void setJediwindSaberBench(std::vector<JediwindBenchRow> rows) = 0;
 
         virtual bool isConsoleMode() const = 0;
         virtual bool isPostProcessorHudVisible() const = 0;

@@ -14,6 +14,7 @@ local world = require('openmw.world')
 local I = require('openmw.interfaces')
 local rules = require('scripts.jediwind.encounterrules')
 local prism = require('scripts.jediwind.prismrules')
+local holocrons = require('scripts.jediwind.holocronrules')
 
 local recordIds = {} -- "<side>.<rank>.<race>.<m|f>" -> record id
 local spawned = {} -- the encounter people still in the world
@@ -144,6 +145,13 @@ local function spawn(e)
                     I.Jediwind.giveSaber(actor, saber, colour)
                 end
                 dress(actor, member)
+                -- A lair's leader may carry a holocron of their side (scripts/jediwind/holocronrules.lua).
+                if member.leader then
+                    local holocron = holocrons.leaderHolocron(member.side, random)
+                    if holocron then
+                        I.Jediwind.giveHolocron(actor, holocron)
+                    end
+                end
             end
             made[i] = { actor = actor, side = member.side, rank = member.rank }
             if not e.lair then

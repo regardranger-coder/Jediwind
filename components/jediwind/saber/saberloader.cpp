@@ -65,6 +65,15 @@ namespace Jediwind::Saber
             if (result.mUnstable)
                 name.remove_suffix(last.size() + 1);
         }
+        // Then the blade's form, if any.
+        if (const std::size_t formDot = name.rfind('.'); formDot != std::string_view::npos)
+        {
+            if (const std::optional<BladeForm> form = bladeFormFromName(name.substr(formDot + 1)))
+            {
+                result.mForm = *form;
+                name.remove_suffix(name.size() - formDot);
+            }
+        }
         const std::size_t dot = name.find('.');
         result.mSaber = Misc::StringUtils::lowerCase(name.substr(0, dot));
         if (dot != std::string_view::npos)
@@ -187,7 +196,8 @@ namespace Jediwind::Saber
             texture->setWrap(osg::Texture::WRAP_T, osg::Texture::REPEAT);
             return texture;
         };
-        osg::ref_ptr<osg::Group> model = buildSaberModel(*definition, hilt, loadTexture, name->mColor, name->mUnstable, name->mArcColor);
+        osg::ref_ptr<osg::Group> model = buildSaberModel(
+            *definition, hilt, loadTexture, name->mColor, name->mUnstable, name->mArcColor, name->mForm);
         model->setName(std::string(normalizedPath));
         return model;
     }

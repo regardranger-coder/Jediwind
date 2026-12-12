@@ -165,6 +165,7 @@ namespace MWGui
         void setJediwindSide(std::string_view side) override;
         std::string_view getJediwindSide() const override;
         void setJediwindAlignment(int light, int dark) override;
+        void setJediwindSaberBench(std::vector<JediwindBenchRow> rows) override;
 
         bool isConsoleMode() const override;
         bool isPostProcessorHudVisible() const override;

@@ -520,6 +520,17 @@ namespace MWLua
         });
     }
 
+    void LuaManager::jediwindSaberBench(std::string_view action)
+    {
+        if (mPlayer.isEmpty())
+            return;
+        mLua.protectedCall([&](LuaUtil::LuaView& view) {
+            sol::table data = view.newTable();
+            data["action"] = std::string(action);
+            sendLocalEvent(mPlayer, "JediwindSaberBench", data);
+        });
+    }
+
     void LuaManager::jediwindCrime(std::string_view type, int value, const MWWorld::Ptr& victim)
     {
         if (mPlayer.isEmpty())

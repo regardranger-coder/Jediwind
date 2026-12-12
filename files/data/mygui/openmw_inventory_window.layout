@@ -34,6 +34,14 @@
             <Widget type="ItemView" skin="MW_ItemView" position="0 38 350 185" name="ItemView" align="Left Top Stretch">
             </Widget>
 
+            <!-- Jediwind: the Saber tab (lightsaber modification), filled by InventoryWindow::rebuildSaberBench -->
+            <Widget type="Widget" skin="MW_Box" position="0 38 350 185" align="Left Top Stretch" name="SaberBox">
+                <Property key="Visible" value="false"/>
+                <Widget type="ScrollView" skin="MW_ScrollView" position="4 4 342 177" align="Stretch" name="SaberView">
+                    <Property key="CanvasAlign" value="Left Top"/>
+                </Widget>
+            </Widget>
+
             <!-- Categories -->
             <Widget type="HBox" position="0 6 350 28" align="Left Top HStretch" name="Categories">
                 <Widget type="ImageBox" skin="ImageBox" position="0 0 24 24" name="BtnL1Image">
@@ -61,6 +69,10 @@
                 </Widget>
                 <Widget type="AutoSizedButton" skin="MW_Button" position="0 0 60 24" name="MiscButton">
                     <Property key="Caption" value="#{sMiscTab}"/>
+                    <Property key="NeedKey" value="false"/>
+                </Widget>
+                <Widget type="AutoSizedButton" skin="MW_Button" position="0 0 60 24" name="SaberButton">
+                    <Property key="Caption" value="#{Jediwind:inventoryTabSaber}"/>
                     <Property key="NeedKey" value="false"/>
                 </Widget>
                 <Widget type="ImageBox" skin="ImageBox" position="0 0 24 24" name="BtnR1Image">

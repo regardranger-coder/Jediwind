@@ -16,6 +16,27 @@ set(BUILTIN_DATA_FILES
     icons/jediwind/sabers/staff_purple.png
     icons/jediwind/sabers/staff_red.png
     icons/jediwind/sabers/staff_yellow.png
+    icons/jediwind/sabers/single_clear.png
+    icons/jediwind/sabers/single_white.png
+    icons/jediwind/sabers/single_void.png
+    icons/jediwind/sabers/staff_clear.png
+    icons/jediwind/sabers/staff_white.png
+    icons/jediwind/sabers/staff_void.png
+    icons/jediwind/items/crystal_clear.png
+    icons/jediwind/items/crystal_blue.png
+    icons/jediwind/items/crystal_green.png
+    icons/jediwind/items/crystal_yellow.png
+    icons/jediwind/items/crystal_purple.png
+    icons/jediwind/items/crystal_orange.png
+    icons/jediwind/items/crystal_red.png
+    icons/jediwind/items/crystal_white.png
+    icons/jediwind/items/crystal_void.png
+    icons/jediwind/items/lens_cracked.png
+    icons/jediwind/items/lens_needle.png
+    icons/jediwind/items/lens_wide.png
+    icons/jediwind/items/lens_shoto.png
+    icons/jediwind/items/holocron_jedi.png
+    icons/jediwind/items/holocron_sith.png
 
     jediwind/retarget/humanoid.jwprofile
     jediwind/retarget/beast.jwprofile
@@ -178,6 +199,11 @@ set(BUILTIN_DATA_FILES
     scripts/jediwind/forcetraining.lua
     scripts/jediwind/forcetrainer.lua
     scripts/jediwind/forcetrainerdress.lua
+    scripts/jediwind/crystalrules.lua
+    scripts/jediwind/holocronrules.lua
+    scripts/jediwind/loot.lua
+    scripts/jediwind/holocron.lua
+    scripts/jediwind/saberbench.lua
     scripts/jediwind/forcetrainrules.lua
     scripts/jediwind/hudframe.lua
     scripts/omw/console/local.lua

@@ -2,6 +2,7 @@
 #define OPENMW_COMPONENTS_JEDIWIND_SABER_SABERLOADER_H
 
 #include "saberdefinition.hpp"
+#include "sabermodel.hpp"
 
 #include <osg/Node>
 
@@ -25,11 +26,13 @@ namespace Jediwind::Saber
 {
     /// Item models name a Jedi Academy saber definition instead of a mesh file:
     ///
-    ///     meshes/jediwind/sabers/<saber>[.<colour>][.unstable[-<rrggbb>]].jwsaber
+    ///     meshes/jediwind/sabers/<saber>[.<colour>][.<form>][.unstable[-<rrggbb>]].jwsaber
     ///
     /// for example `jediwind/sabers/single_1.green.jwsaber` in a weapon record.
-    /// The colour may be "void" (a black core in a white glow); an unstable
-    /// blade's arcs take the colour after "unstable-", else red-orange.
+    /// The colour may be "void" (a black core in a white glow); the form is
+    /// "rapier", "broad" or "shoto" (bladeFormFromName; so named with no colour
+    /// before it, the saber keeps its definition's colour); an unstable blade's
+    /// arcs take the colour after "unstable-", else red-orange.
     inline constexpr std::string_view sSaberModelExtension = "jwsaber";
 
     struct SaberModelName
@@ -38,6 +41,7 @@ namespace Jediwind::Saber
         std::string mColor; ///< empty: the definition's own colour
         bool mUnstable = false;
         std::string mArcColor; ///< "rrggbb", lower case; empty: red-orange
+        BladeForm mForm = BladeForm::Standard;
     };
 
     /// Splits a normalized saber model path; nullopt if it is not one.

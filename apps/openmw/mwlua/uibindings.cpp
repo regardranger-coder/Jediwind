@@ -111,6 +111,35 @@ namespace MWLua
                 deeds.mInnocentKills = innocentKills;
             });
         };
+        // The rows of the inventory's Saber tab: a list of tables { kind, text, detail, icon,
+        // color, button, action, tooltip, enabled } (scripts/jediwind/saberbench.lua).
+        api["_setJediwindSaberBench"] = [luaManager = context.mLuaManager](const sol::table& rows) {
+            using Row = MWBase::WindowManager::JediwindBenchRow;
+            std::vector<Row> list;
+            for (std::size_t i = 1; i <= rows.size(); ++i)
+            {
+                const sol::optional<sol::table> entry = rows.get<sol::optional<sol::table>>(i);
+                if (!entry)
+                    break;
+                const auto text = [&](std::string_view key) {
+                    return entry->get<sol::optional<std::string>>(key).value_or(std::string());
+                };
+                Row row;
+                row.mKind = text("kind");
+                row.mText = text("text");
+                row.mDetail = text("detail");
+                row.mIcon = text("icon");
+                row.mColor = text("color");
+                row.mButton = text("button");
+                row.mAction = text("action");
+                row.mTooltip = text("tooltip");
+                row.mEnabled = entry->get<sol::optional<bool>>("enabled").value_or(true);
+                list.push_back(std::move(row));
+            }
+            luaManager->addAction([list = std::move(list)]() mutable {
+                MWBase::Environment::get().getWindowManager()->setJediwindSaberBench(std::move(list));
+            });
+        };
         api["getJediwindSide"] = []() -> std::string {
             return std::string(MWBase::Environment::get().getWindowManager()->getJediwindSide());
         };

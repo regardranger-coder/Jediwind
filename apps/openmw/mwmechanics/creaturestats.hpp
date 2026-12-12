@@ -64,6 +64,8 @@ namespace MWMechanics
         // player's Lua script keeps it (scripts/jediwind/force.lua); others refill.
         float mForce = -1.f; ///< current Force; below zero until first filled
         float mForceMax = 0.f; ///< most Force, refreshed every frame from Willpower and Mysticism
+        /// Added to the most Force (holocrons; scripts/jediwind/holocron.lua keeps the player's in the save).
+        float mForceBonus = 0.f;
         float mForceRegenDelay = 0.f; ///< seconds before Force comes back after a power
         int mForceRequest = 0; ///< Jediwind::Combat::ForcePower asked for by a Lua script, 0 none
         // A push or pull slides this actor (world units/s) for mShoveTime seconds.

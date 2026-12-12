@@ -4,6 +4,7 @@
 #include "mode.hpp"
 #include "windowpinnablebase.hpp"
 
+#include "../mwbase/windowmanager.hpp"
 #include "../mwrender/characterpreview.hpp"
 #include "../mwworld/ptr.hpp"
 
@@ -75,6 +76,10 @@ namespace MWGui
 
         std::string_view getWindowIdForLua() const override { return "Inventory"; }
 
+        /// Jediwind: the rows of the Saber tab (lightsaber modification), from
+        /// scripts/jediwind/saberbench.lua.
+        void setJediwindSaberBench(std::vector<MWBase::WindowManager::JediwindBenchRow> rows);
+
         ControllerButtons* getControllerButtons() override;
 
     protected:
@@ -107,6 +112,17 @@ namespace MWGui
         MyGUI::Button* mFilterApparel;
         MyGUI::Button* mFilterMagic;
         MyGUI::Button* mFilterMisc;
+
+        // Jediwind: the Saber tab, in place of the items
+        MyGUI::Button* mFilterSaber = nullptr;
+        MyGUI::Widget* mSaberBox = nullptr;
+        MyGUI::ScrollView* mSaberView = nullptr;
+        std::vector<MWBase::WindowManager::JediwindBenchRow> mSaberRows;
+        bool mShowSaber = false;
+        int mSaberWidthShown = -1;
+        void showSaberTab(bool show);
+        void rebuildSaberBench();
+        void onSaberBenchButton(MyGUI::Widget* sender);
 
         MyGUI::EditBox* mFilterEdit;
 

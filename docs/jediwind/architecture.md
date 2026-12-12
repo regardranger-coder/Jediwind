@@ -790,3 +790,129 @@ shoulder view works only with none drawn, and a saber fighter always has one dra
   every frame in third person and preview (OpenMW's camera centres it again on its own events), with
   transition speed 5, and at once on switching to third person. At centre and height 0 it hands the
   offset back (`enableThirdPersonOffsetControl`), so the Camera page's own settings apply as before.
+
+## Holocrons
+
+A holocron holds a teaching; studying one spends it. Two kinds, miscellaneous item records made by
+`scripts/jediwind/sabers.lua` (`I.Jediwind.holocronRecord(kind)`, `giveHolocron(actor, kind)`): the **Jedi
+Holocron**, a cube of blue light in a bronze lattice, and the **Sith Holocron**, a red pyramid banded with
+black iron. The rules and numbers are `scripts/jediwind/holocronrules.lua` (no game API; tests
+`JediwindHolocrons.*`).
+
+- **Studying.** Using a holocron from the inventory (dragging it onto the character) is taken by a use
+  handler for miscellaneous items (`scripts/jediwind/loot.lua`, global: `I.ItemUsage`), which sends the
+  player `JediwindUseHolocron`. `scripts/jediwind/holocron.lua` (player) opens a window in the holocron's
+  side's look with three teachings, one to be taken:
+  - **its side**: 15 Light Side points (Jedi) or 15 Dark Side points (Sith), through `I.JediwindAlignment`;
+  - **the Force**: the most Force the player can hold grows for good, by 10 (Jedi) or 15 (Sith);
+  - **an attribute**: a second page lists the eight; the chosen one's base rises for good by 2 (Jedi) or 3
+    (Sith), never past 100 (one already there cannot be chosen).
+  The Sith holocron's Force and attribute also give 3 Dark Side points: its teachers ask a price. The
+  script then asks the global script to remove the holocron (`JediwindHolocronSpent`).
+- **The Force bonus** is `JediwindCombatState::mForceBonus`, added to `maxForce` each frame
+  (`CharacterController::updateJediwindCombatSteps`); Lua sets it with
+  `types.Actor.setJediwindForceBonus(self, bonus)`. It is not in the engine's save: `holocron.lua` keeps
+  it (and the count of holocrons studied) and sends it again on load. `I.JediwindHolocron` reads and adds it.
+- **The models** are made in code, like the other [props](#props).
+
+## Saber crystals and focusing lenses
+
+A lightsaber is a hilt, a crystal and a focusing lens. The crystal gives the blade its colour and the
+wielder its gift, a constant enchantment on the saber; the lens gives the blade its form. The rules are
+`scripts/jediwind/crystalrules.lua` (no game API; tests `JediwindCrystals.*`).
+
+| Crystal | Blade | Gift |
+|---|---|---|
+| Kyber Crystal (unattuned) | pale grey | none; damage -15% |
+| Kyber Crystal (Blue) | blue | Fortify Attack 10, Fortify Endurance 10 |
+| Kyber Crystal (Green) | green | Fortify Willpower 10, Fortify Mysticism 10 |
+| Kyber Crystal (Yellow) | yellow | Fortify Agility 10, Fortify Speed 10 |
+| Kyber Crystal (Purple) | purple | Fortify Strength 10, Fortify Willpower 10; damage +5% |
+| Kyber Crystal (Orange) | orange | Fortify Fatigue 30, Resist Fire 25 |
+| Bled Kyber Crystal | red | Fortify Strength 15, Drain Personality 10; damage +20% |
+| Purified Kyber Crystal | white | Fortify Willpower 10, Fortify Personality 10, Resist Magicka 15 |
+| Void Crystal (not kyber) | black core, white glow | Chameleon 15; damage +10% |
+
+| Lens | Blade | Damage | Speed | Reach | Also |
+|---|---|---|---|---|---|
+| Standard Emitter | as built | | | | |
+| Cracked Focusing Lens | unstable: crackles with lightning | +35% | | | |
+| Needle Lens | long and thin | -15% | +12% | +20% | |
+| Wide-Aperture Lens | thick and heavy | +30% | -15% | +5% | |
+| Shoto Lens | short | -20% | +25% | -30% | Sanctuary 10 |
+
+- **The saber tells what is in it.** Everything is in the model path the engine already reads,
+  `meshes/jediwind/sabers/<hilt>.<colour>[.<form>][.unstable[-<rrggbb>]].jwsaber`: the colour names the
+  crystal (`crystalrules.parseModel`), the form and `unstable` the lens. So sabers from before crystals
+  (a road encounter's `single_3.red`, the plain Unstable Lightsaber) have crystals too, and no other
+  record of a saber's parts is kept. A blade of a colour no crystal gives is a Prismsaber's (`'prism'`);
+  the Daedric Hatesaber is `'sealed'`. Prismsabers are told by their name as well, since a white, void or
+  unattuned crystal on the Prismsaber's hilt has a model path a Prismsaber could have (`prism.lua` checks
+  the name too).
+- **Blade forms** (the engine). `SaberModelName::mForm` is a `Jediwind::Saber::BladeForm`: `rapier`,
+  `broad` or `shoto` after the colour in the path. `buildBlade` scales a beam's length (`bladeFormLength`:
+  1.25, 1.1, 0.62) and its core's thickness (`bladeFormWidth`: 0.55, 1.6, 0.9; the glow follows half way).
+  The blade's line in the world is measured from the core (`findBladeLength`), so clashes, blade hits,
+  trails and marks follow the form without further change. A gladius (the Hatesaber) has its own shape.
+- **Items.** `sabers.lua`: `customRecord({ hilt, crystal, lens })` makes the weapon record of a
+  combination on first use (name such as "Needle Saberstaff (Green)", damage, speed, reach and value from
+  `crystalrules.saber`, the effects as one constant enchantment record per list of effects);
+  `saberRecord(saber, colour)` now gives that record for the colours crystals give, so the Sith's red
+  sabers and the Wind's blue, green, yellow and purple ones carry their crystals' gifts. Crystals and
+  lenses are miscellaneous items (`partRecord(kind, id)`, `givePart`), told apart by their models
+  (`crystalrules.partOfModel`), so a player script knows them without asking the global script.
+- **Bonding.** A kyber crystal is found colourless. **Attune** (40 Force, all spent) bonds the one in the
+  saber with its wielder: blue for the fighter, green for the adept, yellow for the quick and watchful
+  (`crystalrules.callings`: Strength + Endurance + the best weapon skill; Willpower + Intelligence + the
+  best school of the Force; Agility + Speed + the best of Sneak, Acrobatics, Security, Short Blade and
+  Marksman; ties go to blue, then green); purple for one with 40 points of each side; and for one who
+  walks the dark side (-75 or lower) it will not bond: it bleeds red, with 5 Dark Side points.
+- **Bleeding and healing.** At an alignment of -25 or lower any kyber crystal but a bled one can be
+  **bled** red (5 Dark Side points, counted as power); at +25 or higher a bled crystal can be **healed**,
+  and comes back white (5 Light Side points). `crystalrules.rites` says which are offered and why not.
+- **The Saber tab.** The inventory has a sixth category button, Saber. With it chosen the item view gives
+  way to a panel (`SaberBox`, `SaberView`) that `MWGui::InventoryWindow::rebuildSaberBench` fills from
+  rows: titles, wrapped text, and item rows (an icon, a name in the part's colour, a line of detail and
+  a button). The rows come from Lua (`ui._setJediwindSaberBench(rows)`,
+  `WindowManager::setJediwindSaberBench`); a button sends its action back
+  (`LuaManager::jediwindSaberBench`, the event `JediwindSaberBench`; `open` when the tab is chosen).
+  `scripts/jediwind/saberbench.lua` (player) builds the rows twice a second while a menu is up: the saber
+  in hand, else the first carried (Next goes through the others), its crystal with what it does and the
+  rites offered, its lens (Remove), and the crystals and lenses carried, each with Install. A change is
+  asked of the global script (`JediwindModifySaber`): it takes the part from the inventory, gives back
+  the one replaced (a saber always keeps a crystal; the standard emitter is no item), swaps the saber for
+  the new combination's record with the hilt's wear, and answers `JediwindSaberModified`; the script puts
+  the saber back in hand if it was. A Prismsaber shows Tune (its own window); the Hatesaber cannot be
+  opened. `JEDIWIND_DEBUG_UI` containing `saber` opens the inventory on this tab (tests).
+
+## Props
+
+Holocrons, crystals and lenses have no mesh files: an item record names a prop,
+`meshes/jediwind/props/<kind>[.<rrggbb>].jwprop` with kind `holocron_cube`, `holocron_pyramid`, `crystal`
+or `lens`, and the scene manager builds it (`components/jediwind/props/propmodel`,
+`Jediwind::Props::loadPropModel`, beside the `.jwsaber` case in `components/resource/scenemanager.cpp`):
+a body that glows in the colour (an unlit share of its material; a crystal keeps more of the scene's
+light so its facets show) and, for all but the crystal, lit metal parts: the cube's twelve edges and a
+diamond on each face, the pyramid's edges and two bands, the lens's ring. Each rests on the ground at its
+origin and is a few units across. Their inventory icons (and the sabers' for the new crystal colours)
+are drawn by `jediwind/tools/make-item-icons.ps1` (System.Drawing shapes; no picture is read).
+
+## Finds
+
+`scripts/jediwind/loot.lua` (global) puts holocrons, crystals and lenses in the containers of dungeons;
+the rules are in `holocronrules.lua`.
+
+- **Where.** A dungeon cell is an interior (not a courtyard under the sky) where resting is legal, with a
+  name. The first container of such a cell to come into play (`onObjectActive`) rolls the whole cell,
+  once; the save keeps which cells were rolled. A container takes part if it is nobody's (no owner, no
+  faction), not a plant and has room.
+- **How often.** By what the container is called: chests 10%, urns, remains and furniture 4%, crates,
+  barrels and sacks 1.5%, anything else 2%; doubled in a [lair](#lairs).
+- **What.** A holocron 30, a crystal 40, a lens 30. A lair's holocrons are its side's 85 times in 100,
+  elsewhere one side as often as the other. Crystals are mostly colourless kyber (52 in 100; the Sith's
+  lairs hold a third bled ones and never a healed one); lenses about evenly.
+- **Leaders.** A lair's leader carries a holocron of their side 35 times in 100
+  (`encounterworld.lua`, `holocronrules.leaderHolocron`), and every saber of the two orders holds its
+  crystal, to be taken out of it at the Saber tab by putting another in.
+- **Console.** `I.JediwindLoot.fill(cell, always)` rolls a cell again (with `always`, every container
+  gets a find); `I.Jediwind.giveHolocron`, `givePart` and `giveCustom` give the things themselves.

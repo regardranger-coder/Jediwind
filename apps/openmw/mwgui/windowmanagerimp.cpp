@@ -1798,6 +1798,12 @@ namespace MWGui
             mStatsWindow->setJediwindAlignment(light, dark);
     }
 
+    void WindowManager::setJediwindSaberBench(std::vector<JediwindBenchRow> rows)
+    {
+        if (mInventoryWindow)
+            mInventoryWindow->setJediwindSaberBench(std::move(rows));
+    }
+
     std::string_view WindowManager::getJediwindSide() const
     {
         return Jediwind::Ui::themeSideDark() ? "dark" : "light";

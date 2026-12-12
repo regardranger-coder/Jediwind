@@ -109,6 +109,9 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testduel.cpp
     jediwind/testencounters.cpp
     jediwind/testprism.cpp
+    jediwind/testprops.cpp
+    jediwind/testcrystals.cpp
+    jediwind/testholocrons.cpp
     jediwind/testkillcam.cpp
     jediwind/testforcetraining.cpp
     jediwind/testguard.cpp

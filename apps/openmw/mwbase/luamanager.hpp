@@ -102,6 +102,9 @@ namespace MWBase
         virtual void jediwindCrime(std::string_view type, int value, const MWWorld::Ptr& victim) = 0;
         /// Jediwind: the player used a Force power (event JediwindForceUsed: power).
         virtual void jediwindForceUsed(std::string_view power) = 0;
+        /// Jediwind: the inventory's Saber tab was opened ("open") or one of its buttons
+        /// pressed (event JediwindSaberBench: action; scripts/jediwind/saberbench.lua).
+        virtual void jediwindSaberBench(std::string_view action) = 0;
         virtual void onDialogueResponse(
             const MWWorld::Ptr& actor, const ESM::DialInfo& info, const ESM::Dialogue& record)
             = 0;

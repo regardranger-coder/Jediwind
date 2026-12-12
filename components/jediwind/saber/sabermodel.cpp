@@ -379,6 +379,62 @@ namespace Jediwind::Saber
         return Misc::StringUtils::ciEqual(name, sVoidBladeColor);
     }
 
+    std::optional<BladeForm> bladeFormFromName(std::string_view name)
+    {
+        for (BladeForm form : { BladeForm::Rapier, BladeForm::Broad, BladeForm::Shoto })
+            if (Misc::StringUtils::ciEqual(name, bladeFormName(form)))
+                return form;
+        return std::nullopt;
+    }
+
+    std::string_view bladeFormName(BladeForm form)
+    {
+        switch (form)
+        {
+            case BladeForm::Rapier:
+                return "rapier";
+            case BladeForm::Broad:
+                return "broad";
+            case BladeForm::Shoto:
+                return "shoto";
+            case BladeForm::Standard:
+                break;
+        }
+        return "standard";
+    }
+
+    float bladeFormLength(BladeForm form)
+    {
+        switch (form)
+        {
+            case BladeForm::Rapier:
+                return 1.25f;
+            case BladeForm::Broad:
+                return 1.1f;
+            case BladeForm::Shoto:
+                return 0.62f;
+            case BladeForm::Standard:
+                break;
+        }
+        return 1.f;
+    }
+
+    float bladeFormWidth(BladeForm form)
+    {
+        switch (form)
+        {
+            case BladeForm::Rapier:
+                return 0.55f;
+            case BladeForm::Broad:
+                return 1.6f;
+            case BladeForm::Shoto:
+                return 0.9f;
+            case BladeForm::Standard:
+                break;
+        }
+        return 1.f;
+    }
+
     Effects::BoltColours crackleColours(std::string_view arcColor)
     {
         if (arcColor.empty())
@@ -412,8 +468,13 @@ namespace Jediwind::Saber
         osg::ref_ptr<osg::Group> blade = new osg::Group;
 
         const bool gladius = look.mShape == BladeShape::Gladius;
-        osg::ref_ptr<osg::Geometry> core
-            = gladius ? makeGladius(length, look.mHalfWidth, 0.3f, false, 1.f) : makeTube(0.45f, length, 0.6f);
+        // A beam's form (its focusing lens) stretches and thickens it; the glow follows half way.
+        const float width = gladius ? 1.f : bladeFormWidth(look.mForm);
+        if (!gladius)
+            length *= bladeFormLength(look.mForm);
+        const float glowHalfWidth = sGlowHalfWidth * (0.5f + 0.5f * width);
+        osg::ref_ptr<osg::Geometry> core = gladius ? makeGladius(length, look.mHalfWidth, 0.3f, false, 1.f)
+                                                   : makeTube(0.45f * width, length, 0.6f);
         core->setName("Jediwind Blade Core");
         osg::StateSet* coreState = core->getOrCreateStateSet();
         if (gladius)
@@ -441,7 +502,7 @@ namespace Jediwind::Saber
         }
 
         osg::ref_ptr<osg::Geometry> glow = makeGlowQuads(
-            sGlowHalfWidth, length + sGlowBeyondTip, gladius ? look.mHalfWidth + sGlowHalfWidth * 0.8f : 0.f);
+            glowHalfWidth, length + sGlowBeyondTip, gladius ? look.mHalfWidth + sGlowHalfWidth * 0.8f : 0.f);
         glow->setName("Jediwind Blade Glow");
         osg::StateSet* glowState = glow->getOrCreateStateSet();
         glowState->setAttributeAndModes(emissive(osg::Vec4f(color.r(), color.g(), color.b(), 1.f)));
@@ -586,7 +647,7 @@ namespace Jediwind::Saber
 
     osg::ref_ptr<osg::Group> buildSaberModel(const SaberDefinition& definition, const Ghoul2::GlmFile& hilt,
         const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable,
-        std::string_view arcColor)
+        std::string_view arcColor, BladeForm form)
     {
         osg::ref_ptr<osg::MatrixTransform> root = new osg::MatrixTransform;
         root->setName(std::string(sSaberNodeName));
@@ -606,8 +667,9 @@ namespace Jediwind::Saber
                 break;
             const std::string colorName = colorOverride.empty() ? definition.bladeColor(i) : std::string(colorOverride);
 
-            root->addChild(makeBladeNode(
-                definition.bladeLength(i), bladeLook(colorName, unstable, arcColor), bladeFrame(hilt.getTag(tag))));
+            BladeLook look = bladeLook(colorName, unstable, arcColor);
+            look.mForm = form;
+            root->addChild(makeBladeNode(definition.bladeLength(i), look, bladeFrame(hilt.getTag(tag))));
         }
         osg::ref_ptr<osg::Group> group = new osg::Group;
         group->addChild(root);

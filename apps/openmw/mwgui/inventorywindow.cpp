@@ -1,13 +1,19 @@
 #include "inventorywindow.hpp"
 
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
+#include <string_view>
 
 #include <MyGUI_Button.h>
 #include <MyGUI_EditBox.h>
+#include <MyGUI_Gui.h>
 #include <MyGUI_ImageBox.h>
 #include <MyGUI_InputManager.h>
 #include <MyGUI_RenderManager.h>
+#include <MyGUI_ScrollView.h>
+#include <MyGUI_TextBox.h>
+#include <MyGUI_TextIterator.h>
 #include <MyGUI_Window.h>
 
 #include <osg/Texture2D>
@@ -111,6 +117,9 @@ namespace MWGui
         getWidget(mFilterApparel, "ApparelButton");
         getWidget(mFilterMagic, "MagicButton");
         getWidget(mFilterMisc, "MiscButton");
+        getWidget(mFilterSaber, "SaberButton");
+        getWidget(mSaberBox, "SaberBox");
+        getWidget(mSaberView, "SaberView");
         getWidget(mLeftPane, "LeftPane");
         getWidget(mRightPane, "RightPane");
         getWidget(mArmorRating, "ArmorRating");
@@ -130,9 +139,18 @@ namespace MWGui
         mFilterApparel->eventMouseButtonClick += MyGUI::newDelegate(this, &InventoryWindow::onFilterChanged);
         mFilterMagic->eventMouseButtonClick += MyGUI::newDelegate(this, &InventoryWindow::onFilterChanged);
         mFilterMisc->eventMouseButtonClick += MyGUI::newDelegate(this, &InventoryWindow::onFilterChanged);
+        mFilterSaber->eventMouseButtonClick += MyGUI::newDelegate(this, &InventoryWindow::onFilterChanged);
         mFilterEdit->eventEditTextChange += MyGUI::newDelegate(this, &InventoryWindow::onNameFilterChanged);
 
         mFilterAll->setStateSelected(true);
+        // Test harness: JEDIWIND_DEBUG_UI containing "saber" opens on the Saber tab.
+        if (const char* debugUi = std::getenv("JEDIWIND_DEBUG_UI");
+            debugUi != nullptr && std::string_view(debugUi).find("saber") != std::string_view::npos)
+        {
+            mFilterAll->setStateSelected(false);
+            mFilterSaber->setStateSelected(true);
+            showSaberTab(true);
+        }
 
         setGuiMode(mGuiMode);
 
@@ -189,6 +207,8 @@ namespace MWGui
         mFilterApparel->setStateSelected(false);
         mFilterMagic->setStateSelected(false);
         mFilterMisc->setStateSelected(false);
+        mFilterSaber->setStateSelected(mShowSaber);
+        mFilterAll->setStateSelected(!mShowSaber);
 
         mPreview->updatePtr(mPtr);
         mPreview->rebuild();
@@ -584,6 +604,8 @@ namespace MWGui
         mFilterApparel->setStateSelected(false);
         mFilterMagic->setStateSelected(false);
         mFilterMisc->setStateSelected(false);
+        mFilterSaber->setStateSelected(false);
+        showSaberTab(sender == mFilterSaber);
 
         mItemView->update();
 
@@ -761,6 +783,10 @@ namespace MWGui
     void InventoryWindow::onFrame(float dt)
     {
         updateEncumbranceBar();
+
+        // Jediwind: the Saber tab is laid out for its width.
+        if (mShowSaber && mSaberView->getWidth() != mSaberWidthShown)
+            rebuildSaberBench();
 
         if (mUpdateNextFrame)
         {
@@ -1041,6 +1067,8 @@ namespace MWGui
         else if (arg.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
         {
             if (mFilterAll->getStateSelected())
+                onFilterChanged(mFilterSaber);
+            else if (mFilterSaber->getStateSelected())
                 onFilterChanged(mFilterMisc);
             else if (mFilterWeapon->getStateSelected())
                 onFilterChanged(mFilterAll);
@@ -1063,6 +1091,8 @@ namespace MWGui
             else if (mFilterMagic->getStateSelected())
                 onFilterChanged(mFilterMisc);
             else if (mFilterMisc->getStateSelected())
+                onFilterChanged(mFilterSaber);
+            else if (mFilterSaber->getStateSelected())
                 onFilterChanged(mFilterAll);
             MWBase::Environment::get().getWindowManager()->playSound(ESM::RefId::stringRefId("Menu Click"));
         }
@@ -1107,5 +1137,133 @@ namespace MWGui
 
         mItemView->setActiveControllerWindow(active);
         WindowBase::setActiveControllerWindow(active);
+    }
+
+    void InventoryWindow::showSaberTab(bool show)
+    {
+        const bool changed = show != mShowSaber;
+        mShowSaber = show;
+        mItemView->setVisible(!show);
+        mFilterEdit->setVisible(!show);
+        mSaberBox->setVisible(show);
+        if (!show)
+            return;
+        // The player's script sends the rows again for what is carried now.
+        if (changed || mSaberRows.empty())
+            MWBase::Environment::get().getLuaManager()->jediwindSaberBench("open");
+        rebuildSaberBench();
+    }
+
+    void InventoryWindow::setJediwindSaberBench(std::vector<MWBase::WindowManager::JediwindBenchRow> rows)
+    {
+        if (rows == mSaberRows)
+            return;
+        mSaberRows = std::move(rows);
+        if (mShowSaber)
+            rebuildSaberBench();
+    }
+
+    void InventoryWindow::onSaberBenchButton(MyGUI::Widget* sender)
+    {
+        MWBase::Environment::get().getWindowManager()->playSound(ESM::RefId::stringRefId("Menu Click"));
+        MWBase::Environment::get().getLuaManager()->jediwindSaberBench(sender->getUserString("JediwindAction"));
+    }
+
+    void InventoryWindow::rebuildSaberBench()
+    {
+        while (mSaberView->getChildCount() > 0)
+            MyGUI::Gui::getInstance().destroyWidget(mSaberView->getChildAt(0));
+        const int viewWidth = mSaberView->getWidth();
+        mSaberWidthShown = viewWidth;
+        const int width = std::max(viewWidth - 22, 120);
+        const MyGUI::Align corner = MyGUI::Align::Left | MyGUI::Align::Top;
+        // A canvas tall enough for anything while the rows are placed; cut to fit after.
+        mSaberView->setVisibleVScroll(false);
+        mSaberView->setCanvasSize(viewWidth, 8192);
+
+        // Wrapped, static text of the given width; returns its height.
+        const auto wrapped = [&](int x, int y, int textWidth, const std::string& text, float alpha) {
+            MyGUI::EditBox* box
+                = mSaberView->createWidget<MyGUI::EditBox>("SandText", MyGUI::IntCoord(x, y, textWidth, 400), corner);
+            box->setEditStatic(true);
+            box->setEditMultiLine(true);
+            box->setEditWordWrap(true);
+            box->setNeedMouseFocus(false);
+            box->setOnlyText(MyGUI::UString(text));
+            box->setAlpha(alpha);
+            const int height = std::max(box->getTextSize().height, 16);
+            box->setSize(textWidth, height);
+            return height;
+        };
+
+        int y = 2;
+        for (const MWBase::WindowManager::JediwindBenchRow& row : mSaberRows)
+        {
+            if (row.mKind == "title")
+            {
+                if (y > 2)
+                    y += 6;
+                MyGUI::TextBox* title = mSaberView->createWidget<MyGUI::TextBox>(
+                    "SandBrightText", MyGUI::IntCoord(4, y, width, 20), corner);
+                title->setCaption(MyGUI::TextIterator::toTagsString(MyGUI::UString(row.mText)));
+                title->setNeedMouseFocus(false);
+                y += 22;
+            }
+            else if (row.mKind == "item")
+            {
+                const bool hasButton = !row.mButton.empty();
+                const int buttonWidth = hasButton ? 92 : 0;
+                const int textLeft = row.mIcon.empty() ? 6 : 42;
+                const int textWidth = std::max(width - textLeft - buttonWidth - (hasButton ? 8 : 0), 60);
+                if (!row.mIcon.empty())
+                {
+                    MyGUI::ImageBox* icon = mSaberView->createWidget<MyGUI::ImageBox>(
+                        "ImageBox", MyGUI::IntCoord(4, y + 2, 32, 32), corner);
+                    icon->setImageTexture(row.mIcon);
+                    icon->setNeedMouseFocus(false);
+                }
+                MyGUI::TextBox* name = mSaberView->createWidget<MyGUI::TextBox>(
+                    "SandText", MyGUI::IntCoord(textLeft, y + 1, textWidth, 18), corner);
+                name->setCaption(MyGUI::TextIterator::toTagsString(MyGUI::UString(row.mText)));
+                name->setNeedMouseFocus(false);
+                if (row.mColor.size() == 6)
+                {
+                    try
+                    {
+                        const unsigned long rgb = std::stoul(row.mColor, nullptr, 16);
+                        name->setTextColour(MyGUI::Colour(
+                            ((rgb >> 16) & 0xff) / 255.f, ((rgb >> 8) & 0xff) / 255.f, (rgb & 0xff) / 255.f));
+                    }
+                    catch (const std::exception&)
+                    {
+                    }
+                }
+                int height = 20;
+                if (!row.mDetail.empty())
+                    height += wrapped(textLeft, y + 19, textWidth, row.mDetail, 0.72f) + 2;
+                if (hasButton)
+                {
+                    MyGUI::Button* button = mSaberView->createWidget<MyGUI::Button>(
+                        "MW_Button", MyGUI::IntCoord(width - buttonWidth + 2, y + 4, buttonWidth, 24), corner);
+                    button->setCaption(MyGUI::TextIterator::toTagsString(MyGUI::UString(row.mButton)));
+                    button->setEnabled(row.mEnabled);
+                    button->setAlpha(row.mEnabled ? 1.f : 0.45f);
+                    button->setUserString("JediwindAction", row.mAction);
+                    if (!row.mTooltip.empty())
+                    {
+                        button->setUserString("ToolTipType", "Layout");
+                        button->setUserString("ToolTipLayout", "TextToolTip");
+                        button->setUserString(
+                            "Caption_Text", MyGUI::TextIterator::toTagsString(MyGUI::UString(row.mTooltip)));
+                    }
+                    button->eventMouseButtonClick += MyGUI::newDelegate(this, &InventoryWindow::onSaberBenchButton);
+                }
+                y += std::max(height, 38) + 2;
+            }
+            else
+                y += wrapped(6, y, width - 6, row.mText, 0.85f) + 4;
+        }
+        mSaberView->setCanvasSize(viewWidth, std::max(y + 4, mSaberView->getHeight()));
+        mSaberView->setVisibleVScroll(true);
     }
 }
