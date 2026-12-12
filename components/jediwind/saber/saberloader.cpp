@@ -127,6 +127,16 @@ namespace Jediwind::Saber
         static constexpr SwordHiltSaber sabers[] = {
             { "hatesaber", "meshes/w/w_longsword_daedric.nif", 30.f, 1.75f, "c00808" },
             { "hateblade", "meshes/w/w_longsword_daedric.nif", 34.f, 2.05f, "a00012" },
+            // The Ayleid Moonsaber: a curved blade of moonlight on the silver longsword's handle.
+            { "moonsaber", "meshes/w/w_longsword_silver.nif", 34.f, 1.35f, "bcd8ff", BladeShape::Crescent },
+            // The Dwarven Phaseblade: a half-there amber bar on the Dwemer shortsword's handle.
+            { "phaseblade", "meshes/w/w_dwemer_shortsword.nif", 30.f, 1.5f, "ffb030", BladeShape::Phase },
+            // The Great Houses' sabers: beams on the swords their people carry. Hlaalu's
+            // duelling needle, Redoran's heavy blade, Telvanni's wizard-made one.
+            { "hlaalusaber", "meshes/w/w_saber.nif", 36.f, 0.f, "ffc61a", BladeShape::Beam, BladeForm::Rapier },
+            { "redoransaber", "meshes/w/w_shortsword_chitin.nif", 36.f, 0.f, "ff4a12", BladeShape::Beam,
+                BladeForm::Broad },
+            { "telvannisaber", "meshes/w/w_shortsword_ebony.nif", 36.f, 0.f, "8a3cff", BladeShape::Beam },
         };
         for (const SwordHiltSaber& saber : sabers)
             if (Misc::StringUtils::ciEqual(saber.mName, name))
@@ -169,9 +179,14 @@ namespace Jediwind::Saber
             BladeLook look = bladeLook(
                 name->mColor.empty() ? sword->mDefaultColor : std::string_view(name->mColor), name->mUnstable,
                 name->mArcColor);
-            look.mVoidCore = false;
-            look.mShape = BladeShape::Gladius;
-            look.mHalfWidth = sword->mBladeHalfWidth;
+            look.mShape = sword->mShape;
+            if (look.mShape == BladeShape::Beam)
+                look.mForm = name->mForm != BladeForm::Standard ? name->mForm : sword->mForm;
+            else
+            {
+                look.mVoidCore = false;
+                look.mHalfWidth = sword->mBladeHalfWidth;
+            }
             osg::ref_ptr<osg::Group> model
                 = buildSwordHiltSaberModel(loadMesh(sword->mSwordMesh), sword->mBladeLength, look);
             model->setName(std::string(normalizedPath));

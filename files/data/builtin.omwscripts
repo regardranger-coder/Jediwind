@@ -14,6 +14,8 @@ GLOBAL: scripts/omw/crimes.lua
 GLOBAL: scripts/jediwind/sabers.lua
 # Jediwind: the Daedric Hatesaber: Dremora that carry it, and Bathax's Hateblade in Tel Fyr
 GLOBAL: scripts/jediwind/hatesaber.lua
+# Jediwind: the Great Houses' lightsabers on some of their guards; the Ayleid Moonsaber and the Dwarven Phaseblade where they were left
+GLOBAL: scripts/jediwind/relicsabers.lua
 CUSTOM: scripts/jediwind/hatesaberwielder.lua
 # Jediwind: holocrons, saber crystals and focusing lenses in the containers of dungeons; using a holocron
 GLOBAL: scripts/jediwind/loot.lua

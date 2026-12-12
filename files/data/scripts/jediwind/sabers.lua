@@ -14,6 +14,8 @@
 --     I.Jediwind.givePrism(world.players[1], 'void', 'ffffff')  -- Unstable Prismsaber: void blade, white lightning
 --     I.Jediwind.giveHatesaber(world.players[1])                -- Daedric Hatesaber
 --     I.Jediwind.giveHatesaber(world.players[1], true)          -- Bathax's Hateblade
+--     I.Jediwind.giveSwordSaber(world.players[1], 'moonsaber')  -- Ayleid Moonsaber; also 'phaseblade',
+--                                                               -- 'hlaalusaber', 'redoransaber', 'telvannisaber'
 --
 -- Every game's player is given one Unstable Prismsaber (once, new games and
 -- saves made before it alike); K tunes its blade and its lightning.
@@ -70,6 +72,65 @@ local kinds = {
         model = 'meshes/jediwind/sabers/hateblade.a00012.unstable-ff2038.jwsaber',
         chop = { 28, 62 }, slash = { 28, 62 }, thrust = { 22, 52 },
         speed = 1.45, reach = 1.2, weight = 12, health = 6000, value = 60000,
+    },
+    -- The Ayleid Moonsaber (Jediwind's own): a curved blade of moonlight on a
+    -- silver longsword's handle. One only, in the Shrine of Azura
+    -- (scripts/jediwind/relicsabers.lua).
+    moonsaber = {
+        template = 'silver longsword',
+        type = Weapon.TYPE.LongBladeOneHand,
+        name = 'Ayleid Moonsaber',
+        model = 'meshes/jediwind/sabers/moonsaber.bcd8ff.jwsaber',
+        chop = { 22, 52 }, slash = { 26, 58 }, thrust = { 18, 44 },
+        speed = 1.6, reach = 1.2, weight = 8, health = 5000, value = 45000,
+        effects = {
+            { id = 'Light', magnitudeMin = 15, magnitudeMax = 15 },
+            { id = 'FortifyAttribute', affectedAttribute = 'Agility', magnitudeMin = 20, magnitudeMax = 20 },
+            { id = 'FortifyAttribute', affectedAttribute = 'Willpower', magnitudeMin = 10, magnitudeMax = 10 },
+        },
+    },
+    -- The Dwarven Phaseblade: a bar of amber light that is only half there,
+    -- on a Dwemer shortsword's handle. One only, in Nchardahrk.
+    phaseblade = {
+        template = 'dwarven shortsword',
+        type = Weapon.TYPE.LongBladeOneHand,
+        name = 'Dwarven Phaseblade',
+        model = 'meshes/jediwind/sabers/phaseblade.ffb030.unstable-66e0ff.jwsaber',
+        chop = { 24, 54 }, slash = { 24, 54 }, thrust = { 20, 48 },
+        speed = 1.5, reach = 1.1, weight = 10, health = 6000, value = 40000,
+        effects = {
+            { id = 'Sanctuary', magnitudeMin = 20, magnitudeMax = 20 },
+            { id = 'ResistShock', magnitudeMin = 30, magnitudeMax = 30 },
+        },
+    },
+    -- The Great Houses' lightsabers, on the swords their people carry; some of
+    -- each House's guards bear them. Hlaalu's is a duellist's needle: quick,
+    -- long, light of touch.
+    hlaalusaber = {
+        template = 'steel saber',
+        type = Weapon.TYPE.LongBladeOneHand,
+        name = 'Hlaalu Lightsaber',
+        model = 'meshes/jediwind/sabers/hlaalusaber.ffc61a.jwsaber',
+        chop = { 10, 30 }, slash = { 12, 32 }, thrust = { 12, 34 },
+        speed = 1.75, reach = 1.25, weight = 4, health = 4000, value = 7000,
+    },
+    -- Redoran's is a warrior's: short, thick and heavy-handed.
+    redoransaber = {
+        template = 'chitin shortsword',
+        type = Weapon.TYPE.LongBladeOneHand,
+        name = 'Redoran Lightsaber',
+        model = 'meshes/jediwind/sabers/redoransaber.ff4a12.jwsaber',
+        chop = { 16, 42 }, slash = { 16, 42 }, thrust = { 12, 32 },
+        speed = 1.3, reach = 1.05, weight = 6, health = 5000, value = 7000,
+    },
+    -- Telvanni's is wizard-made and not quite safe: violet, with lightning.
+    telvannisaber = {
+        template = 'ebony shortsword',
+        type = Weapon.TYPE.LongBladeOneHand,
+        name = 'Telvanni Lightsaber',
+        model = 'meshes/jediwind/sabers/telvannisaber.8a3cff.unstable-d9b3ff.jwsaber',
+        chop = { 14, 38 }, slash = { 14, 38 }, thrust = { 12, 32 },
+        speed = 1.5, reach = 1.1, weight = 5, health = 4000, value = 9000,
     },
     staff = {
         template = 'iron spear',
@@ -443,6 +504,45 @@ local function giveHatesaber(actor, unique)
     return item
 end
 
+--- Record id of one of Jediwind's own sabers on a Morrowind sword's handle:
+--- 'moonsaber', 'phaseblade', 'hlaalusaber', 'redoransaber' or
+--- 'telvannisaber' (also 'hatesaber', 'hateblade'); nil for any other name
+--- or where the sword it is made on is not in the game (not Morrowind). One
+--- record each, made on first use and again when its model has changed; the
+--- icon is the sword's, from the user's own data.
+local function swordSaberRecord(name)
+    if name == 'hatesaber' or name == 'hateblade' then
+        return hatesaberRecord(name == 'hateblade')
+    end
+    local kind = kinds[name]
+    if not (kind and kind.model and Weapon.records[kind.template]) then
+        return nil
+    end
+    local cached = recordIds[name] and Weapon.record(recordIds[name])
+    if hasModel(cached, kind.model) then
+        return cached.id
+    end
+    local enchant = nil
+    if kind.effects then
+        enchant = world.createRecord(core.magic.enchantments.createRecordDraft({
+            type = core.magic.ENCHANTMENT_TYPE.ConstantEffect,
+            effects = kind.effects,
+        })).id
+    end
+    recordIds[name] = makeRecord(kind, kind.name, kind.model, nil, enchant)
+    return recordIds[name]
+end
+
+local function giveSwordSaber(actor, name)
+    local id = swordSaberRecord(name)
+    if not id then
+        error('Jediwind: no sword hilt saber named ' .. tostring(name))
+    end
+    local item = world.createObject(id, 1)
+    item:moveInto(types.Actor.inventory(actor))
+    return item
+end
+
 local function giveUnstableSaber(actor)
     local item = world.createObject(unstableSaberRecord(), 1)
     item:moveInto(types.Actor.inventory(actor))
@@ -500,6 +600,11 @@ return {
         hatesaberRecord = hatesaberRecord,
         --- Creates a Daedric Hatesaber (or Bathax's Hateblade) in the actor's inventory.
         giveHatesaber = giveHatesaber,
+        --- Record id of a saber on a Morrowind sword's handle: 'moonsaber', 'phaseblade',
+        -- 'hlaalusaber', 'redoransaber', 'telvannisaber'.
+        swordSaberRecord = swordSaberRecord,
+        --- Creates one in the actor's inventory: I.Jediwind.giveSwordSaber(world.players[1], 'moonsaber')
+        giveSwordSaber = giveSwordSaber,
         --- Record id of the saber of { hilt, crystal, lens } (scripts/jediwind/crystalrules.lua).
         customRecord = customRecord,
         --- Creates that saber in the actor's inventory:

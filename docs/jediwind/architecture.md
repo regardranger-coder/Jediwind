@@ -686,6 +686,42 @@ user's own Morrowind mesh and the blade is geometry made in code.
   Bounty Hunter's Scorched Note. It tells of a hunter of the Sith stranded on a red world of horned warriors,
   the blade he took from their warlord Bathax, and a postscript in Divayth Fyr's hand.
 
+## House sabers, the Moonsaber and the Phaseblade
+
+Five more sabers of Jediwind's own on Morrowind swords' handles, made as the
+[Daedric Hatesaber](#daedric-hatesaber) is: the handle is the user's own mesh, the blade geometry made in code.
+
+| Saber | Model name | Handle | Blade |
+|---|---|---|---|
+| Ayleid Moonsaber | `moonsaber` | silver longsword | `BladeShape::Crescent`, 34 long, pale blue-white |
+| Dwarven Phaseblade | `phaseblade` | Dwemer shortsword | `BladeShape::Phase`, 30 long, amber with cyan arcs |
+| Hlaalu Lightsaber | `hlaalusaber` | steel saber | a beam, the rapier form, gold |
+| Redoran Lightsaber | `redoransaber` | chitin shortsword | a beam, the broad form, ember red |
+| Telvanni Lightsaber | `telvannisaber` | ebony shortsword | a beam, violet with pale arcs |
+
+- **Shapes** (`sabermodel`, `makeFlatBlade`). A crescent is a diamond section like the gladius's edges with
+  its own profile (slender at the emitter, fullest past the middle, long-pointed), no black heart, half
+  whitened, and its centre line curved aside by 0.07 of its length at the point (`sCrescentBend`; the
+  glow's quad is that much wider). A phase blade is a six-sided bar with square shoulders and a chisel end,
+  drawn as light added over what is behind it (alpha 0.5, no depth written) round a thin white filament.
+- **Sword hilt sabers** (`SwordHiltSaber`) now name a shape and, for a beam, a form (the path's form wins if
+  it names one). `buildSwordHiltSaberModel` takes off steel that is in several pieces: after the drawable
+  reaching furthest along +Y, any piece that ends within 0.6 of where the last one taken began, is no more
+  than 1.3 times as broad and lies wholly beyond the grip (its `yMin` above 0). The emitter is the foot of
+  the last piece taken. The chitin and ebony shortswords' steel is a point, a blade and a root.
+- **Items** (`sabers.lua`). `I.Jediwind.swordSaberRecord(name)` and `giveSwordSaber(actor, name)`; nil where
+  the sword's record is not in the game. The Moonsaber (22-52 chop, 26-58 slash, speed 1.6; constant Light
+  15, Fortify Agility 20, Fortify Willpower 10) and the Phaseblade (24-54; constant Sanctuary 20, Resist
+  Shock 30) are enchanted; the House sabers are not (Hlaalu quick and long, Redoran slow and heavy). All
+  five are `'sealed'` to the saber bench (`crystalrules.lua`).
+- **Who and where** (`scripts/jediwind/relicsabers.lua`, global). A quarter of the guards of Hlaalu,
+  Redoran and Telvanni (`hlaalu guard`, `hlaalu guard_outside`, `redoran guard male`, `redoran guard
+  female`, `telvanni guard`, `telvanni guard_stand`) give up their melee weapons for their House's saber,
+  decided once by actor id when they first come into play. Nobody carries the other two: on
+  `onPlayerAdded`, once per game, the Ayleid Reliquary (lock 60) is set on the dais before the statue in
+  the Shrine of Azura with the Moonsaber, and the Dwemer Phase Coffer (lock 75, a shock trap) by the
+  bookshelf of Nchardahrk's upper study with the Phaseblade.
+
 ## Blasters
 
 With `[Jediwind] ranged weapons as blasters = true` (off by default: Morrowind's bows and crossbows look wrong held this way), a drawn bow or crossbow is animated as a Jedi Academy blaster, for games where ranged weapons are blasters, such as Starwind (`CharacterController::updateJediwindBlaster`, rules in `components/jediwind/combat/blaster`).

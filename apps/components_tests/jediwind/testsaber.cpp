@@ -413,4 +413,73 @@ Dual_1 {
 
         EXPECT_THROW(buildSwordHiltSaberModel(new osg::Group, 30.f, look), std::runtime_error);
     }
+
+    TEST(JediwindSaberModel, moonsaberPhasebladeAndTheHouseSabers)
+    {
+        const SwordHiltSaber* moon = findSwordHiltSaber("moonsaber");
+        const SwordHiltSaber* phase = findSwordHiltSaber("PhaseBlade");
+        ASSERT_NE(moon, nullptr);
+        ASSERT_NE(phase, nullptr);
+        EXPECT_EQ(moon->mShape, BladeShape::Crescent);
+        EXPECT_EQ(phase->mShape, BladeShape::Phase);
+        EXPECT_EQ(findSwordHiltSaber("hatesaber")->mShape, BladeShape::Gladius);
+        // The Great Houses' are beams, each of its own form, on three different swords.
+        const SwordHiltSaber* hlaalu = findSwordHiltSaber("hlaalusaber");
+        const SwordHiltSaber* redoran = findSwordHiltSaber("redoransaber");
+        const SwordHiltSaber* telvanni = findSwordHiltSaber("telvannisaber");
+        ASSERT_NE(hlaalu, nullptr);
+        ASSERT_NE(redoran, nullptr);
+        ASSERT_NE(telvanni, nullptr);
+        for (const SwordHiltSaber* house : { hlaalu, redoran, telvanni })
+            EXPECT_EQ(house->mShape, BladeShape::Beam);
+        EXPECT_EQ(hlaalu->mForm, BladeForm::Rapier);
+        EXPECT_EQ(redoran->mForm, BladeForm::Broad);
+        EXPECT_EQ(telvanni->mForm, BladeForm::Standard);
+        EXPECT_NE(hlaalu->mSwordMesh, redoran->mSwordMesh);
+        EXPECT_NE(redoran->mSwordMesh, telvanni->mSwordMesh);
+
+        // A sword whose steel is in three pieces end to end (as the chitin and ebony shortswords'):
+        // all three go; the grip, as narrow and touching the root, and the broad guard stay.
+        osg::ref_ptr<osg::Group> sword = new osg::Group;
+        sword->addChild(boxGeometry(osg::Vec3f(-1, -10, -1), osg::Vec3f(1, 3.2f, 1))); // grip
+        sword->addChild(boxGeometry(osg::Vec3f(-5, 1.7f, -1), osg::Vec3f(5, 5.5f, 1))); // guard
+        sword->addChild(boxGeometry(osg::Vec3f(-1.6f, 3, 0), osg::Vec3f(1.6f, 13.1f, 1))); // the steel's root
+        sword->addChild(boxGeometry(osg::Vec3f(-1.6f, 13, 0), osg::Vec3f(1.6f, 36.6f, 1))); // the steel
+        sword->addChild(boxGeometry(osg::Vec3f(-1.6f, 36.3f, 0), osg::Vec3f(1.6f, 41.6f, 0.5f))); // its point
+        BladeLook beam = bladeLook("ff4a12");
+        beam.mForm = BladeForm::Broad;
+        const auto model = buildSwordHiltSaberModel(sword, 36.f, beam);
+        EXPECT_EQ(sword->getNumChildren(), 2u);
+        const auto blades = findBlades(*model);
+        ASSERT_EQ(blades.size(), 1u);
+        EXPECT_NEAR((osg::Vec3f(0, 0, 0) * blades[0]->getMatrix() - osg::Vec3f(0, 3, 0.5f)).length(), 0.f, 1e-3f);
+        // A beam, stretched by its form (its rounded tip a little beyond).
+        EXPECT_NEAR(findBladeLength(*blades[0]), 36.f * bladeFormLength(BladeForm::Broad), 0.7f);
+
+        // A crescent: no heart, paler than its colour, its point curved aside.
+        BladeLook crescent = bladeLook("bcd8ff");
+        crescent.mShape = BladeShape::Crescent;
+        crescent.mHalfWidth = 1.35f;
+        const auto moonBlade = buildBlade(34.f, crescent);
+        ASSERT_EQ(moonBlade->asGroup()->getNumChildren(), 2u);
+        const osg::Geometry* moonCore = moonBlade->asGroup()->getChild(0)->asGeometry();
+        ASSERT_NE(moonCore, nullptr);
+        EXPECT_EQ(moonCore->getName(), "Jediwind Blade Core");
+        EXPECT_GT(moonCore->getBoundingBox().xMax(), 2.f);
+        EXPECT_GT(moonCore->getBoundingBox().xMin(), -1.36f);
+        EXPECT_NEAR(moonCore->getBoundingBox().zMax(), 34.f, 1e-3f);
+
+        // A phase blade: a see-through bar (blended, not opaque) round a filament; its end is a chisel's.
+        BladeLook bar = bladeLook("ffb030", true, "66e0ff");
+        bar.mShape = BladeShape::Phase;
+        bar.mHalfWidth = 1.5f;
+        const auto phaseBlade = buildBlade(30.f, bar);
+        ASSERT_EQ(phaseBlade->asGroup()->getNumChildren(), 4u);
+        const osg::Geometry* shell = phaseBlade->asGroup()->getChild(0)->asGeometry();
+        ASSERT_NE(shell, nullptr);
+        EXPECT_NE(shell->getStateSet()->getAttribute(osg::StateAttribute::BLENDFUNC), nullptr);
+        EXPECT_NEAR(shell->getBoundingBox().xMax(), 1.5f, 1e-3f);
+        EXPECT_EQ(phaseBlade->asGroup()->getChild(1)->getName(), "Jediwind Blade Filament");
+        EXPECT_NE(dynamic_cast<osg::Switch*>(phaseBlade->asGroup()->getChild(3)), nullptr);
+    }
 }

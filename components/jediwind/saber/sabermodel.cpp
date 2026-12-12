@@ -18,6 +18,7 @@
 #include <osg/NodeVisitor>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <iterator>
@@ -33,6 +34,7 @@ namespace Jediwind::Saber
         constexpr int sSegments = 12;
         constexpr float sGlowHalfWidth = 3.f; // JA units on each side of the axis
         constexpr float sGlowBeyondTip = 2.f;
+        constexpr float sCrescentBend = 0.07f; // a crescent blade's point stands this part of its length aside
 
         /// Open tube along +Z with a pointed cap at the far end.
         osg::ref_ptr<osg::Geometry> makeTube(float radius, float length, float tipLength)
@@ -185,11 +187,19 @@ namespace Jediwind::Saber
 
         /// Half-width of a gladius blade at `t` (0 at the emitter, 1 at the point) as a part of its
         /// widest: shoulders, a waist, a leaf-shaped belly, then a long straight taper to the point.
-        float gladiusProfile(float t)
+        /// A crescent's is slender at the emitter, fullest past the middle and long-pointed; a
+        /// phase blade's is a bar with square shoulders and a chisel end.
+        float flatProfile(BladeShape shape, float t)
         {
-            constexpr std::pair<float, float> keys[] = { { 0.f, 0.6f }, { 0.05f, 1.f }, { 0.32f, 0.78f },
-                { 0.62f, 1.f }, { 0.78f, 0.8f }, { 1.f, 0.f } };
-            constexpr std::size_t count = std::size(keys);
+            using Keys = std::array<std::pair<float, float>, 6>;
+            constexpr Keys gladius{ { { 0.f, 0.6f }, { 0.05f, 1.f }, { 0.32f, 0.78f }, { 0.62f, 1.f }, { 0.78f, 0.8f },
+                { 1.f, 0.f } } };
+            constexpr Keys crescent{ { { 0.f, 0.5f }, { 0.1f, 0.62f }, { 0.4f, 0.85f }, { 0.68f, 1.f }, { 0.86f, 0.7f },
+                { 1.f, 0.f } } };
+            constexpr Keys phase{ { { 0.f, 0.7f }, { 0.03f, 1.f }, { 0.5f, 1.f }, { 0.9f, 1.f }, { 0.95f, 0.8f },
+                { 1.f, 0.4f } } };
+            const Keys& keys = shape == BladeShape::Crescent ? crescent : shape == BladeShape::Phase ? phase : gladius;
+            const std::size_t count = keys.size();
             for (std::size_t i = 1; i < count; ++i)
             {
                 if (t > keys[i].first)
@@ -202,10 +212,17 @@ namespace Jediwind::Saber
             return 0.f;
         }
 
-        /// A flat blade along +Z, wide along X and thin along Y, with the gladius profile. Its cross
+        /// How far a crescent blade of that length has curved aside (along +X) at `t`; other shapes are straight.
+        float flatBend(BladeShape shape, float length, float t)
+        {
+            return shape == BladeShape::Crescent ? sCrescentBend * length * t * t : 0.f;
+        }
+
+        /// A flat blade along +Z, wide along X and thin along Y, with its shape's profile. Its cross
         /// section is a diamond (`slab` false: the cutting edges) or a six-sided slab `inset` of the
         /// width (the heart, standing a little proud of the diamond's faces).
-        osg::ref_ptr<osg::Geometry> makeGladius(float length, float halfWidth, float halfThickness, bool slab, float inset)
+        osg::ref_ptr<osg::Geometry> makeFlatBlade(
+            BladeShape shape, float length, float halfWidth, float halfThickness, bool slab, float inset)
         {
             constexpr int stations = 28;
             const int ring = slab ? 6 : 4;
@@ -214,20 +231,23 @@ namespace Jediwind::Saber
             for (int i = 0; i <= stations; ++i)
             {
                 const float t = static_cast<float>(i) / stations;
-                const float w = halfWidth * gladiusProfile(t) * inset;
-                const float h = halfThickness * std::min(1.f, (1.f - t) / 0.12f);
+                const float w = halfWidth * flatProfile(shape, t) * inset;
+                // Thinned to an edge at the point (a phase blade's chisel end only at the very last).
+                const float h = halfThickness * std::min(1.f, (1.f - t) / (shape == BladeShape::Phase ? 0.05f : 0.12f));
+                const float bend = flatBend(shape, length, t);
                 const float z = length * t;
                 if (slab)
                     for (const auto& [x, y] : { std::pair{ w, 0.f }, std::pair{ w * 0.8f, h }, std::pair{ -w * 0.8f, h },
                              std::pair{ -w, 0.f }, std::pair{ -w * 0.8f, -h }, std::pair{ w * 0.8f, -h } })
-                        vertices->push_back(osg::Vec3f(x, y, z));
+                        vertices->push_back(osg::Vec3f(x + bend, y, z));
                 else
                     for (const auto& [x, y] :
                         { std::pair{ w, 0.f }, std::pair{ 0.f, h }, std::pair{ -w, 0.f }, std::pair{ 0.f, -h } })
-                        vertices->push_back(osg::Vec3f(x, y, z));
+                        vertices->push_back(osg::Vec3f(x + bend, y, z));
                 for (int k = 0; k < ring; ++k)
                 {
                     osg::Vec3f n = (*vertices)[vertices->size() - ring + k];
+                    n.x() -= bend;
                     n.z() = 0.f;
                     if (n.normalize() < 1e-6f)
                         n = osg::Vec3f(0, 0, 1);
@@ -468,42 +488,64 @@ namespace Jediwind::Saber
         const osg::Vec4f& color = look.mColor;
         osg::ref_ptr<osg::Group> blade = new osg::Group;
 
+        const bool flat = look.mShape != BladeShape::Beam;
         const bool gladius = look.mShape == BladeShape::Gladius;
+        const bool phase = look.mShape == BladeShape::Phase;
         // A beam's form (its focusing lens) stretches and thickens it; the glow follows half way.
-        const float width = gladius ? 1.f : bladeFormWidth(look.mForm);
-        if (!gladius)
+        const float width = flat ? 1.f : bladeFormWidth(look.mForm);
+        if (!flat)
             length *= bladeFormLength(look.mForm);
         const float glowHalfWidth = sGlowHalfWidth * (0.5f + 0.5f * width);
-        osg::ref_ptr<osg::Geometry> core = gladius ? makeGladius(length, look.mHalfWidth, 0.3f, false, 1.f)
-                                                   : makeTube(0.45f * width, length, 0.6f);
+        osg::ref_ptr<osg::Geometry> core
+            = flat ? makeFlatBlade(look.mShape, length, look.mHalfWidth, phase ? 0.42f : 0.3f, phase, 1.f)
+                   : makeTube(0.45f * width, length, 0.6f);
         core->setName("Jediwind Blade Core");
         osg::StateSet* coreState = core->getOrCreateStateSet();
-        if (gladius)
+        if (flat)
         {
-            // The cutting edges burn in the blade's colour at full strength, a little whitened.
+            // A gladius's cutting edges burn in the blade's colour at full strength, a little whitened;
+            // a crescent is paler still, moonlight.
+            const float white = look.mShape == BladeShape::Crescent ? 0.55f : 0.14f;
             const float most = std::max({ color.r(), color.g(), color.b(), 0.01f });
             const osg::Vec3f hot
-                = osg::Vec3f(color.r(), color.g(), color.b()) / most * 0.86f + osg::Vec3f(0.14f, 0.14f, 0.14f);
-            coreState->setAttributeAndModes(emissive(osg::Vec4f(hot, 1.f)));
+                = osg::Vec3f(color.r(), color.g(), color.b()) / most * (1.f - white) + osg::Vec3f(white, white, white);
+            if (phase)
+            {
+                // Half there: the bar is light added over what is behind it, round a bright filament.
+                coreState->setAttributeAndModes(emissive(osg::Vec4f(hot, 0.5f)));
+                coreState->setAttributeAndModes(new osg::BlendFunc(GL_SRC_ALPHA, GL_ONE));
+                coreState->setAttributeAndModes(new SceneUtil::AutoDepth(osg::Depth::LEQUAL, 0.0, 1.0, false));
+                coreState->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
+            }
+            else
+                coreState->setAttributeAndModes(emissive(osg::Vec4f(hot, 1.f)));
         }
         else
             coreState->setAttributeAndModes(emissive(look.mVoidCore ? osg::Vec4f(0.f, 0.f, 0.f, 1.f) : osg::Vec4f(1.f, 1.f, 1.f, 1.f)));
         // A black core goes after its additive glow (which writes no depth), so the glow cannot wash it grey.
-        if (look.mVoidCore && !gladius)
+        if (look.mVoidCore && !flat)
             coreState->setRenderBinDetails(11, "RenderBin");
         blade->addChild(core);
         if (gladius)
         {
             // The heart: black, between the edges, after the glow like a void core.
-            osg::ref_ptr<osg::Geometry> heart = makeGladius(length * 0.97f, look.mHalfWidth, 0.36f, true, 0.6f);
+            osg::ref_ptr<osg::Geometry> heart = makeFlatBlade(look.mShape, length * 0.97f, look.mHalfWidth, 0.36f, true, 0.6f);
             heart->setName("Jediwind Blade Heart");
             heart->getOrCreateStateSet()->setAttributeAndModes(emissive(osg::Vec4f(0.f, 0.f, 0.f, 1.f)));
             heart->getOrCreateStateSet()->setRenderBinDetails(11, "RenderBin");
             blade->addChild(heart);
         }
+        if (phase)
+        {
+            osg::ref_ptr<osg::Geometry> filament = makeTube(0.2f, length * 0.96f, 0.5f);
+            filament->setName("Jediwind Blade Filament");
+            filament->getOrCreateStateSet()->setAttributeAndModes(emissive(osg::Vec4f(1.f, 1.f, 1.f, 1.f)));
+            blade->addChild(filament);
+        }
 
         osg::ref_ptr<osg::Geometry> glow = makeGlowQuads(
-            glowHalfWidth, length + sGlowBeyondTip, gladius ? look.mHalfWidth + sGlowHalfWidth * 0.8f : 0.f);
+            glowHalfWidth, length + sGlowBeyondTip,
+            flat ? look.mHalfWidth + sGlowHalfWidth * 0.8f + flatBend(look.mShape, length, 1.f) : 0.f);
         glow->setName("Jediwind Blade Glow");
         osg::StateSet* glowState = glow->getOrCreateStateSet();
         glowState->setAttributeAndModes(emissive(osg::Vec4f(color.r(), color.g(), color.b(), 1.f)));
@@ -622,16 +664,39 @@ namespace Jediwind::Saber
         sword->accept(bounds);
         if (bounds.mFound.empty())
             throw std::runtime_error("sword hilt saber: the sword mesh has no drawables");
-        // The steel blade reaches furthest from the grip; the new blade begins where it did.
-        const auto steel = std::max_element(bounds.mFound.begin(), bounds.mFound.end(),
+        // The steel blade reaches furthest from the grip; the new blade begins where it did. Some
+        // swords' steel is in pieces end to end (a point, a blade, its root): a piece that ends
+        // where the last one taken began, is no broader and lies beyond the grip is steel too.
+        auto steel = std::max_element(bounds.mFound.begin(), bounds.mFound.end(),
             [](const auto& a, const auto& b) { return a.second.yMax() < b.second.yMax(); });
         osg::Vec3f emitter(0.f, steel->second.yMax() * 0.25f, 0.f);
         if (bounds.mFound.size() > 1)
         {
-            emitter = osg::Vec3f(steel->second.center().x(), steel->second.yMin(), steel->second.center().z());
-            osg::ref_ptr<osg::Drawable> removed = steel->first;
-            while (removed->getNumParents() > 0)
-                removed->getParent(0)->removeChild(removed);
+            const auto take = [](osg::Drawable* drawable) {
+                osg::ref_ptr<osg::Drawable> removed = drawable;
+                while (removed->getNumParents() > 0)
+                    removed->getParent(0)->removeChild(removed);
+            };
+            osg::BoundingBox last = steel->second;
+            take(steel->first);
+            bounds.mFound.erase(steel);
+            for (bool found = true; found && bounds.mFound.size() > 1;)
+            {
+                found = false;
+                for (auto it = bounds.mFound.begin(); it != bounds.mFound.end(); ++it)
+                {
+                    const osg::BoundingBox& box = it->second;
+                    if (std::abs(box.yMax() - last.yMin()) > 0.6f || box.yMin() <= 0.f
+                        || box.xMax() - box.xMin() > (last.xMax() - last.xMin()) * 1.3f)
+                        continue;
+                    last = box;
+                    take(it->first);
+                    bounds.mFound.erase(it);
+                    found = true;
+                    break;
+                }
+            }
+            emitter = osg::Vec3f(last.center().x(), last.yMin(), last.center().z());
         }
 
         osg::ref_ptr<osg::MatrixTransform> root = new osg::MatrixTransform;

@@ -47,12 +47,18 @@ namespace Jediwind::Saber
     /// with a whiter core.
     Effects::BoltColours crackleColours(std::string_view arcColor);
 
-    /// A blade's form: Jedi Academy's round beam, or Jediwind's own flat,
-    /// waisted and long-pointed sword blade (a black heart in a burning edge).
+    /// A blade's form: Jedi Academy's round beam, or one of Jediwind's own flat
+    /// blades. Gladius: waisted and long-pointed, a black heart in a burning
+    /// edge (the Daedric Hatesaber). Crescent: a slender, gently curved sabre
+    /// of pale light (the Ayleid Moonsaber). Phase: a square-shouldered,
+    /// chisel-ended bar that is half there, see-through round a bright
+    /// filament (the Dwarven Phaseblade).
     enum class BladeShape
     {
         Beam,
         Gladius,
+        Crescent,
+        Phase,
     };
 
     /// A beam blade's proportions (the focusing lens of a saber, Jediwind's own):
@@ -109,7 +115,8 @@ namespace Jediwind::Saber
     /// A saber on a Morrowind sword's handle (Jediwind's own: the Daedric
     /// Hatesaber). `sword` is that sword's loaded mesh, in Morrowind weapon
     /// convention (grip at the origin, blade along +Y); its steel blade, the
-    /// drawable reaching furthest along +Y, is taken off and one hidden blade
+    /// drawable reaching furthest along +Y (and any pieces end to end
+    /// below it, beyond the grip), is taken off and one hidden blade
     /// of `bladeLength` (Jedi Academy units) and `look` is set where it began.
     /// Throws if the mesh has no drawables.
     osg::ref_ptr<osg::Group> buildSwordHiltSaberModel(

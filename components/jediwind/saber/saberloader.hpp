@@ -79,14 +79,18 @@ namespace Jediwind::Saber
     /// Jedi Academy definition in a saber model path
     /// (`jediwind/sabers/hatesaber.<rrggbb>.unstable-<rrggbb>.jwsaber`): the
     /// sword's mesh comes from the user's Morrowind data, its steel blade is
-    /// taken off and a flat gladius blade of the path's colours is put there.
+    /// taken off and a blade of the path's colours is put there: one of the
+    /// flat shapes, or a beam (the Great Houses' sabers) of the form named
+    /// here unless the path names another.
     struct SwordHiltSaber
     {
         std::string_view mName; ///< lower case
         std::string_view mSwordMesh; ///< VFS path of the Morrowind sword
-        float mBladeLength; ///< Jedi Academy units
-        float mBladeHalfWidth; ///< at its widest, Jedi Academy units
+        float mBladeLength; ///< Jedi Academy units (a beam's before its form stretches it)
+        float mBladeHalfWidth; ///< of a flat blade at its widest, Jedi Academy units
         std::string_view mDefaultColor; ///< the blade's when the path names none
+        BladeShape mShape = BladeShape::Gladius;
+        BladeForm mForm = BladeForm::Standard; ///< a beam's
     };
 
     /// The sword hilt saber of that definition name (any case), or null.
