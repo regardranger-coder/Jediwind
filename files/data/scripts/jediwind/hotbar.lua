@@ -150,7 +150,11 @@ for i = 1, sSlots do
         name = key .. '_name',
         description = 'JediwindHotbar_description',
     }
-    input.registerTriggerHandler(key, async:callback(function() useSlot(i) end))
+    input.registerTriggerHandler(key, async:callback(function()
+        -- Not while talking: the number keys pick replies there (the world is not paused).
+        if I.JediwindDialogue and I.JediwindDialogue.getActor() then return end
+        useSlot(i)
+    end))
     settings[#settings + 1] = {
         key = key,
         renderer = 'inputBinding',

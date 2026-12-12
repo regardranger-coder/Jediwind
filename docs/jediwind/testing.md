@@ -86,7 +86,7 @@ The engine reads three diagnostic environment variables:
 | `JEDIWIND_REFERENCE_HIDE=a,b` | surfaces of the reference model to hide (default `head_eyes_mouth`) |
 | `JEDIWIND_DEBUG_CORRUPTION=<0..1>[,blood|power|guile|fiend]` | every NPC shows that much of the dark side's mark on the body, of that path (power if none is named), to look at each race; NPCs placed with `PlaceAtPC` and `tai` (toggle AI) make a line-up |
 | `JEDIWIND_DEBUG_EYES=<folder>` | writes a picture of every eye the corruption looks at (the face texture around it, enlarged, twice side by side) with the mesh's opening (yellow), the lens found (green upper lid, red lower) and the iris (blue); the log also gets each part's texture scale |
-| `JEDIWIND_DEBUG_UI=force,legend,alignment` | the magic window opens on its Force Powers tab (`force`), the map window with its legend shown (`legend`) and the Stats window on its Alignment tab (`alignment`), for screenshots |
+| `JEDIWIND_DEBUG_UI=force,legend,alignment,dialogue=N` | the magic window opens on its Force Powers tab (`force`), the map window with its legend shown (`legend`) and the Stats window on its Alignment tab (`alignment`), for screenshots; `dialogue=N` picks reply N a second after a conversation opens |
 | `JEDIWIND_MENU_SCREENSHOT=4` | on the main menu (start without `--skip-menu`): one screenshot after N seconds, then quit |
 | `JEDIWIND_AUTOQUIT=8` | quits N seconds after the game starts running |
 | `JEDIWIND_DEBUG_DRIVER=1` | once a second per driven actor: sequence, weight, whether weapons are shown, whether the driver is bound to the on-screen hand node, and whether the hand and upper arm still hold its last write (nothing overwrote them) |

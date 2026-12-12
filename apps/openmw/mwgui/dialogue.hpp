@@ -12,6 +12,14 @@
 #include "../mwdialogue/keywordsearch.hpp"
 
 #include <MyGUI_Delegate.h>
+#include <MyGUI_KeyCode.h>
+
+#include <optional>
+
+namespace MyGUI
+{
+    class ScrollView;
+}
 
 namespace Gui
 {
@@ -161,6 +169,9 @@ namespace MWGui
         void updateTopics();
 
         void onClose() override;
+        void onOpen() override;
+        void onResChange(int width, int height) override;
+        MyGUI::Widget* getDefaultKeyFocus() override { return mMainWidget; }
 
         std::string_view getWindowIdForLua() const override { return "Dialogue"; }
 
@@ -172,7 +183,6 @@ namespace MWGui
         void onSelectListItem(const std::string& topic, int id);
         void onByeClicked(MyGUI::Widget* sender);
         void onMouseWheel(MyGUI::Widget* sender, int rel);
-        void onWindowResize(MyGUI::Window* sender);
         void onTopicActivated(const std::string& topicId);
         void onChoiceActivated(int id);
         void onGoodbyeActivated();
@@ -196,7 +206,6 @@ namespace MWGui
 
         std::vector<std::unique_ptr<DialogueText>> mHistoryContents;
         std::vector<std::pair<std::string, int>> mChoices;
-        std::vector<BookTypesetter::Style*> mChoiceStyles;
         bool mGoodbye;
 
         std::vector<std::unique_ptr<Link>> mLinks;
@@ -215,16 +224,56 @@ namespace MWGui
 
         PersuasionDialog mPersuasionDialog;
 
-        MyGUI::IntSize mCurrentWindowSize;
 
         std::unique_ptr<ResponseCallback> mCallback;
         std::unique_ptr<ResponseCallback> mGreetingCallback;
 
         void setControllerFocus(size_t index, bool focused);
         size_t mControllerFocus = 0;
-        int mControllerChoice = -1;
 
         void updateTopicFormat();
+
+        // Jediwind: the conversation screen. Two bars across the view, what is said in the top one
+        // and the numbered replies (choices, or services, topics and goodbye) in the bottom one.
+        struct Reply
+        {
+            enum Kind
+            {
+                Choice,
+                Item, ///< a line of the topics list: a service or a topic
+                Bye,
+            };
+            Kind mKind = Item;
+            std::string mName;
+            int mChoice = 0;
+            MyGUI::Button* mButton = nullptr;
+        };
+        std::vector<Reply> mReplies;
+        std::optional<Reply> mPendingReply; ///< picked; acted on in the next frame, outside its button's event
+        MyGUI::ScrollView* mRepliesView = nullptr;
+        MyGUI::Widget* mTopBar = nullptr;
+        MyGUI::Widget* mBottomBar = nullptr;
+        MyGUI::Widget* mTopFade = nullptr;
+        MyGUI::Widget* mBottomFade = nullptr;
+        MyGUI::Widget* mTopLine = nullptr;
+        MyGUI::Widget* mBottomLine = nullptr;
+        MyGUI::Widget* mHistoryView = nullptr;
+        MyGUI::TextBox* mSpeakerName = nullptr;
+        std::vector<MyGUI::Widget*> mTopFadeBands;
+        std::vector<MyGUI::Widget*> mBottomFadeBands;
+        MyGUI::IntSize mLaidOutFor;
+        float mLastPlayerHealth = -1.f;
+        float mLastActorHealth = -1.f;
+        int mDebugPick = 0; ///< test harness: the reply to pick (from 1), 0 for none
+        float mDebugPickIn = 0.f;
+
+        void layoutBars();
+        void rebuildReplies();
+        void activateReply(const Reply& reply);
+        void onReplyClicked(MyGUI::Widget* sender);
+        void onReplyWheel(MyGUI::Widget* sender, int rel);
+        void onKeyPressed(MyGUI::Widget* sender, MyGUI::KeyCode key, MyGUI::Char character);
+        bool hurtSinceLastFrame();
     };
 }
 #endif

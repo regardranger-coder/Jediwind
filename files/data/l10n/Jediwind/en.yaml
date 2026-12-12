@@ -323,3 +323,10 @@ cameraControls: "Jediwind: camera"
 JediwindCameraSide_name: "Swap camera side"
 JediwindCameraSide_description: |
     Moves the third-person camera to your other shoulder (from centre, to the right).
+
+# Conversations (dialogue.lua, the dialogue screen)
+dialogueGroup: "Conversations"
+dialogueLive: "The world goes on"
+dialogueLive_description: "The game is not paused while you talk with someone: the world carries on around you, and the one you speak with stands and faces you. A blow that hurts you or them ends the talk. Bartering, training and the other service windows still pause the game. Takes effect with the next conversation."
+dialogueCamera: "Camera on the speaker"
+dialogueCamera_description: "While you talk the camera moves over your shoulder and frames the one you speak with. Takes effect with the next conversation."

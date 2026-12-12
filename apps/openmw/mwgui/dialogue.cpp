@@ -1,6 +1,13 @@
 #include "dialogue.hpp"
 
+#include <cstdlib>
+
 #include <MyGUI_Button.h>
+#include <MyGUI_Gui.h>
+#include <MyGUI_ImageBox.h>
+#include <MyGUI_RenderManager.h>
+#include <MyGUI_ScrollView.h>
+#include <MyGUI_TextBox.h>
 #include <MyGUI_LanguageManager.h>
 #include <MyGUI_ProgressBar.h>
 #include <MyGUI_ScrollBar.h>
@@ -315,6 +322,11 @@ namespace MWGui
     // Morrowind uses 3 px invisible borders for padding topics
     static constexpr int sVerticalPadding = 3;
 
+    // Jediwind: the bars of the conversation screen
+    static constexpr float sBarAlpha = 1.f;
+    static constexpr int sFadeBands = 12;
+    static constexpr int sFadeHeight = 30;
+
     DialogueWindow::DialogueWindow()
         : WindowBase("openmw_dialogue_window.layout")
         , mIsCompanion(false)
@@ -323,38 +335,64 @@ namespace MWGui
         , mCallback(std::make_unique<ResponseCallback>(this))
         , mGreetingCallback(std::make_unique<ResponseCallback>(this, false))
     {
-        // Centre dialog
-        center();
-
         mPersuasionDialog.setVisible(false);
 
         // History view
         getWidget(mHistory, "History");
+        getWidget(mHistoryView, "HistoryView");
 
-        // Topics list
+        // Topics list: not shown, but it keeps the services and topics in Morrowind's order
         getWidget(mTopicsList, "TopicsList");
-        mTopicsList->eventItemSelected += MyGUI::newDelegate(this, &DialogueWindow::onSelectListItem);
-
         getWidget(mGoodbyeButton, "ByeButton");
-        mGoodbyeButton->eventMouseButtonClick += MyGUI::newDelegate(this, &DialogueWindow::onByeClicked);
 
         getWidget(mDispositionBar, "Disposition");
         getWidget(mDispositionText, "DispositionText");
         getWidget(mScrollBar, "VScroll");
 
+        // Jediwind: the bars and the replies
+        getWidget(mTopBar, "TopBar");
+        getWidget(mBottomBar, "BottomBar");
+        getWidget(mTopFade, "TopFade");
+        getWidget(mBottomFade, "BottomFade");
+        getWidget(mTopLine, "TopLine");
+        getWidget(mBottomLine, "BottomLine");
+        getWidget(mSpeakerName, "SpeakerName");
+        getWidget(mRepliesView, "Replies");
+        mTopBar->setAlpha(sBarAlpha);
+        mBottomBar->setAlpha(sBarAlpha);
+        const auto addBands = [](MyGUI::Widget* parent, std::vector<MyGUI::Widget*>& bands) {
+            for (int i = 0; i < sFadeBands; ++i)
+            {
+                auto* band = parent->createWidget<MyGUI::ImageBox>(
+                    "ImageBox", MyGUI::IntCoord(0, 0, 1, 1), MyGUI::Align::Default);
+                band->setImageTexture("white");
+                band->setColour(MyGUI::Colour::Black);
+                band->setNeedMouseFocus(false);
+                // Band 0 lies against the bar.
+                const float k = 1.f - (i + 0.5f) / sFadeBands;
+                band->setAlpha(sBarAlpha * k * k);
+                bands.push_back(band);
+            }
+        };
+        addBands(mTopFade, mTopFadeBands);
+        addBands(mBottomFade, mBottomFadeBands);
+        mRepliesView->setVisibleHScroll(false);
+        mRepliesView->eventMouseWheel += MyGUI::newDelegate(this, &DialogueWindow::onReplyWheel);
+        mMainWidget->eventKeyButtonPressed += MyGUI::newDelegate(this, &DialogueWindow::onKeyPressed);
+
         mScrollBar->eventScrollChangePosition += MyGUI::newDelegate(this, &DialogueWindow::onScrollbarMoved);
         mHistory->eventMouseWheel += MyGUI::newDelegate(this, &DialogueWindow::onMouseWheel);
+        mHistoryView->eventMouseWheel += MyGUI::newDelegate(this, &DialogueWindow::onMouseWheel);
 
         BookPage::ClickCallback callback = [this](TypesetBook::InteractiveId link) { notifyLinkClicked(link); };
         mHistory->adviseLinkClicked(std::move(callback));
 
-        mMainWidget->castType<MyGUI::Window>()->eventWindowChangeCoord
-            += MyGUI::newDelegate(this, &DialogueWindow::onWindowResize);
-
-        mControllerScrollWidget = mHistory->getParent();
+        mControllerScrollWidget = mHistoryView;
         mControllerButtons.mA = "#{Interface:Ask}";
         mControllerButtons.mB = "#{Interface:Goodbye}";
         mControllerButtons.mRStick = "#{Interface:ScrollUp}";
+
+        layoutBars();
     }
 
     void DialogueWindow::onTradeComplete()
@@ -376,17 +414,6 @@ namespace MWGui
             mTopicsList->scrollToTop();
             return true;
         }
-    }
-
-    void DialogueWindow::onWindowResize(MyGUI::Window* sender)
-    {
-        // if the window has only been moved, not resized, we don't need to update
-        if (mCurrentWindowSize == sender->getSize())
-            return;
-
-        redrawTopicsList();
-        updateHistory();
-        mCurrentWindowSize = sender->getSize();
     }
 
     void DialogueWindow::onMouseWheel(MyGUI::Widget* /*sender*/, int rel)
@@ -434,7 +461,7 @@ namespace MWGui
         {
             onTopicActivated(topic);
             if (mGoodbyeButton->getEnabled())
-                MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mGoodbyeButton);
+                MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mMainWidget);
         }
         else if (topic == sPersuasion)
             mPersuasionDialog.setVisible(true);
@@ -503,9 +530,22 @@ namespace MWGui
             return;
         }
 
-        MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mGoodbyeButton);
+        MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mMainWidget);
 
-        setTitle(mPtr.getClass().getName(mPtr));
+        mSpeakerName->setCaption(MyGUI::UString(mPtr.getClass().getName(mPtr)));
+        mLastPlayerHealth = -1.f;
+        mLastActorHealth = -1.f;
+        mPendingReply.reset();
+        // Test harness: JEDIWIND_DEBUG_UI containing "dialogue=N" picks reply N a second after the talk opens.
+        mDebugPick = 0;
+        mDebugPickIn = 1.f;
+        if (const char* debugUi = std::getenv("JEDIWIND_DEBUG_UI"))
+        {
+            const std::string_view value(debugUi);
+            const size_t at = value.find("dialogue=");
+            if (at != std::string_view::npos)
+                mDebugPick = std::atoi(debugUi + at + 9);
+        }
 
         updateTopics();
         updateTopicsPane(); // force update for new services
@@ -573,10 +613,6 @@ namespace MWGui
 
     void DialogueWindow::updateTopicsPane()
     {
-        std::string focusedTopic;
-        if (Settings::gui().mControllerMenus && mControllerFocus < mTopicsList->getItemCount())
-            focusedTopic = mTopicsList->getItemNameAt(mControllerFocus);
-
         mTopicsList->clear();
         for (auto& linkPair : mTopicLinks)
             mDeleteLater.push_back(std::move(linkPair.second));
@@ -634,107 +670,10 @@ namespace MWGui
             mKeywordSearch.seed(translationStorage.topicKeyword(keyword), topicId);
             t->eventTopicActivated += MyGUI::newDelegate(this, &DialogueWindow::onTopicActivated);
             mTopicLinks[topicId] = std::move(t);
-
-            if (keyword == focusedTopic)
-                mControllerFocus = mTopicsList->getItemCount() - 1;
         }
 
         redrawTopicsList();
         updateHistory();
-
-        if (Settings::gui().mControllerMenus)
-            setControllerFocus(mControllerFocus, true);
-    }
-
-    void DialogueWindow::updateHistory(bool scrollbar)
-    {
-        if (!scrollbar && mScrollBar->getVisible())
-        {
-            mHistory->setSize(mHistory->getSize() + MyGUI::IntSize(mScrollBar->getWidth(), 0));
-            mScrollBar->setVisible(false);
-        }
-        if (scrollbar && !mScrollBar->getVisible())
-        {
-            mHistory->setSize(mHistory->getSize() - MyGUI::IntSize(mScrollBar->getWidth(), 0));
-            mScrollBar->setVisible(true);
-        }
-
-        std::shared_ptr<BookTypesetter> typesetter
-            = BookTypesetter::create(mHistory->getWidth(), std::numeric_limits<int>::max());
-
-        for (const auto& text : mHistoryContents)
-            text->write(typesetter, mKeywordSearch, mTopicLinks);
-
-        BookTypesetter::Style* body = typesetter->createStyle({}, MyGUI::Colour::White, false);
-
-        typesetter->sectionBreak(9);
-        // choices
-        const TextColours& textColours = MWBase::Environment::get().getWindowManager()->getTextColours();
-        mChoices = MWBase::Environment::get().getDialogueManager()->getChoices();
-        mChoiceStyles.clear();
-        mControllerChoice = -1; // -1 so you must make a choice (and can't accidentally pick the first answer)
-        for (std::pair<std::string, int>& choice : mChoices)
-        {
-            auto link = std::make_unique<Choice>(choice.second);
-            link->eventChoiceActivated += MyGUI::newDelegate(this, &DialogueWindow::onChoiceActivated);
-            auto interactiveId = TypesetBook::InteractiveId(link.get());
-            mLinks.push_back(std::move(link));
-
-            typesetter->lineBreak();
-            BookTypesetter::Style* questionStyle = typesetter->createHotStyle(
-                body, textColours.answer, textColours.answerOver, textColours.answerPressed, interactiveId);
-            typesetter->write(questionStyle, choice.first);
-            mChoiceStyles.push_back(questionStyle);
-        }
-
-        mGoodbye = MWBase::Environment::get().getDialogueManager()->isGoodbye();
-        if (mGoodbye)
-        {
-            auto link = std::make_unique<Goodbye>();
-            link->eventActivated += MyGUI::newDelegate(this, &DialogueWindow::onGoodbyeActivated);
-            auto interactiveId = TypesetBook::InteractiveId(link.get());
-            mLinks.push_back(std::move(link));
-            const std::string& goodbye = MWBase::Environment::get()
-                                             .getESMStore()
-                                             ->get<ESM::GameSetting>()
-                                             .find("sGoodbye")
-                                             ->mValue.getString();
-            BookTypesetter::Style* questionStyle = typesetter->createHotStyle(
-                body, textColours.answer, textColours.answerOver, textColours.answerPressed, interactiveId);
-            typesetter->lineBreak();
-            typesetter->write(questionStyle, goodbye);
-        }
-
-        std::shared_ptr<TypesetBook> book = typesetter->complete();
-        mHistory->showPage(book, 0);
-        size_t viewHeight = mHistory->getParent()->getHeight();
-        if (!scrollbar && book->getSize().second > viewHeight)
-            updateHistory(true);
-        else if (scrollbar)
-        {
-            mHistory->setSize(MyGUI::IntSize(mHistory->getWidth(), book->getSize().second));
-            // Scroll range should be >= 2 to enable scrolling and prevent a crash
-            size_t range = std::max(book->getSize().second - viewHeight, size_t(2));
-            mScrollBar->setScrollRange(range);
-            mScrollBar->setScrollPosition(range - 1);
-            mScrollBar->setTrackSize(
-                static_cast<int>(viewHeight / static_cast<float>(book->getSize().second) * mScrollBar->getLineSize()));
-            onScrollbarMoved(mScrollBar, range - 1);
-        }
-        else
-        {
-            // no scrollbar
-            onScrollbarMoved(mScrollBar, 0);
-        }
-
-        bool goodbyeEnabled = !MWBase::Environment::get().getDialogueManager()->isInChoice() || mGoodbye;
-        bool goodbyeWasEnabled = mGoodbyeButton->getEnabled();
-        mGoodbyeButton->setEnabled(goodbyeEnabled);
-        if (goodbyeEnabled && !goodbyeWasEnabled)
-            MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mGoodbyeButton);
-
-        bool topicsEnabled = !MWBase::Environment::get().getDialogueManager()->isInChoice() && !mGoodbye;
-        mTopicsList->setEnabled(topicsEnabled);
     }
 
     void DialogueWindow::notifyLinkClicked(TypesetBook::InteractiveId link)
@@ -786,55 +725,9 @@ namespace MWGui
         updateHistory();
     }
 
-    void DialogueWindow::updateDisposition()
-    {
-        bool dispositionVisible = false;
-        if (!mPtr.isEmpty() && mPtr.getClass().isNpc())
-        {
-            // If actor was a witness to a crime which was payed off,
-            // restore original disposition immediately.
-            MWMechanics::NpcStats& npcStats = mPtr.getClass().getNpcStats(mPtr);
-            if (npcStats.getCrimeId() != -1 && npcStats.getCrimeDispositionModifier() != 0)
-            {
-                if (npcStats.getCrimeId() <= MWBase::Environment::get().getWorld()->getPlayer().getCrimeId())
-                    npcStats.setCrimeDispositionModifier(0);
-            }
-
-            dispositionVisible = true;
-            mDispositionBar->setProgressRange(100);
-            mDispositionBar->setProgressPosition(
-                MWBase::Environment::get().getMechanicsManager()->getDerivedDisposition(mPtr));
-            mDispositionText->setCaption(
-                MyGUI::utility::toString(MWBase::Environment::get().getMechanicsManager()->getDerivedDisposition(mPtr))
-                + std::string("/100"));
-        }
-
-        if (mDispositionBar->getVisible() != dispositionVisible)
-        {
-            mDispositionBar->setVisible(dispositionVisible);
-            const int offset = (mDispositionBar->getHeight() + 5) * (dispositionVisible ? 1 : -1);
-            mTopicsList->setCoord(mTopicsList->getCoord() + MyGUI::IntCoord(0, offset, 0, -offset));
-            redrawTopicsList();
-        }
-    }
-
     void DialogueWindow::onReferenceUnavailable()
     {
         MWBase::Environment::get().getWindowManager()->removeGuiMode(GM_Dialogue);
-    }
-
-    void DialogueWindow::onFrame(float dt)
-    {
-        checkReferenceAvailable();
-        if (mPtr.isEmpty())
-            return;
-
-        updateDisposition();
-        deleteLater();
-
-        if (mChoices != MWBase::Environment::get().getDialogueManager()->getChoices()
-            || mGoodbye != MWBase::Environment::get().getDialogueManager()->isGoodbye())
-            updateHistory();
     }
 
     void DialogueWindow::updateTopicFormat()
@@ -894,117 +787,391 @@ namespace MWGui
             && actor.getRefData().getLocals().getIntVar(actor.getClass().getScript(actor), "companion");
     }
 
-    void DialogueWindow::setControllerFocus(size_t index, bool focused)
-    {
-        // List is mTopicsList + "Goodbye" button below the list.
-        if (index > mTopicsList->getItemCount())
-            return;
 
-        if (index == mTopicsList->getItemCount())
+    // --------------------------------------------------------------------------------------------------
+    // Jediwind: the conversation screen
+
+    void DialogueWindow::onOpen()
+    {
+        layoutBars();
+        MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mMainWidget);
+    }
+
+    void DialogueWindow::onResChange(int /*width*/, int /*height*/)
+    {
+        layoutBars();
+    }
+
+    void DialogueWindow::layoutBars()
+    {
+        const MyGUI::IntSize view = MyGUI::RenderManager::getInstance().getViewSize();
+        mMainWidget->setCoord(0, 0, view.width, view.height);
+
+        const int topHeight = std::clamp(view.height * 24 / 100, 120, 300);
+        const int bottomHeight = std::clamp(view.height * 27 / 100, 130, 330);
+        const int bottomTop = view.height - bottomHeight;
+        // The text keeps to a column in the middle of the screen.
+        const int column = std::clamp(view.width * 72 / 100, std::min(view.width - 24, 360), 1500);
+        const int left = (view.width - column) / 2;
+
+        mTopBar->setCoord(0, 0, view.width, topHeight);
+        mBottomBar->setCoord(0, bottomTop, view.width, bottomHeight);
+        mTopFade->setCoord(0, topHeight, view.width, sFadeHeight);
+        mBottomFade->setCoord(0, bottomTop - sFadeHeight, view.width, sFadeHeight);
+        for (int i = 0; i < sFadeBands; ++i)
         {
-            mGoodbyeButton->setStateSelected(focused);
+            const int y0 = sFadeHeight * i / sFadeBands;
+            const int y1 = sFadeHeight * (i + 1) / sFadeBands;
+            mTopFadeBands[i]->setCoord(0, y0, view.width, y1 - y0);
+            mBottomFadeBands[i]->setCoord(0, sFadeHeight - y1, view.width, y1 - y0);
+        }
+        mTopLine->setCoord(0, topHeight - 1, view.width, 1);
+        mBottomLine->setCoord(0, bottomTop, view.width, 1);
+
+        constexpr int margin = 10;
+        constexpr int nameHeight = 22;
+        constexpr int scrollWidth = 14;
+        mSpeakerName->setCoord(left, margin - 2, std::max(column - 180, 60), nameHeight);
+        mDispositionBar->setCoord(left + column - 166, margin + 1, 166, 16);
+        const int historyTop = margin + nameHeight + 4;
+        const int historyHeight = std::max(topHeight - historyTop - margin, 20);
+        mHistoryView->setCoord(left, historyTop, column - scrollWidth - 4, historyHeight);
+        mScrollBar->setCoord(left + column - scrollWidth, historyTop, scrollWidth, historyHeight);
+        mRepliesView->setCoord(left, bottomTop + margin, column, std::max(bottomHeight - 2 * margin, 20));
+
+        if (mLaidOutFor != view)
+        {
+            mLaidOutFor = view;
+            mHistory->setCoord(0, 0, mHistoryView->getWidth(), historyHeight);
+            if (!mPtr.isEmpty())
+                updateHistory();
+        }
+    }
+
+    void DialogueWindow::updateHistory(bool scrollbar)
+    {
+        mScrollBar->setVisible(scrollbar);
+
+        const TextColours& textColours = MWBase::Environment::get().getWindowManager()->getTextColours();
+        MyGUI::Colour accent = textColours.header;
+        mTopLine->setColour(accent);
+        mBottomLine->setColour(accent);
+        mTopLine->setAlpha(0.55f);
+        mBottomLine->setAlpha(0.55f);
+
+        const int width = mHistoryView->getWidth();
+        // Where the last thing said begins: the view opens there, not at the end of a long answer.
+        size_t lastBegins = 0;
+        if (mHistoryContents.size() > 1)
+        {
+            std::shared_ptr<BookTypesetter> before = BookTypesetter::create(width, std::numeric_limits<int>::max());
+            for (size_t i = 0; i + 1 < mHistoryContents.size(); ++i)
+                mHistoryContents[i]->write(before, mKeywordSearch, mTopicLinks);
+            lastBegins = before->complete()->getSize().second;
+        }
+
+        std::shared_ptr<BookTypesetter> typesetter = BookTypesetter::create(width, std::numeric_limits<int>::max());
+        for (const auto& text : mHistoryContents)
+            text->write(typesetter, mKeywordSearch, mTopicLinks);
+
+        // The choices and the goodbye are replies in the bottom bar (rebuildReplies).
+        mChoices = MWBase::Environment::get().getDialogueManager()->getChoices();
+        mGoodbye = MWBase::Environment::get().getDialogueManager()->isGoodbye();
+
+        std::shared_ptr<TypesetBook> book = typesetter->complete();
+        mHistory->showPage(book, 0);
+        const size_t viewHeight = mHistoryView->getHeight();
+        const size_t bookHeight = book->getSize().second;
+        if (bookHeight > viewHeight)
+        {
+            mScrollBar->setVisible(true);
+            mHistory->setSize(MyGUI::IntSize(width, static_cast<int>(bookHeight)));
+            // Scroll range should be >= 2 to enable scrolling and prevent a crash
+            const size_t range = std::max(bookHeight - viewHeight, size_t(2));
+            const size_t position = std::min(lastBegins, range - 1);
+            mScrollBar->setScrollRange(range);
+            mScrollBar->setScrollPosition(position);
+            mScrollBar->setTrackSize(
+                static_cast<int>(viewHeight / static_cast<float>(bookHeight) * mScrollBar->getLineSize()));
+            onScrollbarMoved(mScrollBar, position);
         }
         else
         {
-            const std::string& keyword = mTopicsList->getItemNameAt(mControllerFocus);
-            if (keyword.empty())
-                return;
-
-            MyGUI::Button* button = mTopicsList->getItemWidget(keyword);
-            button->setStateSelected(focused);
+            mScrollBar->setVisible(false);
+            mHistory->setSize(MyGUI::IntSize(width, static_cast<int>(viewHeight)));
+            onScrollbarMoved(mScrollBar, 0);
         }
 
-        if (focused)
+        const bool goodbyeEnabled = !MWBase::Environment::get().getDialogueManager()->isInChoice() || mGoodbye;
+        mGoodbyeButton->setEnabled(goodbyeEnabled);
+        const bool topicsEnabled = !MWBase::Environment::get().getDialogueManager()->isInChoice() && !mGoodbye;
+        mTopicsList->setEnabled(topicsEnabled);
+
+        rebuildReplies();
+    }
+
+    void DialogueWindow::rebuildReplies()
+    {
+        for (Reply& reply : mReplies)
+            MyGUI::Gui::getInstance().destroyWidget(reply.mButton);
+        mReplies.clear();
+        if (mPtr.isEmpty())
+            return;
+
+        MWBase::DialogueManager* dialogueManager = MWBase::Environment::get().getDialogueManager();
+        const std::string& goodbye
+            = MWBase::Environment::get().getESMStore()->get<ESM::GameSetting>().find("sGoodbye")->mValue.getString();
+        std::vector<std::string_view> skins;
+        const auto add = [&](Reply::Kind kind, const std::string& name, int choice, std::string_view skin) {
+            Reply reply;
+            reply.mKind = kind;
+            reply.mName = name;
+            reply.mChoice = choice;
+            mReplies.push_back(std::move(reply));
+            skins.push_back(skin);
+        };
+        if (mGoodbye)
+            add(Reply::Bye, goodbye, 0, "MW_ListLine");
+        else if (!mChoices.empty())
         {
-            // Scroll the side bar to keep the active item in view
-            int offset = 0;
-            for (int i = 6; i < static_cast<int>(index); i++)
-            {
-                const std::string& keyword = mTopicsList->getItemNameAt(i);
-                if (keyword.empty())
-                    offset += 18 + sVerticalPadding * 2;
-                else
-                    offset += mTopicsList->getItemWidget(keyword)->getHeight() + sVerticalPadding * 2;
-            }
-            mTopicsList->setViewOffset(-offset);
+            for (const std::pair<std::string, int>& choice : mChoices)
+                add(Reply::Choice, choice.first, choice.second, "MW_ListLine");
         }
+        else
+        {
+            const bool colour = Settings::gui().mColorTopicEnable;
+            bool topics = false; // the services come first, then a separator, then the topics
+            for (size_t i = 0; i < mTopicsList->getItemCount(); ++i)
+            {
+                const std::string& name = mTopicsList->getItemNameAt(i);
+                if (name.empty())
+                {
+                    topics = true;
+                    continue;
+                }
+                std::string_view skin = "MW_ListLine";
+                if (topics && colour)
+                {
+                    const int flag = dialogueManager->getTopicFlag(ESM::RefId::stringRefId(name));
+                    if (flag & MWBase::DialogueManager::TopicType::Specific)
+                        skin = "MW_ListLine_Specific";
+                    else if (flag & MWBase::DialogueManager::TopicType::Exhausted)
+                        skin = "MW_ListLine_Exhausted";
+                }
+                add(Reply::Item, name, 0, skin);
+            }
+            add(Reply::Bye, goodbye, 0, "MW_ListLine");
+        }
+
+        // Numbered, in columns: down the first column, then the next. More than fit scroll.
+        const int lineHeight = Settings::gui().mFontSize + 6;
+        const int available = std::max(mRepliesView->getWidth() - 20, 100);
+        const int visibleRows = std::max(mRepliesView->getHeight() / lineHeight, 1);
+        int widest = 0;
+        for (size_t i = 0; i < mReplies.size(); ++i)
+        {
+            Reply& reply = mReplies[i];
+            reply.mButton = mRepliesView->createWidget<MyGUI::Button>(
+                skins[i], MyGUI::IntCoord(0, 0, available, lineHeight), MyGUI::Align::Left | MyGUI::Align::Top);
+            reply.mButton->setCaption(MyGUI::UString(MyGUI::utility::toString(i + 1) + ". " + reply.mName));
+            reply.mButton->setTextAlign(MyGUI::Align::Left | MyGUI::Align::VCenter);
+            reply.mButton->setNeedKeyFocus(false);
+            reply.mButton->eventMouseButtonClick += MyGUI::newDelegate(this, &DialogueWindow::onReplyClicked);
+            reply.mButton->eventMouseWheel += MyGUI::newDelegate(this, &DialogueWindow::onReplyWheel);
+            widest = std::max(widest, reply.mButton->getTextSize().width);
+        }
+        const int count = static_cast<int>(mReplies.size());
+        const int columnWidth = std::min(widest + 28, available);
+        const int columns = std::max(available / columnWidth, 1);
+        const int rows = count <= visibleRows * columns ? std::min(visibleRows, count) : (count + columns - 1) / columns;
+        for (int i = 0; i < count; ++i)
+            mReplies[i].mButton->setCoord((i / rows) * columnWidth, (i % rows) * lineHeight, columnWidth - 8, lineHeight);
+        mRepliesView->setVisibleVScroll(rows > visibleRows);
+        mRepliesView->setCanvasSize(available, std::max(rows * lineHeight, 1));
+        mRepliesView->setViewOffset(MyGUI::IntPoint(0, 0));
+
+        if (Settings::gui().mControllerMenus)
+        {
+            mControllerFocus = std::min(mControllerFocus, mReplies.size() - 1);
+            setControllerFocus(mControllerFocus, true);
+        }
+    }
+
+    void DialogueWindow::onReplyClicked(MyGUI::Widget* sender)
+    {
+        for (const Reply& reply : mReplies)
+        {
+            if (reply.mButton == sender)
+            {
+                MWBase::Environment::get().getWindowManager()->playSound(ESM::RefId::stringRefId("Menu Click"));
+                mPendingReply = reply;
+                return;
+            }
+        }
+    }
+
+    void DialogueWindow::onReplyWheel(MyGUI::Widget* /*sender*/, int rel)
+    {
+        const int range = mRepliesView->getCanvasSize().height - mRepliesView->getViewCoord().height;
+        if (range <= 0)
+            return;
+        const int offset = std::clamp(mRepliesView->getViewOffset().top + static_cast<int>(rel * 0.3f), -range, 0);
+        mRepliesView->setViewOffset(MyGUI::IntPoint(0, offset));
+    }
+
+    void DialogueWindow::onKeyPressed(MyGUI::Widget* /*sender*/, MyGUI::KeyCode key, MyGUI::Char /*character*/)
+    {
+        // 1 to 9 pick a reply, as their numbers say.
+        const int index = static_cast<int>(key.getValue()) - static_cast<int>(MyGUI::KeyCode::One);
+        if (index < 0 || index > 8 || index >= static_cast<int>(mReplies.size()))
+            return;
+        MWBase::Environment::get().getWindowManager()->playSound(ESM::RefId::stringRefId("Menu Click"));
+        mPendingReply = mReplies[index];
+    }
+
+    void DialogueWindow::activateReply(const Reply& reply)
+    {
+        switch (reply.mKind)
+        {
+            case Reply::Choice:
+                onChoiceActivated(reply.mChoice);
+                break;
+            case Reply::Item:
+                onSelectListItem(reply.mName, 0);
+                break;
+            case Reply::Bye:
+                if (mGoodbye)
+                    onGoodbyeActivated();
+                else
+                    onByeClicked(nullptr);
+                break;
+        }
+    }
+
+    void DialogueWindow::updateDisposition()
+    {
+        bool dispositionVisible = false;
+        if (!mPtr.isEmpty() && mPtr.getClass().isNpc())
+        {
+            // If actor was a witness to a crime which was payed off,
+            // restore original disposition immediately.
+            MWMechanics::NpcStats& npcStats = mPtr.getClass().getNpcStats(mPtr);
+            if (npcStats.getCrimeId() != -1 && npcStats.getCrimeDispositionModifier() != 0)
+            {
+                if (npcStats.getCrimeId() <= MWBase::Environment::get().getWorld()->getPlayer().getCrimeId())
+                    npcStats.setCrimeDispositionModifier(0);
+            }
+
+            dispositionVisible = true;
+            const int disposition = MWBase::Environment::get().getMechanicsManager()->getDerivedDisposition(mPtr);
+            mDispositionBar->setProgressRange(100);
+            mDispositionBar->setProgressPosition(disposition);
+            mDispositionText->setCaption(MyGUI::utility::toString(disposition) + std::string("/100"));
+        }
+        mDispositionBar->setVisible(dispositionVisible);
+    }
+
+    bool DialogueWindow::hurtSinceLastFrame()
+    {
+        // The world goes on while they talk: a blow that hurts either of them is noticed here.
+        // (More than a point at once, so slow drains do not count.)
+        const MWWorld::Ptr player = MWMechanics::getPlayer();
+        const float playerHealth = player.getClass().getCreatureStats(player).getHealth().getCurrent();
+        const float actorHealth = mPtr.getClass().getCreatureStats(mPtr).getHealth().getCurrent();
+        const bool hurt = mLastPlayerHealth >= 0.f
+            && (playerHealth < mLastPlayerHealth - 1.f || actorHealth < mLastActorHealth - 1.f);
+        mLastPlayerHealth = playerHealth;
+        mLastActorHealth = actorHealth;
+        return hurt;
+    }
+
+    void DialogueWindow::onFrame(float dt)
+    {
+        checkReferenceAvailable();
+        if (mPtr.isEmpty())
+            return;
+
+        MWBase::WindowManager* windowManager = MWBase::Environment::get().getWindowManager();
+        if (mDebugPick > 0 && (mDebugPickIn -= dt) <= 0.f)
+        {
+            if (mDebugPick <= static_cast<int>(mReplies.size()))
+                mPendingReply = mReplies[mDebugPick - 1];
+            mDebugPick = 0;
+        }
+        if (mPendingReply)
+        {
+            const Reply reply = *mPendingReply;
+            mPendingReply.reset();
+            if (windowManager->getMode() == GM_Dialogue)
+                activateReply(reply);
+            if (mPtr.isEmpty())
+                return;
+        }
+
+        // A blow ends the talk (not in the middle of a choice, which must be answered).
+        if (hurtSinceLastFrame() && windowManager->getMode() == GM_Dialogue
+            && !MWBase::Environment::get().getDialogueManager()->isInChoice())
+        {
+            if (exit())
+                windowManager->removeGuiMode(GM_Dialogue);
+            return;
+        }
+
+        updateDisposition();
+        deleteLater();
+
+        if (mChoices != MWBase::Environment::get().getDialogueManager()->getChoices()
+            || mGoodbye != MWBase::Environment::get().getDialogueManager()->isGoodbye())
+            updateHistory();
+    }
+
+    void DialogueWindow::setControllerFocus(size_t index, bool focused)
+    {
+        if (index >= mReplies.size())
+            return;
+        mReplies[index].mButton->setStateSelected(focused);
+        if (!focused)
+            return;
+        // Scroll the replies to keep the one in focus in view.
+        const MyGUI::IntCoord coord = mReplies[index].mButton->getCoord();
+        const int viewHeight = mRepliesView->getViewCoord().height;
+        int offset = mRepliesView->getViewOffset().top;
+        if (coord.top + offset < 0)
+            offset = -coord.top;
+        else if (coord.bottom() + offset > viewHeight)
+            offset = viewHeight - coord.bottom();
+        mRepliesView->setViewOffset(MyGUI::IntPoint(0, offset));
     }
 
     bool DialogueWindow::onControllerButtonEvent(const SDL_ControllerButtonEvent& arg)
     {
+        const size_t count = mReplies.size();
         if (arg.button == SDL_CONTROLLER_BUTTON_A)
         {
-            if (mChoices.size() > 0)
+            if (mControllerFocus < count)
             {
-                if (mChoices.size() == 1)
-                    onChoiceActivated(mChoices[0].second);
-                else if (mControllerChoice >= 0 && mControllerChoice < static_cast<int>(mChoices.size()))
-                    onChoiceActivated(mChoices[mControllerChoice].second);
+                mPendingReply = mReplies[mControllerFocus];
+                MWBase::Environment::get().getWindowManager()->playSound(ESM::RefId::stringRefId("Menu Click"));
             }
-            else if (mControllerFocus == mTopicsList->getItemCount())
-                onGoodbyeActivated();
-            else
-                onSelectListItem(mTopicsList->getItemNameAt(mControllerFocus), static_cast<int>(mControllerFocus));
-            MWBase::Environment::get().getWindowManager()->playSound(ESM::RefId::stringRefId("Menu Click"));
         }
         else if (arg.button == SDL_CONTROLLER_BUTTON_B && mChoices.empty())
         {
             onGoodbyeActivated();
         }
-        else if (arg.button == SDL_CONTROLLER_BUTTON_DPAD_UP)
-        {
-            if (mChoices.size() > 0)
-            {
-                // In-dialogue choice (red text)
-                mControllerChoice = std::clamp(mControllerChoice - 1, 0, static_cast<int>(mChoices.size()) - 1);
-                mHistory->setFocusItem(mChoiceStyles.at(mControllerChoice));
-            }
-            else
-            {
-                // Number of items is mTopicsList.length+1 because of "Goodbye" button.
-                setControllerFocus(mControllerFocus, false);
-                if (mControllerFocus <= 0)
-                    mControllerFocus = mTopicsList->getItemCount(); // "Goodbye" button
-                else if (mTopicsList->getItemNameAt(mControllerFocus - 1).empty())
-                    mControllerFocus -= 2; // Skip separator
-                else
-                    mControllerFocus--;
-                setControllerFocus(mControllerFocus, true);
-            }
-        }
-        else if (arg.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
-        {
-            if (mChoices.size() > 0)
-            {
-                // In-dialogue choice (red text)
-                mControllerChoice = std::clamp(mControllerChoice + 1, 0, static_cast<int>(mChoices.size()) - 1);
-                mHistory->setFocusItem(mChoiceStyles.at(mControllerChoice));
-            }
-            else
-            {
-                // Number of items is mTopicsList.length+1 because of "Goodbye" button.
-                setControllerFocus(mControllerFocus, false);
-                if (mControllerFocus >= mTopicsList->getItemCount())
-                    mControllerFocus = 0;
-                else if (mControllerFocus == mTopicsList->getItemCount() - 1)
-                    mControllerFocus = mTopicsList->getItemCount(); // "Goodbye" button
-                else if (mTopicsList->getItemNameAt(mControllerFocus + 1).empty())
-                    mControllerFocus += 2; // Skip separator
-                else
-                    mControllerFocus++;
-                setControllerFocus(mControllerFocus, true);
-            }
-        }
-        else if (arg.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER && mChoices.size() == 0)
+        else if (count > 0
+            && (arg.button == SDL_CONTROLLER_BUTTON_DPAD_UP || arg.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN
+                || arg.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER
+                || arg.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER))
         {
             setControllerFocus(mControllerFocus, false);
-            mControllerFocus = mControllerFocus > 5 ? mControllerFocus - 5 : 0;
-            setControllerFocus(mControllerFocus, true);
-        }
-        else if (arg.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER && mChoices.size() == 0)
-        {
-            setControllerFocus(mControllerFocus, false);
-            mControllerFocus = std::min(mControllerFocus + 5, mTopicsList->getItemCount());
+            if (arg.button == SDL_CONTROLLER_BUTTON_DPAD_UP)
+                mControllerFocus = mControllerFocus == 0 ? count - 1 : mControllerFocus - 1;
+            else if (arg.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+                mControllerFocus = mControllerFocus + 1 >= count ? 0 : mControllerFocus + 1;
+            else if (arg.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+                mControllerFocus = mControllerFocus > 5 ? mControllerFocus - 5 : 0;
+            else
+                mControllerFocus = std::min(mControllerFocus + 5, count - 1);
             setControllerFocus(mControllerFocus, true);
         }
 

@@ -397,6 +397,19 @@ namespace MWMechanics
 
                 controls.mChanged = false;
             }
+            // Jediwind: the world goes on during a conversation, but the player is locked in place for
+            // as long as it lasts, whatever a script or a held key asks.
+            if (isPlayer && MWBase::Environment::get().getWindowManager()->containsMode(MWGui::GM_Dialogue))
+            {
+                mov.mPosition[0] = 0;
+                mov.mPosition[1] = 0;
+                mov.mPosition[2] = 0;
+                mov.mRotation[0] = 0;
+                mov.mRotation[1] = 0;
+                mov.mRotation[2] = 0;
+                mov.mSpeedFactor = 0;
+                stats.setAttackingOrSpell(false);
+            }
             // For the player we don't need to copy these values to Lua because mwinput doesn't change them.
             // All handling of these player controls was moved from C++ to a built-in Lua script.
             if (!isPlayer)

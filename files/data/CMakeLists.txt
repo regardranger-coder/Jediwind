@@ -164,6 +164,8 @@ set(BUILTIN_DATA_FILES
     scripts/jediwind/experience.lua
     scripts/jediwind/hud.lua
     scripts/jediwind/alignment.lua
+    scripts/jediwind/dialogue.lua
+    scripts/jediwind/dialogueactor.lua
     scripts/jediwind/encounterrules.lua
     scripts/jediwind/encounters.lua
     scripts/jediwind/encounterworld.lua

@@ -75,7 +75,11 @@ local function addTrigger(trigger, handler)
         name = trigger .. '_name',
         description = trigger .. '_description',
     }
-    input.registerTriggerHandler(trigger, async:callback(handler))
+    input.registerTriggerHandler(trigger, async:callback(function()
+        -- Not while talking (the world is not paused then).
+        if I.JediwindDialogue and I.JediwindDialogue.getActor() then return end
+        handler()
+    end))
     settings[#settings + 1] = {
         key = trigger,
         renderer = 'inputBinding',

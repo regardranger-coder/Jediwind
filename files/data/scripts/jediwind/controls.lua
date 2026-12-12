@@ -153,7 +153,11 @@ for _, t in ipairs(triggers) do
         name = t.key .. '_name',
         description = t.key .. '_description',
     }
-    input.registerTriggerHandler(t.key, async:callback(t.handler))
+    input.registerTriggerHandler(t.key, async:callback(function()
+        -- Not while talking (the world is not paused then).
+        if I.JediwindDialogue and I.JediwindDialogue.getActor() then return end
+        t.handler()
+    end))
     settings[#settings + 1] = {
         key = t.key,
         renderer = 'inputBinding',

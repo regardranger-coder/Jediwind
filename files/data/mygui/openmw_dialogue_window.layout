@@ -1,33 +1,64 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<!-- Jediwind: the conversation screen. Two dark bars across the top and bottom of the view with the
+     world live between them: what is said in the top bar, the numbered replies (topics, services,
+     choices, goodbye) in the bottom one. Everything is placed by DialogueWindow::layoutBars. -->
 <MyGUI type="Layout">
-    <Widget type="Window" skin="MW_Window" layer="Windows" position="0 0 588 433" name="_Main">
-        <Property key="MinSize" value="380 230"/>
+    <Widget type="Window" skin="" layer="Windows" position="0 0 800 600" name="_Main">
+        <Property key="NeedKey" value="true"/>
 
-        <Widget type="Widget" skin="MW_Box" position="8 8 381 381" align="Stretch"/>
-
-        <Widget type="Widget" position="15 15 364 370" align="Left Top Stretch">
-            <Widget type="BookPage" skin="MW_BookPage" position="0 0 364 370" name="History" align="Left Top Stretch">
-            </Widget>
+        <!-- The bars, the fades at their inner edges (made in code) and the accent lines -->
+        <Widget type="ImageBox" skin="ImageBox" position="0 0 800 150" name="TopBar">
+            <Property key="ImageTexture" value="white"/>
+            <Property key="Colour" value="0 0 0"/>
+        </Widget>
+        <Widget type="Widget" skin="" position="0 150 800 24" name="TopFade">
+            <Property key="NeedMouse" value="false"/>
+        </Widget>
+        <Widget type="ImageBox" skin="ImageBox" position="0 440 800 160" name="BottomBar">
+            <Property key="ImageTexture" value="white"/>
+            <Property key="Colour" value="0 0 0"/>
+        </Widget>
+        <Widget type="Widget" skin="" position="0 416 800 24" name="BottomFade">
+            <Property key="NeedMouse" value="false"/>
+        </Widget>
+        <Widget type="ImageBox" skin="ImageBox" position="0 149 800 1" name="TopLine">
+            <Property key="ImageTexture" value="white"/>
+            <Property key="NeedMouse" value="false"/>
+        </Widget>
+        <Widget type="ImageBox" skin="ImageBox" position="0 440 800 1" name="BottomLine">
+            <Property key="ImageTexture" value="white"/>
+            <Property key="NeedMouse" value="false"/>
         </Widget>
 
-        <Widget type="ScrollBar" skin="MW_VScroll" position="370 13 14 371" align="Right VStretch" name="VScroll">
+        <!-- Top bar: who speaks, how they like the player, and what has been said -->
+        <Widget type="TextBox" skin="HeaderText" position="120 8 360 20" name="SpeakerName">
+            <Property key="TextAlign" value="Left VCenter"/>
+            <Property key="NeedMouse" value="false"/>
+        </Widget>
+        <Widget type="ProgressBar" skin="MW_Progress_Blue" position="514 10 166 16" name="Disposition">
+            <Widget type="TextBox" skin="ProgressText" position="0 0 166 14" name="DispositionText" align="Right VCenter">
+                <Property key="NeedMouse" value="false"/>
+            </Widget>
+        </Widget>
+        <Widget type="Widget" skin="" position="120 34 546 106" name="HistoryView">
+            <Widget type="BookPage" skin="MW_BookPage" position="0 0 546 106" name="History"/>
+        </Widget>
+        <Widget type="ScrollBar" skin="MW_VScroll" position="666 34 14 106" name="VScroll">
             <Property key="Visible" value="false"/>
         </Widget>
 
-        <!-- The disposition bar-->
-        <Widget type="ProgressBar" skin="MW_Progress_Blue" position="398 8 166 18"
-            align="Right Top" name="Disposition">
-            <Widget type="TextBox" skin="ProgressText" position="0 0 166 14" name="DispositionText" align="Right VCenter">
-                <Property key="NeedMouse" value="false"/>
-             </Widget>
-        </Widget>
-        <!-- The list of topics -->
-        <Widget type="MWList" skin="MW_SimpleList" position="398 31 166 328" name="TopicsList" align="Right VStretch">
+        <!-- Bottom bar: the replies, numbered, in columns (made in code) -->
+        <Widget type="ScrollView" skin="MW_ScrollView" position="120 450 560 140" name="Replies">
+            <Property key="CanvasAlign" value="Left Top"/>
         </Widget>
 
-        <!-- The Goodbye button -->
-        <Widget type="Button" skin="MW_Button" position="398 366 166 23" name="ByeButton" align="Right Bottom">
+        <!-- Kept for the list's order and the services; not shown -->
+        <Widget type="MWList" skin="MW_SimpleList" position="0 0 166 328" name="TopicsList">
+            <Property key="Visible" value="false"/>
+        </Widget>
+        <Widget type="Button" skin="MW_Button" position="0 0 166 23" name="ByeButton">
+            <Property key="Visible" value="false"/>
             <Property key="Caption" value="#{sGoodbye}"/>
         </Widget>
     </Widget>

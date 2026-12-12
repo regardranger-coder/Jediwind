@@ -698,6 +698,38 @@ slow, then puts it back as it was.
 
 A lit blade burns what it cuts. Every cut sizzles; a killing cut throws burned chunks, smoke and embers,
 and on a person it may take off the limb nearest the cut, which flies, lands and keeps smoking, leaving a
+## Conversations
+
+Talking with someone no longer stops the world, and the dialogue window is a letterboxed screen after a
+party RPG's conversations: two black bars across the top and bottom of the view, the scene live between.
+
+- **The world goes on** (`scripts/jediwind/dialogue.lua`, player). `I.UI.setPauseOnMode('Dialogue', false)`:
+  the Dialogue mode does not pause the game (setting `live`, on by default). Barter, training, travel and
+  the other service windows are modes of their own and pause as before. While the talk lasts the script
+  hides the HUD and tells the one spoken to "stay" every 0.4 s (event `JediwindDialogueHold`).
+- **The one spoken to** (`scripts/jediwind/dialogueactor.lua`, every NPC and creature). While told to stay
+  their AI is off (`self:enableAI(false)`), they stand and turn to the player; 1.5 simulated seconds after
+  the last "stay" (the talk ended, however it ended) the AI is on again.
+- **The camera** (setting `camera`, on by default). A static camera eases in 0.7 s from where it was to a
+  place over the player's shoulder (90 back, 46 to the side with more room, found by a ray against the
+  world), looking at the speaker's face; when the talk ends the camera's mode and angles are put back.
+- **The screen** (`MWGui::DialogueWindow`, `openmw_dialogue_window.layout`, placed by `layoutBars`). The
+  top bar (24% of the height) holds the speaker's name, the disposition bar and what has been said, in a
+  column in the middle of the screen: the same book page and history as before, with its topic links,
+  opened at the start of the last answer; the wheel scrolls back. The bottom bar (27%) holds the replies,
+  numbered, in columns down then across, scrolling when there are more than fit: the choices when the
+  speaker asks something, else the services, the topics (coloured as the topic colour settings say) and
+  Goodbye. Keys 1 to 9 pick a reply; a pick is acted on in the next frame (`mPendingReply`), outside the
+  button's own event. The hidden topics list still keeps the order of the services and topics.
+- **The player** is locked in place while the talk lasts: the script turns the Controls switch off and zeroes
+  its own controls, and the engine (`updateLuaControls` in `actors.cpp`) zeroes the player's movement, turning
+  and attack whenever the Dialogue mode is open, whatever a script or a held key asks.
+- **Blows.** With the world live, `DialogueWindow::onFrame` watches the health of both: a loss of more
+  than a point at once ends the talk, except in the middle of a choice, which must be answered.
+- **Keys.** The hotbar, Force and saber triggers do nothing while a talk is on
+  (`I.JediwindDialogue.getActor()`); OpenMW's own controls are off in any UI mode.
+- Test harness: `JEDIWIND_DEBUG_UI=dialogue=N` picks reply N a second after a talk opens.
+
 burned end on both the body and the piece. Jediwind's own (`Jediwind::Effects::gore`): drawn in code, no
 game's art or code, and not Ghoul 2's gore system, whose source is kept out as the engine sources are.
 
