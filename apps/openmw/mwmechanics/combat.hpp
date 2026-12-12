@@ -3,6 +3,11 @@
 
 #include <utility>
 
+namespace Jediwind::Combat
+{
+    struct DuelRules;
+}
+
 namespace osg
 {
     class Vec3f;
@@ -23,10 +28,32 @@ namespace MWMechanics
     bool blockMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, const MWWorld::Ptr& weapon,
         float damage, float attackStrength);
 
+    /// Jediwind's Duel Mode, as the player set it (scripts/jediwind/duelmode.lua).
+    Jediwind::Combat::DuelRules& jediwindDuelRules();
+
+    /// Duel Mode is on and the attacker fights with a lit lightsaber: its clean hits follow jediwindDuelDamage.
+    bool jediwindDuelApplies(const MWWorld::Ptr& attacker);
+
+    /// What a clean hit by the attacker's lightsaber takes from the victim's health in Duel Mode.
+    /// A thrown one kills outright only where every hit does.
+    float jediwindDuelDamage(
+        const MWWorld::Ptr& attacker, const MWWorld::Ptr& victim, bool helpless, bool thrown = false);
+
+    /// Duel Mode: whether the defender's guard meets something that comes from the point `from`
+    /// and is neither a swing (jediwindParryMeleeAttack) nor can be read: a thrown
+    /// saber, or a shot. Rolls the dice; does not check that a lit saber is in hand.
+    bool jediwindDuelGuardMeets(const MWWorld::Ptr& defender, const osg::Vec3f& from, bool shot);
+
+    /// The defender, lit saber in hand, stops a thrown saber that comes from `from` (Duel
+    /// Mode only): the block is heard and shown.
+    bool jediwindBlockThrownSaber(const MWWorld::Ptr& attacker, const MWWorld::Ptr& defender, const osg::Vec3f& from);
+
     /// Jediwind: can the defender parry the attack with its own melee weapon
     /// (animated as a saber)? On success it costs the defender fatigue, plays a
     /// Jedi Academy saber block sound, and tells both character controllers
-    /// (the defender guards, the attacker's blade bounces).
+    /// (the defender guards, the attacker's blade bounces). In Duel Mode a lit saber
+    /// blocks by the guard set for it (components/jediwind/combat/duelmode.hpp)
+    /// instead of skill and fatigue, and the block wears the guard down.
     bool jediwindParryMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& defender,
         const MWWorld::Ptr& weapon, float attackStrength);
 

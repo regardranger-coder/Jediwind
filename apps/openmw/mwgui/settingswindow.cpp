@@ -1,5 +1,7 @@
 #include "settingswindow.hpp"
 
+#include <cstdlib>
+
 #include <array>
 
 #include <unicode/locid.h>
@@ -1063,6 +1065,19 @@ namespace MWGui
         updateVSyncModeSettings();
         resetScrollbars();
         renderScriptSettings();
+        // Test harness: JEDIWIND_DEBUG_UI containing "settings=<page>" opens on that page of the script settings.
+        if (const char* debugUi = std::getenv("JEDIWIND_DEBUG_UI"))
+        {
+            const std::string_view wanted(debugUi);
+            if (const size_t at = wanted.find("settings="); at != std::string_view::npos)
+            {
+                const std::string page(wanted.substr(at + 9, wanted.find(',', at) - at - 9));
+                mSettingsTab->setIndexSelected(mSettingsTab->getItemCount() - 2); // the last is Language
+                for (size_t i = 0; i < mScriptList->getItemCount(); ++i)
+                    if (mScriptList->getItemNameAt(i) == page)
+                        onScriptListSelection(mScriptList, i);
+            }
+        }
         MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mOkButton);
     }
 

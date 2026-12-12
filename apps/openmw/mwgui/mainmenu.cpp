@@ -1,5 +1,7 @@
 #include "mainmenu.hpp"
 
+#include <cstdlib>
+
 #include <algorithm>
 #include <cmath>
 
@@ -265,6 +267,17 @@ namespace MWGui
             mVideo->update();
         if (mCharacter)
             mCharacter->update(duration);
+
+        // Test harness: JEDIWIND_DEBUG_UI containing "settings=<page>" goes on to that page of the script settings.
+        static bool sSettingsShown = false;
+        if (const char* debugUi = std::getenv("JEDIWIND_DEBUG_UI"); debugUi != nullptr && !sSettingsShown
+            && std::string_view(debugUi).find("settings=") != std::string_view::npos
+            && MWBase::Environment::get().getStateManager()->getState() == MWBase::StateManager::State_Running
+            && MWBase::Environment::get().getWindowManager()->containsMode(MWGui::GM_MainMenu))
+        {
+            sSettingsShown = true;
+            MWBase::Environment::get().getWindowManager()->toggleSettingsWindow();
+        }
 
         if (mChoosingMovie)
         {

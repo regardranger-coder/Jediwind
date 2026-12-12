@@ -146,6 +146,9 @@ local columns = {
         { 'Skills 100 (master)', function() train(100, 300) end },
         { 'Refill health and Force', refill },
         { 'Five levels up', function() levels(5) end },
+        { 'RPG Mode / Duel Mode', function()
+            I.JediwindDuelMode.setDuel(not I.JediwindDuelMode.isDuel())
+        end },
     },
     {
         title = 'PLACES',
@@ -164,7 +167,7 @@ local columns = {
 
 local sPad, sGap, sButton, sRow = 20, 14, util.vector2(210, 30), 36
 local sTop = 78
-local sSize = util.vector2(2 * sPad + #columns * sButton.x + (#columns - 1) * sGap, sTop + 8 * sRow + 48)
+local sSize = util.vector2(2 * sPad + #columns * sButton.x + (#columns - 1) * sGap, sTop + 9 * sRow + 48)
 local window, modeSeen = nil, false
 
 local function image(position, size, tint, alpha)

@@ -61,6 +61,9 @@ namespace MWMechanics
         bool mKnockedAway = false; ///< with mBounced: the parry knocked the blade away: this actor staggers
         bool mBladeHit = false; ///< this actor's hit being applied came from blade contact (skips the reach check)
         bool mUnblockable = false; ///< this actor's hit being applied cannot be blocked or parried (lock break)
+        bool mDuelHit = false; ///< this actor's hit being applied follows Duel Mode: no armour, no difficulty
+        bool mHoldsBlock = false; ///< the player holds the block key (Duel Mode)
+        float mGuardWear = 0.f; ///< how far blocks in a row have worn this actor's guard down (Duel Mode)
         bool mKnockedFromBehind = false; ///< the blow that is knocking this actor down came from behind
         int mHitFrom = 0; ///< Jediwind::Combat::HitSide of the last blow from an attacker (0: front)
         bool mAcrobaticFlight = false; ///< a wall move carries this actor: physics treat it as flying (no gravity)

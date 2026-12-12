@@ -166,6 +166,17 @@ The two character controllers learn about it through `CreatureStats::getJediwind
 
 `updateJediwindCombat` returns at once for animated objects, which also have character controllers but no creature stats. A defender who is walking (so not in the saber stance) can still parry, but shows no guard pose. Parry attempts are logged at Verbose level ("parries" or "fails to parry", with the chance).
 
+## RPG Mode and Duel Mode
+
+`scripts/jediwind/duelmode.lua` puts "Combat mode" first on the Jediwind settings page. RPG Mode, the default, is everything described elsewhere here: Morrowind's damage, skills, armour, fatigue and difficulty. Duel Mode is in the manner of Jedi Academy's multiplayer duels. The script sends the choice with `types.Actor.setJediwindDuelRules`; the engine keeps one `Jediwind::Combat::DuelRules` for the world (`jediwindDuelRules()`), so it changes at once, also in a fight. The rules are in `components/jediwind/combat/duelmode` (Jediwind design values).
+
+- **What it covers.** Hits by a lit lightsaber (swings, special moves, lock breaks, throws), on anyone, by anyone who holds one (NPCs and the player), and blocks with a lit lightsaber, against any melee weapon, thrown sabers and shots. Spells, Force powers, blasters, fists and ordinary weapons keep Morrowind's numbers, and so do blocks with a shield or an ordinary weapon. Skills still grow by use.
+- **Hits** (`duelDamage`). A clean hit takes 51% of the victim's full health, so two kill; or all of it. "By style" (default): the strong style kills with one, as does any hit on someone down, unaware of the player or just beaten in a lock. "One hit" and "Two hits" do as they say. A thrown saber takes a half, unless every hit kills. The damage is final: `attack.jediwindDuel` tells the combat script (`scripts/omw/combat/local.lua`) to leave armour and difficulty out. Survivors flinch; they are not knocked down for the size of the share.
+- **Blocks** (`duelGuard`, `duelBlockChance`). Not while swinging, flinching or down, and only within the arc. The player's chance is the auto-block setting (80), 100 with the block key held, 0 with auto-block off; others have the opponents' setting (60) and up to 10 either way by weapon skill. Half of the read of the swing and of the attacker's style (see above) is added, except at 100. Each block wears the guard by 10 points, which come back at 12 a second: one opponent can hardly wear it out, quick or joint attacks do. No fatigue is spent.
+- **Shots and throws.** The same guard meets bolts and arrows (the player's auto-block only if "Auto-block shots" is on; no wear) and turns them back as at skill 75. A blocked throw flies back to its owner; in RPG Mode a thrown saber cannot be blocked.
+- **The block key.** The boolean action `JediwindBlock`, on mouse button 5 and Y at first. It shows no pose of its own until something is blocked.
+- **For other scripts.** `I.JediwindDuelMode.isDuel()` and `.setDuel(boolean)` (player scripts).
+
 ## Blade clash (milestone 10, part 2)
 
 Blades that meet mid-swing stop each other. `MWMechanics::Actors::updateJediwindClashes` runs every frame after all character controllers have posed their actors, so the blades are where they are drawn.

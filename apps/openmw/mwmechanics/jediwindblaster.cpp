@@ -13,6 +13,7 @@
 #include <components/esm3/loadskil.hpp>
 #include <components/esm3/loadweap.hpp>
 #include <components/jediwind/combat/deflect.hpp>
+#include <components/jediwind/combat/duelmode.hpp>
 #include <components/jediwind/combat/questitems.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/misc/strings/lower.hpp>
@@ -33,6 +34,7 @@
 
 #include "actorutil.hpp"
 #include "creaturestats.hpp"
+#include "combat.hpp"
 #include "jediwindsaberfx.hpp"
 
 namespace MWMechanics
@@ -188,13 +190,17 @@ namespace MWMechanics
         osg::Vec3f from(-velocity.x(), -velocity.y(), 0.f);
         input.mFacing = from.normalize() > 1e-4f ? forward * from : 1.f;
 
-        const int chance = deflectChance(input);
         auto& prng = world->getPrng();
-        const bool met = chance > 0 && Misc::Rng::roll0to99(prng) < chance;
+        // Duel Mode: the guard set for lightsabers meets it, whatever the skill.
+        const bool duel = jediwindDuelRules().mEnabled;
+        const int chance = duel ? 0 : deflectChance(input);
+        const bool met = duel
+            ? !input.mHelpless && jediwindDuelGuardMeets(defender, defender.getRefData().getPosition().asVec3() - velocity, true)
+            : chance > 0 && Misc::Rng::roll0to99(prng) < chance;
         Log(Debug::Verbose) << "Jediwind: " << defender.getCellRef().getRefId().toDebugString()
                             << (met ? (bolt ? " deflects a blaster bolt" : " cuts a projectile out of the air")
                                     : " fails to deflect a shot")
-                            << " (" << chance << "%, facing " << input.mFacing << ", style "
+                            << " (" << (duel ? std::string("duel") : std::to_string(chance) + "%") << ", facing " << input.mFacing << ", style "
                             << saberStyleName(input.mStyle) << ")";
         if (!met)
             return result;
@@ -209,10 +215,13 @@ namespace MWMechanics
         combat.mKnockAway = false;
 
         // It costs a little breath, as a block does.
-        const MWWorld::Store<ESM::GameSetting>& gmst = world->getStore().get<ESM::GameSetting>();
-        DynamicStat<float> fatigue = stats.getFatigue();
-        fatigue.setCurrent(fatigue.getCurrent() - 0.5f * gmst.find("fFatigueBlockBase")->mValue.getFloat());
-        stats.setFatigue(fatigue);
+        if (!duel)
+        {
+            const MWWorld::Store<ESM::GameSetting>& gmst = world->getStore().get<ESM::GameSetting>();
+            DynamicStat<float> fatigue = stats.getFatigue();
+            fatigue.setCurrent(fatigue.getCurrent() - 0.5f * gmst.find("fFatigueBlockBase")->mValue.getFloat());
+            stats.setFatigue(fatigue);
+        }
         if (defender == getPlayer())
             defender.getClass().skillUsageSucceeded(
                 defender, held->getClass().getEquipmentSkill(*held), ESM::Skill::Weapon_SuccessfulHit);
@@ -243,7 +252,7 @@ namespace MWMechanics
             chest.z() += 1.4f * world->getHalfExtents(shooter).z();
             toShooter = chest - where;
         }
-        result.mDirection = deflectDirection(toShooter, deflectSpread(input.mSkill),
+        result.mDirection = deflectDirection(toShooter, deflectSpread(duel ? sDuelDeflectSkill : input.mSkill),
             Misc::Rng::rollClosedProbability(prng), Misc::Rng::rollClosedProbability(prng));
         result.mResult = JediwindDeflect::Turned;
         return result;

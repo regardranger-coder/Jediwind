@@ -188,6 +188,7 @@ set(BUILTIN_DATA_FILES
     scripts/jediwind/blasterwielder.lua
     scripts/jediwind/force.lua
     scripts/jediwind/controls.lua
+    scripts/jediwind/duelmode.lua
     scripts/jediwind/hotbar.lua
     scripts/jediwind/experience.lua
     scripts/jediwind/hud.lua

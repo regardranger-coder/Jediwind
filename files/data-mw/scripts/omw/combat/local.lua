@@ -277,8 +277,11 @@ end
 
 local function onHit(data)
     if data.successful and not godMode() then
-        I.Combat.applyArmor(data)
-        I.Combat.adjustDamageForDifficulty(data)
+        -- Jediwind's Duel Mode: a lightsaber's hit counts as it is, past armour and difficulty.
+        if not data.jediwindDuel then
+            I.Combat.applyArmor(data)
+            I.Combat.adjustDamageForDifficulty(data)
+        end
         if getDamage(data, 'health') > 0 then
             core.sound.playSound3d('Health Damage', self)
             if data.hitPos and not isLightsaber(data.weapon) then

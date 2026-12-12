@@ -128,6 +128,22 @@
 -- @param #number chunks how many chunks fly, times the usual, 0 to 3
 
 ---
+-- Jediwind: RPG Mode or Duel Mode for the whole world (the player's script sends its settings). In Duel Mode one or
+-- two clean hits from a lightsaber kill, and a lit saber blocks by these numbers. A field left out has its default.
+-- Only for the actor itself.
+-- @function [parent=#Actor] setJediwindDuelRules
+-- @param openmw.core#GameObject actor
+-- @param #table rules `enabled` (Duel Mode; default false), `lethality` ("style", "one" or "two" hits to kill),
+-- `autoBlock` (the player's, 0 to 100, 0 off), `blockArc` (the player's, degrees), `guardWear` (0 to 50),
+-- `blockShots` (the player's auto-block meets shots) and `opponentBlock` (everyone else's, 0 to 100)
+
+---
+-- Jediwind: whether the player holds the block key (Duel Mode). Only for the actor itself.
+-- @function [parent=#Actor] setJediwindBlocking
+-- @param openmw.core#GameObject actor
+-- @param #boolean blocking
+
+---
 -- Jediwind: the saber style the actor fights in now: "fast", "medium", "strong", "staff", or "none" without a
 -- saber-style weapon in hand.
 -- @function [parent=#Actor] getJediwindSaberStyle

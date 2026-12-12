@@ -669,6 +669,7 @@ namespace MWClass
         MWBase::World* world = MWBase::Environment::get().getWorld();
         const MWWorld::Store<ESM::GameSetting>& store = world->getStore().get<ESM::GameSetting>();
 
+        bool unaware = false;
         if (ptr == MWMechanics::getPlayer())
         {
             ESM::RefId weapskill = ESM::Skill::HandToHand;
@@ -678,7 +679,7 @@ namespace MWClass
 
             const MWMechanics::AiSequence& seq = victim.getClass().getCreatureStats(victim).getAiSequence();
 
-            bool unaware
+            unaware
                 = !seq.isInCombat() && !MWBase::Environment::get().getMechanicsManager()->awarenessCheck(ptr, victim);
             if (unaware)
             {
@@ -700,6 +701,10 @@ namespace MWClass
 
         MWMechanics::applyElementalShields(ptr, victim);
 
+        // Jediwind's Duel Mode: one or two clean hits from a lightsaber kill, whatever the numbers above say.
+        MWMechanics::JediwindCombatState& jediwind = getCreatureStats(ptr).getJediwindCombat();
+        const bool duel = !weapon.isEmpty() && MWMechanics::jediwindDuelApplies(ptr);
+
         // A Jediwind lock break cannot be blocked or parried.
         bool blocked = false;
         bool parried = false;
@@ -710,6 +715,9 @@ namespace MWClass
         }
         if (blocked || parried)
             damage = 0;
+        else if (duel)
+            damage = MWMechanics::jediwindDuelDamage(
+                ptr, victim, unaware || jediwind.mUnblockable || otherstats.getKnockedDown());
         if (getCreatureStats(ptr).getJediwindCombat().mBladeHit)
             MWMechanics::jediwindBladeImpact(ptr, victim, hitPosition,
                 parried       ? MWMechanics::JediwindBladeImpact::Parried
@@ -721,8 +729,10 @@ namespace MWClass
 
         MWMechanics::diseaseContact(victim, ptr);
 
+        jediwind.mDuelHit = duel;
         MWBase::Environment::get().getLuaManager()->onHit(ptr, victim, weapon, MWWorld::Ptr(), type, attackStrength,
             damage, healthdmg, hitPosition, true, MWMechanics::DamageSourceType::Melee);
+        jediwind.mDuelHit = false;
     }
 
     void Npc::onHit(const MWWorld::Ptr& ptr, const std::map<std::string, float>& damages, ESM::RefId object,
@@ -845,7 +855,10 @@ namespace MWClass
             float knockdownTerm = stats.getAttribute(ESM::Attribute::Agility).getModified()
                     * gmst.iKnockDownOddsMult->mValue.getInteger() * 0.01f
                 + gmst.iKnockDownOddsBase->mValue.getInteger();
-            if (hasHealthDamage && agilityTerm <= healthDamage && knockdownTerm <= Misc::Rng::roll0to99(prng))
+            // Jediwind's Duel Mode: its shares of health are no measure of a blow's weight, so who survives only flinches.
+            const bool duel = sourceType == MWMechanics::DamageSourceType::Melee
+                && MWMechanics::jediwindDuelApplies(attacker);
+            if (hasHealthDamage && !duel && agilityTerm <= healthDamage && knockdownTerm <= Misc::Rng::roll0to99(prng))
                 stats.setKnockedDown(true);
             else
                 stats.setHitRecovery(true); // Is this supposed to always occur?

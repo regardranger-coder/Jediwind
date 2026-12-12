@@ -41,6 +41,7 @@
 #include <components/settings/values.hpp>
 #include <components/jediwind/combat/alignment.hpp>
 #include <components/jediwind/combat/bladeclash.hpp>
+#include <components/jediwind/combat/duelmode.hpp>
 #include <components/jediwind/combat/guard.hpp>
 #include <components/jediwind/combat/locomotion.hpp>
 #include <components/jediwind/combat/reaction.hpp>
@@ -77,6 +78,7 @@
 #include "actorutil.hpp"
 #include "aicombataction.hpp"
 #include "aipackage.hpp"
+#include "combat.hpp"
 #include "creaturestats.hpp"
 #include "jediwindblaster.hpp"
 #include "jediwindsaberfx.hpp"
@@ -6060,12 +6062,22 @@ namespace MWMechanics
                 || z > feet.z() + 2.f * half.z() + 10.f)
                 continue;
             saber.mHit.push_back(actor);
-            std::map<std::string, float> damages{ { "health", saber.mDamage }, { "fatigue", sSaberThrowFatigue } };
+            if (jediwindBlockThrownSaber(mPtr, actor, from))
+            {
+                // Batted away (Duel Mode): it turns back to its owner.
+                Log(Debug::Verbose) << "Jediwind: " << jediwindName(actor) << " blocks the thrown saber of " << who;
+                saber.mReturning = true;
+                break;
+            }
+            const float cut = jediwindDuelApplies(mPtr)
+                ? jediwindDuelDamage(mPtr, actor, actor.getClass().getCreatureStats(actor).getKnockedDown(), true)
+                : saber.mDamage;
+            std::map<std::string, float> damages{ { "health", cut }, { "fatigue", sSaberThrowFatigue } };
             const osg::Vec2f at = a + ab * t;
             jediwindThrownSaberImpact(actor, osg::Vec3f(at.x(), at.y(), std::clamp(z, feet.z(), feet.z() + 2.f * half.z())), to - from);
             actor.getClass().onHit(actor, damages, ESM::RefId(), mPtr, true, DamageSourceType::Melee);
             Log(Debug::Verbose) << "Jediwind: thrown saber of " << who << " hits " << jediwindName(actor) << " for "
-                                << saber.mDamage << (saber.mReturning ? " on the way back" : "");
+                                << cut << (saber.mReturning ? " on the way back" : "");
         }
 
         if (!caught)
@@ -6225,6 +6237,7 @@ namespace MWMechanics
             return;
         MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
         combat.mShoveTime = std::max(0.f, combat.mShoveTime - duration);
+        combat.mGuardWear = duelWearAfterRest(combat.mGuardWear, duration);
         combat.mForceInUse = static_cast<int>(mJediwindForcePower);
         combat.mSinceHostileForce = isHostileForcePower(mJediwindForcePower)
             ? 0.f

@@ -28,6 +28,9 @@
 #include "../mwrender/bonegroup.hpp"
 #include "../mwrender/postprocessor.hpp"
 
+#include "../mwmechanics/creaturestats.hpp"
+
+#include "../mwworld/class.hpp"
 #include "../mwworld/datetimemanager.hpp"
 #include "../mwworld/esmstore.hpp"
 #include "../mwworld/player.hpp"
@@ -675,6 +678,10 @@ namespace MWLua
             data["damage"] = damageTable;
             data["hitPos"] = hitPos;
             data["successful"] = successful;
+            // Jediwind's Duel Mode: the damage is final, past armour and difficulty.
+            if (!attacker.isEmpty() && attacker.getClass().isActor()
+                && attacker.getClass().getCreatureStats(attacker).getJediwindCombat().mDuelHit)
+                data["jediwindDuel"] = true;
             switch (sourceType)
             {
                 case MWMechanics::DamageSourceType::Unspecified:

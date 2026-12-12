@@ -4,6 +4,7 @@
 #include <array>
 
 #include <components/debug/debuglog.hpp>
+#include <components/jediwind/combat/duelmode.hpp>
 #include <components/jediwind/combat/guard.hpp>
 #include <components/jediwind/combat/saberchain.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
@@ -185,6 +186,127 @@ namespace MWMechanics
         return false;
     }
 
+    namespace
+    {
+        /// Up, ready and not busy: the defender's blade can meet something.
+        bool jediwindBladeFree(const MWWorld::Ptr& defender)
+        {
+            const CreatureStats& stats = defender.getClass().getCreatureStats(defender);
+            if (stats.getKnockedDown() || stats.getHitRecovery() || stats.isParalyzed()
+                || stats.getDrawState() != DrawState::Weapon)
+                return false;
+            // A fighter whose own swing is in flight cannot parry; between the swings of a combo, attack
+            // still held, the blade is free to.
+            return !MWBase::Environment::get().getMechanicsManager()->isJediwindSwinging(defender);
+        }
+
+        /// Degrees between the way the actor faces and the way to a point.
+        float jediwindAngleTo(const MWWorld::Ptr& actor, const osg::Vec3f& point)
+        {
+            return osg::RadiansToDegrees(signedAngleRadians(point - actor.getRefData().getPosition().asVec3(),
+                actor.getRefData().getBaseNode()->getAttitude() * osg::Vec3f(0, 1, 0), osg::Vec3f(0, 0, 1)));
+        }
+
+        Jediwind::Combat::SaberStyle jediwindStyleOf(const MWWorld::Ptr& actor, const MWWorld::Ptr& weapon)
+        {
+            using namespace Jediwind::Combat;
+            SaberStyle style = SaberStyle::None;
+            if (!weapon.isEmpty() && weapon.getType() == ESM::Weapon::sRecordId)
+                style = chosenSaberStyle(styleForWeaponType(weapon.get<ESM::Weapon>()->mBase->mData.mType),
+                    static_cast<SaberStyle>(
+                        actor.getClass().getCreatureStats(actor).getJediwindCombat().mSaberStyleChoice));
+            return withOffhandSaber(style, !jediwindOffhandSaber(actor).isEmpty());
+        }
+
+        MWWorld::Ptr jediwindWeaponInHand(const MWWorld::Ptr& actor)
+        {
+            if (!actor.getClass().hasInventoryStore(actor))
+                return MWWorld::Ptr();
+            MWWorld::InventoryStore& inventory = actor.getClass().getInventoryStore(actor);
+            const MWWorld::ContainerStoreIterator held = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+            return held != inventory.end() && held->getType() == ESM::Weapon::sRecordId ? *held : MWWorld::Ptr();
+        }
+
+        int jediwindGuardOf(const MWWorld::Ptr& defender, bool shot)
+        {
+            const MWWorld::Ptr weapon = jediwindWeaponInHand(defender);
+            const float skill = weapon.isEmpty()
+                ? 0.f
+                : defender.getClass().getSkill(defender, weapon.getClass().getEquipmentSkill(weapon));
+            return Jediwind::Combat::duelGuard(jediwindDuelRules(), defender == getPlayer(),
+                defender.getClass().getCreatureStats(defender).getJediwindCombat().mHoldsBlock, shot, skill);
+        }
+
+        void jediwindPlayBlock(const MWWorld::Ptr& defender)
+        {
+            auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+            const std::string sound = Jediwind::Saber::findJediAcademyFile(
+                *MWBase::Environment::get().getResourceSystem()->getVFS(),
+                "sound/weapons/saber/saberblock" + std::to_string(1 + Misc::Rng::rollDice(9, prng)) + ".wav",
+                { ".wav", ".mp3" });
+            if (!sound.empty())
+                MWBase::Environment::get().getSoundManager()->playSound3D(
+                    defender, VFS::Path::Normalized(sound), 1.f, 1.f);
+        }
+    }
+
+    Jediwind::Combat::DuelRules& jediwindDuelRules()
+    {
+        static Jediwind::Combat::DuelRules rules;
+        return rules;
+    }
+
+    bool jediwindDuelApplies(const MWWorld::Ptr& attacker)
+    {
+        return jediwindDuelRules().mEnabled && !attacker.isEmpty() && attacker.getClass().isActor()
+            && hasJediwindLitBlade(attacker);
+    }
+
+    float jediwindDuelDamage(const MWWorld::Ptr& attacker, const MWWorld::Ptr& victim, bool helpless, bool thrown)
+    {
+        const DynamicStat<float>& health = victim.getClass().getCreatureStats(victim).getHealth();
+        const Jediwind::Combat::SaberStyle style = thrown
+            ? Jediwind::Combat::SaberStyle::Medium
+            : jediwindStyleOf(attacker, jediwindWeaponInHand(attacker));
+        const float damage = Jediwind::Combat::duelDamage(jediwindDuelRules().mLethality, style, helpless,
+            health.getCurrent(), health.getModified());
+        Log(Debug::Verbose) << "Jediwind duel: " << attacker.getCellRef().getRefId().toDebugString() << " cuts "
+                            << victim.getCellRef().getRefId().toDebugString() << " for " << damage << " of "
+                            << health.getCurrent() << "/" << health.getModified() << " ("
+                            << Jediwind::Combat::saberStyleName(style) << (thrown ? ", thrown" : "")
+                            << (helpless ? ", helpless" : "") << ")";
+        return damage;
+    }
+
+    bool jediwindDuelGuardMeets(const MWWorld::Ptr& defender, const osg::Vec3f& from, bool shot)
+    {
+        using namespace Jediwind::Combat;
+        const DuelRules& rules = jediwindDuelRules();
+        if (!rules.mEnabled || !defender.getRefData().getBaseNode() || !jediwindBladeFree(defender)
+            || !duelArcCovers(rules, defender == getPlayer(), jediwindAngleTo(defender, from)))
+            return false;
+        const float wear = defender.getClass().getCreatureStats(defender).getJediwindCombat().mGuardWear;
+        const int chance = duelBlockChance(jediwindGuardOf(defender, shot), 0, 0, wear);
+        const bool met = Misc::Rng::roll0to99(MWBase::Environment::get().getWorld()->getPrng()) < chance;
+        Log(Debug::Verbose) << "Jediwind duel: " << defender.getCellRef().getRefId().toDebugString()
+                            << (met ? " meets " : " misses ") << (shot ? "a shot" : "a thrown saber") << " (" << chance
+                            << "%, wear " << wear << ")";
+        return met;
+    }
+
+    bool jediwindBlockThrownSaber(const MWWorld::Ptr& attacker, const MWWorld::Ptr& defender, const osg::Vec3f& from)
+    {
+        if (!jediwindDuelRules().mEnabled || !hasJediwindLitBlade(defender)
+            || !jediwindDuelGuardMeets(defender, from, false))
+            return false;
+        JediwindCombatState& combat = defender.getClass().getCreatureStats(defender).getJediwindCombat();
+        combat.mGuardWear = Jediwind::Combat::duelWearAfterBlock(jediwindDuelRules(), combat.mGuardWear);
+        combat.mParriedFrom = static_cast<int>(Jediwind::Combat::Quadrant::Top);
+        combat.mKnockAway = false;
+        jediwindPlayBlock(defender);
+        return true;
+    }
+
     bool jediwindParryMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& defender,
         const MWWorld::Ptr& weapon, float attackStrength)
     {
@@ -195,12 +317,7 @@ namespace MWMechanics
         if (!Settings::jediwind().mMeleeAsSabers || !defender.getClass().hasInventoryStore(defender))
             return false;
         MWMechanics::CreatureStats& defenderStats = defender.getClass().getCreatureStats(defender);
-        if (defenderStats.getKnockedDown() || defenderStats.getHitRecovery() || defenderStats.isParalyzed()
-            || defenderStats.getDrawState() != DrawState::Weapon)
-            return false;
-        // A fighter whose own swing is in flight cannot parry; between the swings of a combo, attack
-        // still held, the blade is free to.
-        if (MWBase::Environment::get().getMechanicsManager()->isJediwindSwinging(defender))
+        if (!jediwindBladeFree(defender))
             return false;
 
         MWWorld::InventoryStore& inv = defender.getClass().getInventoryStore(defender);
@@ -213,13 +330,15 @@ namespace MWMechanics
         if (!defender.getRefData().getBaseNode())
             return false;
 
-        const float angleDegrees = osg::RadiansToDegrees(signedAngleRadians(
-            (attacker.getRefData().getPosition().asVec3() - defender.getRefData().getPosition().asVec3()),
-            defender.getRefData().getBaseNode()->getAttitude() * osg::Vec3f(0, 1, 0), osg::Vec3f(0, 0, 1)));
+        // Duel Mode: a lit saber guards as the player set it, not by Morrowind's numbers.
+        const Jediwind::Combat::DuelRules& duelRules = jediwindDuelRules();
+        const bool duel = duelRules.mEnabled && hasJediwindLitBlade(defender);
+        const float angleDegrees = jediwindAngleTo(defender, attacker.getRefData().getPosition().asVec3());
         const MWWorld::Store<ESM::GameSetting>& gmst
             = MWBase::Environment::get().getESMStore()->get<ESM::GameSetting>();
-        if (angleDegrees < gmst.find("fCombatBlockLeftAngle")->mValue.getFloat()
-            || angleDegrees > gmst.find("fCombatBlockRightAngle")->mValue.getFloat())
+        if (duel ? !Jediwind::Combat::duelArcCovers(duelRules, defender == getPlayer(), angleDegrees)
+                 : (angleDegrees < gmst.find("fCombatBlockLeftAngle")->mValue.getFloat()
+                     || angleDegrees > gmst.find("fCombatBlockRightAngle")->mValue.getFloat()))
             return false;
 
         const ESM::RefId parrySkill = held->getClass().getEquipmentSkill(*held);
@@ -256,40 +375,37 @@ namespace MWMechanics
         const int read = attackerSwing.mSwingFrom >= 0
             ? Jediwind::Combat::guardRead(previousFrom, swingFrom, earlierFrom)
             : 0;
-        Jediwind::Combat::SaberStyle attackerStyle = Jediwind::Combat::SaberStyle::None;
-        if (!weapon.isEmpty() && weapon.getType() == ESM::Weapon::sRecordId)
-            attackerStyle = Jediwind::Combat::chosenSaberStyle(
-                Jediwind::Combat::styleForWeaponType(weapon.get<ESM::Weapon>()->mBase->mData.mType),
-                static_cast<Jediwind::Combat::SaberStyle>(attackerSwing.mSaberStyleChoice));
-        attackerStyle = Jediwind::Combat::withOffhandSaber(attackerStyle, !jediwindOffhandSaber(attacker).isEmpty());
-        const int style = Jediwind::Combat::styleParryModifier(attackerStyle);
-        const int chance = Jediwind::Combat::saberParryChance(defenderTerm, attackerTerm, read, style);
+        const int style = Jediwind::Combat::styleParryModifier(jediwindStyleOf(attacker, weapon));
+        float& wear = defenderStats.getJediwindCombat().mGuardWear;
+        const int chance = duel
+            ? Jediwind::Combat::duelBlockChance(jediwindGuardOf(defender, false), read, style, wear)
+            : Jediwind::Combat::saberParryChance(defenderTerm, attackerTerm, read, style);
         auto& prng = MWBase::Environment::get().getWorld()->getPrng();
         const bool parried = Misc::Rng::roll0to99(prng) < chance;
         Log(Debug::Verbose) << "Jediwind: " << defender.getCellRef().getRefId().toDebugString()
                             << (parried ? " parries " : " fails to parry ")
                             << attacker.getCellRef().getRefId().toDebugString() << " (" << chance << "%, read "
-                            << read << ", style " << style << ")";
+                            << read << ", style " << style << (duel ? ", duel wear " + std::to_string(std::lround(wear)) : "")
+                            << ")";
         if (!parried)
             return false;
 
-        const float normalizedEncumbrance = std::min(1.f, defender.getClass().getNormalizedEncumbrance(defender));
-        float fatigueLoss = gmst.find("fFatigueBlockBase")->mValue.getFloat()
-            + normalizedEncumbrance * gmst.find("fFatigueBlockMult")->mValue.getFloat();
-        if (!weapon.isEmpty())
-            fatigueLoss += weapon.getClass().getWeight(weapon) * attackStrength
-                * gmst.find("fWeaponFatigueBlockMult")->mValue.getFloat();
-        MWMechanics::DynamicStat<float> fatigue = defenderStats.getFatigue();
-        fatigue.setCurrent(fatigue.getCurrent() - fatigueLoss);
-        defenderStats.setFatigue(fatigue);
+        if (duel)
+            wear = Jediwind::Combat::duelWearAfterBlock(duelRules, wear);
+        else
+        {
+            const float normalizedEncumbrance = std::min(1.f, defender.getClass().getNormalizedEncumbrance(defender));
+            float fatigueLoss = gmst.find("fFatigueBlockBase")->mValue.getFloat()
+                + normalizedEncumbrance * gmst.find("fFatigueBlockMult")->mValue.getFloat();
+            if (!weapon.isEmpty())
+                fatigueLoss += weapon.getClass().getWeight(weapon) * attackStrength
+                    * gmst.find("fWeaponFatigueBlockMult")->mValue.getFloat();
+            MWMechanics::DynamicStat<float> fatigue = defenderStats.getFatigue();
+            fatigue.setCurrent(fatigue.getCurrent() - fatigueLoss);
+            defenderStats.setFatigue(fatigue);
+        }
 
-        const std::string sound = Jediwind::Saber::findJediAcademyFile(
-            *MWBase::Environment::get().getResourceSystem()->getVFS(),
-            "sound/weapons/saber/saberblock" + std::to_string(1 + Misc::Rng::rollDice(9, prng)) + ".wav",
-            { ".wav", ".mp3" });
-        if (!sound.empty())
-            MWBase::Environment::get().getSoundManager()->playSound3D(
-                defender, VFS::Path::Normalized(sound), 1.f, 1.f);
+        jediwindPlayBlock(defender);
 
         JediwindCombatState& attackerCombat = attackerStats.getJediwindCombat();
         attackerCombat.mBounced = true;

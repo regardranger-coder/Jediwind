@@ -6,9 +6,11 @@
 #include <tuple>
 
 #include <components/detournavigator/agentbounds.hpp>
+#include <components/debug/debuglog.hpp>
 #include <components/lua/luastate.hpp>
 #include <components/esm3/loadweap.hpp>
 #include <components/jediwind/combat/acrobatics.hpp>
+#include <components/jediwind/combat/duelmode.hpp>
 #include <components/jediwind/combat/force.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/combat/specialmove.hpp>
@@ -20,6 +22,7 @@
 #include "apps/openmw/mwbase/windowmanager.hpp"
 #include "apps/openmw/mwbase/world.hpp"
 #include "apps/openmw/mwmechanics/actorutil.hpp"
+#include "apps/openmw/mwmechanics/combat.hpp"
 #include "apps/openmw/mwmechanics/creaturestats.hpp"
 #include "apps/openmw/mwmechanics/drawstate.hpp"
 #include "apps/openmw/mwmechanics/jediwindsaberfx.hpp"
@@ -539,6 +542,43 @@ namespace MWLua
                     options.mChunks = std::clamp(chunks, 0.f, 3.f);
                 },
                 "setJediwindGoreAction");
+        };
+        // Duel Mode for the whole world (the player's settings), in place of RPG Mode.
+        actor["setJediwindDuelRules"] = [context](const SelfObject& self, const sol::table& options) {
+            using namespace Jediwind::Combat;
+            DuelRules rules;
+            rules.mEnabled = options.get_or("enabled", rules.mEnabled);
+            if (const sol::optional<std::string> name = options.get<sol::optional<std::string>>("lethality"))
+            {
+                const std::optional<DuelLethality> lethality = duelLethalityFromName(*name);
+                if (!lethality)
+                    throw std::runtime_error("setJediwindDuelRules: unknown lethality " + *name);
+                rules.mLethality = *lethality;
+            }
+            const auto number = [&](const char* key, float fallback) { return options.get_or(key, fallback); };
+            rules.mAutoBlock = static_cast<int>(number("autoBlock", static_cast<float>(rules.mAutoBlock)));
+            rules.mBlockArc = number("blockArc", rules.mBlockArc);
+            rules.mGuardWear = static_cast<int>(number("guardWear", static_cast<float>(rules.mGuardWear)));
+            rules.mBlockShots = options.get_or("blockShots", rules.mBlockShots);
+            rules.mOpponentBlock = static_cast<int>(number("opponentBlock", static_cast<float>(rules.mOpponentBlock)));
+            context.mLuaManager->addAction(
+                [rules = clampDuelRules(rules)] {
+                    MWMechanics::jediwindDuelRules() = rules;
+                    Log(Debug::Info) << "Jediwind: " << (rules.mEnabled ? "Duel Mode" : "RPG Mode") << ", auto-block "
+                                     << rules.mAutoBlock << "%, arc " << rules.mBlockArc << ", wear "
+                                     << rules.mGuardWear << ", shots " << rules.mBlockShots << ", opponents "
+                                     << rules.mOpponentBlock << "%";
+                },
+                "setJediwindDuelRulesAction");
+        };
+        // The block key is held (Duel Mode).
+        actor["setJediwindBlocking"] = [context](const SelfObject& self, bool blocking) {
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), blocking] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mHoldsBlock = blocking;
+                },
+                "setJediwindBlockingAction");
         };
         // Ranged weapons as blasters ([Jediwind] ranged weapons as blasters), for mods
         // that fire blasters themselves instead of through Morrowind's attack: play
