@@ -137,6 +137,9 @@ namespace Jediwind::Saber
             { "redoransaber", "meshes/w/w_shortsword_chitin.nif", 36.f, 0.f, "ff4a12", BladeShape::Beam,
                 BladeForm::Broad },
             { "telvannisaber", "meshes/w/w_shortsword_ebony.nif", 36.f, 0.f, "8a3cff", BladeShape::Beam },
+            // Indoril's orthodox blue blade, and Dres's short green one.
+            { "indorilsaber", "meshes/w/w_longsword_ebony.nif", 36.f, 0.f, "3c8cff", BladeShape::Beam },
+            { "dressaber", "meshes/w/w_saber_iron.nif", 36.f, 0.f, "37d67a", BladeShape::Beam, BladeForm::Shoto },
         };
         for (const SwordHiltSaber& saber : sabers)
             if (Misc::StringUtils::ciEqual(saber.mName, name))

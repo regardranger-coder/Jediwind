@@ -688,7 +688,7 @@ user's own Morrowind mesh and the blade is geometry made in code.
 
 ## House sabers, the Moonsaber and the Phaseblade
 
-Five more sabers of Jediwind's own on Morrowind swords' handles, made as the
+Seven more sabers of Jediwind's own on Morrowind swords' handles, made as the
 [Daedric Hatesaber](#daedric-hatesaber) is: the handle is the user's own mesh, the blade geometry made in code.
 
 | Saber | Model name | Handle | Blade |
@@ -698,6 +698,8 @@ Five more sabers of Jediwind's own on Morrowind swords' handles, made as the
 | Hlaalu Lightsaber | `hlaalusaber` | steel saber | a beam, the rapier form, gold |
 | Redoran Lightsaber | `redoransaber` | chitin shortsword | a beam, the broad form, ember red |
 | Telvanni Lightsaber | `telvannisaber` | ebony shortsword | a beam, violet with pale arcs |
+| Indoril Lightsaber | `indorilsaber` | ebony longsword | a beam, blue |
+| Dres Lightsaber | `dressaber` | iron saber | a beam, the shoto form, green |
 
 - **Shapes** (`sabermodel`, `makeFlatBlade`). A crescent is a diamond section like the gladius's edges with
   its own profile (slender at the emitter, fullest past the middle, long-pointed), no black heart, half
@@ -712,15 +714,19 @@ Five more sabers of Jediwind's own on Morrowind swords' handles, made as the
 - **Items** (`sabers.lua`). `I.Jediwind.swordSaberRecord(name)` and `giveSwordSaber(actor, name)`; nil where
   the sword's record is not in the game. The Moonsaber (22-52 chop, 26-58 slash, speed 1.6; constant Light
   15, Fortify Agility 20, Fortify Willpower 10) and the Phaseblade (24-54; constant Sanctuary 20, Resist
-  Shock 30) are enchanted; the House sabers are not (Hlaalu quick and long, Redoran slow and heavy). All
-  five are `'sealed'` to the saber bench (`crystalrules.lua`).
+  Shock 30) are enchanted; the House sabers are not (Hlaalu quick and long, Redoran slow and heavy, Dres
+  short and quickest). All seven are `'sealed'` to the saber bench (`crystalrules.lua`).
 - **Who and where** (`scripts/jediwind/relicsabers.lua`, global). A quarter of the guards of Hlaalu,
   Redoran and Telvanni (`hlaalu guard`, `hlaalu guard_outside`, `redoran guard male`, `redoran guard
-  female`, `telvanni guard`, `telvanni guard_stand`) give up their melee weapons for their House's saber,
-  decided once by actor id when they first come into play. Nobody carries the other two: on
-  `onPlayerAdded`, once per game, the Ayleid Reliquary (lock 60) is set on the dais before the statue in
+  female`, `telvanni guard`, `telvanni guard_stand`) and of the Ordinators (`ordinator wander`,
+  `ordinator stationary`, `ordinator_high fane`, `ordinator wander_hp`, `ordinator_wander_hvault`,
+  `ordinator_wander_tvault`; Indoril's saber) give up their melee weapons for their House's saber,
+  decided once by actor id when they first come into play. Nobody carries the others: on
+  `onPlayerAdded`, once each per game, the Ayleid Reliquary (lock 60) is set on the dais before the statue in
   the Shrine of Azura with the Moonsaber, and the Dwemer Phase Coffer (lock 75, a shock trap) by the
-  bookshelf of Nchardahrk's upper study with the Phaseblade.
+  bookshelf of Nchardahrk's upper study with the Phaseblade. House Dres has no people on Vvardenfell:
+  the Dres Factor's Strongbox (lock 50) stands by the drawers in the bedroom over the Suran Slave Market
+  with the Dres Lightsaber.
 
 ## Blasters
 

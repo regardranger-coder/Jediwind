@@ -119,7 +119,7 @@ M.hilts = {
 --- Sabers of Jediwind's own whose crystals cannot be reached (those on a Morrowind sword's handle).
 local sSealedHilts = {
     hatesaber = true, hateblade = true, moonsaber = true, phaseblade = true,
-    hlaalusaber = true, redoransaber = true, telvannisaber = true,
+    hlaalusaber = true, redoransaber = true, telvannisaber = true, indorilsaber = true, dressaber = true,
 }
 
 function M.hiltKind(hilt)

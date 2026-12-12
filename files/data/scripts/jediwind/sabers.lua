@@ -15,7 +15,8 @@
 --     I.Jediwind.giveHatesaber(world.players[1])                -- Daedric Hatesaber
 --     I.Jediwind.giveHatesaber(world.players[1], true)          -- Bathax's Hateblade
 --     I.Jediwind.giveSwordSaber(world.players[1], 'moonsaber')  -- Ayleid Moonsaber; also 'phaseblade',
---                                                               -- 'hlaalusaber', 'redoransaber', 'telvannisaber'
+--                                                               -- 'hlaalusaber', 'redoransaber', 'telvannisaber',
+--                                                               -- 'indorilsaber', 'dressaber'
 --
 -- Every game's player is given one Unstable Prismsaber (once, new games and
 -- saves made before it alike); K tunes its blade and its lightning.
@@ -131,6 +132,26 @@ local kinds = {
         model = 'meshes/jediwind/sabers/telvannisaber.8a3cff.unstable-d9b3ff.jwsaber',
         chop = { 14, 38 }, slash = { 14, 38 }, thrust = { 12, 32 },
         speed = 1.5, reach = 1.1, weight = 5, health = 4000, value = 9000,
+    },
+    -- Indoril's is the Temple's: an orthodox blue blade on an ebony longsword's
+    -- handle; some Ordinators bear it.
+    indorilsaber = {
+        template = 'ebony longsword',
+        type = Weapon.TYPE.LongBladeOneHand,
+        name = 'Indoril Lightsaber',
+        model = 'meshes/jediwind/sabers/indorilsaber.3c8cff.jwsaber',
+        chop = { 15, 40 }, slash = { 15, 40 }, thrust = { 12, 34 },
+        speed = 1.45, reach = 1.15, weight = 6, health = 5000, value = 9500,
+    },
+    -- Dres's is a slaver's: short, green and very quick. House Dres has no
+    -- people on Vvardenfell; one lies in the Suran Slave Market.
+    dressaber = {
+        template = 'iron saber',
+        type = Weapon.TYPE.LongBladeOneHand,
+        name = 'Dres Lightsaber',
+        model = 'meshes/jediwind/sabers/dressaber.37d67a.jwsaber',
+        chop = { 10, 28 }, slash = { 12, 30 }, thrust = { 8, 24 },
+        speed = 1.9, reach = 0.9, weight = 3, health = 4000, value = 6500,
     },
     staff = {
         template = 'iron spear',
@@ -505,8 +526,8 @@ local function giveHatesaber(actor, unique)
 end
 
 --- Record id of one of Jediwind's own sabers on a Morrowind sword's handle:
---- 'moonsaber', 'phaseblade', 'hlaalusaber', 'redoransaber' or
---- 'telvannisaber' (also 'hatesaber', 'hateblade'); nil for any other name
+--- 'moonsaber', 'phaseblade', 'hlaalusaber', 'redoransaber', 'telvannisaber',
+--- 'indorilsaber' or 'dressaber' (also 'hatesaber', 'hateblade'); nil for any other name
 --- or where the sword it is made on is not in the game (not Morrowind). One
 --- record each, made on first use and again when its model has changed; the
 --- icon is the sword's, from the user's own data.
@@ -601,7 +622,7 @@ return {
         --- Creates a Daedric Hatesaber (or Bathax's Hateblade) in the actor's inventory.
         giveHatesaber = giveHatesaber,
         --- Record id of a saber on a Morrowind sword's handle: 'moonsaber', 'phaseblade',
-        -- 'hlaalusaber', 'redoransaber', 'telvannisaber'.
+        -- 'hlaalusaber', 'redoransaber', 'telvannisaber', 'indorilsaber', 'dressaber'.
         swordSaberRecord = swordSaberRecord,
         --- Creates one in the actor's inventory: I.Jediwind.giveSwordSaber(world.players[1], 'moonsaber')
         giveSwordSaber = giveSwordSaber,

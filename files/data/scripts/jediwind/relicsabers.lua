@@ -3,14 +3,18 @@
 --
 -- A quarter of each Great House's guards (Hlaalu, Redoran and Telvanni, the
 -- three that hold Vvardenfell) carry their House's lightsaber in place of
--- their steel. It is decided once, the first time a guard comes into play.
+-- their steel, and a quarter of the Ordinators carry Indoril's. It is decided
+-- once, the first time a guard comes into play.
 --
--- Nobody carries the other two; there is one of each, where it was left:
+-- Nobody carries the others; there is one of each, where it was left:
 --   the Ayleid Moonsaber in a reliquary at the feet of Azura's statue in the
 --     Shrine of Azura, an offering from the far west to the Queen of Dusk;
 --   the Dwarven Phaseblade in a coffer in the upper study of Nchardahrk,
---     where its makers set it down.
--- Both are placed once per game (saves from before them included) and only
+--     where its makers set it down;
+--   the Dres Lightsaber (House Dres has no people on Vvardenfell) in a
+--     strongbox in the bedroom over the Suran Slave Market, left by a factor
+--     of the House who came to buy.
+-- Each is placed once per game (saves from before them included) and only
 -- where Morrowind's own cells and records are there.
 
 local types = require('openmw.types')
@@ -26,10 +30,16 @@ local sGuards = {
     ['redoran guard female'] = 'redoransaber',
     ['telvanni guard'] = 'telvannisaber',
     ['telvanni guard_stand'] = 'telvannisaber',
+    ['ordinator wander'] = 'indorilsaber',
+    ['ordinator stationary'] = 'indorilsaber',
+    ['ordinator_high fane'] = 'indorilsaber',
+    ['ordinator wander_hp'] = 'indorilsaber',
+    ['ordinator_wander_hvault'] = 'indorilsaber',
+    ['ordinator_wander_tvault'] = 'indorilsaber',
 }
 local sGuardChance = 0.25
 
---- The two blades nobody carries: the cell, a container of Morrowind's for its
+--- The blades nobody carries: the cell, a container of Morrowind's for its
 --- mesh, where the new one stands and what is in it beside the blade.
 local sRelics = {
     {
@@ -54,6 +64,17 @@ local sRelics = {
         lock = 75,
         trap = 'trap_shock00',
         with = { { 'misc_dwrv_coin00', 25 }, { 'ingred_scrap_metal_01', 3 } },
+    },
+    {
+        saber = 'dressaber',
+        cell = 'Suran, Suran Slave Market',
+        name = "Dres Factor's Strongbox",
+        like = 'chest_small_01',
+        -- In the bedroom upstairs (floor 262; the chest's origin is its middle), by the drawers.
+        position = util.vector3(-20, -220, 268.3),
+        turn = 0,
+        lock = 50,
+        with = { { 'gold_001', 150 }, { 'ingred_saltrice_01', 5 } },
     },
 }
 

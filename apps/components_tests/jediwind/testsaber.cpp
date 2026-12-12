@@ -437,6 +437,15 @@ Dual_1 {
         EXPECT_EQ(telvanni->mForm, BladeForm::Standard);
         EXPECT_NE(hlaalu->mSwordMesh, redoran->mSwordMesh);
         EXPECT_NE(redoran->mSwordMesh, telvanni->mSwordMesh);
+        const SwordHiltSaber* indoril = findSwordHiltSaber("indorilsaber");
+        const SwordHiltSaber* dres = findSwordHiltSaber("dressaber");
+        ASSERT_NE(indoril, nullptr);
+        ASSERT_NE(dres, nullptr);
+        EXPECT_EQ(indoril->mShape, BladeShape::Beam);
+        EXPECT_EQ(indoril->mForm, BladeForm::Standard);
+        EXPECT_EQ(dres->mShape, BladeShape::Beam);
+        EXPECT_EQ(dres->mForm, BladeForm::Shoto);
+        EXPECT_NE(indoril->mDefaultColor, telvanni->mDefaultColor);
 
         // A sword whose steel is in three pieces end to end (as the chitin and ebony shortswords'):
         // all three go; the grip, as narrow and touching the root, and the broad guard stay.

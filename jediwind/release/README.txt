@@ -123,7 +123,9 @@ What Jediwind changes:
   how it got there.
 - House sabers (Morrowind): about one guard in four of Hlaalu, Redoran and
   Telvanni carries the House's own lightsaber: a quick gold needle, a heavy
-  ember-red blade, a violet one that crackles.
+  ember-red blade, a violet one that crackles. One Ordinator in four
+  carries Indoril's blue blade. House Dres has nobody on Vvardenfell; its
+  short green saber is in a strongbox upstairs in the Suran Slave Market.
 - Two blades nobody carries: the Ayleid Moonsaber, a curved blade of
   moonlight, lies in a reliquary before the statue in the Shrine of Azura;
   the Dwarven Phaseblade, a half-there amber bar, in a trapped coffer in the
