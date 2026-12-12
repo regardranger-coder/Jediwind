@@ -1415,6 +1415,16 @@ namespace MWRender
                     return std::nullopt;
                 return hit.mHitPos;
             });
+            // A body that falls by itself (the ragdoll) also stops at walls.
+            mJediwindDriver->setWallProbe(
+                [](const osg::Vec3f& from, const osg::Vec3f& to) -> std::optional<std::pair<osg::Vec3f, osg::Vec3f>> {
+                    const MWPhysics::RayCastingResult hit
+                        = MWBase::Environment::get().getWorld()->getRayCasting()->castRay(
+                            from, to, MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap);
+                    if (!hit.mHit)
+                        return std::nullopt;
+                    return std::make_pair(hit.mHitPos, hit.mHitNormal);
+                });
         }
         mObjectRoot->addUpdateCallback(mJediwindDriver);
         return true;
@@ -1719,6 +1729,12 @@ namespace MWRender
     {
         if (mJediwindDriver)
             mJediwindDriver->setRootAtRest(atRest);
+    }
+
+    void Animation::setJediAcademyRagdoll(bool enabled, const osg::Vec3f& push)
+    {
+        if (mJediwindDriver)
+            mJediwindDriver->setRagdoll(enabled, push);
     }
 
     void Animation::stopJediAcademyMovement()

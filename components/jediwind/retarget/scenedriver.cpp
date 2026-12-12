@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <tuple>
+#include <utility>
 #include <unordered_map>
 
 namespace Jediwind::Retarget
@@ -433,6 +434,8 @@ namespace Jediwind::Retarget
     void SceneDriver::advance(float seconds)
     {
         mStep += seconds;
+        if (mRagdollOn)
+            mRagdollSeconds += seconds;
         {
             const float step = mFadeSeconds > 0.f ? seconds / mFadeSeconds : 1.f;
             if (mBaseSequence)
@@ -560,7 +563,11 @@ namespace Jediwind::Retarget
             if (mFirstPerson)
                 placeArms(weight);
             else if (mRootAtRest && mGroundProbe)
+            {
                 fitGround(weight);
+                if (mRagdollOn)
+                    fallRagdoll();
+            }
         }
         const float cross = main && mCrossFade < 1.f ? (mCrossSettle ? settleFade(mCrossFade) : easeFade(mCrossFade)) : 1.f;
 
@@ -686,6 +693,8 @@ namespace Jediwind::Retarget
                 }
             mGround.markValid();
             mGroundWorld = mWorld;
+            if (mRagdoll)
+                mRagdoll->wake(); // the ground under it has changed
             Log(Debug::Verbose) << "Jediwind: ground under a falling body: centre " << mGround.heightAt(0, 0)
                                 << ", +x " << mGround.heightAt(75, 0) << ", -x " << mGround.heightAt(-75, 0) << ", +y "
                                 << mGround.heightAt(0, 75) << ", -y " << mGround.heightAt(0, -75) << " (world z "
@@ -693,6 +702,103 @@ namespace Jediwind::Retarget
         }
         fitToGround(target, *mGroundBones, mPose.mLocal,
             [this](float x, float y) { return mGround.heightAt(x, y); }, weight);
+    }
+
+    void SceneDriver::setRagdoll(bool enabled, const osg::Vec3f& push)
+    {
+        if (enabled == mRagdollOn)
+            return;
+        mRagdollOn = enabled;
+        mRagdollPush = push;
+        mRagdollSeconds = 0.f;
+        if (mRagdoll)
+            mRagdoll->reset();
+    }
+
+    float SceneDriver::ragdollLead(float progress)
+    {
+        const auto smooth = [](float from, float to, float x) {
+            const float t = std::clamp((x - from) / (to - from), 0.f, 1.f);
+            return t * t * (3.f - 2.f * t);
+        };
+        // The sequence has the body to itself as it starts, shares it with the
+        // fall through the middle, and lets go over the last quarter.
+        constexpr float shared = 0.2f;
+        return (1.f - (1.f - shared) * smooth(0.1f, 0.45f, progress)) * (1.f - smooth(0.75f, 1.f, progress));
+    }
+
+    void SceneDriver::fallRagdoll()
+    {
+        if (!mGround.isValid() || !mSequence)
+            return;
+        if (!mRagdollBonesLooked)
+        {
+            mRagdollBones = findRagdollBones(mRetargeter->getTarget());
+            mRagdollBonesLooked = true;
+        }
+        if (!mRagdollBones)
+            return;
+        if (!mRagdoll)
+            mRagdoll = std::make_unique<Ragdoll>(mRetargeter->getTarget(), *mRagdollBones);
+
+        Ragdoll::World world;
+        world.mHeightAt = [this](float x, float y) { return mGround.heightAt(x, y); };
+        const osg::Matrixd toModel = osg::Matrixd::inverse(mWorld);
+        if (mWallProbe)
+            world.mSweep = [&](const osg::Vec3f& from, const osg::Vec3f& to) -> std::optional<Ragdoll::Contact> {
+                const auto hit = mWallProbe(osg::Vec3d(from) * mWorld, osg::Vec3d(to) * mWorld);
+                if (!hit)
+                    return std::nullopt;
+                osg::Vec3f normal = osg::Matrixd::transform3x3(osg::Vec3d(hit->second), toModel);
+                if (normal.normalize() < 1e-6f)
+                    return std::nullopt;
+                return Ragdoll::Contact{ osg::Vec3f(osg::Vec3d(hit->first) * toModel), normal };
+            };
+
+        const float seconds = std::exchange(mRagdollSeconds, 0.f);
+        if (!mRagdoll->isStarted())
+        {
+            mRagdollAtRest = false;
+            Log(Debug::Verbose) << "Jediwind: ragdoll starts under " << mSequence->mName
+                                << (mPlayer.isFinished() ? " (already down)" : "");
+            mRagdoll->push(mRagdollPush);
+            if (mPlayer.isFinished())
+            {
+                // A body found already dead: at rest before it is seen.
+                mRagdoll->settle(mPose.mLocal, 3.f, world);
+                logRagdollRest();
+                return;
+            }
+        }
+        const int frames = mSequence->mFrameCount;
+        const float progress = mPlayer.isFinished() || frames < 2
+            ? 1.f
+            : std::clamp(static_cast<float>(mPlayer.getPosition() / (frames - 1)), 0.f, 1.f);
+        mRagdoll->update(mPose.mLocal, seconds, ragdollLead(progress), world);
+        logRagdollRest();
+    }
+
+    void SceneDriver::logRagdollRest()
+    {
+        if (mRagdoll->isAsleep() == mRagdollAtRest)
+            return;
+        mRagdollAtRest = mRagdoll->isAsleep();
+        if (!mRagdollAtRest)
+            return;
+        // How the body lies: each point's clearance over the ground under it.
+        const auto points = mRagdoll->getPoints();
+        float lowest = 1e9f, highest = -1e9f;
+        for (int p = 0; p < Ragdoll::PointCount; ++p)
+        {
+            const float above = points[p].z() - mGround.heightAt(points[p].x(), points[p].y()) - mRagdoll->getRadius(p);
+            lowest = std::min(lowest, above);
+            highest = std::max(highest, above);
+        }
+        const osg::Vec3f pelvis = points[Ragdoll::Pelvis];
+        const osg::Vec3f head = points[Ragdoll::Head];
+        Log(Debug::Verbose) << "Jediwind: ragdoll at rest: pelvis (" << pelvis.x() << ", " << pelvis.y() << ", " << pelvis.z()
+                            << "), head (" << head.x() << ", " << head.y() << ", " << head.z()
+                            << "), points " << lowest << " to " << highest << " over the ground";
     }
 
     osg::Quat weaponAimRotation(const Matrix3x4& weaponBoneModel, const osg::Vec3f& bladeDirection)

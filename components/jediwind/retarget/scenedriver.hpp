@@ -3,6 +3,7 @@
 
 #include "ghoul2source.hpp"
 #include "groundfit.hpp"
+#include "ragdoll.hpp"
 #include "retargeter.hpp"
 
 #include <components/jediwind/ghoul2/animationconfig.hpp>
@@ -129,6 +130,25 @@ namespace Jediwind::Retarget
             mGroundProbe = std::move(probe);
             mGround.clear();
         }
+        /// Finds what a world-space segment runs into: the point and the surface's
+        /// normal there; nullopt for nothing.
+        using WallProbe
+            = std::function<std::optional<std::pair<osg::Vec3f, osg::Vec3f>>(const osg::Vec3f& from, const osg::Vec3f& to)>;
+        /// Walls for the ragdoll (it has the ground from the ground probe).
+        void setWallProbe(WallProbe probe) { mWallProbe = std::move(probe); }
+        /// A death: while the root is held at rest and there is a ground probe,
+        /// the body falls by itself, mixed with the sequence it dies with
+        /// (retarget/ragdoll.hpp): it follows the sequence closely at first, ever
+        /// more loosely as the sequence goes on (ragdollLead), and comes to rest on
+        /// its own once the sequence has ended. A sequence already at its end (a
+        /// body found dead) comes to rest at once. `push`: a shove away from the
+        /// blow, in units per second, in the actor's own axes (+Y forward).
+        void setRagdoll(bool enabled, const osg::Vec3f& push = {});
+        bool isRagdoll() const { return mRagdollOn; }
+        /// The body, once it has started (diagnostics, tests).
+        const Ragdoll* getRagdoll() const { return mRagdoll.get(); }
+        /// How far a death sequence leads the body at `progress` (0..1) of its length.
+        static float ragdollLead(float progress);
         /// How fast a movement loop carries the feet over the ground when played
         /// at speed 1, in target units per second: the travel of the lower
         /// (planted) foot over one cycle, scaled by the retargeter's root scale.
@@ -328,6 +348,16 @@ namespace Jediwind::Retarget
         osg::Matrixd mWorld; ///< the driven node's local-to-world, this frame
         osg::Matrixd mGroundWorld; ///< mWorld when the ground was sampled
         void fitGround(float weight);
+        WallProbe mWallProbe;
+        bool mRagdollOn = false;
+        bool mRagdollBonesLooked = false;
+        std::optional<RagdollBones> mRagdollBones;
+        std::unique_ptr<Ragdoll> mRagdoll;
+        osg::Vec3f mRagdollPush;
+        float mRagdollSeconds = 0.f; ///< advanced since the body last moved
+        bool mRagdollAtRest = false; ///< logged as at rest
+        void fallRagdoll();
+        void logRagdollRest();
         float mBaseCrossFade = 1.f;
         float mBaseWeight = 0.f;
         float mBaseTargetWeight = 0.f;

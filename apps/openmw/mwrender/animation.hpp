@@ -530,6 +530,9 @@ namespace MWRender
         /// Jediwind: the sequence playJediAcademy started replaces the native
         /// root (`Bip01`) too: for falls and deaths, whose native animation tips it.
         void setJediAcademyRootAtRest(bool atRest);
+        /// Jediwind: the body falls by itself, mixed with the death sequence that is
+        /// playing (Retarget::SceneDriver::setRagdoll); `push` in the actor's axes.
+        void setJediAcademyRagdoll(bool enabled, const osg::Vec3f& push = {});
         /// Jediwind: the movement layer drives the upper body too, or only the
         /// pelvis and legs (the arms stay native: a bow, a spell, a weapon drawn).
         void setJediAcademyMovementUpperBody(bool upperBody);

@@ -4568,6 +4568,7 @@ namespace MWMechanics
         };
         const auto end = [&] {
             mJediwindReaction = JediwindReaction::None;
+            mAnimation->setJediAcademyRagdoll(false);
             mAnimation->setJediAcademyRootAtRest(false);
             mAnimation->stopJediAcademy();
             mJediwindSequence.clear();
@@ -4589,6 +4590,29 @@ namespace MWMechanics
                     return false;
                 if (alreadyDown)
                     mAnimation->setJediAcademyProgress(1.f);
+                if (Settings::jediwind().mRagdollDeaths)
+                {
+                    // The body is shoved away from the blow that killed it (+Y is its front).
+                    constexpr float shove = 70.f;
+                    osg::Vec3f push;
+                    if (!alreadyDown)
+                        switch (side)
+                        {
+                            case HitSide::Front:
+                                push.y() = -shove;
+                                break;
+                            case HitSide::Back:
+                                push.y() = shove;
+                                break;
+                            case HitSide::Left:
+                                push.x() = shove;
+                                break;
+                            case HitSide::Right:
+                                push.x() = -shove;
+                                break;
+                        }
+                    mAnimation->setJediAcademyRagdoll(true, push);
+                }
             }
             return true;
         }

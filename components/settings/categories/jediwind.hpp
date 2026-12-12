@@ -26,6 +26,10 @@ namespace Settings
         /// Humanoid actors flinch, fall and die with Jedi Academy's animation, by the
         /// side the blow came from, in place of Morrowind's (third person).
         SettingValue<bool> mJediAcademyReactions{ mIndex, "Jediwind", "jedi academy reactions" };
+        /// A body that dies with Jedi Academy's animation also falls by itself: the
+        /// animation starts the fall, then the body drops, lies on what is under it and
+        /// stops at walls (Jedi Academy's `broadsword`).
+        SettingValue<bool> mRagdollDeaths{ mIndex, "Jediwind", "ragdoll deaths" };
         /// NPCs with a saber duel the Jedi Academy way when in reach of their target:
         /// they circle, step back out of a combo, back off to recover and roll clear
         /// of swings and thrown sabers (components/jediwind/combat/duel.hpp).

@@ -139,6 +139,11 @@ Settings: the in-game Options menu, or the [Jediwind] section of
 Documents\My Games\Jediwind\settings.cfg (for example
 "jedi academy reactions = false" brings back Morrowind's hit reactions).
 
+Ragdolls: a body that dies falls by itself, mixed with Jedi Academy's death
+animation, and comes to rest on the ground, steps and walls around it (what
+Jedi Academy's "broadsword" cheat turns on). "ragdoll deaths = false" in the
+[Jediwind] section keeps the animation alone.
+
 Blasters: with Starwind or another mod whose ranged weapons are blasters,
 set "ranged weapons as blasters = true" in that [Jediwind] section. Bows are
 then held as Jedi Academy pistols and crossbows as rifles, aimed and fired
