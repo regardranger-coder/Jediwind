@@ -95,7 +95,7 @@
 -- @param #boolean paused
 
 ---
--- Jediwind: asks for a special saber move by name: `kata`, `lunge`, `spinslash` or `backstab` (the player's direction
+-- Jediwind: asks for a special saber move by name: `kata`, `lunge` or `backstab` (the player's direction
 -- combos). It starts once no swing is in flight, if the saber style has the move and the actor has the fatigue for it.
 -- Only for the actor itself.
 -- @function [parent=#Actor] requestJediwindSpecial

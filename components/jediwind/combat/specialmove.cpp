@@ -27,8 +27,6 @@ namespace Jediwind::Combat
             return SpecialMove::Kata;
         if (name == "lunge")
             return SpecialMove::Lunge;
-        if (name == "spinslash")
-            return SpecialMove::SpinSlash;
         if (name == "backstab")
             return SpecialMove::BackAttack;
         return SpecialMove::None;
@@ -66,8 +64,6 @@ namespace Jediwind::Combat
         if ((style == SaberStyle::Medium || style == SaberStyle::Strong) && lungeRange
             && roll < 0.16f * std::max(factor - 1.f, 0.f))
             return ifAffordable(SpecialMove::Lunge, input);
-        if (distanceToTarget <= 130.f && roll >= 0.12f * factor && roll < 0.15f * factor)
-            return ifAffordable(SpecialMove::SpinSlash, input);
         if (roll < 0.08f * factor)
             return ifAffordable(SpecialMove::Kata, input);
         return SpecialMove::None;
@@ -94,10 +90,6 @@ namespace Jediwind::Combat
                 return style == SaberStyle::Staff ? "" : "BOTH_LUNGE2_B__T_";
             case SpecialMove::BackAttack:
                 return style == SaberStyle::Medium ? "BOTH_A2_STABBACK1" : "BOTH_ATTACK_BACK";
-            case SpecialMove::SpinSlash:
-                if (style == SaberStyle::Dual)
-                    return "BOTH_SPINATTACK6";
-                return style == SaberStyle::Staff ? "BOTH_SPINATTACK7" : "BOTH_ALORA_SPIN_SLASH";
             case SpecialMove::RollStab:
                 return "BOTH_ROLL_STAB";
             case SpecialMove::StabDown:
@@ -148,8 +140,6 @@ namespace Jediwind::Combat
                 return sJumpAttackFatigue;
             case SpecialMove::Kick:
                 return kickFatigueCost(false);
-            case SpecialMove::SpinSlash:
-                return 25.f;
             case SpecialMove::RollStab:
                 return 10.f;
         }
@@ -173,11 +163,9 @@ namespace Jediwind::Combat
 
     float specialRehitDelay(SpecialMove move)
     {
-        // The kata and the spin slash strike more than once.
+        // The kata strikes more than once.
         if (move == SpecialMove::Kata)
             return 0.4f;
-        if (move == SpecialMove::SpinSlash)
-            return 0.35f;
         return std::numeric_limits<float>::infinity();
     }
 
@@ -185,8 +173,6 @@ namespace Jediwind::Combat
     {
         if (move == SpecialMove::Kata)
             return 0.25f;
-        if (move == SpecialMove::SpinSlash)
-            return 0.15f;
         return 0.f;
     }
 }

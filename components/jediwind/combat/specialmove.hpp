@@ -19,13 +19,12 @@ namespace Jediwind::Combat
         StabDown, ///< a downward stab at an enemy lying on the ground
         JumpAttack, ///< an attack begun in the air (acrobatics.hpp: jumpAttackSequence)
         Kick, ///< a kick (acrobatics.hpp); hits with the foot, not the blade
-        SpinSlash, ///< a full turn with the blade out: single blades BOTH_ALORA_SPIN_SLASH, the staff BOTH_SPINATTACK7
         RollStab, ///< an attack during a roll: the roll ends in a rising stab (BOTH_ROLL_STAB)
     };
 
     /// A special move asked for by name (the player's direction combos, Lua's
-    /// types.Actor.requestJediwindSpecial): "kata", "lunge", "spinslash",
-    /// "backstab"; None for any other name.
+    /// types.Actor.requestJediwindSpecial): "kata", "lunge", "backstab";
+    /// None for any other name.
     SpecialMove specialMoveFromName(std::string_view name);
 
     /// What the attacker is doing and what is around it when an attack begins.
@@ -53,9 +52,8 @@ namespace Jediwind::Combat
     /// back attack follow the situation alone; otherwise `roll` (0..1) gives a
     /// fast-style lunge 25% of the time at 100 to 250 units from its target
     /// (the medium and strong styles lunge too from weapon skill 50, up to 8%
-    /// at 100, as the player can with a direction combo), a spin slash 3%
-    /// within 130 units, else a kata 8% of the time. Those chances are at
-    /// skill 50; they scale by `aiSkillFactor` (half at 0, 1.5 times at 100).
+    /// at 100, as the player can with a direction combo), else a kata 8%
+    /// of the time. Those chances are at skill 50; they scale by `aiSkillFactor` (half at 0, 1.5 times at 100).
     SpecialMove chooseAiSpecialMove(
         SaberStyle style, const SpecialInput& input, float distanceToTarget, float roll);
 

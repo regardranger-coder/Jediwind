@@ -67,8 +67,8 @@ Controls are Morrowind's own:
                during the roll for a roll stab.
   Combos       while attacking, tap directions for a unique saber move:
                left-right-left (or right-left-right) the style's kata,
-               back-forward a spin slash, forward-forward a lunge,
-               back-back a backstab
+               forward-forward a lunge (not with a staff), back-back a
+               backstab
   L or middle mouse button   change saber style (fast, medium, strong)
   K            tune the Prismsaber: pick its blade colour from a spectrum or
                set red, green and blue (or Options, Scripts, Jediwind,

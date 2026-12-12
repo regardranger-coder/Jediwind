@@ -482,7 +482,7 @@ namespace MWLua
                 },
                 "requestJediwindKataAction");
         };
-        // A special saber move asked for by name ("kata", "lunge", "spinslash",
+        // A special saber move asked for by name ("kata", "lunge",
         // "backstab"): the player's direction combos. It starts once no swing is in
         // flight, if the style has it and the fatigue allows.
         actor["requestJediwindSpecial"] = [context](const SelfObject& self, std::string_view name) {

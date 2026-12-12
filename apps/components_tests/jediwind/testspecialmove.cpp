@@ -83,8 +83,6 @@ namespace
         EXPECT_EQ(specialSequence(SaberStyle::Strong, SpecialMove::Lunge), "BOTH_LUNGE2_B__T_"); // through a combo
         EXPECT_EQ(specialSequence(SaberStyle::Staff, SpecialMove::Lunge), "");
         EXPECT_EQ(specialSequence(SaberStyle::Medium, SpecialMove::BackAttack), "BOTH_A2_STABBACK1");
-        EXPECT_EQ(specialSequence(SaberStyle::Strong, SpecialMove::SpinSlash), "BOTH_ALORA_SPIN_SLASH");
-        EXPECT_EQ(specialSequence(SaberStyle::Staff, SpecialMove::SpinSlash), "BOTH_SPINATTACK7");
         EXPECT_EQ(specialSequence(SaberStyle::Fast, SpecialMove::RollStab), "BOTH_ROLL_STAB");
         EXPECT_EQ(specialSequence(SaberStyle::Medium, SpecialMove::Kata), "BOTH_A2_SPECIAL");
         EXPECT_EQ(specialSequence(SaberStyle::Staff, SpecialMove::Kata), "BOTH_A7_SOULCAL");
@@ -108,24 +106,17 @@ namespace
     {
         EXPECT_EQ(specialMoveFromName("kata"), SpecialMove::Kata);
         EXPECT_EQ(specialMoveFromName("lunge"), SpecialMove::Lunge);
-        EXPECT_EQ(specialMoveFromName("spinslash"), SpecialMove::SpinSlash);
+        EXPECT_EQ(specialMoveFromName("spinslash"), SpecialMove::None); // removed
         EXPECT_EQ(specialMoveFromName("backstab"), SpecialMove::BackAttack);
         EXPECT_EQ(specialMoveFromName("kick"), SpecialMove::None); // kicks keep their own controls
         EXPECT_EQ(specialMoveFromName(""), SpecialMove::None);
     }
 
-    TEST(JediwindSpecialMove, spinSlashAndRollStab)
+    TEST(JediwindSpecialMove, rollStab)
     {
-        EXPECT_FLOAT_EQ(specialRehitDelay(SpecialMove::SpinSlash), 0.35f); // strikes all round
-        EXPECT_LT(specialFirstHitDelay(SpecialMove::SpinSlash), specialRehitDelay(SpecialMove::SpinSlash));
         EXPECT_GT(specialForwardSpeed(SpecialMove::RollStab, 0.1f), 0.f);
         EXPECT_EQ(specialForwardSpeed(SpecialMove::RollStab, 0.5f), 0.f);
         EXPECT_TRUE(std::isinf(specialRehitDelay(SpecialMove::RollStab)));
-        EXPECT_GT(specialFatigueCost(SpecialMove::SpinSlash), specialFatigueCost(SpecialMove::RollStab));
-        SpecialInput input;
-        input.mFatigue = 100.f;
-        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Strong, input, 100.f, 0.13f), SpecialMove::SpinSlash);
-        EXPECT_EQ(chooseAiSpecialMove(SaberStyle::Strong, input, 200.f, 0.13f), SpecialMove::None); // out of reach
     }
 
     TEST(JediwindSpecialMove, aiChancesFollowWeaponSkill)

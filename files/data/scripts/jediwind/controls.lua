@@ -12,8 +12,7 @@
 --   Dodge (mouse button 4 or H): a roll the way you are moving (back if
 --     standing); tapping a direction twice is a quick hop that way.
 --   Direction combos while attacking (scripts/jediwind/comborules.lua):
---     back-forward a spin slash, forward-forward a lunge, back-back a
---     backstab; attacking during a roll is a roll stab.
+--     forward-forward a lunge, back-back a backstab; attacking during a roll is a roll stab.
 -- With Jedi Academy's controls on ([Jediwind] jedi academy controls) the
 -- player also runs by default and walks with Shift, as Jedi Academy does.
 local async = require('openmw.async')

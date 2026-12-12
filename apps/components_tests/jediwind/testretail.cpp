@@ -230,7 +230,7 @@ namespace
         for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
             for (SpecialMove move :
                 { SpecialMove::Lunge, SpecialMove::BackAttack, SpecialMove::Kata, SpecialMove::StabDown,
-                    SpecialMove::SpinSlash, SpecialMove::RollStab })
+                    SpecialMove::RollStab })
             {
                 const std::string sequence = specialSequence(style, move);
                 if (sequence.empty())
@@ -238,7 +238,7 @@ namespace
                 EXPECT_NE(config.find(sequence), nullptr) << sequence;
                 ++found;
             }
-        EXPECT_EQ(found, 29u); // every move in each of the five styles, but the staff has no lunge
+        EXPECT_EQ(found, 24u); // every move in each of the five styles, but the staff has no lunge
     }
 
     TEST_F(JediwindRetail, acrobaticsSequencesExist)

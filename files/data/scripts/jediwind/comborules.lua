@@ -4,8 +4,7 @@
 -- A tap is a movement direction pressed from no movement or from another
 -- direction. While attacking (attack held, or pressed a moment ago), the last
 -- taps can make a combo, a unique saber move:
---   back, forward                              a spin slash
---   forward, forward                           a lunge (the staff: a spin slash)
+--   forward, forward                           a lunge (the staff has none)
 --   back, back                                 a backstab
 -- Outside an attack the same direction tapped twice quickly is a dodge (a hop).
 -- Left, right, left is no combo here: those are plain swings, and the third comes
@@ -30,7 +29,6 @@ M.defaults = {
 
 -- A longer combo would go before the shorter ones its last taps make.
 M.combos = {
-    { taps = { 'back', 'forward' }, move = 'spinslash' },
     { taps = { 'forward', 'forward' }, move = 'lunge' },
     { taps = { 'back', 'back' }, move = 'backstab' },
 }
@@ -89,7 +87,7 @@ function M.match(tracker, now, window, style)
             end
             if same then
                 if combo.move == 'lunge' and style == 'staff' then
-                    return 'spinslash' -- the staff has no lunge
+                    return nil -- the staff has no lunge
                 end
                 return combo.move
             end
