@@ -4053,7 +4053,7 @@ namespace MWMechanics
                             : chooseAiSpecialMove(style, input, distance, aiRoll("JEDIWIND_AI_SPECIAL_ROLL"));
             if (move == SpecialMove::None)
             {
-                // A kick: the four plain ones, the spin kick or the staff's hilt bash.
+                // A kick: the four plain ones or the staff's hilt bash.
                 const float kickRoll = isPlayer ? 1.f : aiRoll("JEDIWIND_AI_KICK_ROLL");
                 kick = isPlayer ? chooseKick(input.mSneaking, false, input.mRight, input.mForward, input.mEnemyBehind)
                                 : chooseAiKick(distance, kickRoll, kickChance);
@@ -4325,9 +4325,8 @@ namespace MWMechanics
     }
 
     std::pair<MWWorld::Ptr, float> CharacterController::findJediwindKickTarget(
-        const osg::Vec3f& aim, float maxDistance, std::vector<MWWorld::Ptr>* all) const
+        const osg::Vec3f& aim, float maxDistance) const
     {
-        const bool anyDirection = aim.length2() == 0.f;
         const osg::Vec3f position = mPtr.getRefData().getPosition().asVec3();
         const bool isPlayer = mPtr == getPlayer();
         const CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
@@ -4349,10 +4348,8 @@ namespace MWMechanics
                 continue;
             toOther.z() = 0.f;
             const float distance = toOther.normalize();
-            if (distance > maxDistance || (!anyDirection && aim * toOther <= 0.5f))
+            if (distance > maxDistance || aim * toOther <= 0.5f)
                 continue;
-            if (all != nullptr)
-                all->push_back(other);
             if (distance < best.second)
                 best = { other, distance };
         }
@@ -4364,28 +4361,12 @@ namespace MWMechanics
         using namespace Jediwind::Combat;
         CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
         const std::string who = mPtr.getCellRef().getRefId().toDebugString();
-        // A spin kick sweeps a full circle: it lands on everyone in reach. The others land
-        // on the nearest actor in their direction.
-        std::vector<MWWorld::Ptr> victims;
-        if (mJediwindKickKind == KickKind::Spin)
-            findJediwindKickTarget(osg::Vec3f(), sKickReach, &victims);
-        else if (const MWWorld::Ptr nearest = findJediwindKickTarget(jediwindKickAim(), sKickReach).first;
-                 !nearest.isEmpty())
-            victims.push_back(nearest);
-        if (victims.empty())
+        const MWWorld::Ptr victim = findJediwindKickTarget(jediwindKickAim(), sKickReach).first;
+        if (victim.isEmpty())
         {
             Log(Debug::Verbose) << "Jediwind: kick of " << who << " misses";
             return;
         }
-        for (const MWWorld::Ptr& victim : victims)
-            landJediwindKickOn(victim);
-    }
-
-    void CharacterController::landJediwindKickOn(const MWWorld::Ptr& victim)
-    {
-        using namespace Jediwind::Combat;
-        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
-        const std::string who = mPtr.getCellRef().getRefId().toDebugString();
         CreatureStats& victimStats = victim.getClass().getCreatureStats(victim);
         const KickEffect effect = kickEffect(stats.getAttribute(ESM::Attribute::Strength).getModified(),
             victimStats.getAttribute(ESM::Attribute::Agility).getModified(), mJediwindKickInAir);

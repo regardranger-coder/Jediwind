@@ -360,16 +360,12 @@ namespace MWMechanics
         float mJediwindDownTime{ 0.f };
         std::string mJediwindKnockdown; ///< the knockdown sequence playing
         unsigned mJediwindKnockdownCount{ 0 }; ///< picks the variant
-        /// The actor nearest the `aim` direction (a unit vector) within
-        /// `maxDistance` that this actor may kick, and how far it is.
-        /// The nearest actor a kick toward `aim` (a zero aim: any direction) can land on
-        /// within `maxDistance`, and its distance; `all`, if given, gets every such actor.
         /// An NPC's combat target is within `reach` (centre to centre) and in front of it.
         bool jediwindTargetAhead(float reach) const;
         /// How close an NPC's target must be for its planned roll stab.
         static constexpr float sAiRollStabReach = 230.f;
-        std::pair<MWWorld::Ptr, float> findJediwindKickTarget(
-            const osg::Vec3f& aim, float maxDistance, std::vector<MWWorld::Ptr>* all = nullptr) const;
+        /// The nearest actor a kick toward `aim` can land on within `maxDistance`, and its distance.
+        std::pair<MWWorld::Ptr, float> findJediwindKickTarget(const osg::Vec3f& aim, float maxDistance) const;
         /// The aim of the current kick in world coordinates.
         osg::Vec3f jediwindKickAim() const;
         /// A direction in the actor frame (x right, y forward; Up: zero).
@@ -531,7 +527,6 @@ namespace MWMechanics
         float jediwindAcrobatics() const;
         /// The kick's foot lands: the actor in reach in the kick's direction takes it.
         void landJediwindKick();
-        void landJediwindKickOn(const MWWorld::Ptr& victim);
         /// The player's Jedi Academy move trains its Morrowind skill.
         void trainJediwindMove(Jediwind::Combat::TrainedMove move);
         /// Playback speed of the saber's swings for the held weapon, its skill and fatigue.

@@ -123,10 +123,12 @@ namespace
         EXPECT_LT(sHopCancelTime, 0.65f);
     }
 
-    TEST(JediwindAcrobatics, crouchingStillSpinKicksAndTheStaffBashesForward)
+    TEST(JediwindAcrobatics, crouchingForwardTheStaffBashes)
     {
-        EXPECT_EQ(chooseKickKind(SaberStyle::Medium, true, 0.f, 0.f), KickKind::Spin);
-        EXPECT_EQ(chooseKickKind(SaberStyle::Staff, true, 0.f, 0.f), KickKind::Spin);
+        // Crouching still is a plain attack (no spin kick).
+        EXPECT_EQ(chooseKickKind(SaberStyle::Medium, true, 0.f, 0.f), KickKind::Plain);
+        EXPECT_EQ(chooseKickKind(SaberStyle::Staff, true, 0.f, 0.f), KickKind::Plain);
+        EXPECT_EQ(chooseKick(true, false, 0.f, 0.f, false), Direction::Up);
         EXPECT_EQ(chooseKickKind(SaberStyle::Staff, true, 0.f, 1.f), KickKind::HiltBash);
         // The single blades lunge or attack there.
         EXPECT_EQ(chooseKickKind(SaberStyle::Fast, true, 0.f, 1.f), KickKind::Plain);
@@ -137,9 +139,9 @@ namespace
         EXPECT_EQ(chooseKickKind(SaberStyle::None, true, 0.f, 0.f), KickKind::Plain);
     }
 
-    TEST(JediwindAcrobatics, aThirdOfAiKicksAreTheSpecialOnes)
+    TEST(JediwindAcrobatics, aThirdOfAiStaffKicksAreHiltBashes)
     {
-        EXPECT_EQ(chooseAiKickKind(SaberStyle::Medium, 0.f), KickKind::Spin);
+        EXPECT_EQ(chooseAiKickKind(SaberStyle::Medium, 0.f), KickKind::Plain);
         EXPECT_EQ(chooseAiKickKind(SaberStyle::Staff, 0.f), KickKind::HiltBash);
         EXPECT_EQ(chooseAiKickKind(SaberStyle::Medium, sAiKickChance / 3.f), KickKind::Plain);
         EXPECT_EQ(chooseAiKickKind(SaberStyle::Staff, sAiKickChance * 0.9f), KickKind::Plain);
@@ -148,14 +150,12 @@ namespace
     TEST(JediwindAcrobatics, kickKindsHaveTheirOwnSequenceTimingAndCost)
     {
         EXPECT_EQ(kickKindSequence(KickKind::Plain), "");
-        EXPECT_EQ(kickKindSequence(KickKind::Spin), "BOTH_A7_KICK_S");
         EXPECT_EQ(kickKindSequence(KickKind::HiltBash), "BOTH_A7_HILT");
         EXPECT_FLOAT_EQ(kickHitTime(KickKind::Plain), sKickHitTime);
-        EXPECT_FLOAT_EQ(kickHitTime(KickKind::Spin), 0.75f);
         EXPECT_FLOAT_EQ(kickHitTime(KickKind::HiltBash), 0.55f);
         EXPECT_FLOAT_EQ(kickKindFatigueCost(KickKind::Plain, false), kickFatigueCost(false));
         EXPECT_FLOAT_EQ(kickKindFatigueCost(KickKind::Plain, true), kickFatigueCost(true));
-        EXPECT_GT(kickKindFatigueCost(KickKind::Spin, false), kickFatigueCost(false));
+        EXPECT_GT(kickKindFatigueCost(KickKind::HiltBash, false), kickFatigueCost(false));
     }
 
     TEST(JediwindAcrobatics, onlySkilledDirectionalJumpsFlip)
@@ -368,6 +368,6 @@ namespace
         EXPECT_FLOAT_EQ(aiKickChance(150.f), sAiKickChance * 1.5f);
         EXPECT_EQ(chooseAiKick(60.f, 0.2f, aiKickChance(100.f)), Direction::Forward);
         EXPECT_EQ(chooseAiKick(60.f, 0.2f, aiKickChance(50.f)), Direction::Up);
-        EXPECT_EQ(chooseAiKickKind(SaberStyle::Medium, 0.07f, aiKickChance(100.f)), KickKind::Spin);
+        EXPECT_EQ(chooseAiKickKind(SaberStyle::Staff, 0.07f, aiKickChance(100.f)), KickKind::HiltBash);
     }
 }

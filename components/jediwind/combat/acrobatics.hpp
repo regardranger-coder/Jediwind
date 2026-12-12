@@ -75,25 +75,21 @@ namespace Jediwind::Combat
     enum class KickKind
     {
         Plain, ///< `BOTH_A7_KICK_F`, `_B`, `_L`, `_R` and their `_AIR` versions (kickSequence)
-        Spin, ///< `BOTH_A7_KICK_S`: a jumping spin, the foot sweeping a full circle: lands on everyone in reach
         HiltBash, ///< `BOTH_A7_HILT`: the staff's hilt driven up and forward into the enemy in front
     };
     /// The player's kick kind when an attack begins on the ground: crouching
-    /// (sneak) without a direction spins; crouching forward with a staff bashes
-    /// with the hilt (the single blades lunge or attack there); anything else is
-    /// a plain kick or none (chooseKick).
+    /// (sneak) forward with a staff bashes with the hilt (the single blades lunge
+    /// or attack there); anything else is a plain kick or none (chooseKick).
     KickKind chooseKickKind(SaberStyle style, bool sneaking, float right, float forward);
     /// An AI kick's kind from the roll that chose the kick (under
-    /// `sAiKickChance`): its lowest third is the staff's hilt bash or, for a
-    /// single blade, the spin kick.
+    /// `sAiKickChance`): its lowest third is the staff's hilt bash.
     KickKind chooseAiKickKind(SaberStyle style, float roll, float chance = sAiKickChance);
     /// The sequence of a kick kind (empty for Plain: kickSequence has those).
     std::string kickKindSequence(KickKind kind);
-    /// Seconds after the kick starts at which it lands: 0.3 plain; the spin's foot
-    /// is out at full reach from 0.75 s and the hilt comes up at 0.55 s (read off
-    /// the retail frames with `jediwind-inspect track`).
+    /// Seconds after the kick starts at which it lands: 0.3 plain; the
+    /// hilt comes up at 0.55 s (read off the retail frames with `jediwind-inspect track`).
     float kickHitTime(KickKind kind);
-    /// Fatigue the kicker spends: plain 8 (10 in the air), spin 12, hilt bash 10.
+    /// Fatigue the kicker spends: plain 8 (10 in the air), hilt bash 10.
     float kickKindFatigueCost(KickKind kind, bool inAir);
 
     /// What a kick does to the actor it lands on (Jediwind design: a blow

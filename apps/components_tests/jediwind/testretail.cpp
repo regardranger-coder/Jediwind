@@ -275,8 +275,7 @@ namespace
         for (WallMove move : { WallMove::RunLeft, WallMove::RunRight, WallMove::FlipBack, WallMove::FlipOffLeft,
                  WallMove::FlipOffRight })
             names.push_back(wallMoveSequence(move));
-        for (KickKind kind : { KickKind::Spin, KickKind::HiltBash })
-            names.push_back(kickKindSequence(kind));
+        names.push_back(kickKindSequence(KickKind::HiltBash));
         // Knock-aways for every guard a parry takes, and the staggers for every swing start.
         for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
             for (Quadrant from : { Quadrant::Top, Quadrant::TopRight, Quadrant::Right, Quadrant::BottomRight,

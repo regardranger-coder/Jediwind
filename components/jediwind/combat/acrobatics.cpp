@@ -131,35 +131,20 @@ namespace Jediwind::Combat
 
     KickKind chooseKickKind(SaberStyle style, bool sneaking, float right, float forward)
     {
-        if (!sneaking || style == SaberStyle::None)
-            return KickKind::Plain;
-        switch (inputDirection(right, forward, 0.5f))
-        {
-            case Direction::Up:
-                return KickKind::Spin;
-            case Direction::Forward:
-                return style == SaberStyle::Staff ? KickKind::HiltBash : KickKind::Plain;
-            case Direction::Back:
-            case Direction::Left:
-            case Direction::Right:
-                break;
-        }
-        return KickKind::Plain;
+        const bool bash = sneaking && style == SaberStyle::Staff
+            && inputDirection(right, forward, 0.5f) == Direction::Forward;
+        return bash ? KickKind::HiltBash : KickKind::Plain;
     }
 
     KickKind chooseAiKickKind(SaberStyle style, float roll, float chance)
     {
-        if (style == SaberStyle::None || !(roll < chance / 3.f))
-            return KickKind::Plain;
-        return style == SaberStyle::Staff ? KickKind::HiltBash : KickKind::Spin;
+        return style == SaberStyle::Staff && roll < chance / 3.f ? KickKind::HiltBash : KickKind::Plain;
     }
 
     std::string kickKindSequence(KickKind kind)
     {
         switch (kind)
         {
-            case KickKind::Spin:
-                return "BOTH_A7_KICK_S";
             case KickKind::HiltBash:
                 return "BOTH_A7_HILT";
             case KickKind::Plain:
@@ -172,8 +157,6 @@ namespace Jediwind::Combat
     {
         switch (kind)
         {
-            case KickKind::Spin:
-                return 0.75f;
             case KickKind::HiltBash:
                 return 0.55f;
             case KickKind::Plain:
@@ -186,8 +169,6 @@ namespace Jediwind::Combat
     {
         switch (kind)
         {
-            case KickKind::Spin:
-                return 12.f;
             case KickKind::HiltBash:
                 return 10.f;
             case KickKind::Plain:
