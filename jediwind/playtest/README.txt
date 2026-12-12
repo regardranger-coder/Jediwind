@@ -70,6 +70,16 @@ WHAT TO TRY (not yet judged by a person playing)
     Held in a grip? Use Force push to break free. Too many or too few powers:
     "npc force powers" in settings.cfg under [Jediwind] (0 = none, 1, 2).
   - Use a holocron from the inventory (two Jedi, two Sith in a new game).
+  - The cinematic shaders: press F2 in the game (post-processing must be on:
+    Options > Video > Post Processing) and move these to the active list, in
+    this order:
+        anamorphicdof     the duel sharp, the background in tall oval bokeh
+        anamorphicflare   blades, clashes and locks throw a long streak
+        cinematicgrade    film contrast, teal shadows, warm highlights
+        cinemalens        vignette, colour fringes, film grain
+        letterbox         cinema bars (the interface is drawn over them)
+    Each has sliders in the same window. Best at night and indoors; try a
+    saber lock. In daylight a blade against the bright sky flares little.
 Too bright? Turn down "clash flare strength" in settings.cfg under [Jediwind]
 (0 = off).
 

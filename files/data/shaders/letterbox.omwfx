@@ -1,0 +1,40 @@
+uniform_float uAspect {
+    default = 2.39;
+    display_name = "Aspect ratio";
+    description = "The shape of the picture. Screens that are already this wide get no bars.";
+    widget_type = choice(
+        "2.39:1 CinemaScope" = 2.39,
+        "2.20:1 70 mm" = 2.2,
+        "2.00:1 Univisium" = 2.0,
+        "1.85:1 Widescreen" = 1.85
+    );
+}
+uniform_float uOpacity {
+    default = 1.0;
+    min = 0.0;
+    max = 1.0;
+    step = 0.01;
+    display_name = "Bar opacity";
+    description = "How dark the bars are.";
+}
+
+fragment bars {
+    omw_In vec2 omw_TexCoord;
+
+    void main()
+    {
+        vec3 color = omw_GetLastShader(omw_TexCoord).rgb;
+        float bar = max(0.5 * (1.0 - (omw.resolution.x / omw.resolution.y) / uAspect), 0.0);
+        float inside = min(omw_TexCoord.y, 1.0 - omw_TexCoord.y) - bar;
+        // One pixel of softness keeps the edge clean.
+        float covered = 1.0 - clamp(inside * omw.resolution.y + 0.5, 0.0, 1.0);
+        omw_FragColor = vec4(color * (1.0 - covered * uOpacity), 1.0);
+    }
+}
+
+technique {
+    passes = bars;
+    description = "Letterbox: black bars for a cinema aspect ratio.";
+    author = "Jediwind";
+    version = "1.0";
+}

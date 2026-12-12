@@ -1,0 +1,93 @@
+uniform_float uExposure {
+    default = 0.0;
+    min = -2.0;
+    max = 2.0;
+    step = 0.05;
+    header = "Tone";
+    display_name = "Exposure";
+    description = "Brightness, in stops.";
+}
+uniform_float uContrast {
+    default = 0.4;
+    min = 0.0;
+    max = 1.0;
+    step = 0.01;
+    display_name = "Film contrast";
+    description = "Strength of the S-shaped contrast curve.";
+}
+uniform_float uBlackCrush {
+    default = 0.03;
+    min = 0.0;
+    max = 0.2;
+    step = 0.005;
+    display_name = "Black crush";
+    description = "Pulls the darkest tones down to black.";
+}
+uniform_float uSaturation {
+    default = 1.05;
+    min = 0.0;
+    max = 2.0;
+    step = 0.01;
+    header = "Colour";
+    display_name = "Saturation";
+    description = "Overall colour strength.";
+}
+uniform_float uSplitTone {
+    default = 0.5;
+    min = 0.0;
+    max = 1.0;
+    step = 0.01;
+    display_name = "Split toning";
+    description = "How strongly shadows and highlights take their tints.";
+}
+uniform_vec3 uShadowTint {
+    default = vec3(0.10, 0.50, 0.60);
+    min = vec3(0.0, 0.0, 0.0);
+    max = vec3(1.0, 1.0, 1.0);
+    step = 0.01;
+    display_name = "Shadow tint (RGB)";
+    description = "Colour pushed into the shadows. Teal by default.";
+}
+uniform_vec3 uHighlightTint {
+    default = vec3(1.0, 0.72, 0.45);
+    min = vec3(0.0, 0.0, 0.0);
+    max = vec3(1.0, 1.0, 1.0);
+    step = 0.01;
+    display_name = "Highlight tint (RGB)";
+    description = "Colour pushed into the highlights. Warm orange by default.";
+}
+
+fragment grade {
+    omw_In vec2 omw_TexCoord;
+
+    const vec3 lumaWeights = vec3(0.299, 0.587, 0.114);
+
+    void main()
+    {
+        vec3 color = omw_GetLastShader(omw_TexCoord).rgb * exp2(uExposure);
+        color = clamp(color, 0.0, 1.0);
+
+        color = mix(color, color * color * (3.0 - 2.0 * color), uContrast);
+        color = max(color - vec3(uBlackCrush), 0.0) / (1.0 - uBlackCrush);
+
+        // Tints carry no brightness of their own, and black and white stay neutral.
+        float luma = dot(color, lumaWeights);
+        vec3 shadow = uShadowTint - vec3(dot(uShadowTint, lumaWeights));
+        vec3 highlight = uHighlightTint - vec3(dot(uHighlightTint, lumaWeights));
+        float dark = 1.0 - luma;
+        color += shadow * (6.75 * luma * dark * dark) * uSplitTone * 0.35;
+        color += highlight * (6.75 * luma * luma * dark) * uSplitTone * 0.35;
+
+        luma = dot(color, lumaWeights);
+        color = mix(vec3(luma), color, uSaturation);
+
+        omw_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+    }
+}
+
+technique {
+    passes = grade;
+    description = "Cinematic colour grade: film contrast with teal shadows and warm highlights.";
+    author = "Jediwind";
+    version = "1.0";
+}

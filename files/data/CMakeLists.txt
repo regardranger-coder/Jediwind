@@ -252,9 +252,14 @@ set(BUILTIN_DATA_FILES
     scripts/omw/input/gamepadcontrols.lua
     
     shaders/adjustments.omwfx
+    shaders/anamorphicdof.omwfx
+    shaders/anamorphicflare.omwfx
     shaders/bloomlinear.omwfx
+    shaders/cinemalens.omwfx
+    shaders/cinematicgrade.omwfx
     shaders/debug.omwfx
     shaders/internal_distortion.omwfx
+    shaders/letterbox.omwfx
 
     mygui/core.skin
     mygui/core.xml

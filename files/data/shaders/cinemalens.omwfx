@@ -1,0 +1,73 @@
+uniform_float uVignette {
+    default = 0.45;
+    min = 0.0;
+    max = 1.0;
+    step = 0.01;
+    header = "Vignette";
+    display_name = "Vignette";
+    description = "How much the corners darken.";
+}
+uniform_float uVignetteStart {
+    default = 0.45;
+    min = 0.0;
+    max = 1.0;
+    step = 0.01;
+    display_name = "Vignette start";
+    description = "How far from the centre the darkening begins.";
+}
+uniform_float uFringe {
+    default = 0.35;
+    min = 0.0;
+    max = 2.0;
+    step = 0.01;
+    header = "Lens";
+    display_name = "Colour fringing";
+    description = "Chromatic aberration: red and blue part ways towards the edges of the frame.";
+}
+uniform_float uGrain {
+    default = 0.3;
+    min = 0.0;
+    max = 1.0;
+    step = 0.01;
+    header = "Film";
+    display_name = "Film grain";
+    description = "Amount of film grain. It is strongest in the mid-tones and shadows.";
+}
+
+fragment lens {
+    omw_In vec2 omw_TexCoord;
+
+    float noise(vec2 at)
+    {
+        return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
+    }
+
+    void main()
+    {
+        vec2 uv = omw_TexCoord;
+        vec2 fromCentre = uv - vec2(0.5);
+        float distance2 = dot(fromCentre, fromCentre) * 2.0;
+
+        vec2 fringe = fromCentre * distance2 * uFringe * 0.012;
+        vec3 color = vec3(omw_GetLastShader(uv + fringe).r, omw_GetLastShader(uv).g, omw_GetLastShader(uv - fringe).b);
+
+        float corner = smoothstep(uVignetteStart * 0.7, 0.75, sqrt(distance2 * 0.5));
+        color *= 1.0 - uVignette * corner * corner;
+
+        // New grain 24 times a second, like frames of film.
+        float frame = floor(omw.simulationTime * 24.0);
+        vec2 seed = gl_FragCoord.xy + vec2(mod(frame * 37.0, 289.0), mod(frame * 91.0, 311.0));
+        float grain = noise(seed) + noise(seed + vec2(17.0, 59.0)) - 1.0;
+        float luma = dot(color, vec3(0.299, 0.587, 0.114));
+        color += grain * uGrain * 0.07 * (1.0 - 0.7 * luma);
+
+        omw_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+    }
+}
+
+technique {
+    passes = lens;
+    description = "Cinema lens: vignette, colour fringing at the edges and film grain.";
+    author = "Jediwind";
+    version = "1.0";
+}

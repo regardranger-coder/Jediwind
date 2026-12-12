@@ -1,0 +1,141 @@
+uniform_bool uAutoFocus {
+    default = true;
+    header = "Focus";
+    display_name = "Auto focus";
+    description = "Focus on whatever is at the centre of the screen, pulling focus smoothly.";
+}
+uniform_float uFocusDistance {
+    default = 300.0;
+    min = 50.0;
+    max = 5000.0;
+    step = 10.0;
+    display_name = "Manual focus distance";
+    description = "Focus distance in game units, used when auto focus is off.";
+}
+uniform_float uFocusSpeed {
+    default = 4.0;
+    min = 0.5;
+    max = 20.0;
+    step = 0.5;
+    display_name = "Focus pull speed";
+    description = "How fast auto focus follows.";
+}
+uniform_float uFocusRange {
+    default = 2.5;
+    min = 1.0;
+    max = 8.0;
+    step = 0.1;
+    display_name = "Sharp range";
+    description = "How much further than the focus distance things stay sharp. 2.5 keeps both duellists crisp.";
+}
+uniform_float uBlur {
+    default = 9.0;
+    min = 0.0;
+    max = 24.0;
+    step = 0.5;
+    header = "Bokeh";
+    display_name = "Blur size";
+    description = "The largest blur, in pixels at 1080p.";
+}
+uniform_float uSqueeze {
+    default = 0.55;
+    min = 0.3;
+    max = 1.0;
+    step = 0.01;
+    display_name = "Bokeh width";
+    description = "Width of the bokeh against its height. 1 is the round bokeh of a spherical lens, 0.5 the tall oval of an anamorphic one.";
+}
+uniform_float uHighlights {
+    default = 1.5;
+    min = 0.0;
+    max = 6.0;
+    step = 0.1;
+    display_name = "Bokeh highlights";
+    description = "How much distant lights stand out as bokeh shapes.";
+}
+
+render_target RT_DofFocus {
+    width = 1;
+    height = 1;
+    internal_format = rgba16f;
+    source_type = half_float;
+    source_format = rgba;
+    mipmaps = false;
+    min_filter = nearest;
+    mag_filter = nearest;
+    clear_color = vec4(300.0, 300.0, 300.0, 1.0);
+}
+
+shared {
+    float farBlur(float depth, float focus)
+    {
+        float sharpUntil = focus * uFocusRange;
+        return clamp((depth - sharpUntil) / (sharpUntil * 1.5 + 1.0), 0.0, 1.0);
+    }
+}
+
+fragment focus(target=RT_DofFocus, blend=(add, src_alpha, one_minus_src_alpha)) {
+    omw_In vec2 omw_TexCoord;
+
+    float depthAt(vec2 uv)
+    {
+        return log(clamp(omw_GetLinearDepth(uv), 30.0, 6000.0));
+    }
+
+    void main()
+    {
+        float depth = exp((depthAt(vec2(0.5, 0.5)) * 2.0 + depthAt(vec2(0.47, 0.5)) + depthAt(vec2(0.53, 0.5))
+            + depthAt(vec2(0.5, 0.45)) + depthAt(vec2(0.5, 0.55))) / 6.0);
+        omw_FragColor = vec4(vec3(depth), clamp(omw.deltaSimulationTime * uFocusSpeed, 0.0, 1.0));
+    }
+}
+
+fragment blur(rt1=RT_DofFocus) {
+    omw_In vec2 omw_TexCoord;
+
+    float noise(vec2 at)
+    {
+        return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
+    }
+
+    void main()
+    {
+        vec2 uv = omw_TexCoord;
+        vec3 color = omw_GetLastShader(uv).rgb;
+        float focus = uAutoFocus ? omw_Texture2D(RT_DofFocus, vec2(0.5)).r : uFocusDistance;
+        float amount = farBlur(omw_GetLinearDepth(uv), focus);
+        if (amount < 0.01 || uBlur <= 0.0)
+        {
+            omw_FragColor = vec4(color, 1.0);
+            return;
+        }
+
+        const int taps = 32;
+        vec2 radius = vec2(uSqueeze, 1.0) * amount * uBlur * (omw.resolution.y / 1080.0) * omw.rcpResolution;
+        float turn = noise(gl_FragCoord.xy) * 6.2831853;
+        vec3 sum = color;
+        float total = 1.0;
+        for (int i = 0; i < taps; ++i)
+        {
+            // A golden-angle spiral fills the oval evenly.
+            float angle = float(i) * 2.3999632 + turn;
+            vec2 at = uv + vec2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5) / float(taps)) * radius;
+            vec3 tap = omw_GetLastShader(at).rgb;
+            // What is in focus stays out of the blur behind it.
+            float weight = smoothstep(0.0, 0.2, farBlur(omw_GetLinearDepth(at), focus));
+            float luma = dot(tap, vec3(0.299, 0.587, 0.114));
+            weight *= 1.0 + uHighlights * 4.0 * luma * luma * luma * luma;
+            sum += tap * weight;
+            total += weight;
+        }
+        omw_FragColor = vec4(sum / total, 1.0);
+    }
+}
+
+technique {
+    passes = focus, blur;
+    description = "Anamorphic depth of field: the duel stays sharp while the background blurs into tall oval bokeh. Place it before the lens flare.";
+    author = "Jediwind";
+    version = "1.0";
+    glsl_version = 330;
+}
