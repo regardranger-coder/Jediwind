@@ -218,11 +218,15 @@ What a lit blade does to the air, to bodies and to the world, drawn with Jedi Ac
 - **Saber light** (setting `saber light`). The first lit blade carries a light in its colour (radius 230), strong as the blade is extended, so sabers light the ground, the walls and both fighters.
 - **Wall contact** (setting `saber wall marks`, Jedi Academy's `cg_saberEntMarks`). Where the ray hits: `effects/sparks/spark_nosnd.efx` along the surface's normal every 0.08 s, and `saberhitwall1-3` when the blade first touches and every 0.4 s while it stays in. Verbose log: `blade of X touches <object or the ground> at x y z`.
 - **Burn marks** (`Jediwind::Effects::SaberMarks`, one pool in the effect manager, at most 256, the oldest giving way). Square decals 16 units across, lifted 0.3 units off the surface. Two layers, as Jedi Academy's `gfx/damage/saberglowmark` shader has: the scorch `gfx/damage/saberburnmark2` (black with alpha), alpha blended and lit like the surface; and the glow `gfx/damage/saberglowmark`, additive, flickering and cooling away over 2.5 s. A mark stays 60 s and fades over its last 5. The images are a streak along U, so the marks are laid every 3 units along the blade's path, each turned along it, and join into a line. The path is filled in only while the blade stays in one surface (touching on consecutive frames, normals within about 25°, under 60 units apart), and a filled-in mark goes down only where a short probe along the normal finds the surface, so no mark hangs in the air between two things the blade touched. A first contact lays one mark along the blade.
-- **Burn marks on bodies** (setting `saber body marks`, **off by default**: in game the marks are drawn
-  beside the body, not on it, so the setting stays off until that is fixed; `Jediwind::Effects::bodymarks`, `Animation::addJediwindBodyMark`). A cut (not a block or parry) by a lit blade leaves a mark 7 units across with the same two layers and glow as the wall marks: cooling over 2.5 s, staying 180 s, fading over the last 10. Where: a ray from 60 units outside the body, on the side of the contact, in to the body's vertical axis at the contact's height, is tested against the victim as drawn (`osgUtil::LineSegmentIntersector` on its scene node; a `RigGeometry` gives its last skinned vertices, so the posed skin, clothes or armour is what is met; effects are left out); the mark lies 0.4 units off the surface met, its streak across the attacker's blade (the way it swept). It hangs under the bone whose segment, joint to child's joint, is nearest (not the root or the nodes for gear and motion), so it moves with the body, and it keeps its own clock (simulation time). A body keeps 16; the oldest give way. Marks are not saved, and the first-person arms get none. No mark if the ray meets nothing.
+- **Wounds on bodies** (setting `saber body marks`, on by default; `Jediwind::Effects::bodysurface`, `bodymarks`, `Animation::cutJediwindBody`). A cut (not a block or parry) by a lit blade burns a slash into what it met.
+  - *Where.* `BodySurfaceVisitor` gathers the body as drawn, in world space: posed skinned meshes (`RigGeometry::getPosedGeometry`), rigid parts and morph sources, each triangle with the bone that moves it; blades, shields, arrows and Jediwind's own nodes are left out. A ray from 60 units outside, in toward the body's axis, finds the surface; failing that, the nearest surface within 40 units of the contact. Nothing is drawn if neither meets any.
+  - *The decal* (`wrapMark`). The triangles inside a box 17 by 8 units (5 deep) round that point are clipped to it and lifted 0.25 units, so the wound follows the surface; one patch for each bone, hung under that bone, so it moves as the skin does. (Before, a flat square hung under the nearest bone, often a forearm held in front of the chest, and stood off in the air.)
+  - *The look.* An image made in code (`woundTexel`): an open cut, a raised lip, burned ground, soot and cracks. The scorch is alpha blended and lit; the glow over it is additive and cools white, yellow, orange, dull red (`heatColour`), edges sooner than the middle, over 6 s on flesh, 5 s on cloth, 9 s on armour. It stays 180 s and fades over the last 10. A body keeps 16, the oldest giving way; they are not saved, and the first-person arms get none. A limb cut off takes its wounds along.
+  - *What was hit* (`getJediwindCutSurface`). A person: the worn slot the part belongs to, armour or cloth, else flesh. A creature: its blood type, 1 (skeletons) as cloth and 2 (metal) as armour, else flesh.
+  - *Smoke* (`GoreSystem::addSmokingWound`, with gore on). A thread of smoke and a few embers off the wound while it is hot, at most 40 smoking at once.
 - **Past weapon immunity.** A lightsaber is never a "normal weapon" (`MWMechanics::isNormalWeapon`): any weapon record whose model is a saber definition (`Jediwind::Saber::isSaberModel`, `.jwsaber`) hurts creatures that resist or are immune to normal weapons (ghosts, daedra, ash creatures), as silver, magic and enchanted weapons do, with no "resists weapons" message. It goes by the model, so sabers already in saved games, Prismsabers and NPCs' sabers all count; a Morrowind blade under `melee weapons as sabers` does not.
 - **Swings.** A blade swing with a lit saber plays `saberhup1-9` in place of Morrowind's swish (`CharacterController::playSwishSound`).
-- **Hits on a body** (`Npc::hit`, for blade hits, after the shield block and parry rolls; `MWMechanics::jediwindBladeImpact`). A cut plays `effects/saber/saber_cut.efx` at the contact point and `saberhit1-3` on the victim. The effect's own sound is left out: the impact pack's copy names an explosion. A shield block plays `effects/saber/saber_block.efx` and `saberblock1-9`; a parry plays `saber_block.efx`, its sound coming from the parry itself.
+- **Hits on a body** (`Npc::hit`, for blade hits, after the shield block and parry rolls; `MWMechanics::jediwindBladeImpact`). A cut flashes at the surface point the wound is laid on (`burnBody`): a burst of plasma out of the body (`saberCutPlasmaEffect`: a white core, a bloom in the blade's colour, boiling puffs and jets), sparks (`saberCutSparksEffect`: long sparks and molten drops off armour, embers off cloth and flesh), a brief light and a flare (no flare for a player hit in first person), with `saberhit1-3` and two sizzles. These are Jediwind's own; `saber_cut.efx` is no longer played, as it stays in the air while the body moves on. A thrown saber's hits do the same (`jediwindThrownSaberImpact`). Verbose log: `X is burned at x y z on armour|cloth|flesh, wounded|no surface found, N from the contact`. **No blood:** a hit by a lightsaber (a weapon whose model is a `.jwsaber`) spawns none of Morrowind's blood (`scripts/omw/combat/local.lua`); every other weapon still does. A shield block plays `effects/saber/saber_block.efx` and `saberblock1-9`; a parry plays `saber_block.efx`, its sound coming from the parry itself.
 - Each `.efx` is parsed once and cached (`findJediwindEffect`); a missing one is logged once and left out. Sounds are tried as `.wav` and then `.mp3`, so a sound pack that ships mp3s replaces the retail wavs.
 
 ## Saber locks (milestone 10, part 4)
@@ -694,10 +698,6 @@ slow, then puts it back as it was.
   move-in time (0.5 s), distance (160), height (30), sweep (120 degrees) and direction (random).
 - **Interface** `I.JediwindKillCam`: `isPlaying()`, `stop()`.
 
-## Saber gore
-
-A lit blade burns what it cuts. Every cut sizzles; a killing cut throws burned chunks, smoke and embers,
-and on a person it may take off the limb nearest the cut, which flies, lands and keeps smoking, leaving a
 ## Conversations
 
 Talking with someone no longer stops the world, and the dialogue window is a letterboxed screen after a
@@ -730,6 +730,10 @@ party RPG's conversations: two black bars across the top and bottom of the view,
   (`I.JediwindDialogue.getActor()`); OpenMW's own controls are off in any UI mode.
 - Test harness: `JEDIWIND_DEBUG_UI=dialogue=N` picks reply N a second after a talk opens.
 
+## Saber gore
+
+A lit blade burns what it cuts. Every cut sizzles; a killing cut throws burned chunks, smoke and embers,
+and on a person it may take off the limb nearest the cut, which flies, lands and keeps smoking, leaving a
 burned end on both the body and the piece. Jediwind's own (`Jediwind::Effects::gore`): drawn in code, no
 game's art or code, and not Ghoul 2's gore system, whose source is kept out as the engine sources are.
 
@@ -765,8 +769,8 @@ game's art or code, and not Ghoul 2's gore system, whose source is kept out as t
   (out 60-170, along the swing 0-130, up 90-230) spinning. While hot they smoke and drop embers.
 - **Chunks** (`makeGoreChunkMesh`). A lumpy 80-face stone, 2.4-5.6 units across, charred with orange cracks
   that glow and cool (an additive copy of about 30% of its faces), 45% of them showing raw meat.
-- **Smoke and embers** (`GoreParticles`). Crossed sprites with a lumpy smoke image made in code, lit and
-  alpha blended, rising and spreading; embers additive, falling. At most 500 smoke and 400 embers.
+- **Smoke and embers** (`GoreParticles`). Sprites facing the scene's camera with a lumpy smoke image made in code, lit and
+  alpha blended, rising and spreading; a flying piece's trail is filled in between puffs. Embers are additive, falling. At most 900 smoke and 400 embers.
 - **Limits.** 80 chunks (40 s each, ±20%) and 16 limbs (240 s); the oldest give way, and each sinks out over
   its last 3 s. Pieces are not saved: a loaded game has the body's ends but not the pieces.
 - **Settings** (Jediwind page, Combat, sent with `types.Actor.setJediwindGore(self, enabled, chance,

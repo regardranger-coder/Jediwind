@@ -2,6 +2,7 @@
 #define OPENMW_COMPONENTS_NIFOSG_RIGGEOMETRY_H
 
 #include <osg/Geometry>
+#include <osg/MatrixTransform>
 #include <osg/Matrixf>
 
 #include <string_view>
@@ -66,6 +67,13 @@ namespace SceneUtil
         /// skeleton), in this drawable's own frame; the bind pose if it has not been
         /// drawn yet. Its vertices and normals are its own; the rest is shared.
         osg::ref_ptr<osg::Geometry> copyPosedGeometry() const;
+
+        /// Jediwind: the mesh as it was last drawn, in this drawable's own frame, to be read
+        /// before the next cull; null if it has not been drawn yet.
+        const osg::Geometry* getPosedGeometry() const;
+        /// Jediwind: for each vertex the bone with the most weight on it (null for a vertex no
+        /// bone moves); empty before the skeleton is known.
+        std::vector<osg::MatrixTransform*> getVertexBones() const;
 
         void accept(osg::NodeVisitor& nv) override;
         bool supports(const osg::PrimitiveFunctor&) const override { return true; }

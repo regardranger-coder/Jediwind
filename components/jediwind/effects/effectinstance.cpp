@@ -446,6 +446,114 @@ namespace Jediwind::Effects
         return file;
     }
 
+    EffectFile saberCutPlasmaEffect(CutSurface surface, const osg::Vec3f& colour)
+    {
+        EffectFile file;
+        const bool armor = surface == CutSurface::Armor;
+        const bool flesh = surface == CutSurface::Flesh;
+        const float s = armor ? 1.2f : (flesh ? 1.f : 0.8f);
+        const osg::Vec3f white(1.f, 0.98f, 0.94f);
+        const osg::Vec3f hot = armor ? osg::Vec3f(1.f, 0.9f, 0.72f) : osg::Vec3f(1.f, 0.72f, 0.36f);
+        const osg::Vec3f cooling = armor ? osg::Vec3f(1.f, 0.5f, 0.15f) : osg::Vec3f(1.f, 0.3f, 0.06f);
+        // Plasma takes a little of the blade's colour at its edges.
+        const osg::Vec3f rim = hot * 0.65f + colour * 0.35f;
+
+        Primitive core;
+        core.mType = PrimitiveType::Particle;
+        core.mTypeName = "Particle";
+        core.mLife = { 80.f, 110.f };
+        core.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::NonLinear, 35.f };
+        core.mSize = { { 9.f * s, 12.f * s }, { 4.f, 5.f }, Interpolation::Linear };
+        core.mRgb.mStart = core.mRgb.mEnd = { white, white };
+        file.mPrimitives.push_back(core);
+
+        Primitive bloom;
+        bloom.mType = PrimitiveType::Particle;
+        bloom.mTypeName = "Particle";
+        bloom.mLife = { 170.f, 230.f };
+        bloom.mAlpha = { { 0.85f, 0.95f }, { 0.f, 0.f }, Interpolation::Linear };
+        bloom.mSize = { { 15.f * s, 19.f * s }, { 7.f, 9.f }, Interpolation::Linear };
+        bloom.mRgb = { { rim, rim }, { cooling, cooling }, Interpolation::Linear };
+        file.mPrimitives.push_back(bloom);
+
+        // The blade is still passing through: it boils along the cut for a moment.
+        Primitive boil;
+        boil.mType = PrimitiveType::Particle;
+        boil.mTypeName = "Particle";
+        boil.mOrgOnSphere = true;
+        boil.mCount = armor ? Range{ 6.f, 9.f } : Range{ 5.f, 8.f };
+        boil.mDelay = { 20.f, 170.f };
+        boil.mLife = { 70.f, 150.f };
+        boil.mRadius = { 1.f, 3.2f };
+        boil.mVelocity = { osg::Vec3f(6.f, -8.f, -8.f), osg::Vec3f(24.f, 8.f, 8.f) };
+        boil.mAlpha = { { 0.9f, 1.f }, { 0.f, 0.f }, Interpolation::Linear };
+        boil.mSize = { { 2.2f * s, 4.6f * s }, { 1.f, 1.4f }, Interpolation::Linear };
+        boil.mRgb = { { white, hot }, { cooling, cooling }, Interpolation::Linear };
+        file.mPrimitives.push_back(boil);
+
+        // Jets bursting straight out of the cut.
+        Primitive jets;
+        jets.mType = PrimitiveType::Tail;
+        jets.mTypeName = "Tail";
+        jets.mCount = armor ? Range{ 14.f, 20.f } : Range{ 8.f, 12.f };
+        jets.mDelay = { 0.f, 60.f };
+        jets.mLife = armor ? Range{ 120.f, 260.f } : Range{ 90.f, 190.f };
+        jets.mVelocity = armor ? VecRange{ osg::Vec3f(70.f, -130.f, -130.f), osg::Vec3f(240.f, 130.f, 130.f) }
+                               : VecRange{ osg::Vec3f(50.f, -70.f, -70.f), osg::Vec3f(150.f, 70.f, 70.f) };
+        jets.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::Linear };
+        jets.mSize = { { 0.7f * s, 1.2f * s }, { 0.3f, 0.5f }, Interpolation::Linear };
+        jets.mLength = { { 5.f, 9.f }, { 2.f, 4.f }, Interpolation::Linear };
+        jets.mRgb = { { white, hot }, { cooling, cooling }, Interpolation::Linear };
+        file.mPrimitives.push_back(jets);
+        return file;
+    }
+
+    EffectFile saberCutSparksEffect(CutSurface surface)
+    {
+        EffectFile file;
+        const bool armor = surface == CutSurface::Armor;
+        const osg::Vec3f white(1.f, 0.97f, 0.88f);
+        const osg::Vec3f hot(1.f, 0.78f, 0.4f);
+        const osg::Vec3f ember(1.f, 0.36f, 0.08f);
+
+        if (armor)
+        {
+            Primitive sparks;
+            sparks.mType = PrimitiveType::Tail;
+            sparks.mTypeName = "Tail";
+            sparks.mOrgOnSphere = true;
+            sparks.mAxisFromSphere = true;
+            sparks.mCount = { 20.f, 30.f };
+            sparks.mLife = { 260.f, 620.f };
+            sparks.mRadius = { 1.f, 2.5f };
+            sparks.mGravity = { -380.f, -520.f };
+            sparks.mVelocity = { osg::Vec3f(90.f, 0.f, 0.f), osg::Vec3f(260.f, 0.f, 0.f) };
+            sparks.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::NonLinear, 55.f };
+            sparks.mSize = { { 0.5f, 0.85f }, { 0.3f, 0.4f } };
+            sparks.mLength = { { 4.f, 6.f }, { 9.f, 16.f }, Interpolation::Linear };
+            sparks.mRgb = { { white, white }, { hot, ember }, Interpolation::Linear };
+            file.mPrimitives.push_back(sparks);
+        }
+
+        // Molten drops off armour, glowing scraps off the rest.
+        Primitive drops;
+        drops.mType = PrimitiveType::Particle;
+        drops.mTypeName = "Particle";
+        drops.mOrgOnSphere = true;
+        drops.mAxisFromSphere = true;
+        drops.mCount = armor ? Range{ 9.f, 14.f } : Range{ 6.f, 10.f };
+        drops.mDelay = { 0.f, 120.f };
+        drops.mLife = { 500.f, 1000.f };
+        drops.mRadius = { 1.f, 2.5f };
+        drops.mGravity = armor ? Range{ -260.f, -340.f } : Range{ -70.f, -140.f };
+        drops.mVelocity = { osg::Vec3f(20.f, 0.f, 0.f), osg::Vec3f(armor ? 90.f : 60.f, 0.f, 0.f) };
+        drops.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::NonLinear, 40.f };
+        drops.mSize = { { 0.8f, armor ? 1.5f : 1.1f }, { 0.3f, 0.4f }, Interpolation::Linear };
+        drops.mRgb = { { hot, hot }, { ember, ember }, Interpolation::Linear };
+        file.mPrimitives.push_back(drops);
+        return file;
+    }
+
     EffectFile builtinLightningEffect()
     {
         EffectFile file;

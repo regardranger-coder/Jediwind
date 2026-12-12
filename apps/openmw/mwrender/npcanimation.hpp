@@ -182,6 +182,7 @@ namespace MWRender
         bool hasJediwindSaber() const override { return mShowWeapons && mJediwindSaber.isActive(); }
         bool isJediwindFirstPerson() const override { return mViewMode == VM_FirstPerson; }
         void setJediwindThrownSaber(const osg::Vec3f* position, float spin) override;
+        Jediwind::Effects::CutSurface getJediwindCutSurface(const osg::NodePath& path) const override;
         Jediwind::Effects::GoreLimb pickJediwindGoreLimb(const osg::Vec3f& contact) const override;
         std::optional<JediwindSeveredLimb> severJediwindLimb(Jediwind::Effects::GoreLimb limb) override;
         void showWeapons(bool showWeapon) override;

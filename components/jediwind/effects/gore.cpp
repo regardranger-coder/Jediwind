@@ -3,14 +3,17 @@
 #include "bodymarks.hpp"
 
 #include <components/esm3/loadarmo.hpp>
+#include <components/misc/constants.hpp>
 #include <components/sceneutil/depth.hpp>
 #include <components/sceneutil/lightmanager.hpp>
+#include <components/sceneutil/nodecallback.hpp>
 
 #include <osg/BlendFunc>
 #include <osg/Geometry>
 #include <osg/Image>
 #include <osg/Material>
 #include <osg/Texture2D>
+#include <osgUtil/CullVisitor>
 
 #include <algorithm>
 #include <array>
@@ -204,6 +207,24 @@ namespace Jediwind::Effects
                     texCoords.push_back(uvs[index]);
                     colors.push_back(color);
                 }
+            }
+        }
+
+        /// One square facing the camera, whose right and up are given. Crossed squares show as
+        /// little crosses when small and seen edge-on.
+        void facingSprite(const osg::Vec3f& centre, float half, float turn, const osg::Vec3f& right,
+            const osg::Vec3f& up, const osg::Vec4f& color, osg::Vec3Array& vertices, osg::Vec2Array& texCoords,
+            osg::Vec4Array& colors)
+        {
+            const osg::Vec3f a = (right * std::cos(turn) + up * std::sin(turn)) * half;
+            const osg::Vec3f b = (up * std::cos(turn) - right * std::sin(turn)) * half;
+            const osg::Vec3f corners[4] = { centre - a - b, centre + a - b, centre + a + b, centre - a + b };
+            const osg::Vec2f uvs[4] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
+            for (const int index : { 0, 1, 2, 0, 2, 3 })
+            {
+                vertices.push_back(corners[index]);
+                texCoords.push_back(uvs[index]);
+                colors.push_back(color);
             }
         }
 
@@ -612,8 +633,33 @@ namespace Jediwind::Effects
         return bodyMarkFrame(joint, n, along, 0.f);
     }
 
+    class GoreParticles::View : public SceneUtil::NodeCallback<GoreParticles::View, osg::Node*, osgUtil::CullVisitor*>
+    {
+    public:
+        void operator()(osg::Node* node, osgUtil::CullVisitor* cv)
+        {
+            // The reflection's, the shadows' and the map's cameras draw the same squares.
+            const osg::Camera* camera = cv->getCurrentCamera();
+            if (camera != nullptr && camera->getName() == Constants::SceneCamera)
+            {
+                const osg::Matrixd& view = camera->getViewMatrix();
+                mRight = osg::Vec3f(view(0, 0), view(1, 0), view(2, 0));
+                mUp = osg::Vec3f(view(0, 1), view(1, 1), view(2, 1));
+                mKnown = true;
+            }
+            traverse(node, cv);
+        }
+
+        osg::Vec3f mRight;
+        osg::Vec3f mUp;
+        bool mKnown = false;
+    };
+
+    GoreParticles::~GoreParticles() = default;
+
     GoreParticles::GoreParticles()
-        : mNode(new osg::Group)
+        : mView(new View)
+        , mNode(new osg::Group)
         , mSmokeGeometry(spriteGeometry())
         , mEmberGeometry(spriteGeometry())
     {
@@ -635,6 +681,7 @@ namespace Jediwind::Effects
 
         mNode->addChild(mSmokeGeometry);
         mNode->addChild(mEmberGeometry);
+        mNode->addCullCallback(mView);
     }
 
     void GoreParticles::puff(const osg::Vec3f& where, const osg::Vec3f& velocity, float size, float life, float darkness)
@@ -695,13 +742,21 @@ namespace Jediwind::Effects
 
     void GoreParticles::rebuild()
     {
-        const auto fill = [](osg::Geometry& geometry, const std::vector<Particle>& particles, bool smoke) {
+        const View& view = *mView;
+        const auto fill = [&view](osg::Geometry& geometry, const std::vector<Particle>& particles, bool smoke) {
             auto* vertices = static_cast<osg::Vec3Array*>(geometry.getVertexArray());
             auto* texCoords = static_cast<osg::Vec2Array*>(geometry.getTexCoordArray(0));
             auto* colors = static_cast<osg::Vec4Array*>(geometry.getColorArray());
             vertices->clear();
             texCoords->clear();
             colors->clear();
+            // Facing the camera as last drawn; crossed until it is known.
+            const auto sprite = [&](const osg::Vec3f& centre, float half, float turn, const osg::Vec4f& color) {
+                if (view.mKnown)
+                    facingSprite(centre, half, turn, view.mRight, view.mUp, color, *vertices, *texCoords, *colors);
+                else
+                    crossedSprite(centre, half, turn, color, *vertices, *texCoords, *colors);
+            };
             for (const Particle& p : particles)
             {
                 const float t = std::clamp(p.mAge / p.mLife, 0.f, 1.f);
@@ -710,17 +765,15 @@ namespace Jediwind::Effects
                     // Grey to near black, in quickly, thinning out as it spreads.
                     const float shade = 0.42f - 0.3f * p.mShade;
                     const float alpha = 0.6f * std::min(1.f, p.mAge / 0.15f) * std::pow(1.f - t, 1.5f);
-                    crossedSprite(p.mPosition, p.mSize * (1.f + 1.8f * t), p.mTurn + t,
-                        osg::Vec4f(shade, shade * 0.97f, shade * 0.94f, alpha), *vertices, *texCoords, *colors);
+                    sprite(p.mPosition, p.mSize * (1.f + 1.8f * t), p.mTurn + t,
+                        osg::Vec4f(shade, shade * 0.97f, shade * 0.94f, alpha));
                 }
                 else
                 {
                     // White-yellow, then orange, then a dull red going out.
                     const float heat = 1.f - t;
                     const osg::Vec3f color(1.f, 0.35f + 0.5f * heat * heat, 0.08f + 0.3f * heat * heat * heat);
-                    crossedSprite(
-                        p.mPosition, p.mSize * (0.6f + 0.4f * heat), p.mTurn, osg::Vec4f(color * heat, 1.f),
-                        *vertices, *texCoords, *colors);
+                    sprite(p.mPosition, p.mSize * (0.6f + 0.4f * heat), p.mTurn, osg::Vec4f(color * heat, 1.f));
                 }
             }
             vertices->dirty();
@@ -818,8 +871,8 @@ namespace Jediwind::Effects
         const int puffs = std::max(1, static_cast<int>(std::lround(3.f * strength)));
         for (int i = 0; i < puffs; ++i)
             mParticles.puff(where + randomUnit(mRandom) * 1.5f,
-                outward * random(8.f, 20.f) + sUp * random(10.f, 25.f), random(1.8f, 3.2f) * std::sqrt(strength),
-                random(1.f, 2.f), random(0.3f, 0.6f));
+                outward * random(8.f, 20.f) + sUp * random(10.f, 25.f), random(2.4f, 4.f) * std::sqrt(strength),
+                random(1.f, 2.f), random(0.1f, 0.45f));
         const int embers = static_cast<int>(std::lround(random(3.f, 7.f) * strength));
         for (int i = 0; i < embers; ++i)
             mParticles.ember(where,
@@ -878,6 +931,19 @@ namespace Jediwind::Effects
         mCaps.push_back(smoking);
     }
 
+    void GoreSystem::addSmokingWound(osg::Node* anchor, float seconds)
+    {
+        if (anchor == nullptr || seconds <= 0.f)
+            return;
+        if (mCaps.size() >= sMaxSmoking)
+            mCaps.erase(mCaps.begin());
+        SmokingCap smoking;
+        smoking.mCap = anchor;
+        smoking.mLife = seconds;
+        smoking.mWound = true;
+        mCaps.push_back(smoking);
+    }
+
     void GoreSystem::emitSmoke(Debris& debris, float dt)
     {
         if (debris.mAge >= debris.mSmokeTime)
@@ -888,9 +954,18 @@ namespace Jediwind::Effects
         const float share = debris.mAge / debris.mSmokeTime;
         debris.mSmokeWait = (0.05f + 0.25f * share) * random(0.6f, 1.4f) * (debris.mLimb ? 0.6f : 1.f);
         const osg::Vec3f where = debris.mBody.mRotation * debris.mSmokeAt + debris.mBody.mPosition;
-        const float size = debris.mLimb ? random(2.2f, 4.f) : random(1.2f, 2.4f);
-        mParticles.puff(where, osg::Vec3f(random(-4.f, 4.f), random(-4.f, 4.f), random(8.f, 22.f)), size,
-            random(1.2f, 2.4f), random(0.35f, 0.75f));
+        // A fast piece covers many puffs' widths between two, so the way it came is filled in: a trail,
+        // not a row of dots.
+        const osg::Vec3f from = debris.mLastSmoke.value_or(where);
+        debris.mLastSmoke = where;
+        const int puffs = std::clamp(static_cast<int>((where - from).length() / 5.f), 1, 4);
+        for (int i = 1; i <= puffs; ++i)
+        {
+            const float size = debris.mLimb ? random(2.8f, 4.4f) : random(2.2f, 3.6f);
+            mParticles.puff(from + (where - from) * (static_cast<float>(i) / puffs),
+                osg::Vec3f(random(-4.f, 4.f), random(-4.f, 4.f), random(8.f, 22.f)), size, random(0.9f, 1.8f),
+                random(0.1f, 0.45f));
+        }
         if (goreGlow(debris.mAge, debris.mCool) > 0.2f && random(0.f, 1.f) < 0.45f)
             mParticles.ember(where, randomUnit(mRandom) * random(10.f, 40.f) + sUp * random(20.f, 70.f),
                 random(0.3f, 0.8f));
@@ -938,20 +1013,33 @@ namespace Jediwind::Effects
             smoking.mWait -= dt;
             if (smoking.mWait > 0.f)
                 continue;
-            constexpr float smokeTime = 8.f;
-            const float share = std::min(1.f, smoking.mAge / smokeTime);
+            const float share = std::min(1.f, smoking.mAge / smoking.mLife);
             smoking.mWait = (0.06f + 0.3f * share) * random(0.6f, 1.4f);
             const osg::MatrixList matrices = cap->getWorldMatrices();
             if (matrices.empty())
                 continue;
             const osg::Vec3f where = osg::Vec3f() * matrices.front();
+            if (smoking.mWound)
+            {
+                smoking.mWait *= 0.75f;
+                // A thin thread from along the slash, curling off the body and up.
+                osg::Vec3f out = osg::Matrix::transform3x3(osg::Vec3f(0, 0, 1), matrices.front());
+                out.normalize();
+                const osg::Vec3f from = osg::Vec3f(random(-4.f, 4.f), random(-0.8f, 0.8f), 0.6f) * matrices.front();
+                mParticles.puff(from, out * random(6.f, 14.f) + sUp * random(12.f, 26.f) + randomUnit(mRandom) * 3.f,
+                    random(2.4f, 4.f) * (1.f - 0.35f * share), random(1.3f, 2.6f), random(0.f, 0.35f));
+                if (share < 0.6f && random(0.f, 1.f) < 0.5f * (1.f - share))
+                    mParticles.ember(from, out * random(20.f, 60.f) + sUp * random(10.f, 60.f) + randomUnit(mRandom) * 20.f,
+                        random(0.25f, 0.6f));
+                continue;
+            }
             mParticles.puff(where, osg::Vec3f(random(-3.f, 3.f), random(-3.f, 3.f), random(8.f, 20.f)),
                 random(2.f, 3.6f), random(1.2f, 2.4f), random(0.35f, 0.75f));
             if (share < 0.5f && random(0.f, 1.f) < 0.35f)
                 mParticles.ember(where, randomUnit(mRandom) * random(10.f, 30.f) + sUp * random(20.f, 60.f),
                     random(0.3f, 0.7f));
         }
-        std::erase_if(mCaps, [](const SmokingCap& smoking) { return smoking.mAge >= 8.f; });
+        std::erase_if(mCaps, [](const SmokingCap& smoking) { return smoking.mAge >= smoking.mLife; });
 
         mParticles.update(dt);
     }

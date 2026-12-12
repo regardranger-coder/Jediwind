@@ -6,21 +6,24 @@
 #include <osg/FrameStamp>
 #include <osg/Geometry>
 #include <osg/Group>
+#include <osg/Image>
 #include <osg/Material>
 #include <osg/Math>
 #include <osg/NodeCallback>
 #include <osg/NodeVisitor>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <limits>
 
 namespace Jediwind::Effects
 {
     namespace
     {
-        /// A fresh mark's glow, as on walls (the glow image is already orange).
-        const osg::Vec3f sHot(2.f, 1.7f, 1.4f);
+        /// How many differently torn wounds there are of each kind.
+        constexpr unsigned sVariants = 4;
+        /// After the transparent things (bin 10), so the glow is never darkened by its own burn.
+        constexpr int sGlowBin = 11;
 
         osg::ref_ptr<osg::Material> material(osg::Material::ColorMode mode)
         {
@@ -38,38 +41,108 @@ namespace Jediwind::Effects
             return result;
         }
 
-        osg::ref_ptr<osg::Geometry> quad(osg::ref_ptr<osg::Texture2D> texture, float size)
+        float smooth(float low, float high, float value)
         {
-            const float half = size * 0.5f;
+            const float t = std::clamp((value - low) / (high - low), 0.f, 1.f);
+            return t * t * (3.f - 2.f * t);
+        }
+
+        float lattice(int x, int y, unsigned seed)
+        {
+            unsigned h = static_cast<unsigned>(x) * 374761393u + static_cast<unsigned>(y) * 668265263u + seed * 974711u;
+            h = (h ^ (h >> 13)) * 1274126177u;
+            h ^= h >> 16;
+            return static_cast<float>(h & 0xffffu) / 65535.f;
+        }
+
+        /// Smooth noise, 0 to 1, a bump about one unit across.
+        float noise(float x, float y, unsigned seed)
+        {
+            const float fx = std::floor(x);
+            const float fy = std::floor(y);
+            const int ix = static_cast<int>(fx);
+            const int iy = static_cast<int>(fy);
+            const float tx = smooth(0.f, 1.f, x - fx);
+            const float ty = smooth(0.f, 1.f, y - fy);
+            const float low = lattice(ix, iy, seed) * (1.f - tx) + lattice(ix + 1, iy, seed) * tx;
+            const float high = lattice(ix, iy + 1, seed) * (1.f - tx) + lattice(ix + 1, iy + 1, seed) * tx;
+            return low * (1.f - ty) + high * ty;
+        }
+
+        float roughNoise(float x, float y, unsigned seed)
+        {
+            return (noise(x, y, seed) * 4.f + noise(x * 2.1f, y * 2.1f, seed + 1) * 2.f
+                       + noise(x * 4.3f, y * 4.3f, seed + 2))
+                / 7.f;
+        }
+
+        struct WoundImages
+        {
+            osg::ref_ptr<osg::Texture2D> mBurn;
+            osg::ref_ptr<osg::Texture2D> mGlow;
+        };
+
+        osg::ref_ptr<osg::Texture2D> texture(osg::ref_ptr<osg::Image> image)
+        {
+            osg::ref_ptr<osg::Texture2D> result = new osg::Texture2D(image);
+            result->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);
+            result->setWrap(osg::Texture::WRAP_T, osg::Texture::CLAMP_TO_EDGE);
+            result->setFilter(osg::Texture::MIN_FILTER, osg::Texture::LINEAR_MIPMAP_LINEAR);
+            result->setFilter(osg::Texture::MAG_FILTER, osg::Texture::LINEAR);
+            return result;
+        }
+
+        const WoundImages& woundImages(CutSurface surface, unsigned variant)
+        {
+            static std::array<std::array<WoundImages, sVariants>, sCutSurfaces> all;
+            WoundImages& images = all[static_cast<std::size_t>(surface)][variant % sVariants];
+            if (images.mBurn != nullptr)
+                return images;
+            constexpr int width = 256;
+            constexpr int height = 128;
+            osg::ref_ptr<osg::Image> burn = new osg::Image;
+            osg::ref_ptr<osg::Image> glow = new osg::Image;
+            burn->allocateImage(width, height, 1, GL_RGBA, GL_UNSIGNED_BYTE);
+            glow->allocateImage(width, height, 1, GL_RGBA, GL_UNSIGNED_BYTE);
+            const auto byte = [](float value) {
+                return static_cast<unsigned char>(std::lround(255.f * std::clamp(value, 0.f, 1.f)));
+            };
+            for (int y = 0; y < height; ++y)
+                for (int x = 0; x < width; ++x)
+                {
+                    const WoundTexel texel = woundTexel(surface, variant % sVariants, ((x + 0.5f) / width) * 2.f - 1.f,
+                        ((y + 0.5f) / height) * 2.f - 1.f);
+                    unsigned char* pixel = burn->data(x, y);
+                    for (int c = 0; c < 4; ++c)
+                        pixel[c] = byte(texel.mBurn[c]);
+                    pixel = glow->data(x, y);
+                    // The edges are cooler than the middle: green and blue fall off sooner than
+                    // red, so a white-hot cut has a yellow, then orange, then red rim.
+                    pixel[0] = byte(std::pow(texel.mHeat, 0.9f));
+                    pixel[1] = byte(std::pow(texel.mHeat, 2.2f));
+                    pixel[2] = byte(std::pow(texel.mHeat, 4.f));
+                    pixel[3] = 255;
+                }
+            images.mBurn = texture(burn);
+            images.mGlow = texture(glow);
+            return images;
+        }
+
+        osg::ref_ptr<osg::Geometry> layer(osg::Vec3Array* vertices, osg::Vec3Array* normals, osg::Vec2Array* texCoords,
+            osg::ref_ptr<osg::Texture2D> image)
+        {
             osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry;
             geometry->setDataVariance(osg::Object::DYNAMIC);
             geometry->setUseDisplayList(false);
             geometry->setUseVertexBufferObjects(true);
-            osg::ref_ptr<osg::Vec3Array> vertices = new osg::Vec3Array;
-            vertices->push_back({ -half, -half, 0 });
-            vertices->push_back({ half, -half, 0 });
-            vertices->push_back({ half, half, 0 });
-            vertices->push_back({ -half, half, 0 });
-            osg::ref_ptr<osg::Vec3Array> normals = new osg::Vec3Array(1);
-            (*normals)[0] = osg::Vec3f(0, 0, 1);
-            osg::ref_ptr<osg::Vec2Array> texCoords = new osg::Vec2Array;
-            texCoords->push_back({ 0, 0 });
-            texCoords->push_back({ 1, 0 });
-            texCoords->push_back({ 1, 1 });
-            texCoords->push_back({ 0, 1 });
             osg::ref_ptr<osg::Vec4Array> colors = new osg::Vec4Array(1);
             (*colors)[0] = osg::Vec4f(1, 1, 1, 1);
             geometry->setVertexArray(vertices);
-            geometry->setNormalArray(normals, osg::Array::BIND_OVERALL);
+            geometry->setNormalArray(normals, osg::Array::BIND_PER_VERTEX);
             geometry->setTexCoordArray(0, texCoords, osg::Array::BIND_PER_VERTEX);
             geometry->setColorArray(colors, osg::Array::BIND_OVERALL);
-            geometry->addPrimitiveSet(new osg::DrawArrays(GL_TRIANGLE_FAN, 0, 4));
-            if (texture != nullptr)
-            {
-                texture->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);
-                texture->setWrap(osg::Texture::WRAP_T, osg::Texture::CLAMP_TO_EDGE);
-                geometry->getOrCreateStateSet()->setTextureAttributeAndModes(0, texture);
-            }
+            geometry->addPrimitiveSet(new osg::DrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices->size())));
+            geometry->getOrCreateStateSet()->setTextureAttributeAndModes(0, image);
             return geometry;
         }
 
@@ -84,10 +157,10 @@ namespace Jediwind::Effects
         class MarkClock : public osg::NodeCallback
         {
         public:
-            MarkClock(osg::Geometry* burn, osg::Geometry* glow, float flicker, const BodyMarkTiming& timing)
+            MarkClock(osg::Geometry* burn, osg::Geometry* glow, float phase, const BodyMarkTiming& timing)
                 : mBurn(burn)
                 , mGlow(glow)
-                , mFlicker(flicker)
+                , mPhase(phase)
                 , mTiming(timing)
             {
             }
@@ -105,26 +178,40 @@ namespace Jediwind::Effects
                     node->setNodeMask(0); // done: the owner drops it
                     return;
                 }
-                if (mBurn != nullptr)
-                    setColor(*mBurn, osg::Vec4f(1, 1, 1, opacity));
-                if (mGlow != nullptr)
-                {
-                    // A quick wobble, as on walls, for Jedi Academy's noisy flicker.
-                    const float flicker = 0.75f + 0.25f * std::sin(age * 31.f + mFlicker);
-                    const float strength = bodyMarkGlow(age, mTiming) * flicker;
-                    setColor(*mGlow, osg::Vec4f(sHot * strength, 1.f));
-                    mGlow->setNodeMask(strength > 0.f ? ~0u : 0u);
-                }
+                setColor(*mBurn, osg::Vec4f(1, 1, 1, opacity));
+                // It sizzles: an uneven flicker, with short flares while it is still hot.
+                const float heat = bodyMarkGlow(age, mTiming);
+                const float flicker
+                    = 0.93f + 0.04f * std::sin(age * 27.f + mPhase) + 0.03f * std::sin(age * 61.f + mPhase * 3.f);
+                const float flare
+                    = std::pow(std::max(0.f, std::sin(age * 5.3f + mPhase) * std::sin(age * 8.9f + mPhase * 2.f)), 6.f);
+                const osg::Vec3f light = heatColour(std::min(1.f, heat * flicker + 0.09f * flare * std::sqrt(heat)));
+                setColor(*mGlow, osg::Vec4f(light, 1.f));
+                mGlow->setNodeMask(light.x() > 0.004f ? ~0u : 0u);
                 traverse(node, nv);
             }
 
         private:
             osg::ref_ptr<osg::Geometry> mBurn;
             osg::ref_ptr<osg::Geometry> mGlow;
-            float mFlicker;
+            float mPhase;
             BodyMarkTiming mTiming;
             double mStart = -1.0;
         };
+    }
+
+    BodyMarkTiming bodyMarkTiming(CutSurface surface)
+    {
+        BodyMarkTiming timing;
+        timing.mGlow = surface == CutSurface::Armor ? 9.f : (surface == CutSurface::Cloth ? 5.f : 6.f);
+        return timing;
+    }
+
+    osg::Vec3f heatColour(float heat)
+    {
+        const float h = std::clamp(heat, 0.f, 1.f);
+        // Red comes first, then green (orange, yellow), then blue (white).
+        return osg::Vec3f(1.9f * smooth(0.f, 0.55f, h), 1.7f * smooth(0.12f, 0.9f, h) * h, 1.5f * smooth(0.5f, 1.f, h) * h);
     }
 
     float bodyMarkGlow(float age, const BodyMarkTiming& timing)
@@ -175,58 +262,101 @@ namespace Jediwind::Effects
             t.x(), t.y(), t.z(), 1.f);
     }
 
-    std::size_t nearestBoneSegment(const osg::Vec3f& point, const std::vector<BoneSegment>& segments)
+    WoundTexel woundTexel(CutSurface surface, unsigned variant, float u, float v)
     {
-        std::size_t best = segments.size();
-        float bestDistance = std::numeric_limits<float>::max();
-        for (std::size_t i = 0; i < segments.size(); ++i)
+        const unsigned seed = variant * 101u + static_cast<unsigned>(surface) * 17u + 7u;
+        // The slash wavers a little, tapers to its ends and is torn along its edges.
+        const float centre = 0.16f * (noise(u * 1.8f + 5.f, 0.5f, seed) - 0.5f);
+        const float taper = std::sqrt(std::max(0.f, 1.f - std::pow(std::abs(u) / 0.94f, 2.6f)));
+        WoundTexel texel;
+        if (taper <= 0.f)
+            return texel;
+        const float torn = (roughNoise(u * 9.f, v * 5.f, seed + 11) - 0.5f) * 0.34f;
+        const float d = std::abs(v - centre) / taper + torn * 0.5f;
+        const float grain = roughNoise(u * 22.f, v * 11.f, seed + 23);
+
+        // From the middle out: the cut itself, its lip, the burned ground around it, soot.
+        constexpr float cut = 0.11f;
+        constexpr float lip = 0.2f;
+        constexpr float burned = 0.48f;
+        osg::Vec3f cutColour(0.2f, 0.025f, 0.015f);
+        osg::Vec3f lipColour(0.3f, 0.09f, 0.055f);
+        osg::Vec3f burnedColour(0.035f, 0.026f, 0.022f);
+        if (surface == CutSurface::Cloth)
         {
-            const osg::Vec3f& a = segments[i].first;
-            const osg::Vec3f ab = segments[i].second - a;
-            const float lengthSquared = ab.length2();
-            const float t = lengthSquared > 0.f ? std::clamp(((point - a) * ab) / lengthSquared, 0.f, 1.f) : 0.f;
-            const float distance = (a + ab * t - point).length2();
-            if (distance < bestDistance)
-            {
-                bestDistance = distance;
-                best = i;
-            }
+            cutColour = osg::Vec3f(0.05f, 0.025f, 0.02f);
+            lipColour = osg::Vec3f(0.27f, 0.25f, 0.23f);
+            burnedColour = osg::Vec3f(0.03f, 0.028f, 0.027f);
         }
-        return best;
+        else if (surface == CutSurface::Armor)
+        {
+            cutColour = osg::Vec3f(0.02f, 0.018f, 0.018f);
+            lipColour = osg::Vec3f(0.4f, 0.37f, 0.34f);
+            burnedColour = osg::Vec3f(0.06f, 0.055f, 0.06f);
+        }
+        const float toLip = smooth(cut * 0.7f, cut * 1.3f, d);
+        const float toBurned = smooth(lip * 0.8f, lip * 1.25f, d);
+        osg::Vec3f colour = cutColour * (1.f - toLip) + lipColour * toLip;
+        colour = colour * (1.f - toBurned) + burnedColour * toBurned;
+        colour *= 0.6f + 0.8f * grain;
+        const float soot = 0.75f * (1.f - smooth(burned, 1.f, d)) * (0.55f + 0.9f * grain)
+            * (1.f - smooth(0.8f, 1.f, std::abs(v)));
+        const float solid = 1.f - smooth(burned * 0.75f, burned * 1.15f, d);
+        texel.mBurn = osg::Vec4f(colour, std::clamp(std::max(soot, solid * 0.97f), 0.f, 1.f));
+
+        // Hottest in the cut; the burned ground glows only where it has cracked.
+        const float core = 1.f - smooth(cut * 0.25f, lip * 1.35f, d);
+        const float ridge = 1.f - std::abs(roughNoise(u * 13.f, v * 8.f, seed + 37) * 2.f - 1.f);
+        const float cracks = smooth(0.86f, 0.98f, ridge) * (1.f - smooth(lip, burned * 1.1f, d));
+        const float bloom = 0.22f * (1.f - smooth(0.f, burned, d));
+        texel.mHeat = std::clamp(core * (0.7f + 0.45f * grain) + cracks * 0.6f + bloom, 0.f, 1.f);
+        return texel;
     }
 
-    osg::ref_ptr<osg::Node> makeBodyMark(osg::ref_ptr<osg::Texture2D> burn, osg::ref_ptr<osg::Texture2D> glow,
-        float size, unsigned seed, const BodyMarkTiming& timing)
+    osg::ref_ptr<osg::Node> makeBodyMark(const MarkPatch& patch, const osg::Matrixf& worldToBone, CutSurface surface,
+        unsigned seed, const BodyMarkTiming& timing)
     {
+        osg::ref_ptr<osg::Vec3Array> vertices = new osg::Vec3Array;
+        osg::ref_ptr<osg::Vec3Array> normals = new osg::Vec3Array;
+        vertices->reserve(patch.mVertices.size());
+        normals->reserve(patch.mNormals.size());
+        for (const osg::Vec3f& vertex : patch.mVertices)
+            vertices->push_back(vertex * worldToBone);
+        for (const osg::Vec3f& normal : patch.mNormals)
+        {
+            osg::Vec3f turned = osg::Matrixf::transform3x3(normal, worldToBone);
+            turned.normalize();
+            normals->push_back(turned);
+        }
+        osg::ref_ptr<osg::Vec2Array> texCoords
+            = new osg::Vec2Array(patch.mTexCoords.begin(), patch.mTexCoords.end());
+
+        // A cheap hash spreads the looks and the flicker phases.
+        const unsigned hashed = seed * 1664525u + 1013904223u;
+        const WoundImages& images = woundImages(surface, hashed >> 5);
+
         osg::ref_ptr<osg::Group> node = new osg::Group;
         osg::StateSet* state = node->getOrCreateStateSet();
         // AutoDepth follows the renderer's reversed-Z setting.
         state->setAttributeAndModes(new SceneUtil::AutoDepth(osg::Depth::LEQUAL, 0.0, 1.0, false));
         state->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
-        state->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
 
-        osg::ref_ptr<osg::Geometry> burnLayer;
-        if (burn != nullptr)
-        {
-            burnLayer = quad(std::move(burn), size);
-            osg::StateSet* burnState = burnLayer->getOrCreateStateSet();
-            burnState->setAttributeAndModes(material(osg::Material::AMBIENT_AND_DIFFUSE));
-            burnState->setAttributeAndModes(new osg::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
-            node->addChild(burnLayer);
-        }
-        osg::ref_ptr<osg::Geometry> glowLayer;
-        if (glow != nullptr)
-        {
-            glowLayer = quad(std::move(glow), size);
-            osg::StateSet* glowState = glowLayer->getOrCreateStateSet();
-            glowState->setAttributeAndModes(material(osg::Material::EMISSION));
-            glowState->setAttributeAndModes(new osg::BlendFunc(GL_ONE, GL_ONE));
-            node->addChild(glowLayer);
-        }
-        // A cheap hash spreads the flicker phases.
-        const unsigned hashed = seed * 1664525u + 1013904223u;
-        const float flicker = static_cast<float>(hashed >> 8) / static_cast<float>(1u << 24) * 2.f * osg::PIf;
-        node->addUpdateCallback(new MarkClock(burnLayer.get(), glowLayer.get(), flicker, timing));
+        const osg::ref_ptr<osg::Geometry> burn = layer(vertices, normals, texCoords, images.mBurn);
+        osg::StateSet* burnState = burn->getOrCreateStateSet();
+        burnState->setAttributeAndModes(material(osg::Material::AMBIENT_AND_DIFFUSE));
+        burnState->setAttributeAndModes(new osg::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
+        burnState->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
+        node->addChild(burn);
+
+        const osg::ref_ptr<osg::Geometry> glow = layer(vertices, normals, texCoords, images.mGlow);
+        osg::StateSet* glowState = glow->getOrCreateStateSet();
+        glowState->setAttributeAndModes(material(osg::Material::EMISSION));
+        glowState->setAttributeAndModes(new osg::BlendFunc(GL_ONE, GL_ONE));
+        glowState->setRenderBinDetails(sGlowBin, "DepthSortedBin");
+        node->addChild(glow);
+
+        const float phase = static_cast<float>(hashed >> 8) / static_cast<float>(1u << 24) * 2.f * osg::PIf;
+        node->addUpdateCallback(new MarkClock(burn.get(), glow.get(), phase, timing));
         return node;
     }
 }

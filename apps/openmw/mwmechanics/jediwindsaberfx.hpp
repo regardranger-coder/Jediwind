@@ -58,6 +58,13 @@ namespace MWMechanics
     void jediwindBladeImpact(const MWWorld::Ptr& attacker, const MWWorld::Ptr& victim, const osg::Vec3f& where,
         JediwindBladeImpact impact);
 
+    /// A thrown saber passing through a body at `where`, flying along `path`.
+    void jediwindThrownSaberImpact(const MWWorld::Ptr& victim, const osg::Vec3f& where, const osg::Vec3f& path);
+
+    /// Diagnostics (JEDIWIND_DEBUG_CUTS): a harmless cut somewhere on the side of
+    /// `victim` that faces the camera, to look at.
+    void debugJediwindCut(const MWWorld::Ptr& victim);
+
     /// Two blades striking at `where`: Jedi Academy's clash effect under Jediwind's
     /// sparks in the blades' colours, the flare over it and a flash that lights the
     /// fighters and the ground. `strength` about 1 (a parry less, two swings more).

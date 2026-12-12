@@ -14,13 +14,10 @@
 #include <osgParticle/ParticleProcessor>
 #include <osgParticle/ParticleSystem>
 
-#include <osgUtil/IntersectionVisitor>
-#include <osgUtil/LineSegmentIntersector>
 
 #include <components/jediwind/effects/bodymarks.hpp>
-#include <components/jediwind/effects/effectloader.hpp>
+#include <components/jediwind/effects/bodysurface.hpp>
 #include <components/jediwind/effects/gore.hpp>
-#include <components/jediwind/effects/sabermarks.hpp>
 #include <components/misc/strings/lower.hpp>
 
 #include <osgAnimation/Bone>
@@ -1427,136 +1424,148 @@ namespace MWRender
 
     namespace
     {
-        /// Saber burn marks on a body: how big, how far off the surface, how far
-        /// outside the body the search for the surface starts, and how many a body keeps.
-        constexpr float sJediwindBodyMarkSize = 7.f;
-        constexpr float sJediwindBodyMarkLift = 0.4f;
-        constexpr float sJediwindBodyMarkReach = 60.f;
-        constexpr std::size_t sJediwindBodyMarkCapacity = 16;
+        /// Saber wounds on a body: how long and wide the burned slash is, how deep
+        /// under and over the middle the surface is taken in, how far it lies off it,
+        /// how far outside the body the search for the surface starts, how far from
+        /// the cut it may be, and how many a body keeps.
+        constexpr float sJediwindWoundLength = 17.f;
+        constexpr float sJediwindWoundWidth = 8.f;
+        constexpr float sJediwindWoundDepth = 5.f;
+        constexpr float sJediwindWoundLift = 0.25f;
+        constexpr float sJediwindWoundProbe = 60.f;
+        constexpr float sJediwindWoundReach = 40.f;
+        constexpr std::size_t sJediwindWoundCapacity = 16;
 
-        /// Bones a mark may hang under: not the root or the nodes that carry gear or motion.
-        bool jediwindMarkBone(std::string_view name)
-        {
-            const std::string lower = Misc::StringUtils::lowerCase(name);
-            if (lower == "bip01" || lower == "root bone")
-                return false;
-            for (std::string_view skip : { "weapon", "shield", "footsteps", "nonaccum", "arrow", "attach", "jediwind" })
-                if (lower.find(skip) != std::string::npos)
-                    return false;
-            return true;
-        }
-
-        osg::Matrixf worldMatrix(osg::Node& node)
+        osg::Matrixf worldMatrix(const osg::Node& node)
         {
             const osg::MatrixList matrices = node.getWorldMatrices();
             return matrices.empty() ? osg::Matrixf() : osg::Matrixf(matrices.front());
         }
+
+        void detach(osg::Node& node)
+        {
+            while (node.getNumParents() > 0)
+                node.getParent(0)->removeChild(&node);
+        }
     }
 
-    void Animation::addJediwindBodyMark(const osg::Vec3f& contact, const osg::Vec3f& along)
+    ::Jediwind::Effects::CutSurface Animation::getJediwindCutSurface(const osg::NodePath& path) const
     {
+        // Morrowind's kinds of blood: 1 is the dust of skeletons, 2 the sparks of machines.
+        int blood = 0;
+        if (mPtr.getType() == ESM::Creature::sRecordId)
+            blood = mPtr.get<ESM::Creature>()->mBase->mBloodType;
+        else if (mPtr.getType() == ESM::NPC::sRecordId)
+            blood = mPtr.get<ESM::NPC>()->mBase->mBloodType;
+        if (blood == 1)
+            return ::Jediwind::Effects::CutSurface::Cloth;
+        return blood == 2 ? ::Jediwind::Effects::CutSurface::Armor : ::Jediwind::Effects::CutSurface::Flesh;
+    }
+
+    std::optional<Animation::JediwindCut> Animation::cutJediwindBody(
+        const osg::Vec3f& contact, const osg::Vec3f& along, bool wound)
+    {
+        using namespace ::Jediwind::Effects;
         if (mInsert == nullptr || mObjectRoot == nullptr || mInsert->getNumParents() == 0 || isJediwindFirstPerson())
-            return;
+            return std::nullopt;
 
-        // Let go of marks that are over or whose bone is gone, then the oldest past the limit.
-        const auto drop = [](const std::pair<osg::ref_ptr<osg::Group>, osg::ref_ptr<osg::Node>>& mark) {
-            while (mark.first->getNumParents() > 0)
-                mark.first->getParent(0)->removeChild(mark.first);
-        };
-        std::erase_if(mJediwindBodyMarks, [&](const auto& mark) {
-            const bool over = mark.second->getNodeMask() == 0 || mark.first->getNumParents() == 0;
-            if (over)
-                drop(mark);
-            return over;
-        });
-        while (mJediwindBodyMarks.size() >= sJediwindBodyMarkCapacity)
-        {
-            drop(mJediwindBodyMarks.front());
-            mJediwindBodyMarks.pop_front();
-        }
-
-        // The surface: the first thing of the body met by a ray from outside it on the cut's
-        // side, in to its axis. The posed skin is tested as drawn (RigGeometry gives its last
-        // skinned vertices), clothes and armour included; effects are left out.
-        const osg::Vec3f base = mPtr.getRefData().getPosition().asVec3();
-        const osg::Vec3f side = along ^ osg::Vec3f(0, 0, 1);
-        const ::Jediwind::Effects::SurfaceProbe probe
-            = ::Jediwind::Effects::bodySurfaceProbe(contact, base, side, sJediwindBodyMarkReach);
-        const osg::Matrix parentToWorld = worldMatrix(*mInsert->getParent(0));
-        const osg::Matrix worldToParent = osg::Matrix::inverse(parentToWorld);
-        osg::ref_ptr<osgUtil::LineSegmentIntersector> intersector = new osgUtil::LineSegmentIntersector(
-            osgUtil::Intersector::MODEL, probe.mStart * worldToParent, probe.mEnd * worldToParent);
-        intersector->setIntersectionLimit(osgUtil::LineSegmentIntersector::LIMIT_NEAREST);
-        osgUtil::IntersectionVisitor visitor(intersector);
+        // The body as it was last drawn: posed skin, clothes and armour.
+        std::unordered_set<const osg::Node*> bones;
+        for (const auto& [name, node] : getNodeMap())
+            bones.insert(node.get());
+        BodySurfaceVisitor visitor(
+            worldMatrix(*mInsert->getParent(0)), [&](const osg::Node& node) { return bones.count(&node) != 0; });
         visitor.setTraversalMask(~static_cast<osg::Node::NodeMask>(Mask_Effect));
         mInsert->accept(visitor);
-        if (!intersector->containsIntersections())
-            return;
-        const osgUtil::LineSegmentIntersector::Intersection& hit = intersector->getFirstIntersection();
-        const osg::Vec3f point = hit.getWorldIntersectPoint() * parentToWorld;
-        osg::Vec3f normal = osg::Matrix::transform3x3(hit.getWorldIntersectNormal(), parentToWorld);
-        if (normal.normalize() == 0.f || normal * (probe.mStart - probe.mEnd) < 0.f)
+        const BodySurface& surface = visitor.mSurface;
+
+        // From the cut's side in to the body's middle. A body that leans or leaps is not
+        // where its axis is: then the place nearest the cut.
+        const osg::Vec3f base = mPtr.getRefData().getPosition().asVec3();
+        const osg::Vec3f side = along ^ osg::Vec3f(0, 0, 1);
+        const SurfaceProbe probe = bodySurfaceProbe(contact, base, side, sJediwindWoundProbe);
+        std::optional<SurfacePoint> place = traceSurface(surface.mTriangles, probe.mStart, probe.mEnd);
+        if (!place)
+            place = nearestSurface(surface.mTriangles, contact, sJediwindWoundReach);
+        if (!place)
+            return std::nullopt;
+
+        const BodyTriangle& met = surface.mTriangles[place->mTriangle];
+        JediwindCut cut;
+        cut.mPoint = place->mPoint;
+        cut.mNormal = place->mNormal;
+        cut.mSurface = getJediwindCutSurface(surface.mParts[met.mPart]);
+        if (!wound)
+            return cut;
+
+        // Let go of wounds that are over or whose bones are gone, then the oldest past the limit.
+        const auto over = [](const osg::ref_ptr<osg::Node>& patch) {
+            return patch->getNodeMask() == 0 || patch->getNumParents() == 0 || patch->getParent(0)->getNumParents() == 0;
+        };
+        const auto drop = [](JediwindWound& old) {
+            for (const osg::ref_ptr<osg::Node>& patch : old.mPatches)
+                detach(*patch);
+            detach(*old.mAnchor);
+        };
+        std::erase_if(mJediwindWounds, [&](JediwindWound& old) {
+            if (!std::all_of(old.mPatches.begin(), old.mPatches.end(), over))
+                return false;
+            drop(old);
+            return true;
+        });
+        while (mJediwindWounds.size() >= sJediwindWoundCapacity)
         {
-            // Faces drawn from both sides may face inward: the mark faces the way the ray came.
-            normal = probe.mStart - probe.mEnd;
-            normal.normalize();
+            drop(mJediwindWounds.front());
+            mJediwindWounds.pop_front();
         }
 
-        // The bone: the one nearest the mark, from its joint to its child's.
-        std::vector<::Jediwind::Effects::BoneSegment> segments;
-        std::vector<osg::MatrixTransform*> bones;
-        std::unordered_set<const osg::Node*> known;
-        for (const auto& [name, node] : getNodeMap())
-            known.insert(node.get());
-        for (const auto& [name, node] : getNodeMap())
+        const osg::Matrixf frame = bodyMarkFrame(cut.mPoint, cut.mNormal, along, 0.f);
+        const unsigned seed = ++mJediwindBodyMarkSeed;
+        const float size = 0.85f + 0.05f * static_cast<float>(seed * 7u % 7u); // no two quite alike
+        JediwindWound made;
+        for (const MarkPatch& patch : wrapMark(surface.mTriangles, frame, sJediwindWoundLength * size,
+                 sJediwindWoundWidth * size, sJediwindWoundDepth, sJediwindWoundLift))
         {
-            if (!jediwindMarkBone(name) || node->getNumParents() == 0)
-                continue;
-            const osg::Vec3f joint = osg::Vec3f() * worldMatrix(*node);
-            bool child = false;
-            for (unsigned i = 0; i < node->getNumChildren(); ++i)
-            {
-                osg::Node* next = node->getChild(i);
-                if (known.count(next) == 0 || !jediwindMarkBone(next->getName()))
-                    continue;
-                segments.emplace_back(joint, osg::Vec3f() * worldMatrix(*next));
-                bones.push_back(node.get());
-                child = true;
-            }
-            if (!child)
-            {
-                segments.emplace_back(joint, joint);
-                bones.push_back(node.get());
-            }
+            osg::MatrixTransform* bone = surface.mCarriers[patch.mCarrier];
+            const osg::ref_ptr<osg::Node> node = makeBodyMark(patch, osg::Matrixf::inverse(worldMatrix(*bone)),
+                cut.mSurface, seed, bodyMarkTiming(cut.mSurface));
+            node->setName("Jediwind Body Mark");
+            node->setNodeMask(Mask_Effect);
+            // Built in code, so it has not been through the scene manager's shader pass.
+            mResourceSystem->getSceneManager()->recreateShaders(node);
+            bone->addChild(node);
+            made.mPatches.push_back(node);
         }
-        osg::Group* parent = mObjectRoot.get();
-        osg::Matrixf parentWorld = worldMatrix(*mObjectRoot);
-        const std::size_t nearest = ::Jediwind::Effects::nearestBoneSegment(point, segments);
-        if (nearest < bones.size())
-        {
-            parent = bones[nearest];
-            parentWorld = worldMatrix(*bones[nearest]);
-        }
+        if (made.mPatches.empty())
+            return cut;
+        osg::MatrixTransform* bone = surface.mCarriers[met.mCarrier];
+        made.mAnchor = new osg::MatrixTransform(frame * osg::Matrixf::inverse(worldMatrix(*bone)));
+        made.mAnchor->setName("Jediwind Body Mark");
+        bone->addChild(made.mAnchor);
+        cut.mWound = made.mAnchor;
+        mJediwindWounds.push_back(std::move(made));
+        return cut;
+    }
 
-        if (mJediwindBurnTexture == nullptr)
+    std::vector<osg::ref_ptr<osg::Node>> Animation::takeJediwindWounds(
+        const std::function<bool(const osg::Node&)>& carried)
+    {
+        std::vector<osg::ref_ptr<osg::Node>> taken;
+        const auto take = [&](const osg::ref_ptr<osg::Node>& node) {
+            if (node->getNumParents() == 0 || !carried(*node->getParent(0)))
+                return;
+            osg::ref_ptr<osg::MatrixTransform> still = new osg::MatrixTransform(worldMatrix(*node->getParent(0)));
+            still->addChild(node);
+            node->getParent(0)->removeChild(node);
+            taken.push_back(still);
+        };
+        for (const JediwindWound& wound : mJediwindWounds)
         {
-            const ::Jediwind::Effects::EffectTextureLoader loadTexture = ::Jediwind::Effects::makeEffectTextureLoader(
-                *mResourceSystem->getVFS(), *mResourceSystem->getImageManager());
-            mJediwindBurnTexture = loadTexture(::Jediwind::Effects::sSaberBurnMark);
-            mJediwindGlowTexture = loadTexture(::Jediwind::Effects::sSaberGlowMark);
+            for (const osg::ref_ptr<osg::Node>& patch : wound.mPatches)
+                take(patch);
+            take(wound.mAnchor);
         }
-        const osg::Matrixf frame
-            = ::Jediwind::Effects::bodyMarkFrame(point, normal, along, sJediwindBodyMarkLift);
-        osg::ref_ptr<osg::MatrixTransform> place = new osg::MatrixTransform(frame * osg::Matrixf::inverse(parentWorld));
-        place->setNodeMask(Mask_Effect);
-        place->setName("Jediwind Body Mark");
-        const osg::ref_ptr<osg::Node> mark = ::Jediwind::Effects::makeBodyMark(mJediwindBurnTexture,
-            mJediwindGlowTexture, sJediwindBodyMarkSize, ++mJediwindBodyMarkSeed, ::Jediwind::Effects::BodyMarkTiming{});
-        place->addChild(mark);
-        // Built in code, so it has not been through the scene manager's shader pass.
-        mResourceSystem->getSceneManager()->recreateShaders(place);
-        parent->addChild(place);
-        mJediwindBodyMarks.emplace_back(place, mark);
+        return taken;
     }
 
     ::Jediwind::Effects::GoreLimb Animation::pickJediwindGoreLimb(const osg::Vec3f& contact) const
@@ -1985,6 +1994,7 @@ namespace MWRender
         }
         mObjectRoot = nullptr;
         mSkeleton = nullptr;
+        mJediwindWounds.clear(); // they went with the old bones
 
         mNodeMap.clear();
         mNodeMapCreated = false;

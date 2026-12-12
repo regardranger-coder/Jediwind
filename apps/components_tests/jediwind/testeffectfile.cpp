@@ -210,4 +210,28 @@ namespace
             effect.update(0.1f);
         EXPECT_FALSE(effect.update(0.1f));
     }
+
+    TEST(JediwindEffectInstance, saberCutsFlashHotterAndThrowMoreOffArmour)
+    {
+        const osg::Vec3f green(0.2f, 1.f, 0.3f);
+        const EffectTextureLoader loader = [](std::string_view) -> osg::ref_ptr<osg::Texture2D> { return nullptr; };
+        const auto particles = [&](const EffectFile& file) {
+            return EffectInstance(file, loader, osg::Vec3f(1, 0, 0), 2.15f, 5).getLiveParticleCount();
+        };
+        const EffectFile flesh = saberCutPlasmaEffect(CutSurface::Flesh, green);
+        const EffectFile armor = saberCutPlasmaEffect(CutSurface::Armor, green);
+        ASSERT_EQ(flesh.mPrimitives.size(), 4u); // core, bloom, boil, jets
+        // Flesh blooms orange, armour nearer white.
+        EXPECT_LT(flesh.mPrimitives[1].mRgb.mStart.mMin.z(), armor.mPrimitives[1].mRgb.mStart.mMin.z());
+        EXPECT_GT(flesh.mPrimitives[1].mRgb.mStart.mMin.x(), 0.6f);
+        EXPECT_GT(particles(armor), particles(flesh));
+        EXPECT_GT(particles(saberCutSparksEffect(CutSurface::Armor)), 2 * particles(saberCutSparksEffect(CutSurface::Flesh)));
+
+        // The plasma is a flash: gone within half a second.
+        EffectInstance effect(armor, loader, osg::Vec3f(1, 0, 0), 2.15f, 5);
+        EXPECT_TRUE(effect.update(0.1f));
+        for (int i = 0; i < 4; ++i)
+            effect.update(0.1f);
+        EXPECT_FALSE(effect.update(0.1f));
+    }
 }

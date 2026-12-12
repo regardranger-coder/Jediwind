@@ -392,6 +392,35 @@ namespace SceneUtil
         getGeometry(mLastFrameNumber)->accept(func);
     }
 
+    const osg::Geometry* RigGeometry::getPosedGeometry() const
+    {
+        return mLastFrameNumber != 0 ? getGeometry(mLastFrameNumber) : nullptr;
+    }
+
+    std::vector<osg::MatrixTransform*> RigGeometry::getVertexBones() const
+    {
+        std::vector<osg::MatrixTransform*> result;
+        if (mData == nullptr || mNodes.empty() || mSourceGeometry == nullptr
+            || mSourceGeometry->getVertexArray() == nullptr)
+            return result;
+        result.resize(mSourceGeometry->getVertexArray()->getNumElements(), nullptr);
+        for (const auto& [influences, vertices] : mData->mInfluences)
+        {
+            osg::MatrixTransform* strongest = nullptr;
+            float most = 0.f;
+            for (const auto& [index, weight] : influences)
+                if (weight > most && mNodes[index] != nullptr)
+                {
+                    most = weight;
+                    strongest = mNodes[index]->mNode;
+                }
+            for (const unsigned short vertex : vertices)
+                if (vertex < result.size())
+                    result[vertex] = strongest;
+        }
+        return result;
+    }
+
     osg::ref_ptr<osg::Geometry> RigGeometry::copyPosedGeometry() const
     {
         const osg::Geometry* from = mLastFrameNumber != 0 ? getGeometry(mLastFrameNumber) : mSourceGeometry.get();

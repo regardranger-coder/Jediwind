@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string_view>
 #include <vector>
@@ -154,7 +155,7 @@ namespace Jediwind::Effects
     osg::Matrixf goreCapFrame(const osg::Vec3f& joint, const osg::Vec3f& normal);
 
     /// Smoke and embers: soft puffs that rise, spread and thin out, and hot
-    /// sparks that fall and fade. Drawn as crossed sprites, all in one node.
+    /// sparks that fall and fade. Drawn as sprites facing the camera, all in one node.
     class GoreParticles
     {
     public:
@@ -167,8 +168,12 @@ namespace Jediwind::Effects
         void clear();
         std::size_t getCount() const { return mSmoke.size() + mEmbers.size(); }
 
-        static constexpr std::size_t sMaxSmoke = 500;
+        static constexpr std::size_t sMaxSmoke = 900;
         static constexpr std::size_t sMaxEmbers = 400;
+
+        ~GoreParticles();
+        GoreParticles(const GoreParticles&) = delete;
+        GoreParticles& operator=(const GoreParticles&) = delete;
 
     private:
         struct Particle
@@ -183,6 +188,9 @@ namespace Jediwind::Effects
         };
         void rebuild();
 
+        class View; ///< which way the scene's camera looks, noted as it draws
+
+        osg::ref_ptr<View> mView;
         osg::ref_ptr<osg::Group> mNode;
         osg::ref_ptr<osg::Geometry> mSmokeGeometry;
         osg::ref_ptr<osg::Geometry> mEmberGeometry;
@@ -217,6 +225,9 @@ namespace Jediwind::Effects
             const osg::Vec3f& along, float capRadius, const osg::Vec3f& velocity, const osg::Vec3f& spin);
         /// Smoke off `cap` (a burned end on a body) for a few seconds, wherever it moves.
         void addSmokingCap(osg::Node* cap);
+        /// Smoke and spitting embers off a wound at `anchor` (its Z out of the body),
+        /// thinning out over `seconds`, wherever it moves.
+        void addSmokingWound(osg::Node* anchor, float seconds);
 
         void update(float dt);
         void clear();
@@ -226,6 +237,7 @@ namespace Jediwind::Effects
 
         static constexpr std::size_t sMaxChunks = 80;
         static constexpr std::size_t sMaxLimbs = 16;
+        static constexpr std::size_t sMaxSmoking = 40;
         static constexpr float sChunkLife = 40.f; ///< seconds a chunk lies before it sinks away
         static constexpr float sLimbLife = 240.f;
 
@@ -241,6 +253,7 @@ namespace Jediwind::Effects
             float mCool = 3.f; ///< seconds its glow lasts
             float mSmokeTime = 2.5f; ///< seconds it smokes
             float mSmokeWait = 0.f;
+            std::optional<osg::Vec3f> mLastSmoke; ///< where it last smoked, to fill in the path since
             float mSink = 0.f; ///< how far below its rest it has sunk at the end
             bool mLimb = false;
         };
@@ -249,6 +262,8 @@ namespace Jediwind::Effects
             osg::observer_ptr<osg::Node> mCap;
             float mAge = 0.f;
             float mWait = 0.f;
+            float mLife = 8.f; ///< seconds it smokes
+            bool mWound = false;
         };
 
         void add(Debris debris);

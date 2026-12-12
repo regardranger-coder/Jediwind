@@ -5686,6 +5686,8 @@ namespace MWMechanics
                 continue;
             saber.mHit.push_back(actor);
             std::map<std::string, float> damages{ { "health", saber.mDamage }, { "fatigue", sSaberThrowFatigue } };
+            const osg::Vec2f at = a + ab * t;
+            jediwindThrownSaberImpact(actor, osg::Vec3f(at.x(), at.y(), std::clamp(z, feet.z(), feet.z() + 2.f * half.z())), to - from);
             actor.getClass().onHit(actor, damages, ESM::RefId(), mPtr, true, DamageSourceType::Melee);
             Log(Debug::Verbose) << "Jediwind: thrown saber of " << who << " hits " << jediwindName(actor) << " for "
                                 << saber.mDamage << (saber.mReturning ? " on the way back" : "");

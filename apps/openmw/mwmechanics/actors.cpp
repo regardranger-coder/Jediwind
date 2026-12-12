@@ -1618,6 +1618,17 @@ namespace MWMechanics
                 mJediwindSaberContact.update(actor.getPtr(), animation->getJediwindLitBlades(), duration);
         }
         mJediwindSaberContact.endFrame();
+        // Diagnostics: JEDIWIND_DEBUG_CUTS=<seconds> cuts everyone but the player that often, harmlessly.
+        static const char* const debugCutsValue = std::getenv("JEDIWIND_DEBUG_CUTS");
+        static const float debugCuts = debugCutsValue != nullptr ? std::strtof(debugCutsValue, nullptr) : 0.f;
+        static float sinceDebugCut = 0.f;
+        if (debugCuts > 0.f && (sinceDebugCut += duration) >= debugCuts)
+        {
+            sinceDebugCut = 0.f;
+            for (Actor& actor : mActors)
+                if (!actor.isInvalid() && actor.getPtr() != getPlayer())
+                    debugJediwindCut(actor.getPtr());
+        }
         if (!Settings::jediwind().mMeleeAsSabers)
             return;
         updateJediwindLocks(duration);

@@ -21,6 +21,7 @@
 #include <components/jediwind/combat/blaster.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/effects/corruption.hpp>
+#include <components/jediwind/effects/bodymarks.hpp>
 #include <components/jediwind/effects/gore.hpp>
 #include <components/jediwind/retarget/scenedriver.hpp>
 
@@ -2228,6 +2229,18 @@ namespace MWRender
         }
     }
 
+    ::Jediwind::Effects::CutSurface NpcAnimation::getJediwindCutSurface(const osg::NodePath& path) const
+    {
+        const int slot = getSlot(path);
+        if (slot < 0) // the body itself
+            return Animation::getJediwindCutSurface(path);
+        const MWWorld::InventoryStore& inventory = mPtr.getClass().getInventoryStore(mPtr);
+        const MWWorld::ConstContainerStoreIterator worn = inventory.getSlot(slot);
+        return worn != inventory.end() && worn->getType() == ESM::Armor::sRecordId
+            ? ::Jediwind::Effects::CutSurface::Armor
+            : ::Jediwind::Effects::CutSurface::Cloth;
+    }
+
     ::Jediwind::Effects::GoreLimb NpcAnimation::pickJediwindGoreLimb(const osg::Vec3f& contact) const
     {
         using ::Jediwind::Effects::GoreLimb;
@@ -2315,6 +2328,21 @@ namespace MWRender
             return std::nullopt;
         for (osg::Node* node : taken)
             node->setNodeMask(0);
+        // Wounds on the limb go with it: those on its bones, and for a cut short of
+        // the joint (the head's) those on the bone it was cut along.
+        const NodeMap& nodes = getNodeMap();
+        const auto limbBone = nodes.find(info.mRootBone);
+        const auto nearBone = info.mCutAlong < 1.f ? nodes.find(info.mNearBone) : nodes.end();
+        const auto onLimb = [&](const osg::Node& bone) {
+            if (nearBone != nodes.end() && &bone == nearBone->second.get())
+                return true;
+            for (const osg::Node* at = &bone; at != nullptr; at = at->getNumParents() > 0 ? at->getParent(0) : nullptr)
+                if (limbBone != nodes.end() && at == limbBone->second.get())
+                    return true;
+            return false;
+        };
+        for (const osg::ref_ptr<osg::Node>& wound : takeJediwindWounds(onLimb))
+            piece->addChild(wound);
         mJediwindStumps.emplace_back(bit, static_cast<osg::MatrixTransform*>(result.mStump.get()));
         result.mPiece = piece;
         result.mCapRadius = info.mStumpRadius;

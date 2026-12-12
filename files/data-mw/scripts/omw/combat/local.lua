@@ -264,13 +264,21 @@ local function spawnBloodEffect(position)
     })
 end
 
+-- Jediwind: a lightsaber burns a wound shut as it makes it, so it draws no blood
+-- (the engine shows the plasma and the burn instead).
+local function isLightsaber(weapon)
+    if not weapon or not types.Weapon.objectIsInstance(weapon) then return false end
+    local model = types.Weapon.record(weapon).model
+    return model ~= nil and model:lower():sub(-8) == '.jwsaber'
+end
+
 local function onHit(data)
     if data.successful and not godMode() then
         I.Combat.applyArmor(data)
         I.Combat.adjustDamageForDifficulty(data)
         if getDamage(data, 'health') > 0 then
             core.sound.playSound3d('Health Damage', self)
-            if data.hitPos then
+            if data.hitPos and not isLightsaber(data.weapon) then
                 I.Combat.spawnBloodEffect(data.hitPos)
             end
         end

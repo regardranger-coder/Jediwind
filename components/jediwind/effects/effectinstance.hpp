@@ -1,6 +1,7 @@
 #ifndef OPENMW_COMPONENTS_JEDIWIND_EFFECTS_EFFECTINSTANCE_H
 #define OPENMW_COMPONENTS_JEDIWIND_EFFECTS_EFFECTINSTANCE_H
 
+#include "bodymarks.hpp"
 #include "effectfile.hpp"
 
 #include <osg/Group>
@@ -110,6 +111,18 @@ namespace Jediwind::Effects
     /// One beat of a saber lock: a few sparks thrown off the crossed blades and
     /// arcing down, and a small hot core, in `colour`. Pass the axis as world up.
     EffectFile lockSparksEffect(const osg::Vec3f& colour);
+
+    /// The flash of a saber burning into a body, under the light of its flare:
+    /// white-hot plasma bursting out of the cut. On flesh it is an orange bloom
+    /// and a few jets, on armour a harsher white one with molten streaks, on
+    /// cloth a smaller, yellower one. `colour` is the blade's. Pass the effect's
+    /// axis out of the body.
+    EffectFile saberCutPlasmaEffect(CutSurface surface, const osg::Vec3f& colour);
+
+    /// What the same cut throws off, falling under gravity: a shower of sparks
+    /// and molten drops off armour, a few embers off flesh or cloth. Pass the
+    /// axis as world up.
+    EffectFile saberCutSparksEffect(CutSurface surface);
 
     /// Where Force lightning strikes: a blue-white flare and crackling
     /// streaks. Jediwind's own (Jedi Academy draws its bolts with an

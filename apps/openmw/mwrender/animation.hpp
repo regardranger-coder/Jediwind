@@ -59,6 +59,7 @@ namespace Jediwind::Retarget
 
 namespace Jediwind::Effects
 {
+    enum class CutSurface;
     enum class GoreLimb;
 }
 
@@ -277,10 +278,14 @@ namespace MWRender
         bool mJediwindHold = false;
         std::string mJediwindStance;
         bool mJediwindStaffGrip = false;
-        /// Saber burn marks on the body: each a transform under a bone, and the mark in it.
-        std::deque<std::pair<osg::ref_ptr<osg::Group>, osg::ref_ptr<osg::Node>>> mJediwindBodyMarks;
-        osg::ref_ptr<osg::Texture2D> mJediwindBurnTexture;
-        osg::ref_ptr<osg::Texture2D> mJediwindGlowTexture;
+        /// Saber wounds on the body: the patches of each, under the bones that move
+        /// them, and the empty node at its middle that its smoke comes from.
+        struct JediwindWound
+        {
+            std::vector<osg::ref_ptr<osg::Node>> mPatches;
+            osg::ref_ptr<osg::Node> mAnchor;
+        };
+        std::deque<JediwindWound> mJediwindWounds;
         unsigned mJediwindBodyMarkSeed = 0;
         std::unique_ptr<JediwindReference> mJediwindReference;
         bool mJediwindReferenceTried = false;
@@ -570,12 +575,27 @@ namespace MWRender
         /// Jediwind: a staff is held, so it is gripped at its middle in every Jedi
         /// Academy pose (the stance, the gaits, rolls and kicks), not only the staff's own swings.
         void setJediwindStaffGrip(bool staff) { mJediwindStaffGrip = staff; }
-        /// Jediwind: a saber burn mark where a blade cut the body at `contact`
-        /// (world space), its streak along `along`. Found on the posed skin or
-        /// clothes by a ray from the cut's side in to the body's axis, and hung
-        /// under the nearest bone so it moves with the body; nothing if the ray
-        /// finds no surface. The oldest give way past a few per body.
-        void addJediwindBodyMark(const osg::Vec3f& contact, const osg::Vec3f& along);
+        /// Jediwind: where a blade met the body as it is drawn.
+        struct JediwindCut
+        {
+            osg::Vec3f mPoint; ///< on the surface, world frame
+            osg::Vec3f mNormal; ///< out of it
+            Jediwind::Effects::CutSurface mSurface{};
+            osg::ref_ptr<osg::Node> mWound; ///< moves with the wound; null if none was left
+        };
+        /// Jediwind: a blade cuts the body at `contact` (world space, on or near
+        /// it), sweeping along `along`. Finds the place on the posed skin, clothes
+        /// or armour: from the cut's side in to the body's axis, or else the
+        /// nearest within reach; nothing if there is none (or only first-person
+        /// arms). With `wound`, a burned slash is laid over the surface there,
+        /// each part of it carried by the bone that moves that part of the body.
+        /// The oldest wounds give way past a few per body.
+        std::optional<JediwindCut> cutJediwindBody(const osg::Vec3f& contact, const osg::Vec3f& along, bool wound);
+        /// Jediwind: what a saber meets at a mesh of this body (its node path).
+        virtual Jediwind::Effects::CutSurface getJediwindCutSurface(const osg::NodePath& path) const;
+        /// Jediwind: takes the wounds (parts of them) off the bones `carried` picks,
+        /// for a limb that comes off: each node is in the world frame, as it was.
+        std::vector<osg::ref_ptr<osg::Node>> takeJediwindWounds(const std::function<bool(const osg::Node&)>& carried);
         /// Jediwind saber gore: a limb taken off this body.
         struct JediwindSeveredLimb
         {

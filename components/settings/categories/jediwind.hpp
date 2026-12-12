@@ -53,9 +53,8 @@ namespace Settings
         /// A lit blade touching the world throws sparks and leaves a glowing burn mark
         /// (Jedi Academy's cg_saberEntMarks).
         SettingValue<bool> mSaberWallMarks{ mIndex, "Jediwind", "saber wall marks" };
-        /// A lit blade that cuts someone leaves a glowing burn mark on their skin or clothes,
-        /// which moves with them and cools to a scorch. Off by default for now: the
-        /// marks are drawn beside the body instead of on it.
+        /// A lit blade that cuts someone leaves a burned slash on their skin, clothes or
+        /// armour: it glows, sizzles and smokes, moves with them and cools to a scorch.
         SettingValue<bool> mSaberBodyMarks{ mIndex, "Jediwind", "saber body marks" };
         SettingValue<bool> mInterfaceTheme{ mIndex, "Jediwind", "interface theme" };
         /// Under the theme, play the logo film (video/jediwind_logo.mp4) before the main menu.
