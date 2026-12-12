@@ -96,10 +96,11 @@ namespace MWRender
         osg::Vec3f mJediwindThrownCenter;
         void removeJediwindThrownSaber();
         // The dark side's mark on the player's body: the shader's corruption
-        // amount, shared by the player's skin, scale and fur parts (head, hair,
-        // bare body parts), and per part its style (patchy fur,
-        // painted eyes). Null for anyone but the player.
+        // amount and path (Jediwind::Effects::CorruptionLook), shared by the
+        // player's skin, scale and fur parts (head, hair, bare body parts), and
+        // per part its style (patchy fur, painted eyes). Null for anyone but the player.
         osg::ref_ptr<osg::Uniform> mJediwindCorruption;
+        osg::ref_ptr<osg::Uniform> mJediwindCorruptionPath;
         void applyJediwindCorruption(ESM::PartReferenceType type, osg::Node* node);
         // Jediwind saber gore: the burned ends left where limbs came off, by limb bit.
         std::vector<std::pair<unsigned, osg::ref_ptr<osg::MatrixTransform>>> mJediwindStumps;

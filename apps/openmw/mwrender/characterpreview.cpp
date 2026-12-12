@@ -266,9 +266,8 @@ namespace MWRender
 
         stateset->addUniform(new osg::Uniform("emissiveMult", 1.f));
         stateset->addUniform(new osg::Uniform("jediwindCorruption", 0.f));
-        stateset->addUniform(new osg::Uniform("jediwindCorruptionStyle", osg::Vec2f()));
-        stateset->addUniform(new osg::Uniform("jediwindEyeLeft", osg::Vec4f(0, 0, 1, 1)));
-        stateset->addUniform(new osg::Uniform("jediwindEyeRight", osg::Vec4f(0, 0, 1, 1)));
+        stateset->addUniform(new osg::Uniform("jediwindCorruptionStyle", osg::Vec4f(0, 0, 1, 1)));
+        stateset->addUniform(new osg::Uniform("jediwindCorruptionPath", osg::Vec4f(0, 1, 0, 0)));
 
         osg::ref_ptr<osg::Texture2D> dummyTexture = new osg::Texture2D();
         dummyTexture->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);

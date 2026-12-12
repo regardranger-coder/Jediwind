@@ -18,6 +18,14 @@
 -- Jediwind::Combat::alignedForceCost, alignedForcePowerLevel), marks a dark
 -- player's body (the engine's corruption shading) and, with the HUD's side
 -- setting on 'alignment', picks the windows' and HUD's look.
+-- What the mark on the body looks like follows the deeds the dark side points
+-- came by (Jediwind::Effects::corruptionLook), kept here by kind:
+--   blood: murder, assault, the Morag Tong's quests: veins, bruised sockets, red eyes;
+--   power: the dark powers, and points given without a kind: cracked skin, yellow eyes;
+--   guile: theft, pickpocketing, picked locks, the Thieves Guild's quests: a grey,
+--     shadowed face with violet eyes.
+-- Every murder is an innocent killed; more than 666 of them and the killer is a
+-- fiend: crimson scales, dead white eyes, glowing runes, whatever the rating.
 -- Kept in the save. Other scripts read and add points through
 -- I.JediwindAlignment.
 local core = require('openmw.core')
@@ -53,11 +61,17 @@ local sSideThreshold = 75
 
 --- Quest id prefixes (lower case) whose finish counts for a side.
 local sLightQuests = { 'tt_', 'ic' }
-local sDarkQuests = { 'mt_', 'tg_' }
+local sDarkQuests = { mt_ = 'blood', tg_ = 'guile' }
+
+--- More innocents killed than this makes a fiend (Jediwind::Effects::sFiendKills).
+local sFiendKills = 666
 
 local sDarkPowers = { grip = true, lightning = true, drain = true, rage = true }
 
 local light, dark = 0, 0
+-- Dark side points by the kind of deed; the rest of `dark` came without a kind.
+local deeds = { blood = 0, power = 0, guile = 0 }
+local innocentKills = 0
 local shown = nil
 local lastBounty = nil
 
@@ -72,24 +86,40 @@ local function alignment(lightPoints, darkPoints)
 end
 
 local function push()
-    local key = light .. ',' .. dark
+    local key = table.concat({ light, dark, deeds.blood, deeds.power, deeds.guile, innocentKills }, ',')
     if key ~= shown then
         shown = key
         ui._setJediwindAlignment(light, dark)
+        local untold = math.max(dark - deeds.blood - deeds.power - deeds.guile, 0)
+        ui._setJediwindDeeds(deeds.blood, deeds.power + untold, deeds.guile, innocentKills)
     end
 end
 
-local function add(side, amount, reason)
+local function add(side, amount, reason, deed)
     amount = math.floor(amount + 0.5)
     if amount <= 0 then return end
     if side == 'light' then
         light = light + amount
     else
         dark = dark + amount
+        if deeds[deed] then
+            deeds[deed] = deeds[deed] + amount
+        end
     end
     if reason and settings:get('messages') ~= false then
         ui.showMessage(l10n(side == 'light' and 'alignmentLightGained' or 'alignmentDarkGained',
             { amount = amount, reason = l10n(reason) }))
+    end
+    push()
+end
+
+--- Innocents killed: past sFiendKills the body is a fiend's.
+local function setInnocentKills(count)
+    count = math.max(math.floor(count), 0)
+    local was = innocentKills
+    innocentKills = count
+    if was <= sFiendKills and count > sFiendKills then
+        ui.showMessage(l10n('alignmentFiend'))
     end
     push()
 end
@@ -106,14 +136,22 @@ local finishedPaid = {}
 return {
     interfaceName = 'JediwindAlignment',
     interface = {
-        version = 1,
+        version = 2,
         --- Light side points, dark side points, the rating and 'light', 'neutral' or 'dark'.
         get = function()
             local side, rating = alignment(light, dark)
             return light, dark, rating, side
         end,
-        --- Give points: `side` 'light' or 'dark'; `reason` an l10n key of the Jediwind context or nil.
+        --- Give points: `side` 'light' or 'dark'; `reason` an l10n key of the Jediwind context or nil;
+        --- `deed` what dark side points came by: 'blood', 'power', 'guile' or nil (counts as power).
         add = add,
+        --- Dark side points by kind of deed { blood, power, guile }, and the innocents killed.
+        deeds = function()
+            return { blood = deeds.blood, power = deeds.power, guile = deeds.guile }, innocentKills
+        end,
+        --- Sets the count of innocents killed (murders add to it by themselves).
+        setInnocentKills = setInnocentKills,
+        fiendKills = sFiendKills,
         threshold = sSideThreshold,
     },
     engineHandlers = {
@@ -138,19 +176,29 @@ return {
             if startsWithAny(id, sLightQuests) then
                 finishedPaid[questId] = true
                 add('light', 5, 'alignmentReasonQuest')
-            elseif startsWithAny(id, sDarkQuests) then
-                finishedPaid[questId] = true
-                add('dark', 5, 'alignmentReasonQuest')
+            else
+                for prefix, deed in pairs(sDarkQuests) do
+                    if id:sub(1, #prefix) == prefix then
+                        finishedPaid[questId] = true
+                        add('dark', 5, 'alignmentReasonQuest', deed)
+                        break
+                    end
+                end
             end
         end,
         onSave = function()
-            return { version = 1, light = light, dark = dark, finished = finishedPaid }
+            return { version = 2, light = light, dark = dark, finished = finishedPaid,
+                deeds = deeds, innocentKills = innocentKills }
         end,
         onLoad = function(data)
             if not data then return end
             light = data.light or 0
             dark = data.dark or 0
             finishedPaid = data.finished or {}
+            -- Saves from before the deeds were kept: all of it counts as power.
+            local saved = data.deeds or {}
+            deeds = { blood = saved.blood or 0, power = saved.power or 0, guile = saved.guile or 0 }
+            innocentKills = data.innocentKills or 0
             shown = nil
         end,
     },
@@ -158,20 +206,21 @@ return {
         JediwindCrime = function(data)
             local kind = data.type
             if kind == 'murder' then
-                add('dark', 10, 'alignmentReasonMurder')
+                add('dark', 10, 'alignmentReasonMurder', 'blood')
+                setInnocentKills(innocentKills + 1)
             elseif kind == 'assault' then
-                add('dark', 2, 'alignmentReasonAssault')
+                add('dark', 2, 'alignmentReasonAssault', 'blood')
             elseif kind == 'pickpocket' then
-                add('dark', 2, 'alignmentReasonPickpocket')
+                add('dark', 2, 'alignmentReasonPickpocket', 'guile')
             elseif kind == 'theft' then
-                add('dark', math.min(5, 1 + math.floor((data.value or 0) / 200)), 'alignmentReasonTheft')
+                add('dark', math.min(5, 1 + math.floor((data.value or 0) / 200)), 'alignmentReasonTheft', 'guile')
             elseif kind == 'trespass' then
-                add('dark', 1, 'alignmentReasonTrespass')
+                add('dark', 1, 'alignmentReasonTrespass', 'guile')
             end
         end,
         JediwindForceUsed = function(data)
             if sDarkPowers[data.power] then
-                add('dark', 1, nil) -- quietly: it happens often in a fight
+                add('dark', 1, nil, 'power') -- quietly: it happens often in a fight
             end
         end,
         JediwindKill = function(data)

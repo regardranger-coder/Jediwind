@@ -305,9 +305,8 @@ namespace MWRender
         sceneRoot->getOrCreateStateSet()->addUniform(new osg::Uniform("distortionStrength", 0.f));
         // Jediwind: no dark side corruption but on the player's body (NpcAnimation).
         sceneRoot->getOrCreateStateSet()->addUniform(new osg::Uniform("jediwindCorruption", 0.f));
-        sceneRoot->getOrCreateStateSet()->addUniform(new osg::Uniform("jediwindCorruptionStyle", osg::Vec2f()));
-        sceneRoot->getOrCreateStateSet()->addUniform(new osg::Uniform("jediwindEyeLeft", osg::Vec4f(0, 0, 1, 1)));
-        sceneRoot->getOrCreateStateSet()->addUniform(new osg::Uniform("jediwindEyeRight", osg::Vec4f(0, 0, 1, 1)));
+        sceneRoot->getOrCreateStateSet()->addUniform(new osg::Uniform("jediwindCorruptionStyle", osg::Vec4f(0, 0, 1, 1)));
+        sceneRoot->getOrCreateStateSet()->addUniform(new osg::Uniform("jediwindCorruptionPath", osg::Vec4f(0, 1, 0, 0)));
 
         resourceSystem->getSceneManager()->setUpNormalsRTForStateSet(sceneRoot->getOrCreateStateSet(), true);
 

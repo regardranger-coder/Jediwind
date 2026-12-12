@@ -8,15 +8,19 @@
 #include <osg/ComputeBoundsVisitor>
 #include <osg/Depth>
 #include <osg/MatrixTransform>
+#include <osg/Texture2D>
 #include <osg/UserDataContainer>
 
 #include <osgUtil/CullVisitor>
 #include <osgUtil/RenderBin>
 
+#include <osgDB/WriteFile>
+
 #include <components/debug/debuglog.hpp>
 #include <components/jediwind/combat/alignment.hpp>
 #include <components/jediwind/combat/blaster.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
+#include <components/jediwind/effects/corruption.hpp>
 #include <components/jediwind/effects/gore.hpp>
 #include <components/jediwind/retarget/scenedriver.hpp>
 
@@ -1021,15 +1025,134 @@ namespace MWRender
 
     namespace
     {
-        // JEDIWIND_DEBUG_CORRUPTION=<0..1>: every NPC shows that much of the
-        // dark side's mark, to look at each race (docs/jediwind/testing.md).
-        float debugJediwindCorruption()
+        // JEDIWIND_DEBUG_CORRUPTION=<0..1>[,blood|power|guile|fiend]: every NPC shows
+        // that much of the dark side's mark, of that path (power if none is named),
+        // to look at each race (docs/jediwind/testing.md).
+        struct DebugCorruption
         {
-            static const float value = [] {
+            float mAmount = -1.f;
+            Jediwind::Effects::CorruptionLook mLook;
+        };
+
+        const DebugCorruption& debugJediwindCorruption()
+        {
+            static const DebugCorruption value = [] {
+                DebugCorruption debug;
                 const char* env = std::getenv("JEDIWIND_DEBUG_CORRUPTION");
-                return env ? std::clamp(static_cast<float>(std::atof(env)), 0.f, 1.f) : -1.f;
+                if (!env)
+                    return debug;
+                const std::string_view text(env);
+                debug.mAmount = std::clamp(static_cast<float>(std::atof(env)), 0.f, 1.f);
+                debug.mLook.mAmount = debug.mAmount;
+                const std::size_t comma = text.find(',');
+                const std::string_view path = comma == std::string_view::npos ? std::string_view() : text.substr(comma + 1);
+                debug.mLook.mPower = 0.f;
+                if (path == "blood")
+                    debug.mLook.mBlood = 1.f;
+                else if (path == "guile")
+                    debug.mLook.mGuile = 1.f;
+                else
+                    debug.mLook.mPower = 1.f;
+                if (path == "fiend")
+                    debug.mLook.mFiend = 1.f;
+                return debug;
             }();
             return value;
+        }
+
+        /// The texels of a face texture from (x0, y0), `width` by `height`
+        /// (clamped at the edges). False for a pixel format not read here.
+        bool readTexels(const osg::Image& image, int x0, int y0, int width, int height,
+            Jediwind::Effects::EyeImage& out)
+        {
+            using Jediwind::Effects::Rgb;
+            if (!image.data() || image.s() < 1 || image.t() < 1)
+                return false;
+            const GLenum format = image.getPixelFormat();
+            const bool dxt1 = format == 0x83F0 || format == 0x83F1; // GL_COMPRESSED_RGB(A)_S3TC_DXT1_EXT
+            const bool dxt35 = format == 0x83F2 || format == 0x83F3; // ..._DXT3_EXT, ..._DXT5_EXT
+            if (!dxt1 && !dxt35 && (image.isCompressed() || image.getDataType() != GL_UNSIGNED_BYTE))
+                return false;
+            out.mWidth = width;
+            out.mHeight = height;
+            out.mPixels.assign(static_cast<std::size_t>(width) * height, Rgb{});
+            const int blocksAcross = (image.s() + 3) / 4;
+            const int blockSize = dxt1 ? 8 : 16;
+            for (int y = 0; y < height; ++y)
+                for (int x = 0; x < width; ++x)
+                {
+                    const int s = std::clamp(x0 + x, 0, image.s() - 1);
+                    const int t = std::clamp(y0 + y, 0, image.t() - 1);
+                    Rgb& texel = out.mPixels[static_cast<std::size_t>(y) * width + x];
+                    if (dxt1 || dxt35)
+                    {
+                        const unsigned char* block
+                            = image.data() + (static_cast<std::size_t>(t / 4) * blocksAcross + s / 4) * blockSize;
+                        Rgb colors[16];
+                        Jediwind::Effects::decodeS3tcColors(block + (dxt1 ? 0 : 8), dxt1, colors);
+                        texel = colors[(t % 4) * 4 + s % 4];
+                    }
+                    else
+                    {
+                        const osg::Vec4 color = image.getColor(static_cast<unsigned>(s), static_cast<unsigned>(t));
+                        texel = Rgb{ color.r(), color.g(), color.b() };
+                    }
+                }
+            return true;
+        }
+
+        /// JEDIWIND_DEBUG_EYES=<folder>: a picture of every eye looked at (the
+        /// texture around it, enlarged) with the lids' edges and the iris found.
+        void dumpEye(const osg::Image& image, const Jediwind::Effects::EyeImage& texels,
+            const Jediwind::Effects::EyeShape& shape, int side, const float box[4], bool upperAtGreater)
+        {
+            static const char* const folder = std::getenv("JEDIWIND_DEBUG_EYES");
+            if (!folder)
+                return;
+            const int scale = 12;
+            osg::ref_ptr<osg::Image> picture = new osg::Image;
+            picture->allocateImage(texels.mWidth * scale * 2, texels.mHeight * scale, 1, GL_RGB, GL_UNSIGNED_BYTE);
+            const auto put = [&](int x, int y, float r, float g, float b) {
+                if (x < 0 || y < 0 || x >= picture->s() || y >= picture->t())
+                    return;
+                unsigned char* p = picture->data(x, y);
+                p[0] = static_cast<unsigned char>(std::clamp(r, 0.f, 1.f) * 255.f);
+                p[1] = static_cast<unsigned char>(std::clamp(g, 0.f, 1.f) * 255.f);
+                p[2] = static_cast<unsigned char>(std::clamp(b, 0.f, 1.f) * 255.f);
+            };
+            for (int y = 0; y < picture->t(); ++y)
+                for (int x = 0; x < picture->s(); ++x)
+                {
+                    const auto& c = texels.at((x / scale) % texels.mWidth, y / scale);
+                    put(x, y, c.r, c.g, c.b);
+                }
+            for (int i = 0; i <= 200; ++i)
+            {
+                const float x = (box[0] + (box[2] - box[0]) * i / 200.f) * scale, y = (box[1] + (box[3] - box[1]) * i / 200.f) * scale;
+                put(static_cast<int>(x), static_cast<int>(box[1] * scale), 1, 1, 0);
+                put(static_cast<int>(x), static_cast<int>(box[3] * scale), 1, 1, 0);
+                put(static_cast<int>(box[0] * scale), static_cast<int>(y), 1, 1, 0);
+                put(static_cast<int>(box[2] * scale), static_cast<int>(y), 1, 1, 0);
+                put(static_cast<int>(x), static_cast<int>(box[upperAtGreater ? 3 : 1] * scale) + (upperAtGreater ? 2 : -2), 1, 1, 1);
+            }
+            if (shape.mFound)
+            {
+                for (int i = 0; i <= 400; ++i)
+                {
+                    const float t = -1.f + i / 200.f;
+                    const float x = (shape.mCentreX + t * shape.mHalfWidth) * scale;
+                    put(static_cast<int>(x), static_cast<int>((shape.mUpper[0] + shape.mUpper[1] * t + shape.mUpper[2] * t * t) * scale), 0, 1, 0);
+                    put(static_cast<int>(x), static_cast<int>((shape.mLower[0] + shape.mLower[1] * t + shape.mLower[2] * t * t) * scale), 1, 0, 0);
+                    const float a = i * 0.0157f;
+                    put(static_cast<int>((shape.mIrisX + std::cos(a) * shape.mIrisRadius) * scale),
+                        static_cast<int>((shape.mIrisY + std::sin(a) * shape.mIrisRadius) * scale), 0.f, 0.5f, 1);
+                }
+            }
+            std::string name = image.getFileName();
+            for (char& c : name)
+                if (c == '/' || c == '\\' || c == ':')
+                    c = '_';
+            osgDB::writeImageFile(*picture, std::string(folder) + "/" + name + (side == 0 ? "-a" : "-b") + ".png");
         }
     }
 
@@ -1052,12 +1175,125 @@ namespace MWRender
 
             bool mFound = false;
             osg::Vec4f mEyes[2];
+            /// How much more of the mesh a unit of v covers than a unit of u, at the eyes (for a round iris).
+            float mAcross = 1.f;
+            /// Whether the upper lid is the one at greater v on the texture.
+            bool mUpperAtGreaterV[2] = { true, true };
+            /// The face texture the eyes are painted in, if it is at hand.
+            osg::ref_ptr<const osg::Image> mImage;
+
+            /// The eyeball between the lids as a lens on the texture: its middle
+            /// (from the middle of the opening's box), half-width in u,
+            /// half-height in v and slant (v over the half-width).
+            struct Lens
+            {
+                bool mFound = false;
+                float mU = 0.f, mV = 0.f, mHalfWidth = 0.f, mHalfHeight = 0.f, mSlant = 0.f;
+            };
+
+            /// The eyeball is told from the lids texel by texel in the face
+            /// texture (Jediwind::Effects::analyseEye).
+            Lens lens(int side) const
+            {
+                Lens result;
+                if (!mImage)
+                    return result;
+                const osg::Vec4f& box = mEyes[side];
+                const float width = static_cast<float>(mImage->s()), height = static_cast<float>(mImage->t());
+                const float x0 = (box.x() - box.z()) * width, x1 = (box.x() + box.z()) * width;
+                const float y0 = (box.y() - box.w()) * height, y1 = (box.y() + box.w()) * height;
+                const int marginX = std::max(3, static_cast<int>(0.6f * (x1 - x0)));
+                const int marginY = std::max(3, static_cast<int>(0.9f * (y1 - y0)));
+                const int originX = static_cast<int>(std::floor(x0)) - marginX;
+                const int originY = static_cast<int>(std::floor(y0)) - marginY;
+                Jediwind::Effects::EyeImage texels;
+                if (!readTexels(*mImage, originX, originY, static_cast<int>(std::ceil(x1)) + marginX - originX,
+                        static_cast<int>(std::ceil(y1)) + marginY - originY, texels))
+                    return result;
+                const float inTexels[4] = { x0 - originX, y0 - originY, x1 - originX, y1 - originY };
+                const Jediwind::Effects::EyeShape shape
+                    = Jediwind::Effects::analyseEye(texels, inTexels[0], inTexels[1], inTexels[2], inTexels[3]);
+                dumpEye(*mImage, texels, shape, side, inTexels, mUpperAtGreaterV[side]);
+                if (!shape.mFound)
+                    return result;
+                result.mFound = true;
+                result.mU = (originX + shape.mCentreX) / width - box.x();
+                result.mV = (originY + 0.5f * (shape.mUpper[0] + shape.mLower[0])) / height - box.y();
+                result.mHalfWidth = shape.mHalfWidth / width;
+                result.mHalfHeight = 0.5f * (shape.mLower[0] - shape.mUpper[0]) / height;
+                result.mSlant = shape.mUpper[1] / height;
+                return result;
+            }
+
+            /// The shader's four values for each eye (objects.frag, jediwindEye).
+            /// A face's two eyes are painted alike, mirrored: both get the mean
+            /// of what was found in each. Where neither was, a lens in the box
+            /// stands in, toward greater v (the vanilla faces paint the eye
+            /// there; the rest of the opening is lid).
+            void shaderValues(osg::Vec4f out[8]) const
+            {
+                Lens found[2] = { lens(0), lens(1) };
+                Lens mean;
+                int count = 0;
+                for (int side = 0; side < 2; ++side)
+                {
+                    if (!found[side].mFound)
+                        continue;
+                    const float mirror = side == 0 ? 1.f : -1.f;
+                    mean.mU += found[side].mU * mirror;
+                    mean.mV += found[side].mV;
+                    mean.mHalfWidth += found[side].mHalfWidth;
+                    mean.mHalfHeight += found[side].mHalfHeight;
+                    mean.mSlant += found[side].mSlant * mirror;
+                    ++count;
+                }
+                for (int side = 0; side < 2; ++side)
+                {
+                    const osg::Vec4f& box = mEyes[side];
+                    const float mirror = side == 0 ? 1.f : -1.f;
+                    Lens eye;
+                    if (count > 0)
+                    {
+                        eye.mU = mean.mU / count * mirror;
+                        eye.mV = mean.mV / count;
+                        eye.mHalfWidth = mean.mHalfWidth / count;
+                        eye.mHalfHeight = mean.mHalfHeight / count;
+                        eye.mSlant = mean.mSlant / count * mirror;
+                    }
+                    else
+                    {
+                        eye.mV = 0.35f * box.w();
+                        eye.mHalfWidth = 0.85f * box.z();
+                        eye.mHalfHeight = 0.6f * box.w();
+                    }
+                    const float u = box.x() + eye.mU, v = box.y() + eye.mV;
+                    const float texelU = mImage ? 1.f / mImage->s() : 0.1f * box.z();
+                    const float texelV = mImage ? 1.f / mImage->t() : 0.2f * box.w();
+                    // The upper lid's edge, which way the eye lies from it, and the lower lid's.
+                    const float way = mUpperAtGreaterV[side] ? -1.f : 1.f;
+                    osg::Vec4f* values = out + side * 4;
+                    values[0] = osg::Vec4f(u, eye.mHalfWidth, texelV, texelU);
+                    values[1] = osg::Vec4f(v - way * eye.mHalfHeight, eye.mSlant, way * eye.mHalfHeight, way);
+                    values[2] = osg::Vec4f(v + way * eye.mHalfHeight, eye.mSlant, -way * eye.mHalfHeight, 0.f);
+                    values[3] = osg::Vec4f(u, v, 1.25f * eye.mHalfHeight * mAcross, 1.25f * eye.mHalfHeight);
+                }
+            }
 
             void apply(osg::Drawable& drawable) override
             {
                 auto* morph = dynamic_cast<SceneUtil::MorphGeometry*>(&drawable);
                 if (mFound || !morph || !morph->getSourceGeometry())
                     return;
+                // The face texture: on the drawable or a node above it.
+                const auto imageOf = [](const osg::StateSet* stateset) -> const osg::Image* {
+                    const auto* texture = stateset
+                        ? dynamic_cast<const osg::Texture2D*>(stateset->getTextureAttribute(0, osg::StateAttribute::TEXTURE))
+                        : nullptr;
+                    return texture ? texture->getImage() : nullptr;
+                };
+                mImage = imageOf(drawable.getStateSet());
+                for (auto it = getNodePath().rbegin(); !mImage && it != getNodePath().rend(); ++it)
+                    mImage = imageOf((*it)->getStateSet());
                 osg::ref_ptr<osg::Geometry> source = morph->getSourceGeometry();
                 const auto* verts = dynamic_cast<const osg::Vec3Array*>(source->getVertexArray());
                 const auto* uvs = dynamic_cast<const osg::Vec2Array*>(source->getTexCoordArray(0));
@@ -1192,16 +1428,106 @@ namespace MWRender
                     if (half.x() <= 0.f || half.y() <= 0.f)
                         return;
                     mEyes[side] = osg::Vec4f((low.x() + high.x()) * 0.5f, (low.y() + high.y()) * 0.5f, half.x(), half.y());
+                    mUpperAtGreaterV[side] = lid.y() > (low.y() + high.y()) * 0.5f;
                 }
+                // How the texture lies on the mesh about the eyes: for each triangle there, how far the
+                // surface runs per unit of u and per unit of v, weighted by the triangle's size on the texture.
+                double perU = 0, perV = 0;
+                for (const auto& triangle : triangles)
+                {
+                    bool close = false;
+                    for (unsigned i : triangle)
+                        for (const osg::Vec4f& eye : mEyes)
+                            close = close
+                                || (std::abs((*uvs)[i].x() - eye.x()) < 1.5f * eye.z()
+                                       && std::abs((*uvs)[i].y() - eye.y()) < 1.5f * eye.w());
+                    if (!close)
+                        continue;
+                    const osg::Vec3f e1 = (*verts)[triangle[1]] - (*verts)[triangle[0]];
+                    const osg::Vec3f e2 = (*verts)[triangle[2]] - (*verts)[triangle[0]];
+                    const osg::Vec2f d1 = (*uvs)[triangle[1]] - (*uvs)[triangle[0]];
+                    const osg::Vec2f d2 = (*uvs)[triangle[2]] - (*uvs)[triangle[0]];
+                    const float det = d1.x() * d2.y() - d2.x() * d1.y();
+                    if (std::abs(det) < 1e-9f)
+                        continue;
+                    // |det| is the weight, so the division by it cancels.
+                    perU += (e1 * d2.y() - e2 * d1.y()).length();
+                    perV += (e2 * d1.x() - e1 * d2.x()).length();
+                }
+                if (perU > 0.0 && perV > 0.0)
+                    mAcross = std::clamp(static_cast<float>(perV / perU), 0.5f, 2.f);
                 mFound = true;
+
             }
         };
+    }
+
+    namespace
+    {
+        /// How large a part's texture lies on its mesh: mesh units per unit of
+        /// texture, from the triangles' areas on the mesh and on the texture.
+        /// The corruption's cracks, scales and runes are drawn in texture
+        /// space; with this they come out about the same size on every part,
+        /// however much of its texture it uses.
+        struct UvScaleFinder : osg::NodeVisitor
+        {
+            UvScaleFinder()
+                : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN)
+            {
+            }
+
+            double mMeshArea = 0, mTextureArea = 0;
+
+            void apply(osg::Drawable& drawable) override
+            {
+                osg::ref_ptr<osg::Geometry> geometry;
+                if (auto* rig = dynamic_cast<SceneUtil::RigGeometry*>(&drawable))
+                    geometry = rig->getSourceGeometry();
+                else
+                    geometry = drawable.asGeometry();
+                if (auto* morph = dynamic_cast<SceneUtil::MorphGeometry*>(geometry.get()))
+                    geometry = morph->getSourceGeometry();
+                else if (auto* direct = dynamic_cast<SceneUtil::MorphGeometry*>(&drawable))
+                    geometry = direct->getSourceGeometry();
+                if (!geometry)
+                    return;
+                const auto* verts = dynamic_cast<const osg::Vec3Array*>(geometry->getVertexArray());
+                const auto* uvs = dynamic_cast<const osg::Vec2Array*>(geometry->getTexCoordArray(0));
+                if (!verts || !uvs || uvs->size() != verts->size())
+                    return;
+                for (unsigned p = 0; p < geometry->getNumPrimitiveSets(); ++p)
+                {
+                    const osg::DrawElements* elements = geometry->getPrimitiveSet(p)->getDrawElements();
+                    if (!elements || elements->getMode() != GL_TRIANGLES)
+                        continue;
+                    for (unsigned i = 0; i + 2 < elements->getNumIndices(); i += 3)
+                    {
+                        const unsigned a = elements->index(i), b = elements->index(i + 1), c = elements->index(i + 2);
+                        if (a >= verts->size() || b >= verts->size() || c >= verts->size())
+                            continue;
+                        mMeshArea += (((*verts)[b] - (*verts)[a]) ^ ((*verts)[c] - (*verts)[a])).length();
+                        const osg::Vec2f ab = (*uvs)[b] - (*uvs)[a], ac = (*uvs)[c] - (*uvs)[a];
+                        mTextureArea += std::abs(ab.x() * ac.y() - ab.y() * ac.x());
+                    }
+                }
+            }
+
+            /// Mesh units per unit of texture; 0 if the part has no textured triangles.
+            float scale() const
+            {
+                return mTextureArea > 0.0 ? static_cast<float>(std::sqrt(mMeshArea / mTextureArea)) : 0.f;
+            }
+        };
+
+        /// The mesh units per unit of texture the corruption's patterns were drawn for (a vanilla
+        /// head's).
+        constexpr float sJediwindPatternScale = 25.f;
     }
 
     void NpcAnimation::applyJediwindCorruption(ESM::PartReferenceType type, osg::Node* node)
     {
         if (type == ESM::PRT_Weapon || type == ESM::PRT_Shield || getNpcType() == Type_Werewolf
-            || (!(mPtr == MWMechanics::getPlayer()) && debugJediwindCorruption() < 0.f))
+            || (!(mPtr == MWMechanics::getPlayer()) && debugJediwindCorruption().mAmount < 0.f))
             return;
         const ESM::Race* race = MWBase::Environment::get().getESMStore()->get<ESM::Race>().search(mNpc->mRace);
         const bool beast = race && (race->mData.mFlags & ESM::Race::Beast);
@@ -1213,21 +1539,36 @@ namespace MWRender
         if (type == ESM::PRT_Head && !beast)
             node->accept(eyeFinder);
         const bool eyes = eyeFinder.mFound;
+        UvScaleFinder scaleFinder;
+        node->accept(scaleFinder);
+        float uvScale = scaleFinder.scale() / sJediwindPatternScale;
+        if (uvScale <= 0.f)
+            uvScale = 1.f;
+        if (std::getenv("JEDIWIND_DEBUG_EYES"))
+            Log(Debug::Info) << "Jediwind corruption: part " << static_cast<int>(type) << " texture scale " << scaleFinder.scale() << " eye " << eyeFinder.mAcross;
         if (!mJediwindCorruption)
         {
             mJediwindCorruption = new osg::Uniform("jediwindCorruption", 0.f);
             mJediwindCorruption->setDataVariance(osg::Object::DYNAMIC);
+            mJediwindCorruptionPath = new osg::Uniform("jediwindCorruptionPath", osg::Vec4f(0.f, 1.f, 0.f, 0.f));
+            mJediwindCorruptionPath->setDataVariance(osg::Object::DYNAMIC);
         }
         // The part's state set may be shared with other instances of the mesh.
         osg::ref_ptr<osg::StateSet> stateset = node->getStateSet()
             ? new osg::StateSet(*node->getStateSet(), osg::CopyOp::SHALLOW_COPY)
             : new osg::StateSet;
         stateset->addUniform(mJediwindCorruption);
-        stateset->addUniform(new osg::Uniform("jediwindCorruptionStyle", osg::Vec2f(patchy ? 1.f : 0.f, eyes ? 1.f : 0.f)));
+        stateset->addUniform(mJediwindCorruptionPath);
+        stateset->addUniform(new osg::Uniform(
+            "jediwindCorruptionStyle", osg::Vec4f(patchy ? 1.f : 0.f, eyes ? 1.f : 0.f, uvScale, uvScale)));
         if (eyes)
         {
-            stateset->addUniform(new osg::Uniform("jediwindEyeLeft", eyeFinder.mEyes[0]));
-            stateset->addUniform(new osg::Uniform("jediwindEyeRight", eyeFinder.mEyes[1]));
+            osg::ref_ptr<osg::Uniform> uniform = new osg::Uniform(osg::Uniform::FLOAT_VEC4, "jediwindEye", 8);
+            osg::Vec4f values[8];
+            eyeFinder.shaderValues(values);
+            for (int i = 0; i < 8; ++i)
+                uniform->setElement(i, values[i]);
+            stateset->addUniform(uniform);
         }
         node->setStateSet(stateset);
         updateJediwindCorruption();
@@ -1239,13 +1580,20 @@ namespace MWRender
             return;
         const MWMechanics::JediwindCombatState& combat
             = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
-        float amount = combat.mAligned ? Jediwind::Combat::darkSideCorruption(combat.mAlignment) : 0.f;
-        if (debugJediwindCorruption() >= 0.f)
-            amount = debugJediwindCorruption();
+        Jediwind::Effects::CorruptionLook look;
+        if (debugJediwindCorruption().mAmount >= 0.f)
+            look = debugJediwindCorruption().mLook;
+        else if (combat.mAligned)
+            look = Jediwind::Effects::corruptionLook(combat.mAlignment, combat.mDarkDeeds);
         float current = 0.f;
         mJediwindCorruption->get(current);
-        if (current != amount)
-            mJediwindCorruption->set(amount);
+        if (current != look.mAmount)
+            mJediwindCorruption->set(look.mAmount);
+        const osg::Vec4f path(look.mBlood, look.mPower, look.mGuile, look.mFiend);
+        osg::Vec4f currentPath;
+        mJediwindCorruptionPath->get(currentPath);
+        if (currentPath != path)
+            mJediwindCorruptionPath->set(path);
     }
 
     void NpcAnimation::addPartGroup(int group, int priority, const std::vector<ESM::PartReference>& parts,

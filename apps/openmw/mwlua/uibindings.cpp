@@ -99,6 +99,18 @@ namespace MWLua
                 combat.mAligned = true;
             });
         };
+        api["_setJediwindDeeds"] = [luaManager = context.mLuaManager](float blood, float power, float guile, int innocentKills) {
+            luaManager->addAction([blood, power, guile, innocentKills] {
+                // What the dark side points were earned by picks the look of its mark on the player's body.
+                const MWWorld::Ptr player = MWMechanics::getPlayer();
+                Jediwind::Effects::CorruptionDeeds& deeds
+                    = player.getClass().getCreatureStats(player).getJediwindCombat().mDarkDeeds;
+                deeds.mBlood = blood;
+                deeds.mPower = power;
+                deeds.mGuile = guile;
+                deeds.mInnocentKills = innocentKills;
+            });
+        };
         api["getJediwindSide"] = []() -> std::string {
             return std::string(MWBase::Environment::get().getWindowManager()->getJediwindSide());
         };

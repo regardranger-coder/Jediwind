@@ -84,7 +84,8 @@ The engine reads three diagnostic environment variables:
 | `JEDIWIND_FP_ARMS="x y z elevation"` | first-person arms: the offset (actor axes, +Y forward) and the weapon hand's height in view in degrees (default `-2 -10 0 -25`) |
 | `JEDIWIND_REFERENCE_MODEL=1` or a path | draws the Jedi Academy character (Kyle, or e.g. `models/players/jedi_hf/model.glm`) beside every driven actor, posed like it (third person only) |
 | `JEDIWIND_REFERENCE_HIDE=a,b` | surfaces of the reference model to hide (default `head_eyes_mouth`) |
-| `JEDIWIND_DEBUG_CORRUPTION=<0..1>` | every NPC shows that much of the dark side's mark on the body, to look at each race; NPCs placed with `PlaceAtPC` and `tai` (toggle AI) make a line-up |
+| `JEDIWIND_DEBUG_CORRUPTION=<0..1>[,blood|power|guile|fiend]` | every NPC shows that much of the dark side's mark on the body, of that path (power if none is named), to look at each race; NPCs placed with `PlaceAtPC` and `tai` (toggle AI) make a line-up |
+| `JEDIWIND_DEBUG_EYES=<folder>` | writes a picture of every eye the corruption looks at (the face texture around it, enlarged, twice side by side) with the mesh's opening (yellow), the lens found (green upper lid, red lower) and the iris (blue); the log also gets each part's texture scale |
 | `JEDIWIND_DEBUG_UI=force,legend,alignment` | the magic window opens on its Force Powers tab (`force`), the map window with its legend shown (`legend`) and the Stats window on its Alignment tab (`alignment`), for screenshots |
 | `JEDIWIND_MENU_SCREENSHOT=4` | on the main menu (start without `--skip-menu`): one screenshot after N seconds, then quit |
 | `JEDIWIND_AUTOQUIT=8` | quits N seconds after the game starts running |

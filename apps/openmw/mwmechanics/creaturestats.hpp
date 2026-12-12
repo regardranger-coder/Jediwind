@@ -17,6 +17,7 @@
 #include <components/esm/attr.hpp>
 #include <components/esm/refid.hpp>
 #include <components/esm3/magiceffects.hpp>
+#include <components/jediwind/effects/corruption.hpp>
 
 namespace Jediwind::Combat
 {
@@ -82,6 +83,10 @@ namespace MWMechanics
         /// scripts/jediwind/alignment.lua; others have none (mAligned false).
         float mAlignment = 0.f;
         bool mAligned = false;
+        /// What the player's dark side points were earned by, and the innocents
+        /// killed (alignment.lua sends them): they pick the look of the dark
+        /// side's mark on the body (Jediwind::Effects::corruptionLook).
+        Jediwind::Effects::CorruptionDeeds mDarkDeeds;
         /// One of a side's own people (road encounters, set by their script):
         /// the other side's powers are not known (Jediwind::Combat::sideOnlyForcePowerLevel).
         bool mSideOnly = false;
