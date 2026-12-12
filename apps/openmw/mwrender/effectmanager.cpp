@@ -9,6 +9,7 @@
 #include <components/sceneutil/lightmanager.hpp>
 #include <components/sceneutil/lightutil.hpp>
 #include <components/sceneutil/nodecallback.hpp>
+#include <components/jediwind/effects/clashflare.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
 #include <components/jediwind/effects/gore.hpp>
@@ -208,6 +209,25 @@ namespace MWRender
         mJediwindFlashes.push_back(std::move(flash));
     }
 
+    void EffectManager::addJediwindFlare(const osg::Vec3f& worldPosition, const osg::Vec3f& colour, float strength,
+        float life, Jediwind::Effects::FlareKind kind)
+    {
+        const Jediwind::Effects::EffectTextureLoader loadTexture = Jediwind::Effects::makeEffectTextureLoader(
+            *mResourceSystem->getVFS(), *mResourceSystem->getImageManager());
+        JediwindFlare flare;
+        flare.mFlare = std::make_unique<Jediwind::Effects::ClashFlare>(
+            loadTexture(Jediwind::Effects::sSaberFlare), colour, strength, life, kind);
+        flare.mTransform = new osg::PositionAttitudeTransform;
+        flare.mTransform->setNodeMask(Mask_Effect);
+        flare.mTransform->setPosition(worldPosition);
+        flare.mTransform->setCullingActive(false);
+        flare.mTransform->addChild(flare.mFlare->getNode());
+        // Built in code, so it has not been through the scene manager's shader pass.
+        mResourceSystem->getSceneManager()->recreateShaders(flare.mFlare->getNode());
+        mParentNode->addChild(flare.mTransform);
+        mJediwindFlares.push_back(std::move(flare));
+    }
+
     void EffectManager::addJediwindLightning(
         const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life)
     {
@@ -284,6 +304,13 @@ namespace MWRender
                                    }),
             mJediwindFlashes.end());
 
+        std::erase_if(mJediwindFlares, [dt, this](JediwindFlare& flare) {
+            if (flare.mFlare->update(dt))
+                return false;
+            mParentNode->removeChild(flare.mTransform);
+            return true;
+        });
+
         mJediwindBolts.erase(std::remove_if(mJediwindBolts.begin(), mJediwindBolts.end(),
                                  [dt, this](std::unique_ptr<Jediwind::Effects::LightningBolt>& bolt) {
                                      if (bolt->update(dt))
@@ -326,6 +353,9 @@ namespace MWRender
         for (const auto& flash : mJediwindFlashes)
             mParentNode->removeChild(flash.mTransform);
         mJediwindFlashes.clear();
+        for (const auto& flare : mJediwindFlares)
+            mParentNode->removeChild(flare.mTransform);
+        mJediwindFlares.clear();
         if (mJediwindGore != nullptr)
             mJediwindGore->clear();
         for (const auto& [key, trail] : mJediwindTrails)

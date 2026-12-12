@@ -35,11 +35,21 @@ namespace
     {
         EXPECT_EQ(guardRead(std::nullopt, Quadrant::Left), 0);
         EXPECT_EQ(guardRead(Quadrant::Left, Quadrant::Left), 25);
-        EXPECT_EQ(guardRead(Quadrant::Left, Quadrant::Right), -25);
-        EXPECT_EQ(guardRead(Quadrant::TopRight, Quadrant::BottomLeft), -25);
+        EXPECT_EQ(guardRead(Quadrant::Left, Quadrant::Right), -20);
+        EXPECT_EQ(guardRead(Quadrant::TopRight, Quadrant::BottomLeft), -20);
         EXPECT_EQ(guardRead(Quadrant::Top, Quadrant::Left), -10);
         EXPECT_EQ(guardRead(Quadrant::TopLeft, Quadrant::Left), -10);
         EXPECT_GT(guardRead(Quadrant::Top, Quadrant::Top), guardRead(Quadrant::Top, Quadrant::TopLeft));
+    }
+
+    TEST(JediwindGuardTest, backAndForthIsAPattern)
+    {
+        // Left, right, left: no longer a mix-up, though not as plain as a repeat.
+        EXPECT_EQ(guardRead(Quadrant::Right, Quadrant::Left, Quadrant::Left), 10);
+        EXPECT_EQ(guardRead(Quadrant::TopLeft, Quadrant::Top, Quadrant::Top), 10);
+        // A third opening breaks it, and a repeat stays a repeat.
+        EXPECT_EQ(guardRead(Quadrant::Right, Quadrant::TopLeft, Quadrant::Left), -20);
+        EXPECT_EQ(guardRead(Quadrant::Left, Quadrant::Left, Quadrant::Left), 25);
     }
 
     TEST(JediwindGuardTest, heavyStylesAreHarderToParry)
@@ -51,24 +61,25 @@ namespace
 
     TEST(JediwindGuardTest, parryChanceWeighsTheReadOverSkill)
     {
-        // Equal fighters: 30% before reads.
-        EXPECT_EQ(saberParryChance(50.f, 50.f, 0, 0), 30);
+        // Equal fighters: 50% before reads.
+        EXPECT_EQ(saberParryChance(50.f, 50.f, 0, 0), 50);
         // A repeated opening against a fast fighter is parried far more often than a mix-up.
         const int repeat = saberParryChance(50.f, 50.f, guardRead(Quadrant::Left, Quadrant::Left),
             styleParryModifier(SaberStyle::Fast));
         const int mixUp = saberParryChance(50.f, 50.f, guardRead(Quadrant::Left, Quadrant::Right),
             styleParryModifier(SaberStyle::Fast));
-        EXPECT_EQ(repeat, 65);
-        EXPECT_EQ(mixUp, 15);
+        EXPECT_EQ(repeat, 85);
+        EXPECT_EQ(mixUp, 40);
         // Twenty points of skill are worth ten of chance, less than one good read.
-        EXPECT_EQ(saberParryChance(70.f, 50.f, 0, 0), 40);
+        EXPECT_EQ(saberParryChance(70.f, 50.f, 0, 0), 60);
         // Skill counts for at most 20 points: against a far better fighter a
-        // mix-up still lands more often than not, and a repeat is still read.
-        EXPECT_EQ(saberParryChance(100.f, 5.f, 0, 0), 50);
-        EXPECT_EQ(saberParryChance(100.f, 5.f, guardRead(Quadrant::Left, Quadrant::Right), 0), 25);
-        EXPECT_EQ(saberParryChance(5.f, 100.f, guardRead(Quadrant::Left, Quadrant::Left), 0), 35);
+        // mix-up still lands half the time, and a repeat is still read.
+        EXPECT_EQ(saberParryChance(100.f, 5.f, 0, 0), 70);
+        EXPECT_EQ(saberParryChance(100.f, 5.f, guardRead(Quadrant::Left, Quadrant::Right), 0), 50);
+        EXPECT_EQ(saberParryChance(5.f, 100.f, guardRead(Quadrant::Left, Quadrant::Left), 0), 55);
         // Limits.
         EXPECT_EQ(saberParryChance(300.f, 0.f, 25, 10), sParryMaxChance);
-        EXPECT_EQ(saberParryChance(0.f, 300.f, -25, -15), sParryMinChance);
+        EXPECT_EQ(saberParryChance(0.f, 300.f, -35, -15), sParryMinChance);
+        EXPECT_LT(sParryMaxChance, 100);
     }
 }

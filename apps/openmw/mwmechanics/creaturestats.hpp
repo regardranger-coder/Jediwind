@@ -37,6 +37,7 @@ namespace MWMechanics
     {
         int mSwingFrom = -1; ///< Jediwind::Combat::Quadrant where the current swing started, -1 none
         int mPreviousSwingFrom = -1; ///< where the swing before it started, if recent enough to read; -1 none
+        int mEarlierSwingFrom = -1; ///< where the one before that started (a back and forth shows), -1 none
         /// Jediwind::Combat::SaberStyle chosen with the saber style key for single
         /// blades (chosenSaberStyle); 0 (None): the weapon's own style.
         int mSaberStyleChoice = 0;

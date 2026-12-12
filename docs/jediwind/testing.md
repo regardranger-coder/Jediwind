@@ -42,11 +42,14 @@ Retail tests run only when these variables are set; otherwise they are skipped:
 | `JediwindSaberStyle.*`, `JediwindSaberChain.*` | weapon-type styles, swing direction from movement, JA sequence names, combo state machine, chain limits, fallbacks, staff grip |
 | `JediwindRetarget.*`, `JediwindWeaponAim.*` | synthetic retargeting, including the joint-position regression and `side`/`orient` mappings; weapon aim rotation in the weapon bone frame |
 | `JediwindSaberDefinition.*`, `JediwindSaberLoader.*`, `JediwindSaberModel.*` | `.sab` parsing (comments, quotes, defaults, malformed blocks), saber model paths, file candidates, hilt axes and scale, hidden blades, blade colours and frames |
+| `JediwindGuardTest.*`, `JediwindDuel.*`, `JediwindSaberLock.*`, `JediwindBladeClash.*`, `JediwindClashFlareTest.*`, `JediwindSaberTrailTest.*` | parry odds and reads, duel AI moves and combo lengths, the lock struggle and its press rate, blade contact and lock spacing, flare size and fade, trail ribbons |
 | `JediwindRetail.*` | retail PK3/GLA/cfg/GLM checks (geometry of every hilt and character model, hilt blade tags), every saber definition loads end to end with blades and sounds, every saber-style and combo sequence exists |
 | `JediwindRetailRetarget.*` | retail JA animation on retail Morrowind skeletons, frame-to-frame smoothness, `SceneDriver` writes, no feedback drift, fade-out, skinning refresh, feet following the source foot, weapon aimed along the Jedi Academy blade (strong stance upright), stick-figure SVGs of source and retarget (`writesStickFigures`, skipped unless `JEDIWIND_STICK_DIR` is set) |
 | `JediwindRetailRotation.*` | diagnostic only (prints, never fails): GLA bone rotations against joint motion |
 
-Last results (2026-12-07):
+Last Jediwind results (2026-12-11, after the combat rework): 329 pass and `writesStickFigures` is skipped; openmw-tests 490/490.
+
+Earlier full results (2026-12-07):
 
 - 93 Jediwind tests: 92 pass with retail data and `writesStickFigures` is skipped (it runs only with `JEDIWIND_STICK_DIR`), after weapon aim (2026-12-07).
 - Full runs: components-tests 1486 pass and 1 fails, where the one failure is pre-existing upstream (`DetourNavigatorAsyncNavMeshUpdaterTest.should_stop_writing_to_db_when_size_limit_is_reached`, which also fails on the unmodified 0.51.0 baseline); openmw-tests 490/490.

@@ -35,6 +35,7 @@ namespace Jediwind::Effects
                 return nullptr;
             }
             osg::ref_ptr<osg::Texture2D> texture = new osg::Texture2D(imageManager.getImage(VFS::Path::Normalized(file)));
+            texture->setResizeNonPowerOfTwoHint(false); // some are 48x48
             texture->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);
             texture->setWrap(osg::Texture::WRAP_T, osg::Texture::CLAMP_TO_EDGE);
             return texture;

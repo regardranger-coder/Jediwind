@@ -122,6 +122,7 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testglmfile.cpp
     jediwind/testsaber.cpp
     jediwind/testsabertrail.cpp
+    jediwind/testclashflare.cpp
 
     sceneutil/osgacontroller.cpp
 

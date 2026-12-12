@@ -7,6 +7,8 @@
 #include <osg/MatrixTransform>
 #include <osg/observer_ptr>
 
+#include <components/sceneutil/nodecallback.hpp>
+
 #include "../mwworld/ptr.hpp"
 
 #include <string_view>
@@ -72,6 +74,8 @@ namespace MWRender
         std::vector<osg::Vec4f> mBladeColors;
         std::vector<osg::observer_ptr<osg::MatrixTransform>> mFlares;
         std::vector<osg::observer_ptr<osg::MatrixTransform>> mSparks;
+        /// The blade's light on its surroundings: how strong it is, read by the light each frame.
+        osg::ref_ptr<osg::Callback> mLight;
         bool mLit = true;
         bool mRetracting = false;
         float mRetractElapsed = 0.f;

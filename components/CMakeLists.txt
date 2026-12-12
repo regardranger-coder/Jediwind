@@ -154,7 +154,7 @@ add_component_dir (jediwind/saber
     )
 
 add_component_dir (jediwind/effects
-    effectfile effectinstance effectloader lightningbolt sabertrail sabermarks bodymarks gore
+    clashflare effectfile effectinstance effectloader lightningbolt sabertrail sabermarks bodymarks gore
     )
 
 add_component_dir (jediwind/ui

@@ -194,7 +194,11 @@ namespace MWMechanics
             return false;
         MWMechanics::CreatureStats& defenderStats = defender.getClass().getCreatureStats(defender);
         if (defenderStats.getKnockedDown() || defenderStats.getHitRecovery() || defenderStats.isParalyzed()
-            || defenderStats.getDrawState() != DrawState::Weapon || defenderStats.getAttackingOrSpell())
+            || defenderStats.getDrawState() != DrawState::Weapon)
+            return false;
+        // A fighter whose own swing is in flight cannot parry; between the swings of a combo, attack
+        // still held, the blade is free to.
+        if (MWBase::Environment::get().getMechanicsManager()->isJediwindSwinging(defender))
             return false;
 
         MWWorld::InventoryStore& inv = defender.getClass().getInventoryStore(defender);
@@ -236,14 +240,20 @@ namespace MWMechanics
 
         // Jedi Academy-style duelling: the defender reads the attacker's openings. A repeated
         // opening is parried more often, a switch of sides slips past the guard; heavy styles
-        // are harder to stop. Skill still counts, at half Morrowind's weight.
+        // are harder to stop. Going back and forth between two openings stops being a mix-up.
+        // Skill still counts, at half Morrowind's weight.
         const JediwindCombatState& attackerSwing = attackerStats.getJediwindCombat();
         const auto swingFrom = static_cast<Jediwind::Combat::Quadrant>(
             attackerSwing.mSwingFrom >= 0 ? attackerSwing.mSwingFrom : 0);
         const std::optional<Jediwind::Combat::Quadrant> previousFrom = attackerSwing.mPreviousSwingFrom >= 0
             ? std::optional(static_cast<Jediwind::Combat::Quadrant>(attackerSwing.mPreviousSwingFrom))
             : std::nullopt;
-        const int read = attackerSwing.mSwingFrom >= 0 ? Jediwind::Combat::guardRead(previousFrom, swingFrom) : 0;
+        const std::optional<Jediwind::Combat::Quadrant> earlierFrom = attackerSwing.mEarlierSwingFrom >= 0
+            ? std::optional(static_cast<Jediwind::Combat::Quadrant>(attackerSwing.mEarlierSwingFrom))
+            : std::nullopt;
+        const int read = attackerSwing.mSwingFrom >= 0
+            ? Jediwind::Combat::guardRead(previousFrom, swingFrom, earlierFrom)
+            : 0;
         Jediwind::Combat::SaberStyle attackerStyle = Jediwind::Combat::SaberStyle::None;
         if (!weapon.isEmpty() && weapon.getType() == ESM::Weapon::sRecordId)
             attackerStyle = Jediwind::Combat::chosenSaberStyle(
@@ -282,8 +292,13 @@ namespace MWMechanics
         attackerCombat.mBounced = true;
         // A repeated opening that is read and parried is knocked away: the defender beats the
         // blade aside (Jedi Academy's knock-aways) and the attacker staggers (its broken parries).
-        attackerCombat.mKnockedAway = read > 0;
-        defenderStats.getJediwindCombat().mKnockAway = read > 0;
+        // A back and forth that has become a pattern is knocked away only sometimes.
+        constexpr int sPatternKnockAwayChance = 30;
+        const bool knockAway = attackerCombat.mSwingFrom >= 0 && read > 0
+            && (attackerCombat.mSwingFrom == attackerCombat.mPreviousSwingFrom
+                || Misc::Rng::roll0to99(prng) < sPatternKnockAwayChance);
+        attackerCombat.mKnockedAway = knockAway;
+        defenderStats.getJediwindCombat().mKnockAway = knockAway;
         defenderStats.getJediwindCombat().mParriedFrom
             = attackerCombat.mSwingFrom >= 0 ? attackerCombat.mSwingFrom : static_cast<int>(Jediwind::Combat::Quadrant::Top);
 

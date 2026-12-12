@@ -109,19 +109,76 @@ namespace
         medium.windUp({ Q::Top, Q::Bottom });
         medium.release();
         EXPECT_EQ(medium.getChainLength(), 3u);
-        EXPECT_FALSE(medium.canChain()); // three swings: medium must return to the ready pose
+        EXPECT_TRUE(medium.canChain());
+        medium.windUp({ Q::Left, Q::Right });
+        medium.release();
+        medium.windUp({ Q::Right, Q::Left });
+        medium.release();
+        EXPECT_EQ(medium.getChainLength(), chainLimit(SaberStyle::Medium));
+        EXPECT_FALSE(medium.canChain()); // five swings: medium must return to the ready pose
 
         SaberChain strong(SaberStyle::Strong, [](std::string_view) { return true; });
         strong.windUp({ Q::Top, Q::Bottom });
         strong.release();
-        EXPECT_FALSE(strong.canChain()); // every strong swing starts from the ready pose
+        EXPECT_TRUE(strong.canChain());
+        strong.windUp({ Q::Left, Q::Right });
+        strong.release();
+        strong.windUp({ Q::Right, Q::Left });
+        strong.release();
+        EXPECT_FALSE(strong.canChain()); // heavy swings: three and back
+        EXPECT_LT(chainLimit(SaberStyle::Strong), chainLimit(SaberStyle::Medium));
+        EXPECT_LT(chainLimit(SaberStyle::Medium), chainLimit(SaberStyle::Fast));
+    }
+
+    TEST(JediwindSaberChain, aHeldDirectionFlowsWithoutRepeating)
+    {
+        // Held to the right: across and back.
+        const Swing right = swingForDirection(1, 0, SwingKind::Slash, 0);
+        const Swing back = flowSwing(right, 1, 0, SwingKind::Slash, 1);
+        EXPECT_EQ(back, (Swing{ Q::Right, Q::Left }));
+        EXPECT_EQ(flowSwing(back, 1, 0, SwingKind::Slash, 2), right);
+        // Held forward: the chop and the two forward diagonals in turn.
+        const Swing chop{ Q::Top, Q::Bottom };
+        EXPECT_EQ(flowSwing(chop, 0, 1, SwingKind::Slash, 0), (Swing{ Q::TopLeft, Q::BottomRight }));
+        EXPECT_EQ(flowSwing(chop, 0, 1, SwingKind::Slash, 1), (Swing{ Q::TopRight, Q::BottomLeft }));
+        EXPECT_EQ(flowSwing({ Q::TopLeft, Q::BottomRight }, 0, 1, SwingKind::Slash, 0), chop);
+        // A new direction is taken as it is.
+        EXPECT_EQ(flowSwing(right, -1, 1, SwingKind::Slash, 0), (Swing{ Q::TopRight, Q::BottomLeft }));
+        // Whatever is held, the same swing never comes twice, and every one exists.
+        for (int x = -1; x <= 1; ++x)
+            for (int y = -1; y <= 1; ++y)
+            {
+                Swing last = swingForDirection(x, y, SwingKind::Chop, 0);
+                for (unsigned i = 1; i < 12; ++i)
+                {
+                    const Swing next = flowSwing(last, x, y, SwingKind::Chop, i);
+                    EXPECT_NE(next, last) << x << ' ' << y;
+                    EXPECT_NE(next.mFrom, Q::Bottom);
+                    last = next;
+                }
+            }
+    }
+
+    TEST(JediwindSaberChain, movesBetweenSwingsAreCapped)
+    {
+        SaberChain chain(SaberStyle::Fast, exists);
+        EXPECT_FLOAT_EQ(chain.windUp({ Q::Left, Q::Right }).mMaxTime, startTimeLimit(SaberStyle::Fast));
+        EXPECT_FLOAT_EQ(chain.release().mMaxTime, 0.f); // the swing itself plays as it is
+        EXPECT_FLOAT_EQ(chain.windUp({ Q::Top, Q::Bottom }).mMaxTime, transitionTimeLimit(SaberStyle::Fast));
+        chain.release();
+        EXPECT_FLOAT_EQ(chain.finishSwing().mMaxTime, returnTimeLimit(SaberStyle::Fast));
+        EXPECT_FLOAT_EQ(chain.ready().mMaxTime, 0.f);
+        EXPECT_LT(transitionTimeLimit(SaberStyle::Medium), transitionTimeLimit(SaberStyle::Strong));
     }
 
     TEST(JediwindSaberChain, chainLimitForcesStartFromReadyPose)
     {
         SaberChain chain(SaberStyle::Strong, [](std::string_view) { return true; });
-        chain.windUp({ Q::Left, Q::Right });
-        chain.release();
+        for (unsigned i = 0; i < chainLimit(SaberStyle::Strong); ++i)
+        {
+            chain.windUp({ Q::Left, Q::Right });
+            chain.release();
+        }
         EXPECT_EQ(chain.windUp({ Q::Top, Q::Bottom }).mSequence, "BOTH_S1_S1_T_");
         EXPECT_EQ(chain.getChainLength(), 1u);
 

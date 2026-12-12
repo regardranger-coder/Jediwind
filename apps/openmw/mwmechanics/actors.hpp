@@ -200,6 +200,9 @@ namespace MWMechanics
             Jediwind::Combat::SaberStyle mSecondStyle;
             Jediwind::Combat::LockKind mKind;
             float mSoundTimer = 0.f;
+            float mGlowTimer = 0.f;
+            float mSpacing = 0.f; ///< distance apart at which the blades cross mid-length; 0 not found yet
+            float mPressProgress[2] = { 0.f, 0.f }; ///< an NPC's pushes, gathered up to the next press
         };
         std::vector<JediwindLock> mJediwindLocks;
         /// Lit blades' trails, wall sparks and burn marks.

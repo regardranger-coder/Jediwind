@@ -616,6 +616,8 @@ namespace MWWorld
             const osg::Vec3f& axis) override;
         void spawnJediwindFlash(
             const osg::Vec3f& worldPos, const osg::Vec4f& colour, float radius, float life) override;
+        void spawnJediwindFlare(const osg::Vec3f& worldPos, const osg::Vec3f& colour, float strength, float life,
+            Jediwind::Effects::FlareKind kind) override;
         Jediwind::Effects::GoreSystem& getJediwindGore() override;
         void sampleJediwindSaberTrail(
             const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade) override;

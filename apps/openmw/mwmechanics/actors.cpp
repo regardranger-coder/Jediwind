@@ -1310,24 +1310,26 @@ namespace MWMechanics
     namespace
     {
         // Jediwind saber lock design values.
-        constexpr float sJediwindLockChance = 0.3f; ///< of a head-on swing clash
+        constexpr float sJediwindLockChance = 0.2f; ///< of a head-on swing clash
         constexpr float sJediwindLockFacing = 0.5f; ///< cosine: each must face the other within 60 degrees
         constexpr float sJediwindLockBreakOffDistance = 250.f; ///< pulled further apart, the lock ends undecided
         constexpr float sJediwindLockSoundInterval = 0.45f;
+        constexpr float sJediwindLockGlowInterval = 0.09f;
+
+        float jediwindWeaponSkill(const MWWorld::Ptr& ptr)
+        {
+            const MWWorld::Class& cls = ptr.getClass();
+            if (!cls.hasInventoryStore(ptr))
+                return 0.f;
+            const MWWorld::InventoryStore& inv = cls.getInventoryStore(ptr);
+            const MWWorld::ConstContainerStoreIterator held = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+            return held != inv.end() ? cls.getSkill(ptr, held->getClass().getEquipmentSkill(*held)) : 0.f;
+        }
 
         float jediwindLockPower(const MWWorld::Ptr& ptr)
         {
-            const MWWorld::Class& cls = ptr.getClass();
-            const CreatureStats& stats = cls.getCreatureStats(ptr);
-            float skill = 0.f;
-            if (cls.hasInventoryStore(ptr))
-            {
-                const MWWorld::InventoryStore& inv = cls.getInventoryStore(ptr);
-                const MWWorld::ConstContainerStoreIterator held = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
-                if (held != inv.end())
-                    skill = cls.getSkill(ptr, held->getClass().getEquipmentSkill(*held));
-            }
-            return Jediwind::Combat::lockPower(skill, stats.getAttribute(ESM::Attribute::Strength).getModified(),
+            const CreatureStats& stats = ptr.getClass().getCreatureStats(ptr);
+            return Jediwind::Combat::lockPower(jediwindWeaponSkill(ptr), stats.getAttribute(ESM::Attribute::Strength).getModified(),
                 stats.getAttribute(ESM::Attribute::Luck).getModified(), stats.getFatigueTerm());
         }
 
@@ -1449,7 +1451,59 @@ namespace MWMechanics
                 continue;
             }
 
-            lock.mContest.update(duration, first->takeJediwindAttackPresses(), second->takeJediwindAttackPresses());
+            // The player pushes with the attack button; an NPC at a pace set by its skill, unevenly.
+            const auto presses = [duration](const MWWorld::Ptr& ptr, CharacterController& controller, float& progress) {
+                const unsigned pressed = controller.takeJediwindAttackPresses();
+                if (ptr == getPlayer())
+                    return pressed;
+                auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+                progress += duration * lockPressRate(jediwindWeaponSkill(ptr)) * 2.f * Misc::Rng::rollProbability(prng);
+                const auto whole = static_cast<unsigned>(progress);
+                progress -= static_cast<float>(whole);
+                return whole;
+            };
+            const unsigned firstPresses = presses(lock.mFirst, *first, lock.mPressProgress[0]);
+            const unsigned secondPresses = presses(lock.mSecond, *second, lock.mPressProgress[1]);
+            lock.mContest.update(duration, firstPresses, secondPresses);
+            // Both give way until their blades cross at mid-length: found once the poses have
+            // blended in, then held to (the winner's push does not drag them about).
+            {
+                const osg::Vec3f between = lock.mSecond.getRefData().getPosition().asVec3()
+                    - lock.mFirst.getRefData().getPosition().asVec3();
+                osg::Vec3f direction(between.x(), between.y(), 0.f);
+                const float apart = direction.normalize();
+                constexpr float sPosesSettled = 0.15f;
+                constexpr float sNearest = 50.f;
+                constexpr float sFurthest = 130.f;
+                if (lock.mSpacing <= 0.f && lock.mContest.getTime() >= sPosesSettled)
+                {
+                    const std::optional<BladeSegment> a = first->getJediwindBlade();
+                    const std::optional<BladeSegment> b = second->getJediwindBlade();
+                    lock.mSpacing = a && b
+                        ? apart + crossingShift(*a, *b, direction, sNearest - apart, sFurthest - apart)
+                        : std::max(apart, sNearest);
+                    Log(Debug::Verbose) << "Jediwind: saber lock spacing " << apart << " -> " << lock.mSpacing;
+                }
+                const float off = lock.mSpacing > 0.f ? apart - lock.mSpacing : 0.f;
+                const float slide = std::abs(off) < 2.f ? 0.f : std::clamp(off * 5.f, -160.f, 160.f);
+                first->setJediwindLockSlide(slide);
+                second->setJediwindLockSlide(slide);
+            }
+            // The crossed blades burn against each other for as long as it lasts.
+            lock.mGlowTimer -= duration;
+            if (lock.mGlowTimer <= 0.f)
+            {
+                lock.mGlowTimer = sJediwindLockGlowInterval;
+                const std::optional<BladeSegment> a = first->getJediwindBlade();
+                const std::optional<BladeSegment> b = second->getJediwindBlade();
+                if (a && b)
+                {
+                    osg::Vec3f onA;
+                    osg::Vec3f onB;
+                    segmentDistance(*a, *b, &onA, &onB);
+                    spawnJediwindLockGlow((onA + onB) * 0.5f, lock.mFirst, lock.mSecond, sJediwindLockGlowInterval);
+                }
+            }
             first->setJediwindLockProgress(lock.mContest.firstPoseProgress());
             second->setJediwindLockProgress(lock.mContest.secondPoseProgress());
             lock.mSoundTimer -= duration;
@@ -1476,6 +1530,8 @@ namespace MWMechanics
             const osg::Vec3f halfExtents = MWBase::Environment::get().getWorld()->getHalfExtents(loserPtr);
             const osg::Vec3f chest
                 = loserPtr.getRefData().getPosition().asVec3() + osg::Vec3f(0.f, 0.f, halfExtents.z() * 1.4f);
+            spawnJediwindClash(chest, winnerPtr, loserPtr, 1.35f);
+            playJediwindClashSound(winnerPtr);
             (firstWon ? first : second)->jediwindLockHit(loserPtr, chest);
             it = mJediwindLocks.erase(it);
         }
@@ -1519,8 +1575,10 @@ namespace MWMechanics
         }
 
         // Blade axes closer than this touch (Morrowind units; a lit saber's
-        // glow is about 6.5 units wide on each side, its core about 1).
-        constexpr float contactDistance = 5.f;
+        // glow is about 6.5 units wide on each side, its core about 1). Two
+        // glows that overlap have met: wide enough that swings crossing in front
+        // of two fighters clash more often than they slip by.
+        constexpr float contactDistance = 10.f;
         constexpr int samples = 6;
         constexpr float neighbourhood = 400.f; // skip pairs whose blades are further apart
         for (std::size_t i = 0; i < blades.size(); ++i)
@@ -1552,53 +1610,8 @@ namespace MWMechanics
                                     << b.mPtr.getCellRef().getRefId().toDebugString()
                                     << (bSwinging ? " (swinging)" : "") << (locked ? " lock" : " clash") << " at "
                                     << contact->x() << " " << contact->y() << " " << contact->z();
-                // The clash effect: Jedi Academy's saber_clash.efx from the
-                // mounted archives (a mod archive's copy wins), or the
-                // built-in flash and sparks when none is found. Its Sound
-                // primitive picks the clash sound.
-                static const Jediwind::Effects::EffectFile clashEffect = [] {
-                    std::optional<Jediwind::Effects::EffectFile> loaded = Jediwind::Effects::loadEffectFile(
-                        *MWBase::Environment::get().getResourceSystem()->getVFS(), Jediwind::Effects::sSaberClashEffect);
-                    if (!loaded)
-                        Log(Debug::Info) << "Jediwind: no " << Jediwind::Effects::sSaberClashEffect
-                                         << ", clashes use the built-in effect";
-                    return loaded ? std::move(*loaded) : Jediwind::Effects::builtinClashEffect();
-                }();
-                auto& prng = MWBase::Environment::get().getWorld()->getPrng();
-                std::string soundName = Jediwind::Effects::pickSound(clashEffect, Misc::Rng::rollProbability(prng));
-                if (soundName.empty())
-                    soundName
-                        = "sound/weapons/saber/saberbounce" + std::to_string(1 + Misc::Rng::rollDice(3, prng)) + ".wav";
-                const std::string sound = Jediwind::Effects::findEffectSound(
-                    *MWBase::Environment::get().getResourceSystem()->getVFS(), soundName);
-                if (!sound.empty())
-                    MWBase::Environment::get().getSoundManager()->playSound3D(
-                        aSwinging ? a.mPtr : b.mPtr, VFS::Path::Normalized(sound), 1.f, 1.f);
-                MWBase::World* clashWorld = MWBase::Environment::get().getWorld();
-                clashWorld->spawnJediwindEffect(clashEffect, *contact, osg::Vec3f(0, 0, 1));
-                // Jediwind's cinematic layer over it: a flash in the blades' colours, a shock glow,
-                // a heavier spark spray arcing down, a crackle and falling embers, and a brief light
-                // that throws the clash onto the fighters and the ground. Two swings meeting hit
-                // harder than a swing on a held blade.
-                {
-                    const auto bladeColour = [clashWorld](const MWWorld::Ptr& ptr) {
-                        if (const MWRender::Animation* animation = clashWorld->getAnimation(ptr))
-                        {
-                            const std::vector<Jediwind::Saber::LitBlade> lit = animation->getJediwindLitBlades();
-                            if (!lit.empty())
-                                return osg::Vec3f(lit.front().mColor.r(), lit.front().mColor.g(), lit.front().mColor.b());
-                        }
-                        return osg::Vec3f(1.f, 0.9f, 0.7f);
-                    };
-                    const osg::Vec3f colourA = bladeColour(a.mPtr);
-                    const osg::Vec3f colourB = bladeColour(b.mPtr);
-                    const float strength = aSwinging && bSwinging ? 1.35f : 1.f;
-                    clashWorld->spawnJediwindEffect(Jediwind::Effects::cinematicClashEffect(colourA, colourB, strength),
-                        *contact, osg::Vec3f(0, 0, 1));
-                    const osg::Vec3f mix = (colourA + colourB) * 0.5f * 0.6f + osg::Vec3f(1.f, 0.95f, 0.85f) * 0.4f;
-                    clashWorld->spawnJediwindFlash(*contact, osg::Vec4f(mix * (2.5f * strength), 1.f),
-                        260.f * strength, 0.22f);
-                }
+                playJediwindClashSound(aSwinging ? a.mPtr : b.mPtr);
+                spawnJediwindClash(*contact, a.mPtr, b.mPtr, 1.35f);
                 Jediwind::Combat::countClash();
             }
 

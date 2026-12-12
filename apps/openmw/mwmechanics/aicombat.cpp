@@ -185,6 +185,12 @@ namespace MWMechanics
                     return "rolls";
                 case Jediwind::Combat::DuelStep::Leap:
                     return "leaps";
+                case Jediwind::Combat::DuelStep::Press:
+                    return "presses in";
+                case Jediwind::Combat::DuelStep::GiveGround:
+                    return "gives ground";
+                case Jediwind::Combat::DuelStep::Vault:
+                    return "vaults";
                 case Jediwind::Combat::DuelStep::Hold:
                     break;
             }
@@ -211,8 +217,21 @@ namespace MWMechanics
             const bool threat = targetSwinging || incoming;
             const bool newThreat = threat && !storage.mJediwindThreatSeen;
             storage.mJediwindThreatSeen = threat;
+            if (controller.isJediwindLocked())
+            {
+                // Held blade to blade: no footwork until the lock breaks.
+                storage.mJediwindDuelTime = 0.f;
+                storage.mJediwindDuelStep = DuelStep::Hold;
+                storage.mMovement.mPosition[0] = 0.f;
+                storage.mMovement.mPosition[1] = 0.f;
+                return true;
+            }
             if (storage.mJediwindDuelTime > 0.f && !newThreat)
                 return true;
+            // Each hit taken gets one answer too.
+            const bool newlyHurt = controller.isJediwindHurt() && !std::exchange(storage.mJediwindHurtSeen, true);
+            if (!controller.isJediwindHurt())
+                storage.mJediwindHurtSeen = false;
 
             const MWWorld::Class& cls = actor.getClass();
             const DynamicStat<float>& fatigue = cls.getCreatureStats(actor).getFatigue();
@@ -223,6 +242,14 @@ namespace MWMechanics
             input.mTargetReach = jediwindTargetMeleeReach(target);
             input.mTargetSwinging = newThreat && targetSwinging;
             input.mSaberIncoming = newThreat && incoming;
+            input.mAttacking = storage.mAttack || controller.isJediwindSwinging();
+            {
+                const JediwindCombatState& combat = cls.getCreatureStats(actor).getJediwindCombat();
+                const float mysticism = cls.getSkill(actor, ESM::Skill::Mysticism);
+                input.mCanVault = combat.forcePowerLevel(ForcePower::Jump, mysticism) > 0
+                    && combat.mForce >= combat.forceCost(ForcePower::Jump);
+            }
+            input.mHurt = newlyHurt;
             input.mJustAttacked = storage.mJediwindSinceSwing < sJustAttackedTime;
             input.mSkill = cls.getSkill(actor, weaponType != nullptr ? weaponType->mSkill : ESM::Skill::HandToHand);
             input.mAcrobatics = cls.getSkill(actor, ESM::Skill::Acrobatics);
@@ -284,6 +311,22 @@ namespace MWMechanics
                 else
                     controller.requestJediwindLeap();
             }
+            if (move.mStep == DuelStep::Vault)
+            {
+                // It lands about as far past the target as it stands before it now.
+                if (controller.isJediwindSwinging() || !controller.readyToStartAttack()
+                    || !jediwindWayClear(actor, 0.f, 1.f, 2.f * distToTarget + 100.f))
+                    move = hold;
+                else
+                {
+                    cls.getCreatureStats(actor).getJediwindCombat().mForceRequest = static_cast<int>(ForcePower::Jump);
+                    storage.mJediwindVaultTime = move.mDuration;
+                    // The jump goes the way this frame's movement points.
+                    cls.getMovementSettings(actor).mPosition[0] = 0.f;
+                    cls.getMovementSettings(actor).mPosition[1] = 1.f;
+                    storage.mJediwindRollAsked = true; // no attack starts with it
+                }
+            }
             if (move.mStep == DuelStep::Circle
                 && !clear(move.mRight > 0.f ? 1.f : -1.f, 0.f, std::abs(move.mRight), move.mDuration))
             {
@@ -291,7 +334,7 @@ namespace MWMechanics
                 if (!clear(move.mRight > 0.f ? 1.f : -1.f, 0.f, std::abs(move.mRight), move.mDuration))
                     move = hold;
             }
-            if (movesAway(move.mStep) && !clear(0.f, -1.f, -move.mForward, move.mDuration))
+            if (movesAway(move.mStep) && move.mStep != DuelStep::Vault && !clear(0.f, -1.f, -move.mForward, move.mDuration))
                 move = hold;
 
             storage.mMovement.mPosition[0] = move.mRight;
@@ -341,6 +384,7 @@ namespace MWMechanics
             storage.mJediwindSinceSwing
                 = storage.mJediwindWasSwinging && !swinging ? 0.f : storage.mJediwindSinceSwing + duration;
             storage.mJediwindWasSwinging = swinging;
+            storage.mJediwindVaultTime = std::max(0.f, storage.mJediwindVaultTime - duration);
             if (storage.mJediwindDuelTime > 0.f)
             {
                 storage.mJediwindDuelTime -= duration;
@@ -385,7 +429,7 @@ namespace MWMechanics
                 updateActorsMovement(actor, duration, storage);
             if (storage.mRotateMove)
                 return false;
-            storage.updateAttack(actor, characterController);
+            storage.updateAttack(actor, characterController, duration);
         }
         else
         {
@@ -705,6 +749,15 @@ namespace MWMechanics
 
     void AiCombat::updateActorsMovement(const MWWorld::Ptr& actor, float duration, AiCombatStorage& storage)
     {
+        if (storage.mJediwindVaultTime > 0.f)
+        {
+            // Jediwind: flying over the target, straight on; it turns around once it has landed.
+            MWMechanics::Movement& vault = actor.getClass().getMovementSettings(actor);
+            vault.mPosition[0] = 0.f;
+            vault.mPosition[1] = 1.f;
+            vault.mRotation[0] = vault.mRotation[2] = 0.f;
+            return;
+        }
         // apply combat movement
         float deltaAngle = storage.mMovement.mRotation[2] - actor.getRefData().getPosition().rot[2];
         osg::Vec2f movement = Misc::rotateVec2f(
@@ -914,20 +967,54 @@ namespace MWMechanics
                     }
                 }
                 mAttackCooldown = std::min(baseDelay + 0.01f * Misc::Rng::roll0to99(prng), baseDelay + 0.9f);
+
+                // Jediwind duel AI: attack stays held for a whole combo, longer and sooner again
+                // the better the swordsman.
+                mJediwindComboSwings = 0;
+                const Jediwind::Combat::SaberStyle style = characterController.getJediwindDuelStyle();
+                if (!distantCombat && Settings::jediwind().mJediAcademyDuelAi
+                    && style != Jediwind::Combat::SaberStyle::None)
+                {
+                    const ESM::WeaponType* weaponType
+                        = weapon != nullptr ? getWeaponType(weapon->mData.mType) : nullptr;
+                    const float skill = actor.getClass().getSkill(
+                        actor, weaponType != nullptr ? weaponType->mSkill : ESM::Skill::HandToHand);
+                    mJediwindComboSwings = Jediwind::Combat::comboLength(
+                        skill, Jediwind::Combat::chainLimit(style), Misc::Rng::rollProbability(prng));
+                    mJediwindComboStart = characterController.getJediwindSwingCount();
+                    mJediwindComboTime = 0.f;
+                    mAttackCooldown *= Jediwind::Combat::attackPauseScale(skill);
+                }
             }
-            else
+            else if (mJediwindComboSwings == 0) // else it runs in updateAttack
                 mAttackCooldown -= AI_REACTION_TIME;
         }
     }
 
-    void AiCombatStorage::updateAttack(const MWWorld::Ptr& actor, CharacterController& characterController)
+    void AiCombatStorage::updateAttack(
+        const MWWorld::Ptr& actor, CharacterController& characterController, float duration)
     {
-        if (mAttack)
+        // Jediwind: a combo holds attack until its last swing is on its way (the swings flow on by
+        // themselves), it is knocked out of it, or it has gone on long enough to be stuck.
+        constexpr float sComboLimit = 5.f;
+        if (mAttack && mJediwindComboSwings > 0)
+        {
+            mJediwindComboTime += duration;
+            const CreatureStats& stats = actor.getClass().getCreatureStats(actor);
+            mAttack = characterController.getJediwindSwingCount() - mJediwindComboStart < mJediwindComboSwings
+                && mJediwindComboTime < sComboLimit && !stats.getKnockedDown() && !stats.getHitRecovery()
+                && !stats.isParalyzed() && !characterController.isJediwindSpecialActive(); // a special move is the whole attack
+        }
+        else if (mAttack)
         {
             float attackStrength = characterController.calculateWindUp();
             mAttack
                 = !characterController.readyToPrepareAttack() && attackStrength < mStrength && attackStrength != -1.f;
         }
+        // Between combos a duellist's pause runs on while it parries, hops or flinches, so one under
+        // pressure strikes back as soon as it can (Morrowind's only runs while it could attack).
+        if (mJediwindComboSwings > 0 && !mAttack && !characterController.isJediwindSwinging())
+            mAttackCooldown -= duration;
         actor.getClass().getCreatureStats(actor).setAttackingOrSpell(mAttack);
     }
 

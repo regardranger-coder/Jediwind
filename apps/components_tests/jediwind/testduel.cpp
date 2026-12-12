@@ -190,6 +190,76 @@ namespace
         EXPECT_EQ(move.mRoll, Direction::Right);
     }
 
+    TEST(JediwindDuel, keepsItsDistanceBehindItsSwings)
+    {
+        DuelInput input = inReach();
+        input.mAttacking = true;
+        input.mTargetSwinging = true; // trades blows: no dodge in the middle of its own combo
+        input.mRoll = 0.1f;
+        input.mDistance = sPressDistance + 10.f;
+        DuelMove move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::Press);
+        EXPECT_GT(move.mForward, 0.f);
+        EXPECT_FALSE(movesAway(move.mStep));
+
+        input.mDistance = sCrowdedDistance - 5.f;
+        move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::GiveGround);
+        EXPECT_LT(move.mForward, 0.f);
+        EXPECT_TRUE(movesAway(move.mStep));
+
+        input.mDistance = 0.5f * (sCrowdedDistance + sPressDistance);
+        EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::Circle);
+    }
+
+    TEST(JediwindDuel, getsClearAfterBeingHit)
+    {
+        DuelInput input = inReach();
+        input.mHurt = true;
+        input.mAttacking = true; // even in a combo
+        input.mRoll = 0.6f; // under 0.3 + 0.35
+        DuelMove move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::StepBack);
+        EXPECT_FLOAT_EQ(move.mDuration, sGetClearTime);
+        input.mRoll3 = 0.1f;
+        move = chooseDuelMove(input);
+        EXPECT_EQ(move.mStep, DuelStep::Dodge);
+        EXPECT_TRUE(move.mHop);
+        input.mRoll = 0.9f;
+        EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::Press); // fights on
+    }
+
+    TEST(JediwindDuel, easesOutOfACrowd)
+    {
+        DuelInput input = inReach();
+        input.mDistance = 5.f;
+        EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::GiveGround);
+    }
+
+    TEST(JediwindDuel, vaultsOverATargetInReach)
+    {
+        EXPECT_FLOAT_EQ(vaultChance(0.f), 0.03f);
+        EXPECT_FLOAT_EQ(vaultChance(50.f), 0.09f);
+        DuelInput input = inReach();
+        input.mRoll4 = 0.05f; // under vaultChance(50)
+        EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::Hold); // does not know the Force jump
+        input.mCanVault = true;
+        EXPECT_EQ(chooseDuelMove(input).mStep, DuelStep::Vault);
+        input.mFatigueFraction = 0.4f;
+        EXPECT_NE(chooseDuelMove(input).mStep, DuelStep::Vault);
+    }
+
+    TEST(JediwindDuel, combosGrowWithSkill)
+    {
+        EXPECT_EQ(comboLength(0.f, 8, 0.f), 1u);
+        EXPECT_LE(comboLength(0.f, 8, 1.f), 3u);
+        EXPECT_EQ(comboLength(100.f, 8, 1.f), 8u);
+        EXPECT_EQ(comboLength(100.f, 3, 1.f), 3u);
+        EXPECT_EQ(comboLength(0.f, 3, 1.f), 2u);
+        EXPECT_EQ(comboLength(100.f, 1, 1.f), 1u);
+        EXPECT_GT(attackPauseScale(0.f), attackPauseScale(100.f));
+    }
+
     TEST(JediwindDuel, leapsAtATargetJustOutOfReach)
     {
         DuelInput input = inReach();

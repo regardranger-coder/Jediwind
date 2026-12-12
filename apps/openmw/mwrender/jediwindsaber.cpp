@@ -3,11 +3,16 @@
 #include <components/debug/debuglog.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
 #include <components/resource/scenemanager.hpp>
+#include <components/sceneutil/lightmanager.hpp>
+#include <components/sceneutil/lightutil.hpp>
+#include <components/settings/values.hpp>
 #include <components/vfs/pathutil.hpp>
 
 #include "../mwbase/environment.hpp"
 #include "../mwbase/soundmanager.hpp"
 #include "../mwworld/cellref.hpp"
+
+#include "vismask.hpp"
 
 #include <osg/Transform>
 
@@ -21,6 +26,33 @@ namespace MWRender
         {
             return actor.isEmpty() ? std::string("?") : actor.getCellRef().getRefId().toDebugString();
         }
+
+        /// How far a blade lights, in world units, and how strongly.
+        constexpr float sLightRadius = 230.f;
+        constexpr float sLightStrength = 0.9f;
+
+        /// Keeps a blade's light in step with how far the blade is out.
+        class SaberLightCallback : public SceneUtil::NodeCallback<SaberLightCallback, SceneUtil::LightSource*>
+        {
+        public:
+            explicit SaberLightCallback(const osg::Vec4f& colour)
+                : mColour(colour)
+            {
+            }
+
+            void operator()(SceneUtil::LightSource* node, osg::NodeVisitor* nv)
+            {
+                osg::Light* light = node->getLight(nv->getTraversalNumber());
+                osg::Vec4f colour = mColour * (mExtent * sLightStrength);
+                colour.a() = 1.f;
+                light->setDiffuse(colour);
+                light->setSpecular(colour);
+                traverse(node, nv);
+            }
+
+            osg::Vec4f mColour;
+            float mExtent = 0.f;
+        };
 
         void play(const MWWorld::Ptr& actor, const std::string& file, MWSound::PlayMode mode)
         {
@@ -72,6 +104,27 @@ namespace MWRender
         {
             extinguish(); // not a saber; if one was lit, it was just replaced
             return;
+        }
+        mLight = nullptr;
+        if (osg::ref_ptr<osg::MatrixTransform> blade;
+            mSoundsEnabled && Settings::jediwind().mSaberLight && mBlades.front().lock(blade))
+        {
+            // One light a saber, half way up the (first) blade; a staff's other blade is near enough.
+            osg::ref_ptr<osg::Light> light(new osg::Light);
+            light->setDiffuse(osg::Vec4f(0.f, 0.f, 0.f, 1.f));
+            light->setSpecular(osg::Vec4f(0.f, 0.f, 0.f, 1.f));
+            light->setAmbient(osg::Vec4f(0.f, 0.f, 0.f, 1.f));
+            SceneUtil::configureLight(light, sLightRadius, true);
+            osg::ref_ptr<SceneUtil::LightSource> source = new SceneUtil::LightSource;
+            source->setNodeMask(Mask_Lighting);
+            source->setRadius(sLightRadius);
+            source->setLight(light);
+            mLight = new SaberLightCallback(mBladeColors.front());
+            source->addUpdateCallback(mLight);
+            osg::ref_ptr<osg::MatrixTransform> middle = new osg::MatrixTransform;
+            middle->setMatrix(osg::Matrixf::translate(0.f, 0.f, mBladeLengths.front() * 0.5f));
+            middle->addChild(source);
+            blade->addChild(middle);
         }
 
         const auto definition = Jediwind::Saber::findSaberDefinition(vfs, name->mSaber);
@@ -287,6 +340,8 @@ namespace MWRender
     void JediwindSaber::setExtent(float extent)
     {
         mExtent = extent;
+        if (mLight != nullptr)
+            static_cast<SaberLightCallback*>(mLight.get())->mExtent = std::clamp(extent, 0.f, 1.f);
         // A zero scale would make the blade's normals degenerate: hide it instead.
         const float scale = std::max(extent, 0.001f);
         for (const auto& observed : mBlades)

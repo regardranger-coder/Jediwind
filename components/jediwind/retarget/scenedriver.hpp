@@ -126,6 +126,8 @@ namespace Jediwind::Retarget
         /// (planted) foot over one cycle, scaled by the retargeter's root scale.
         /// 0 for an unknown sequence. Measured once per sequence.
         float groundSpeed(std::string_view sequence);
+        /// How long a sequence runs at speed 1, in seconds (0: unknown).
+        float sequenceDuration(std::string_view sequence) const;
         /// Advances playback and the blend weight by `seconds` of game time.
         void advance(float seconds);
 

@@ -21,7 +21,9 @@ namespace Jediwind::Effects
     /// over the last `life` seconds, in world space (attach the node under
     /// the scene root). A glow in the blade's colour and a white core, both
     /// additive; U runs from the blade now (0) to where it was `life` seconds
-    /// ago (1), so the images' own fade sets how long the trail looks.
+    /// ago (1), so the images' own fade sets how long the trail looks. The glow
+    /// also dims what is behind it, so its colour holds against a bright sky,
+    /// where adding light alone (Jedi Academy's way, for its dark halls) turns white.
     class SaberTrail
     {
     public:

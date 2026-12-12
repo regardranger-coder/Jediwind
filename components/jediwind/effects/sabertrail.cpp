@@ -14,9 +14,37 @@ namespace Jediwind::Effects
         /// A blade that moves further than this between two samples was
         /// moved (a teleport, a cell change), not swung: the trail restarts.
         constexpr float sMaxStep = 300.f;
-        /// The core is white, a little weaker than the glow so the blade's
-        /// colour still shows through the middle of the sweep.
-        constexpr float sCoreBrightness = 0.6f;
+        /// The core is white, much weaker than the glow: a sweep is a fan of the
+        /// blade's colour, whitening only where it is densest, next to the blade.
+        constexpr float sCoreBrightness = 0.28f;
+    }
+
+    namespace
+    {
+        /// How much the glow covers what is behind it, where it is brightest.
+        constexpr float sGlowCover = 0.5f;
+        constexpr float sGlowBrightness = 0.75f;
+
+        /// A copy of `texture` whose alpha is its brightness times `cover` (0: it only adds light).
+        osg::ref_ptr<osg::Texture2D> withCover(const osg::ref_ptr<osg::Texture2D>& texture, float cover)
+        {
+            if (texture == nullptr || texture->getImage() == nullptr || texture->getImage()->isCompressed())
+                return texture;
+            const osg::Image& source = *texture->getImage();
+            osg::ref_ptr<osg::Image> image = new osg::Image;
+            image->allocateImage(source.s(), source.t(), 1, GL_RGBA, GL_UNSIGNED_BYTE);
+            image->setOrigin(source.getOrigin());
+            for (int t = 0; t < source.t(); ++t)
+                for (int s = 0; s < source.s(); ++s)
+                {
+                    osg::Vec4 color = source.getColor(s, t);
+                    color.a() = std::max({ color.r(), color.g(), color.b() }) * cover;
+                    image->setColor(color, s, t);
+                }
+            osg::ref_ptr<osg::Texture2D> result = new osg::Texture2D(image);
+            result->setResizeNonPowerOfTwoHint(false);
+            return result;
+        }
     }
 
     SaberTrail::SaberTrail(osg::ref_ptr<osg::Texture2D> glow, osg::ref_ptr<osg::Texture2D> core, float life)
@@ -30,15 +58,15 @@ namespace Jediwind::Effects
         material->setDiffuse(osg::Material::FRONT_AND_BACK, osg::Vec4f(0, 0, 0, 1));
         material->setSpecular(osg::Material::FRONT_AND_BACK, osg::Vec4f(0, 0, 0, 1));
         state->setAttributeAndModes(material);
-        // Jedi Academy draws its trails with blendFunc GL_ONE GL_ONE.
-        state->setAttributeAndModes(new osg::BlendFunc(GL_ONE, GL_ONE));
+        // Light added (colours are premultiplied), less what the image's alpha covers (withCover).
+        state->setAttributeAndModes(new osg::BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA));
         // AutoDepth follows the renderer's reversed-Z setting; a plain osg::Depth would fail every test there.
         state->setAttributeAndModes(new SceneUtil::AutoDepth(osg::Depth::LEQUAL, 0.0, 1.0, false));
         state->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
         state->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
 
-        mGlow = makeRibbon(std::move(glow));
-        mCore = makeRibbon(std::move(core));
+        mGlow = makeRibbon(withCover(glow, sGlowCover));
+        mCore = makeRibbon(withCover(core, 0.f));
     }
 
     osg::ref_ptr<osg::Geometry> SaberTrail::makeRibbon(osg::ref_ptr<osg::Texture2D> texture)
@@ -85,7 +113,7 @@ namespace Jediwind::Effects
             mSamples.pop_front();
         if (!mSamples.empty() && time - mSamples.back().mTime >= mLife)
             mSamples.clear();
-        rebuild(*mGlow, mColor, time);
+        rebuild(*mGlow, osg::Vec4f(osg::Vec3f(mColor.r(), mColor.g(), mColor.b()) * sGlowBrightness, mColor.a()), time);
         rebuild(*mCore, osg::Vec4f(sCoreBrightness, sCoreBrightness, sCoreBrightness, 1.f), time);
         return !mSamples.empty();
     }

@@ -1030,6 +1030,12 @@ namespace MWRender
         mEffectManager->addJediwindFlash(worldPosition, colour, radius, life);
     }
 
+    void RenderingManager::spawnJediwindFlare(const osg::Vec3f& worldPosition, const osg::Vec3f& colour,
+        float strength, float life, Jediwind::Effects::FlareKind kind)
+    {
+        mEffectManager->addJediwindFlare(worldPosition, colour, strength, life, kind);
+    }
+
     Jediwind::Effects::GoreSystem& RenderingManager::getJediwindGore()
     {
         return mEffectManager->getJediwindGore();

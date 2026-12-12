@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <limits>
 
 namespace Jediwind::Combat
 {
@@ -61,6 +63,34 @@ namespace Jediwind::Combat
         if (onB)
             *onB = pb;
         return (pa - pb).length();
+    }
+
+    float crossingShift(const BladeSegment& a, const BladeSegment& b, const osg::Vec3f& direction, float nearest,
+        float furthest)
+    {
+        // How far from its middle a blade is met, 0 (the middle) to 1 (an end).
+        const auto offCentre = [](const BladeSegment& blade, const osg::Vec3f& at) {
+            const float length = (blade.mTip - blade.mBase).length();
+            return length > 0.f ? std::abs(2.f * (at - blade.mBase).length() / length - 1.f) : 0.f;
+        };
+        constexpr float step = 2.f;
+        constexpr float offCentreCost = 12.f; // world units of gap an end-on crossing is worth avoiding
+        float best = std::clamp(0.f, nearest, furthest);
+        float lowest = std::numeric_limits<float>::max();
+        for (float shift = nearest; shift <= furthest; shift += step)
+        {
+            const BladeSegment moved{ b.mBase + direction * shift, b.mTip + direction * shift };
+            osg::Vec3f onA;
+            osg::Vec3f onB;
+            const float gap = segmentDistance(a, moved, &onA, &onB);
+            const float cost = gap + offCentreCost * (offCentre(a, onA) + offCentre(moved, onB));
+            if (cost < lowest)
+            {
+                lowest = cost;
+                best = shift;
+            }
+        }
+        return best;
     }
 
     BladeSegment blend(const BladeSegment& from, const BladeSegment& to, float t)

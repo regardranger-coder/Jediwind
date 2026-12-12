@@ -34,6 +34,10 @@ namespace Jediwind::Combat
     /// the other is thrown back.
     std::string lockBreakSequence(SaberStyle own, SaberStyle other, LockKind kind, bool won);
 
+    /// How often an NPC pushes in a lock, presses a second: 2.5 for a novice
+    /// up to 4.5 for a master of its weapon (`skill` 0..100).
+    float lockPressRate(float skill);
+
     /// One side's strength in a lock (Jediwind design): weapon skill plus a
     /// fifth of Strength and a tenth of Luck, times the fatigue term (0..1).
     float lockPower(float weaponSkill, float strength, float luck, float fatigueTerm);
@@ -46,9 +50,9 @@ namespace Jediwind::Combat
     class SaberLock
     {
     public:
-        static constexpr float sDriftPerSecond = 0.5f; ///< at full power advantage
-        static constexpr float sPushPerPress = 0.15f;
-        static constexpr float sMaxTime = 3.f;
+        static constexpr float sDriftPerSecond = 0.35f; ///< at full power advantage
+        static constexpr float sPushPerPress = 0.1f;
+        static constexpr float sMaxTime = 5.f;
 
         SaberLock(float firstPower, float secondPower);
 

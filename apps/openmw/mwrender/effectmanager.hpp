@@ -27,10 +27,12 @@ namespace Resource
 namespace Jediwind::Effects
 {
     struct EffectFile;
+    class ClashFlare;
     class EffectInstance;
     struct BoltShape;
     class LightningBolt;
     class GoreSystem;
+    enum class FlareKind;
     class SaberTrail;
     class SaberMarks;
 }
@@ -81,6 +83,10 @@ namespace MWRender
         /// strength at once, fading out over `life` seconds, lighting `radius` units around.
         void addJediwindFlash(const osg::Vec3f& worldPosition, const osg::Vec4f& colour, float radius, float life);
 
+        /// Jediwind: the flare of a saber clash at a world position (Jediwind::Effects::ClashFlare).
+        void addJediwindFlare(const osg::Vec3f& worldPosition, const osg::Vec3f& colour, float strength, float life,
+            Jediwind::Effects::FlareKind kind);
+
         /// Jediwind: a lightning bolt between two world positions, removed once it has faded (`life` seconds).
         void addJediwindLightning(
             const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life);
@@ -118,6 +124,12 @@ namespace MWRender
             float mLife = 0.f;
         };
         std::vector<JediwindFlash> mJediwindFlashes;
+        struct JediwindFlare
+        {
+            osg::ref_ptr<osg::PositionAttitudeTransform> mTransform;
+            std::unique_ptr<Jediwind::Effects::ClashFlare> mFlare;
+        };
+        std::vector<JediwindFlare> mJediwindFlares;
         std::vector<std::unique_ptr<Jediwind::Effects::LightningBolt>> mJediwindBolts;
         std::unique_ptr<Jediwind::Effects::GoreSystem> mJediwindGore;
         unsigned mJediwindEffectSeed = 0;

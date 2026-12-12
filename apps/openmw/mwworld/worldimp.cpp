@@ -3636,6 +3636,12 @@ namespace MWWorld
         mRendering->spawnJediwindFlash(worldPos, colour, radius, life);
     }
 
+    void World::spawnJediwindFlare(const osg::Vec3f& worldPos, const osg::Vec3f& colour, float strength, float life,
+        Jediwind::Effects::FlareKind kind)
+    {
+        mRendering->spawnJediwindFlare(worldPos, colour, strength, life, kind);
+    }
+
     Jediwind::Effects::GoreSystem& World::getJediwindGore()
     {
         return mRendering->getJediwindGore();

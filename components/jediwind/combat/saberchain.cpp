@@ -138,6 +138,17 @@ namespace Jediwind::Combat
         return (slashIndex % 2) ? Swing{ Q::Right, Q::Left } : Swing{ Q::Left, Q::Right };
     }
 
+    Swing flowSwing(const Swing& last, float right, float forward, SwingKind fallback, unsigned slashIndex)
+    {
+        using Q = Quadrant;
+        const Swing next = swingForDirection(right, forward, fallback, slashIndex);
+        if (next != last)
+            return next;
+        if (next.mTo == Q::Bottom) // nothing starts at the bottom
+            return (slashIndex % 2) ? Swing{ Q::TopRight, Q::BottomLeft } : Swing{ Q::TopLeft, Q::BottomRight };
+        return { next.mTo, next.mFrom };
+    }
+
     std::string attackSequence(SaberStyle style, Swing swing)
     {
         const int set = setNumber(style);
@@ -247,15 +258,49 @@ namespace Jediwind::Combat
         {
             case SaberStyle::Fast:
             case SaberStyle::Staff:
-                return 5;
+                return 8;
             case SaberStyle::Medium:
-                return 3;
+                return 5;
             case SaberStyle::Strong:
-                return 1;
+                return 3;
             case SaberStyle::None:
                 break;
         }
         return 0;
+    }
+
+    namespace
+    {
+        float byStyle(SaberStyle style, float light, float medium, float strong)
+        {
+            switch (style)
+            {
+                case SaberStyle::Strong:
+                    return strong;
+                case SaberStyle::Medium:
+                    return medium;
+                case SaberStyle::Fast:
+                case SaberStyle::Staff:
+                case SaberStyle::None:
+                    break;
+            }
+            return light;
+        }
+    }
+
+    float startTimeLimit(SaberStyle style)
+    {
+        return byStyle(style, 0.14f, 0.16f, 0.24f);
+    }
+
+    float transitionTimeLimit(SaberStyle style)
+    {
+        return byStyle(style, 0.16f, 0.2f, 0.3f);
+    }
+
+    float returnTimeLimit(SaberStyle style)
+    {
+        return byStyle(style, 0.3f, 0.4f, 0.6f);
     }
 
     SaberChain::SaberChain(SaberStyle style, std::function<bool(std::string_view)> exists)
@@ -279,7 +324,7 @@ namespace Jediwind::Combat
             if (wasAttacking && end == next.mFrom)
                 return {};
             if (std::string t = transitionSequence(mStyle, end, next.mFrom); has(t))
-                return { std::move(t), false };
+                return { std::move(t), false, transitionTimeLimit(mStyle) };
             // Nothing leaves the bottom: an overhead chop ends there, so use
             // the neighbouring bottom corners instead.
             if (end == Quadrant::Bottom)
@@ -288,13 +333,13 @@ namespace Jediwind::Combat
                     if (corner == next.mFrom)
                         return {};
                     if (std::string t = transitionSequence(mStyle, corner, next.mFrom); has(t))
-                        return { std::move(t), false };
+                        return { std::move(t), false, transitionTimeLimit(mStyle) };
                 }
         }
         else
             mChainLength = 1;
         if (std::string s = startSequence(mStyle, next.mFrom); has(s))
-            return { std::move(s), false };
+            return { std::move(s), false, startTimeLimit(mStyle) };
         return {};
     }
 
@@ -318,7 +363,7 @@ namespace Jediwind::Combat
         if (std::string r = returnSequence(mStyle, mSwing.mTo); has(r))
         {
             mPhase = Phase::Returning;
-            return { std::move(r), false };
+            return { std::move(r), false, returnTimeLimit(mStyle) };
         }
         return ready();
     }

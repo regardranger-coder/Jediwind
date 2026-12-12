@@ -27,6 +27,20 @@ namespace
         EXPECT_NEAR((onB - osg::Vec3f(0, 0, 0)).length(), 0.f, 1e-5f);
     }
 
+    TEST(JediwindBladeClash, lockSpacingCrossesTheBladesMidLength)
+    {
+        // Upright blades leaning toward each other, fighters 20 apart: they pass each other by.
+        const BladeSegment a{ { 0, 0, 100 }, { 60, 0, 180 } };
+        const BladeSegment b{ { 20, 0, 100 }, { -40, 0, 180 } };
+        const osg::Vec3f away(1, 0, 0);
+        const float shift = crossingShift(a, b, away, 0.f, 100.f);
+        EXPECT_NEAR(shift, 40.f, 2.f); // 60 apart: they cross half way up
+        const BladeSegment moved{ b.mBase + away * shift, b.mTip + away * shift };
+        EXPECT_LT(segmentDistance(a, moved), 2.f);
+        // Never outside the range asked for.
+        EXPECT_GE(crossingShift(a, b, away, 70.f, 100.f), 70.f);
+    }
+
     TEST(JediwindBladeClash, closestPointsClampToSegmentEnds)
     {
         // b would cross a's line beyond a's tip: the closest point is the tip.

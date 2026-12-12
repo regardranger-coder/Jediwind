@@ -58,6 +58,21 @@ namespace MWMechanics
     void jediwindBladeImpact(const MWWorld::Ptr& attacker, const MWWorld::Ptr& victim, const osg::Vec3f& where,
         JediwindBladeImpact impact);
 
+    /// Two blades striking at `where`: Jedi Academy's clash effect under Jediwind's
+    /// sparks in the blades' colours, the flare over it and a flash that lights the
+    /// fighters and the ground. `strength` about 1 (a parry less, two swings more).
+    /// No sound.
+    void spawnJediwindClash(
+        const osg::Vec3f& where, const MWWorld::Ptr& first, const MWWorld::Ptr& second, float strength);
+
+    /// One beat of a saber lock's light and sparks at `where`, to be repeated every
+    /// `interval` seconds (the flares overlap into a steady glow, not a strobe).
+    void spawnJediwindLockGlow(
+        const osg::Vec3f& where, const MWWorld::Ptr& first, const MWWorld::Ptr& second, float interval);
+
+    /// The sound of a clash, from the clash effect's own list.
+    void playJediwindClashSound(const MWWorld::Ptr& actor);
+
     /// Lit blades against the world, every frame: each blade's trail, and
     /// where a blade touches a wall, floor or other world geometry, sparks,
     /// the wall-hit sound and a trail of burn marks.

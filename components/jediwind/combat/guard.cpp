@@ -41,16 +41,18 @@ namespace Jediwind::Combat
         return 0;
     }
 
-    int guardRead(std::optional<Quadrant> previous, Quadrant now)
+    int guardRead(std::optional<Quadrant> previous, Quadrant now, std::optional<Quadrant> beforePrevious)
     {
         if (!previous)
             return 0;
         if (*previous == now)
             return 25;
+        if (beforePrevious == now)
+            return 10;
         const int before = quadrantSide(*previous);
         const int after = quadrantSide(now);
         if (before != 0 && after != 0 && before != after)
-            return -25;
+            return -20;
         return -10;
     }
 
@@ -74,7 +76,7 @@ namespace Jediwind::Combat
     int saberParryChance(float defenderTerm, float attackerTerm, int read, int style)
     {
         const float skill = std::clamp(0.5f * (defenderTerm - attackerTerm), -sParrySkillSpan, sParrySkillSpan);
-        const float chance = 30.f + skill + static_cast<float>(read + style);
+        const float chance = 50.f + skill + static_cast<float>(read + style);
         return std::clamp(static_cast<int>(std::lround(chance)), sParryMinChance, sParryMaxChance);
     }
 }

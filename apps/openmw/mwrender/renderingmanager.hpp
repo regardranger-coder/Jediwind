@@ -23,6 +23,7 @@ namespace Jediwind::Effects
     struct EffectFile;
     struct BoltShape;
     class GoreSystem;
+    enum class FlareKind;
 }
 
 namespace Jediwind::Saber
@@ -215,6 +216,8 @@ namespace MWRender
         void spawnJediwindEffect(
             const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis);
         void spawnJediwindFlash(const osg::Vec3f& worldPosition, const osg::Vec4f& colour, float radius, float life);
+        void spawnJediwindFlare(const osg::Vec3f& worldPosition, const osg::Vec3f& colour, float strength, float life,
+            Jediwind::Effects::FlareKind kind);
         Jediwind::Effects::GoreSystem& getJediwindGore();
         void sampleJediwindSaberTrail(const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade);
         void addJediwindSaberMark(

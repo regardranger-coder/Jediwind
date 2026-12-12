@@ -1,6 +1,8 @@
 #include "jediwindsaberfx.hpp"
 
 #include <components/debug/debuglog.hpp>
+#include <components/jediwind/combat/bladeclash.hpp>
+#include <components/jediwind/effects/clashflare.hpp>
 #include <components/jediwind/effects/effectfile.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
@@ -16,6 +18,7 @@
 #include "../mwphysics/collisiontype.hpp"
 #include "../mwphysics/raycasting.hpp"
 #include "../mwrender/animation.hpp"
+#include "../mwrender/camera.hpp"
 #include "../mwworld/cellref.hpp"
 #include "../mwworld/class.hpp"
 #include "../mwworld/datetimemanager.hpp"
@@ -97,6 +100,74 @@ namespace MWMechanics
         {
             auto& prng = MWBase::Environment::get().getWorld()->getPrng();
             return low + (high - low) * Misc::Rng::rollClosedProbability(prng);
+        }
+
+        /// The colour of the actor's blade; a warm white for a Morrowind weapon.
+        osg::Vec3f bladeColour(const MWWorld::Ptr& actor)
+        {
+            if (const MWRender::Animation* animation = MWBase::Environment::get().getWorld()->getAnimation(actor))
+            {
+                const std::vector<Jediwind::Saber::LitBlade> lit = animation->getJediwindLitBlades();
+                if (!lit.empty())
+                    return osg::Vec3f(lit.front().mColor.r(), lit.front().mColor.g(), lit.front().mColor.b());
+            }
+            return osg::Vec3f(1.f, 0.9f, 0.7f);
+        }
+
+        /// Where the two fighters' blades are closest, if that is near `where`; otherwise `where`.
+        osg::Vec3f betweenBlades(const MWWorld::Ptr& first, const MWWorld::Ptr& second, const osg::Vec3f& where)
+        {
+            constexpr float near = 60.f;
+            const MWBase::World* world = MWBase::Environment::get().getWorld();
+            const MWRender::Animation* a = world->getAnimation(first);
+            const MWRender::Animation* b = world->getAnimation(second);
+            if (a == nullptr || b == nullptr)
+                return where;
+            osg::Vec3f best = where;
+            float closest = near;
+            for (const Jediwind::Saber::LitBlade& one : a->getJediwindLitBlades())
+                for (const Jediwind::Saber::LitBlade& other : b->getJediwindLitBlades())
+                {
+                    osg::Vec3f onOne;
+                    osg::Vec3f onOther;
+                    const float apart = Jediwind::Combat::segmentDistance(
+                        { one.mBase, one.mTip }, { other.mBase, other.mTip }, &onOne, &onOther);
+                    const osg::Vec3f middle = (onOne + onOther) * 0.5f;
+                    if (apart < closest && (middle - where).length() < near)
+                    {
+                        closest = apart;
+                        best = middle;
+                    }
+                }
+            return best;
+        }
+
+        /// The flare over a clash, unless the world hides it from the camera or it is too far off.
+        void spawnFlare(const osg::Vec3f& where, const osg::Vec3f& colour, float strength, float life,
+            Jediwind::Effects::FlareKind kind)
+        {
+            MWBase::World* world = MWBase::Environment::get().getWorld();
+            strength *= Settings::jediwind().mClashFlareStrength;
+            const osg::Vec3f eye(world->getCamera()->getPosition());
+            strength *= Jediwind::Effects::flareDistanceFade((where - eye).length());
+            if (strength <= 0.01f)
+                return;
+            constexpr int mask = MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap
+                | MWPhysics::CollisionType_Door;
+            if (world->getRayCasting()->castRay(eye, where, mask).mHit)
+                return;
+            world->spawnJediwindFlare(where, colour, strength, life, kind);
+        }
+
+        const Jediwind::Effects::EffectFile& clashEffect()
+        {
+            // Jedi Academy's saber_clash.efx from the mounted archives (a mod archive's copy wins),
+            // or the built-in flash and sparks when none is found.
+            static const Jediwind::Effects::EffectFile effect = [] {
+                const Jediwind::Effects::EffectFile* loaded = findJediwindEffect(Jediwind::Effects::sSaberClashEffect);
+                return loaded != nullptr ? *loaded : Jediwind::Effects::builtinClashEffect();
+            }();
+            return effect;
         }
 
         /// A burn mark on the victim where the attacker's blade cut them. Its streak
@@ -210,9 +281,48 @@ namespace MWMechanics
                 break;
             case JediwindBladeImpact::Parried:
                 // The parry plays its own block sound.
-                spawn(sBlockEffect, where, out);
+                if (hasJediwindLitBlade(victim))
+                    spawnJediwindClash(betweenBlades(attacker, victim, where), attacker, victim, 0.8f);
+                else
+                    spawn(sBlockEffect, where, out);
                 break;
         }
+    }
+
+    void spawnJediwindClash(
+        const osg::Vec3f& where, const MWWorld::Ptr& first, const MWWorld::Ptr& second, float strength)
+    {
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        const osg::Vec3f colourA = bladeColour(first);
+        const osg::Vec3f colourB = bladeColour(second);
+        world->spawnJediwindEffect(clashEffect(), where, sUp);
+        world->spawnJediwindEffect(Jediwind::Effects::cinematicClashEffect(colourA, colourB, strength), where, sUp);
+        const osg::Vec3f mix = (colourA + colourB) * 0.5f * 0.6f + osg::Vec3f(1.f, 0.95f, 0.85f) * 0.4f;
+        world->spawnJediwindFlash(where, osg::Vec4f(mix * (2.5f * strength), 1.f), 260.f * strength, 0.22f);
+        spawnFlare(where, mix, strength, 0.18f, Jediwind::Effects::FlareKind::Burst);
+    }
+
+    void spawnJediwindLockGlow(
+        const osg::Vec3f& where, const MWWorld::Ptr& first, const MWWorld::Ptr& second, float interval)
+    {
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        const osg::Vec3f mix
+            = (bladeColour(first) + bladeColour(second)) * 0.5f * 0.6f + osg::Vec3f(1.f, 0.95f, 0.85f) * 0.4f;
+        world->spawnJediwindEffect(Jediwind::Effects::lockSparksEffect(mix), where, sUp);
+        world->spawnJediwindFlash(where, osg::Vec4f(mix * 1.6f, 1.f), 240.f, interval * 3.f);
+        spawnFlare(where, mix, roll(0.75f, 0.9f), interval * 2.f, Jediwind::Effects::FlareKind::Glow);
+    }
+
+    void playJediwindClashSound(const MWWorld::Ptr& actor)
+    {
+        auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+        std::string name = Jediwind::Effects::pickSound(clashEffect(), Misc::Rng::rollProbability(prng));
+        if (name.empty())
+            name = "sound/weapons/saber/saberbounce" + std::to_string(1 + Misc::Rng::rollDice(3, prng)) + ".wav";
+        const std::string sound
+            = Jediwind::Effects::findEffectSound(*MWBase::Environment::get().getResourceSystem()->getVFS(), name);
+        if (!sound.empty())
+            MWBase::Environment::get().getSoundManager()->playSound3D(actor, VFS::Path::Normalized(sound), 1.f, 1.f);
     }
 
     JediwindGoreOptions& jediwindGoreOptions()

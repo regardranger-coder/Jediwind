@@ -36,8 +36,21 @@ namespace
         EXPECT_NEAR((*uv)[0].x(), 0.15f / 0.4f, 1e-5f); // the oldest sample
         EXPECT_FLOAT_EQ((*uv)[0].y(), 0.f); // base
         EXPECT_FLOAT_EQ((*uv)[1].y(), 1.f); // tip
-        EXPECT_FLOAT_EQ((*colors)[0].b(), 1.f); // the glow takes the blade's colour
-        EXPECT_FLOAT_EQ((*colors)[0].r(), 0.15f);
+        // The glow takes the blade's colour, a little dimmer.
+        EXPECT_GT((*colors)[0].b(), 0.5f);
+        EXPECT_FLOAT_EQ((*colors)[0].r() / (*colors)[0].b(), 0.15f);
+
+        // Its image covers what is behind it by its brightness; the core's only adds light.
+        const auto alpha = [](const osg::Node* ribbon) {
+            const auto* used = static_cast<const osg::Texture2D*>(
+                ribbon->getStateSet()->getTextureAttribute(0, osg::StateAttribute::TEXTURE));
+            return used->getImage()->getColor(0u, 0u).a();
+        };
+        osg::ref_ptr<osg::Texture2D> white = texture();
+        white->getImage()->setColor(osg::Vec4(1, 1, 1, 1), 0u, 0u);
+        const SaberTrail covering(white, white, 0.4f);
+        EXPECT_GT(alpha(covering.getNode()->getChild(0)), 0.3f);
+        EXPECT_FLOAT_EQ(alpha(covering.getNode()->getChild(1)), 0.f);
     }
 
     TEST(JediwindSaberTrailTest, fadesOutOnceTheBladeIsNoLongerSampled)

@@ -10,6 +10,7 @@
 #include <components/jediwind/combat/acrobatics.hpp>
 #include <components/jediwind/combat/blaster.hpp>
 #include <components/jediwind/combat/force.hpp>
+#include <components/jediwind/combat/guard.hpp>
 #include <components/jediwind/combat/saberchain.hpp>
 #include <components/jediwind/combat/skills.hpp>
 #include <components/jediwind/combat/specialmove.hpp>
@@ -265,6 +266,13 @@ namespace MWMechanics
         bool mJediwindUnsupported{ false }; ///< actor has no retargetable skeleton
         bool mJediwindSwingStarted{ false }; ///< the current attack's swing has been released
         unsigned mJediwindSlashCount{ 0 };
+        float mJediwindFlinchTime{ 0.f }; ///< seconds the current flinch has lasted
+        float mJediwindPoise{ 0.f }; ///< seconds in which hits do not stagger this saber fighter again
+        std::optional<Jediwind::Combat::Swing> mJediwindLastSwing; ///< as released; a bounce does not change it
+        unsigned mJediwindSwingCount{ 0 }; ///< swings released so far
+        /// The swing for the next attack: from the movement input (an NPC's is
+        /// drawn at random), flowing on from the last one if that was recent.
+        Jediwind::Combat::Swing nextJediwindSwing();
         osg::Vec2f mJediwindMoveInput; ///< this frame's movement input (x right, y forward)
         float mJediwindInactiveTime{ 0.f }; ///< seconds the saber state has been inactive while still playing
         float mJediwindParryTime{ 0.f }; ///< seconds the guard pose has been held after a parry
@@ -282,18 +290,24 @@ namespace MWMechanics
         /// The released swing lands by blade contact (MWMechanics::Actors), not
         /// at Morrowind's hit key; cleared when it hits, clashes or ends.
         bool mJediwindBladeSwing{ false };
+        std::string mJediwindBreakSequence; ///< the stagger or lock break that mJediwindBreaking waits for
+        float mJediwindLockSlide{ 0.f }; ///< speed toward (or, negative, away from) the other fighter in a lock
         bool mJediwindLocked{ false }; ///< in a saber lock (MWMechanics::Actors drives the pose)
         bool mJediwindBreaking{ false }; ///< a lock break is playing
         bool mJediwindAttackHeld{ false }; ///< last frame's attack flag, for counting presses
         /// Jedi Academy swings: the Jediwind step saw this wind-up, so Morrowind may release it
         /// at once (no charging).
         bool mJediwindWindUpSeen{ false };
+        /// The start or transition that brings the blade to its next swing is
+        /// still playing: the release waits for it, even after a short press.
+        bool mJediwindLeadIn{ false };
+        float mJediwindLeadInTime{ 0.f }; ///< seconds this wind-up has waited for it
         /// The Jedi Academy swing ended: end Morrowind's attack too (no follow-through), so a
         /// held attack chains straight into the next swing.
         bool mJediwindEndNativeAttack{ false };
         float mJediwindSinceRelease{ 100.f }; ///< seconds since the last swing was released
-        /// The player's held attack after a swing: wait in the ready pose for a
-        /// new movement-key press before the next swing (Jedi Academy).
+        /// The player's held attack after a swing with no movement key down: wait in
+        /// the ready pose for one before the next swing (Jedi Academy).
         bool mJediwindAwaitDirection{ false };
         int mJediwindSwingDirection{ 4 }; ///< movement direction code when the swing was picked
         int mJediwindPrevDirection{ 4 }; ///< last frame's movement direction code (4 = none)
@@ -601,6 +615,12 @@ namespace MWMechanics
         /// The lock's winner cuts the loser: a full-strength hit that cannot be blocked or parried.
         void jediwindLockHit(const MWWorld::Ptr& loser, const osg::Vec3f& where);
         /// Attack presses since the last call (the lock's push input).
+        /// In a saber lock: move toward the opponent at `speed` (world units/s, negative: away).
+        void setJediwindLockSlide(float speed) { mJediwindLockSlide = speed; }
+        /// Just out of a flinch (the duel AI gets clear).
+        bool isJediwindHurt() const { return mJediwindPoise > Jediwind::Combat::sPoiseTime - 0.3f; }
+        /// Saber swings released so far (the duel AI counts a combo with it).
+        unsigned getJediwindSwingCount() const { return mJediwindSwingCount; }
         unsigned takeJediwindAttackPresses() { return std::exchange(mJediwindAttackPresses, 0u); }
 
         /// Jediwind special moves (MWMechanics::Actors): a special move whose blade can hit.

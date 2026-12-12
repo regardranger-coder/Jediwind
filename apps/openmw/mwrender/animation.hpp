@@ -522,6 +522,8 @@ namespace MWRender
         /// Jediwind: how fast a movement loop carries the feet over the ground at
         /// speed 1, in units per second (0: unknown).
         float getJediAcademyGroundSpeed(std::string_view sequence);
+        /// Jediwind: how long a sequence runs at speed 1, in seconds (0: unknown).
+        float getJediAcademyDuration(std::string_view sequence);
         /// Jediwind: turns the movement layer's pelvis and legs about the vertical
         /// (radians, positive to the left) under a torso that keeps facing ahead:
         /// diagonal travel (Jediwind::Combat::locomotionHeading).

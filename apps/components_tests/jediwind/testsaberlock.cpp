@@ -33,22 +33,29 @@ namespace
     {
         SaberLock pressed(50.f, 50.f);
         pressed.update(0.1f, 3, 0);
-        EXPECT_NEAR(pressed.getPosition(), 0.45f, 1e-5f);
-        EXPECT_NEAR(pressed.firstPoseProgress(), 0.275f, 1e-5f);
-        EXPECT_NEAR(pressed.secondPoseProgress(), 0.725f, 1e-5f);
-        pressed.update(0.1f, 4, 0);
+        EXPECT_NEAR(pressed.getPosition(), 0.3f, 1e-5f);
+        EXPECT_NEAR(pressed.firstPoseProgress(), 0.35f, 1e-5f);
+        EXPECT_NEAR(pressed.secondPoseProgress(), 0.65f, 1e-5f);
+        pressed.update(0.1f, 8, 0);
         ASSERT_TRUE(pressed.getWinner().has_value());
         EXPECT_EQ(*pressed.getWinner(), 0);
         EXPECT_EQ(pressed.getPosition(), 1.f);
 
-        // Three times as strong (bias 0.5): 0.25 per second toward the first side.
+        // Three times as strong (bias 0.5): 0.175 per second toward the first side.
         SaberLock drift(75.f, 25.f);
         drift.update(1.f, 0, 0);
-        EXPECT_NEAR(drift.getPosition(), 0.25f, 1e-5f);
+        EXPECT_NEAR(drift.getPosition(), 0.175f, 1e-5f);
         // The weaker side can fight back by pressing.
         drift.update(0.f, 0, 4);
-        EXPECT_NEAR(drift.getPosition(), -0.35f, 1e-5f);
+        EXPECT_NEAR(drift.getPosition(), -0.225f, 1e-5f);
         EXPECT_FALSE(drift.getWinner().has_value());
+    }
+
+    TEST(JediwindSaberLock, npcsPushFasterTheBetterTheyAre)
+    {
+        EXPECT_FLOAT_EQ(lockPressRate(0.f), 2.5f);
+        EXPECT_FLOAT_EQ(lockPressRate(100.f), 4.5f);
+        EXPECT_FLOAT_EQ(lockPressRate(300.f), 4.5f);
     }
 
     TEST(JediwindSaberLock, timeoutGoesToTheSideAheadThenTheStronger)
@@ -60,10 +67,11 @@ namespace
         EXPECT_EQ(*ahead.getWinner(), 1);
 
         SaberLock even(40.f, 60.f);
-        even.update(0.f, 1, 0); // 0.15 ahead, but drift -0.1/s over 3 s brings it back past 0
-        even.update(1.5f, 0, 0);
+        even.update(0.f, 1, 0); // 0.1 ahead, but drift -0.07/s over 5 s brings it back past 0
+        even.update(0.1f / 0.07f, 0, 0);
         EXPECT_NEAR(even.getPosition(), 0.f, 1e-5f);
-        even.update(1.5f, 0, 0);
+        EXPECT_FALSE(even.getWinner().has_value());
+        even.update(SaberLock::sMaxTime, 0, 0);
         ASSERT_TRUE(even.getWinner().has_value());
         EXPECT_EQ(*even.getWinner(), 1);
     }

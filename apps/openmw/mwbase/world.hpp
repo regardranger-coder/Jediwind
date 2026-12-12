@@ -34,6 +34,7 @@ namespace Jediwind::Effects
     struct EffectFile;
     struct BoltShape;
     class GoreSystem;
+    enum class FlareKind;
 }
 
 namespace Jediwind::Saber
@@ -552,6 +553,11 @@ namespace MWBase
 
         /// Jediwind: a brief point light at `worldPos` (a saber clash's flash), fading out over `life` seconds.
         virtual void spawnJediwindFlash(const osg::Vec3f& worldPos, const osg::Vec4f& colour, float radius, float life)
+            = 0;
+
+        /// Jediwind: the flare where two sabers meet (Jediwind::Effects::ClashFlare), drawn over everything.
+        virtual void spawnJediwindFlare(const osg::Vec3f& worldPos, const osg::Vec3f& colour, float strength,
+            float life, Jediwind::Effects::FlareKind kind)
             = 0;
 
         /// Jediwind: saber gore's thrown chunks and limbs, smoke and embers.

@@ -341,6 +341,12 @@ namespace Jediwind::Retarget
         return mBaseSequence->mName;
     }
 
+    float SceneDriver::sequenceDuration(std::string_view sequence) const
+    {
+        const Ghoul2::AnimationSequence* found = mLibrary->mConfig->find(sequence);
+        return found != nullptr ? found->durationSeconds() : 0.f;
+    }
+
     float SceneDriver::groundSpeed(std::string_view sequence)
     {
         if (const auto it = mGroundSpeeds.find(sequence); it != mGroundSpeeds.end())

@@ -1673,6 +1673,11 @@ namespace MWRender
         return ensureJediwindDriver() ? mJediwindDriver->groundSpeed(sequence) : 0.f;
     }
 
+    float Animation::getJediAcademyDuration(std::string_view sequence)
+    {
+        return ensureJediwindDriver() ? mJediwindDriver->sequenceDuration(sequence) : 0.f;
+    }
+
     void Animation::updateJediwind(float duration)
     {
         if (!mJediwindDebugChecked)

@@ -68,6 +68,11 @@ namespace Jediwind::Effects
         }
     }
 
+    osg::ref_ptr<osg::Texture2D> effectGlowTexture()
+    {
+        return glowTexture();
+    }
+
     EffectInstance::EffectInstance(const EffectFile& file, const EffectTextureLoader& loadTexture,
         const osg::Vec3f& axis, float unitScale, unsigned seed)
         : mFile(file)
@@ -405,6 +410,39 @@ namespace Jediwind::Effects
         embers.mSize = { { 1.6f, 2.4f }, { 0.4f, 0.6f }, Interpolation::Linear };
         embers.mRgb = { { hot, hot }, { ember, ember }, Interpolation::Linear };
         file.mPrimitives.push_back(embers);
+        return file;
+    }
+
+    EffectFile lockSparksEffect(const osg::Vec3f& colour)
+    {
+        EffectFile file;
+        const osg::Vec3f white(1.f, 0.98f, 0.92f);
+        const osg::Vec3f hot(1.f, 0.8f, 0.45f);
+
+        Primitive core;
+        core.mType = PrimitiveType::Particle;
+        core.mTypeName = "Particle";
+        core.mLife = { 140.f, 200.f };
+        core.mAlpha = { { 0.6f, 0.8f }, { 0.f, 0.f }, Interpolation::Linear };
+        core.mSize = { { 14.f, 20.f }, { 8.f, 10.f }, Interpolation::Linear };
+        core.mRgb = { { white, white }, { colour, colour }, Interpolation::Linear };
+        file.mPrimitives.push_back(core);
+
+        Primitive sparks;
+        sparks.mType = PrimitiveType::Tail;
+        sparks.mTypeName = "Tail";
+        sparks.mOrgOnSphere = true;
+        sparks.mAxisFromSphere = true;
+        sparks.mCount = { 4.f, 8.f };
+        sparks.mLife = { 220.f, 480.f };
+        sparks.mRadius = { 1.f, 2.f };
+        sparks.mGravity = { -520.f, -680.f };
+        sparks.mVelocity = { osg::Vec3f(130.f, 0.f, 0.f), osg::Vec3f(300.f, 0.f, 0.f) };
+        sparks.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::NonLinear, 60.f };
+        sparks.mSize = { { 0.6f, 1.f }, { 0.4f, 0.5f } };
+        sparks.mLength = { { 5.f, 7.f }, { 14.f, 24.f }, Interpolation::Linear };
+        sparks.mRgb = { { white, white }, { hot, hot }, Interpolation::Linear };
+        file.mPrimitives.push_back(sparks);
         return file;
     }
 

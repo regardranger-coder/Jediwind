@@ -64,6 +64,11 @@ namespace Jediwind::Combat
         return name + (won ? "SB_1_W" : "SB_1_L");
     }
 
+    float lockPressRate(float skill)
+    {
+        return 2.5f + 2.f * std::clamp(skill, 0.f, 100.f) / 100.f;
+    }
+
     float lockPower(float weaponSkill, float strength, float luck, float fatigueTerm)
     {
         return std::max(0.f, (weaponSkill + 0.2f * strength + 0.1f * luck) * std::clamp(fatigueTerm, 0.f, 1.f));

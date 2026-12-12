@@ -27,6 +27,12 @@ namespace Jediwind::Combat
     float segmentDistance(const BladeSegment& a, const BladeSegment& b, osg::Vec3f* onA = nullptr,
         osg::Vec3f* onB = nullptr);
 
+    /// How far to move `b` along `direction` (unit length) for the two blades to
+    /// cross, as near the middle of both as they can: the spacing of a saber lock.
+    /// Looks from `nearest` to `furthest`.
+    float crossingShift(const BladeSegment& a, const BladeSegment& b, const osg::Vec3f& direction, float nearest,
+        float furthest);
+
     /// Point-wise blend of two segments (0 gives `from`, 1 gives `to`).
     BladeSegment blend(const BladeSegment& from, const BladeSegment& to, float t);
 

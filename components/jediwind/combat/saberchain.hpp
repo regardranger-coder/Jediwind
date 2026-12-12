@@ -56,6 +56,13 @@ namespace Jediwind::Combat
     /// thrust rises from the bottom right, slashes alternate left/right.
     Swing swingForDirection(float right, float forward, SwingKind fallback, unsigned slashIndex);
 
+    /// The swing that follows `last` in a held attack, so a held direction flows
+    /// instead of repeating one swing: the direction's own swing, or, when that
+    /// was the last one, the same cut back the other way (the blade is already
+    /// there). An overhead chop has no way back; a forward diagonal follows it,
+    /// its side alternating with `slashIndex`.
+    Swing flowSwing(const Swing& last, float right, float forward, SwingKind fallback, unsigned slashIndex);
+
     /// Sequence names for a style (empty for SaberStyle::None).
     std::string attackSequence(SaberStyle style, Swing swing); ///< BOTH_A<n>_<from>_<to>
     std::string startSequence(SaberStyle style, Quadrant to); ///< ready pose -> swing start
@@ -81,15 +88,24 @@ namespace Jediwind::Combat
     inline constexpr float sBrokenParrySpeed = 1.6f;
 
     /// How many swings can follow each other before the attacker must return
-    /// to the ready pose. Jediwind design values: fast and staff 5, medium 3,
-    /// strong 1 (every strong swing starts from the ready pose).
+    /// to the ready pose. Jediwind design values: fast and staff 8, medium 5,
+    /// strong 3.
     unsigned chainLimit(SaberStyle style);
+
+    /// The longest the moves between swings may take at normal swing speed, in
+    /// seconds (Jediwind design; they play faster to fit). Jedi Academy's own
+    /// run up to 0.4 s (starts), 0.67 s (transitions) and 1.1 s (returns), too
+    /// slow for a blade that never seems to stop. Heavier styles get longer.
+    float startTimeLimit(SaberStyle style);
+    float transitionTimeLimit(SaberStyle style);
+    float returnTimeLimit(SaberStyle style);
 
     /// One sequence the controller should play.
     struct ChainStep
     {
         std::string mSequence; ///< empty: keep holding the current pose
         bool mLoop = false; ///< loop (the stance) instead of holding the last frame
+        float mMaxTime = 0.f; ///< play faster if it would take longer than this, seconds (0: as it is)
     };
 
     /// Combo state machine for one actor. It turns Morrowind's attack phases

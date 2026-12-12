@@ -87,6 +87,9 @@ namespace Jediwind::Effects
         osg::ref_ptr<osg::Group> mNode;
     };
 
+    /// A soft round white glow generated in code, for effects whose image is missing.
+    osg::ref_ptr<osg::Texture2D> effectGlowTexture();
+
     /// A sound of the file's first Sound primitive picked by `u` (0..1), or
     /// empty.
     std::string pickSound(const EffectFile& file, float u);
@@ -103,6 +106,10 @@ namespace Jediwind::Effects
     /// 1) scales the counts and sizes: two swings meeting hit harder than a
     /// swing on a held blade. Pass the effect's axis as world up.
     EffectFile cinematicClashEffect(const osg::Vec3f& colourA, const osg::Vec3f& colourB, float strength);
+
+    /// One beat of a saber lock: a few sparks thrown off the crossed blades and
+    /// arcing down, and a small hot core, in `colour`. Pass the axis as world up.
+    EffectFile lockSparksEffect(const osg::Vec3f& colour);
 
     /// Where Force lightning strikes: a blue-white flare and crackling
     /// streaks. Jediwind's own (Jedi Academy draws its bolts with an

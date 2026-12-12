@@ -42,6 +42,14 @@ namespace Settings
         /// A lit blade leaves a short trail behind it when it moves (Jedi Academy's
         /// gfx/effects/sabers/blurglow and blurcore, so a trail mod changes its look).
         SettingValue<bool> mSaberTrails{ mIndex, "Jediwind", "saber trails" };
+        /// Attack held with a movement key held: swings flow on, one into the next.
+        /// Off, each swing of a held attack needs a new direction.
+        SettingValue<bool> mHeldAttackFlows{ mIndex, "Jediwind", "held attack flows" };
+        /// Brightness and size of the flare where two sabers meet (0: none).
+        SettingValue<float> mClashFlareStrength{ mIndex, "Jediwind", "clash flare strength",
+            makeClampSanitizerFloat(0.f, 2.f) };
+        /// A lit blade lights what is around it in its colour.
+        SettingValue<bool> mSaberLight{ mIndex, "Jediwind", "saber light" };
         /// A lit blade touching the world throws sparks and leaves a glowing burn mark
         /// (Jedi Academy's cg_saberEntMarks).
         SettingValue<bool> mSaberWallMarks{ mIndex, "Jediwind", "saber wall marks" };
