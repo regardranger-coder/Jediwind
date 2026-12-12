@@ -9,14 +9,16 @@ Start "Jediwind Playtest.exe" and pick a plate:
                            menu: the main menu, for a new character (character
                            creation from the start) or a save. In it:
                            lightsabers (Jedi Academy styles, parries, locks,
-                           two sabers); saber modification (crystals, lenses,
-                           colours: the inventory's Saber tab); blasters (eleven
+                           two sabers, the Great Houses' own); saber
+                           modification (crystals, lenses, colours: the
+                           inventory's Saber tab); blasters (eleven
                            Jedi Academy guns, archers carry them, sabers turn
                            bolts back); Sith and the light side's Wind knights
                            (the Jedi of this world) on the roads (ambushes,
                            patrols, battles) and in lairs; Force powers, the
                            light and dark side, holocrons, Force training;
-                           acrobatics, kicks, kill cams, RPG or Duel Mode
+                           acrobatics, kicks, ragdoll deaths, kill cams, RPG
+                           or Duel Mode
   3  Starwind              the Starwind total conversion: its main menu
 
 THE TEST MENU: Shift+F10, any time in the game. Click to bring in opponents,
@@ -42,6 +44,10 @@ FULL DARK SIDE BY HAND. Open the console (~), and type:
     I.JediwindAlignment.add('dark', 400)
     exit()
 
+GONE since the last playtest: the spin slash (back then forward while
+attacking) and the spin kick (crouch and attack standing still). Both are plain
+swings now, and opponents no longer spin either.
+
 WHAT TO TRY (not yet judged by a person playing)
   - A new character: the classes Force User and Duelist, and the birthsign
     The Balance (stronger will, surer hands, and every deed counts half as
@@ -52,6 +58,16 @@ WHAT TO TRY (not yet judged by a person playing)
     down big from overhead, and the next combo starts from there.
   - The kata: V (Options > Controls, "Kata"), standing or running.
   - Repeat one direction: it should get parried, and then knocked aside.
+  - Parry while you walk, run, strafe or jump: the guard shows over the stride
+    (a flip plays through instead).
+  - Deaths: a body falls by itself, over steps and against walls. Not for you?
+    "ragdoll deaths = false" in settings.cfg under [Jediwind].
+  - The sabers of the Great Houses, the curved Ayleid Moonsaber and the Dwarven
+    Phaseblade: a new game carries all seven. Some House guards and Ordinators
+    carry theirs. In an older save: console, luag, then
+        I.Jediwind.giveSwordSaber(world.players[1], 'moonsaber')
+    (or phaseblade, hlaalusaber, redoransaber, telvannisaber, indorilsaber,
+    dressaber)
   - Win a saber lock (blades that meet sometimes lock): tap attack as fast as
     you can.
   - Two or three opponents at once; a staff opponent.

@@ -77,13 +77,13 @@ args=--skip-menu --start "Vivec, Arena Pit"
 [button2]
 title=Jediwind
 subtitle=Morrowind with every Jediwind feature: new character or save
-feature=Lightsabers: Jedi Academy styles, parries, locks, two sabers
+feature=Lightsabers: styles, parries, locks, two sabers, House sabers
 feature=Saber modification: crystals, lenses, colours (Saber tab)
 feature=Blasters: eleven Jedi Academy guns, bolts turned by sabers
 feature=Sith and light side Wind knights: road encounters and lairs
 feature=Force powers, light and dark side, holocrons, training
 feature=New classes Force User and Duelist; birthsign The Balance
-feature=Acrobatics, kicks, kill cams, RPG Mode or Duel Mode
+feature=Acrobatics, kicks, ragdolls, kill cams, RPG or Duel Mode
 feature=Cinematic shaders (F2): anamorphic flare, depth of field, grade
 feature=Test menu: Shift+F10
 config=profile\cfg

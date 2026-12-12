@@ -76,6 +76,13 @@ return {
                 I.Jediwind.giveSaber(player, s[1], s[2])
             end
             I.Jediwind.givePrism(player, '40e0d0')
+            -- The House sabers, the Moonsaber and the Phaseblade (none where their Morrowind swords are missing).
+            for _, saber in ipairs({ 'hlaalusaber', 'redoransaber', 'telvannisaber', 'indorilsaber', 'dressaber',
+                'moonsaber', 'phaseblade' }) do
+                if I.Jediwind.swordSaberRecord(saber) then
+                    I.Jediwind.giveSwordSaber(player, saber)
+                end
+            end
             -- Holocrons, every saber crystal (colourless kyber to attune, bleed and heal) and every lens.
             I.Jediwind.giveHolocron(player, 'jedi', 2)
             I.Jediwind.giveHolocron(player, 'sith', 2)
