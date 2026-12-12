@@ -119,7 +119,11 @@ I.Settings.registerRenderer('inputBinding', function(id, set, arg)
     }
 
     local binding = bindingSection:get(id)
-    local label = bindingLabel(recording and recording.id == id, binding)
+    local waiting = recording and recording.id == id
+    local label = bindingLabel(waiting, binding)
+    -- Jediwind: argument.compact draws the key alone in a box, for settings that say themselves what it
+    -- does; argument.prompt is the action's l10n key for the text shown while waiting for a key.
+    if waiting and arg.prompt then label = l10n(arg.prompt) end
 
     local recorder = {
         template = I.MWUI.templates.textNormal,
@@ -139,6 +143,24 @@ I.Settings.registerRenderer('inputBinding', function(id, set, arg)
             end),
         },
     }
+
+    if arg.compact then
+        return {
+            template = I.MWUI.templates.box,
+            content = ui.content {
+                {
+                    template = I.MWUI.templates.padding,
+                    content = ui.content {
+                        {
+                            template = I.MWUI.templates.padding,
+                            content = ui.content { { template = recorder.template, props = recorder.props } },
+                        },
+                    },
+                },
+            },
+            events = recorder.events,
+        }
+    end
 
     local row = {
         type = ui.TYPE.Flex,
@@ -164,13 +186,17 @@ end)
 
 local function bindButton(device, button)
     if recording == nil then return end
-    local binding = {
-        device = device,
-        button = button,
-        type = recording.arg.type,
-        key = recording.arg.key,
-    }
-    bindingSection:set(recording.id, binding)
+    -- Jediwind: a quick tap is pressed and released in one frame; its press is not the new binding.
+    if device == 'mouse' and not recording.ready then return end
+    -- Jediwind: no device (Escape) leaves it unbound, instead of storing a binding that cannot work.
+    if device then
+        bindingSection:set(recording.id, {
+            device = device,
+            button = button,
+            type = recording.arg.type,
+            key = recording.arg.key,
+        })
+    end
     local refresh = recording.refresh
     recording = nil
     refresh()
@@ -178,6 +204,9 @@ end
 
 return {
     engineHandlers = {
+        onFrame = function()
+            if recording then recording.ready = true end
+        end,
         onKeyPress = function(key)
             bindButton(key.code ~= input.KEY.Escape and 'keyboard' or nil, key.code)
         end,

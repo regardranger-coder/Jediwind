@@ -22,18 +22,32 @@ local sGroup = 'SettingsJediwindDuelMode'
 local sBlock = 'JediwindBlock'
 local lethalities = { duelLethalityStyle = 'style', duelLethalityOne = 'one', duelLethalityTwo = 'two' }
 
+local keyArgument = { key = sBlock, type = 'action', compact = true, prompt = 'pressKey' }
 local settings = {
     { key = 'mode', renderer = 'select', default = 'combatModeRpg',
         argument = { l10n = 'Jediwind', items = { 'combatModeRpg', 'combatModeDuel' } } },
     { key = 'lethality', renderer = 'select', default = 'duelLethalityStyle',
         argument = { l10n = 'Jediwind', items = { 'duelLethalityStyle', 'duelLethalityOne', 'duelLethalityTwo' } } },
     { key = 'autoBlock', renderer = 'checkbox', default = true, argument = {} },
+    -- The block key and a second one; what they are bound to is kept with the other keys (OMWInputBindings).
+    { key = 'blockKey', renderer = 'inputBinding', default = sBlock, argument = keyArgument },
+    { key = 'blockKey2', renderer = 'inputBinding', default = sBlock .. 'Key', argument = keyArgument },
     { key = 'autoBlockChance', renderer = 'number', default = 80, argument = { integer = true, min = 0, max = 100 } },
     { key = 'blockArc', renderer = 'number', default = 140, argument = { integer = true, min = 30, max = 360 } },
     { key = 'guardWear', renderer = 'number', default = 10, argument = { integer = true, min = 0, max = 50 } },
     { key = 'blockShots', renderer = 'checkbox', default = true, argument = {} },
     { key = 'opponentBlock', renderer = 'number', default = 60, argument = { integer = true, min = 0, max = 100 } },
 }
+-- The block key, held. Registered before the page that binds it.
+input.registerAction {
+    key = sBlock,
+    l10n = 'Jediwind',
+    name = sBlock .. '_name',
+    description = sBlock .. '_description',
+    type = input.ACTION_TYPE.Boolean,
+    defaultValue = false,
+}
+
 local defaults = {}
 for _, s in ipairs(settings) do
     s.name = 'duelMode_' .. s.key
@@ -60,39 +74,11 @@ local function isDuel()
     return option('mode') == 'combatModeDuel'
 end
 
--- The block key, held.
-input.registerAction {
-    key = sBlock,
-    l10n = 'Jediwind',
-    name = sBlock .. '_name',
-    description = sBlock .. '_description',
-    type = input.ACTION_TYPE.Boolean,
-    defaultValue = false,
-}
+-- The keys at first. Bound once; a binding the player clears later stays cleared.
 local keys = {
     { id = sBlock, device = 'mouse', button = 5 },
     { id = sBlock .. 'Key', device = 'keyboard', button = input.KEY.Y },
 }
-local keySettings = {}
-for _, k in ipairs(keys) do
-    keySettings[#keySettings + 1] = {
-        key = k.id,
-        renderer = 'inputBinding',
-        name = k.id .. '_name',
-        description = k.id .. '_description',
-        default = k.id,
-        argument = { key = sBlock, type = 'action' },
-    }
-end
-I.Settings.registerGroup {
-    key = 'SettingsJediwindBlockControls',
-    page = 'OMWControls',
-    l10n = 'Jediwind',
-    name = 'blockControls',
-    permanentStorage = true,
-    settings = keySettings,
-}
--- Bound once; a binding the player clears later stays cleared.
 local function setDefaultKeys()
     local bindings = storage.playerSection('OMWInputBindings')
     local state = storage.playerSection('JediwindControls')
@@ -110,7 +96,7 @@ end
 local function greyOut()
     local duel, auto = isDuel(), option('autoBlock')
     for _, s in ipairs(settings) do
-        if s.key ~= 'mode' then
+        if s.key ~= 'mode' and s.renderer ~= 'inputBinding' then
             local argument = {}
             for k, v in pairs(s.argument) do argument[k] = v end
             argument.disabled = not duel
