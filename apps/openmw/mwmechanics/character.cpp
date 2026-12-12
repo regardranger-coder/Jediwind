@@ -4174,6 +4174,7 @@ namespace MWMechanics
                 // A great acrobat turns a sideways jump into an aerial.
                 if (jumpAerial(direction, acrobatics) && mAnimation->hasJediAcademySequence(aerialSequence(direction)))
                     mJediwindJump.mStart = aerialSequence(direction);
+                mJediwindJumpFlips = flip;
                 mJediwindChain->ready();
                 mJediwindSwingStarted = false;
                 play(mJediwindJump.mStart, false);
@@ -4235,6 +4236,40 @@ namespace MWMechanics
             playJediwindStep(mJediwindChain->ready());
         }
         return false;
+    }
+
+    bool CharacterController::jediwindJumpGivesWay()
+    {
+        if (mUpperBodyState != UpperBodyState::WeaponEquipped || mJediwindAiLeapAttack)
+            return false; // an attack in the air comes first
+        switch (mJediwindJumpPhase)
+        {
+            case JediwindJumpPhase::None:
+            {
+                // Taking off with the guard up: a plain jump goes on under it.
+                const Jediwind::Combat::Direction direction
+                    = Jediwind::Combat::inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
+                if (mJumpState != JumpState_InAir || Jediwind::Combat::jumpFlips(direction, jediwindAcrobatics()))
+                    return false;
+                mJediwindJump = Jediwind::Combat::jumpSequences(direction, false);
+                mJediwindJumpFlips = false;
+                break;
+            }
+            case JediwindJumpPhase::TakeOff:
+                // A flip turns the whole body over: it is seen through.
+                if (mJediwindJumpFlips && mAnimation->getJediAcademySequence() == mJediwindJump.mStart
+                    && !mAnimation->isJediAcademyFinished())
+                    return false;
+                break;
+            case JediwindJumpPhase::InAir:
+            case JediwindJumpPhase::Landing:
+                break;
+        }
+        // Still in the air, the air hold follows the guard; on the ground the jump is over.
+        const MWBase::World& world = *MWBase::Environment::get().getWorld();
+        const bool airborne = mJumpState == JumpState_InAir || (!world.isOnGround(mPtr) && !world.isFlying(mPtr));
+        mJediwindJumpPhase = airborne ? JediwindJumpPhase::InAir : JediwindJumpPhase::None;
+        return true;
     }
 
     osg::Vec2f CharacterController::jediwindLocalDirection(Jediwind::Combat::Direction direction)
@@ -5492,6 +5527,7 @@ namespace MWMechanics
         if (power == ForcePower::Jump)
         {
             mJediwindJump = forceJumpSequences(direction);
+            mJediwindJumpFlips = true;
             mJediwindForceJumpVelocity
                 = vaultDistance > 0.f ? vaultVelocity(vaultDistance) : forceJumpVelocity(direction, mysticism);
             setJediwindFlight(true);
@@ -6528,13 +6564,16 @@ namespace MWMechanics
 
         const bool attacking = mUpperBodyState == UpperBodyState::AttackWindUp
             || mUpperBodyState == UpperBodyState::AttackRelease || mUpperBodyState == UpperBodyState::AttackEnd;
-        const bool inSwing = phase != SaberChain::Phase::Ready;
+        // A parry just made is shown on the move too: the arms guard, the legs keep their stride.
+        const bool guarding = parriedFrom >= 0 || phase == SaberChain::Phase::Parrying;
+        const bool inSwing = phase != SaberChain::Phase::Ready || parriedFrom >= 0;
         if (updateJediwindDraw(duration, standing))
             return;
-        if (updateJediwindJump(style, standing))
+        const bool guardsJump = guarding && (jediwindJumpGivesWay() || mJumpState == JumpState_Landing);
+        if (!guardsJump && updateJediwindJump(style, standing))
             return;
         const bool active = style != SaberStyle::None && !isDead() && !isKnockedDown() && !isKnockedOut()
-            && mHitState == CharState_None && mJumpState == JumpState_None
+            && mHitState == CharState_None && (mJumpState == JumpState_None || guardsJump)
             && (standing || attacking || mJediwindComboMove != SpecialMove::None || (inSwing && mUpperBodyState == UpperBodyState::WeaponEquipped));
 
         if (!active)
@@ -6558,7 +6597,7 @@ namespace MWMechanics
             return;
         }
         mJediwindInactiveTime = 0.f;
-        mAnimation->setJediAcademyUpperBodyOnly(!standing);
+        mAnimation->setJediAcademyUpperBodyOnly(!standing || mJumpState == JumpState_InAir);
 
         // A parry (Npc::hit -> MWMechanics::jediwindParryMeleeAttack) since the
         // last update: our swing bounces back, or we take the guard pose.

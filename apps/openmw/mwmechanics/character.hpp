@@ -516,6 +516,7 @@ namespace MWMechanics
         };
         JediwindJumpPhase mJediwindJumpPhase{ JediwindJumpPhase::None };
         Jediwind::Combat::JumpSequences mJediwindJump;
+        bool mJediwindJumpFlips{ false }; ///< its take-off turns the whole body over
         /// Starts a special move (in the air: a jump attack or an air kick) for
         /// the attack that is winding up, if one applies.
         /// `forced`: a move asked for by name (a direction combo) in place of the one
@@ -537,6 +538,8 @@ namespace MWMechanics
         float getJediwindSwingSpeed() const;
         /// Jumps, flips and landings for a saber wielder; true while they own the animation.
         bool updateJediwindJump(Jediwind::Combat::SaberStyle style, bool standing);
+        /// A parry in the air or on landing: the jump gives its arms to the guard (a flip under way does not).
+        bool jediwindJumpGivesWay();
         /// A blade swing ended without touching anyone: Morrowind's miss.
         void endJediwindBladeSwing();
 
