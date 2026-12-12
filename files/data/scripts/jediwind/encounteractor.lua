@@ -43,7 +43,7 @@ local function apply()
         setSkill(name, s.weaponSkill)
     end
     setSkill('acrobatics', s.acrobatics)
-    setSkill('mysticism', s.mysticism)
+    setSkill('mysticism', data.side == 'mandalorian' and 0 or s.mysticism)
     setSkill('block', math.floor(s.weaponSkill * 0.6))
     local attributes = Actor.stats.attributes
     attributes.willpower(self).base = s.willpower
@@ -73,9 +73,12 @@ local function apply()
     end)
     -- Dressed and armed.
     local equipment = Actor.getEquipment(self)
-    for _, item in ipairs(Actor.inventory(self):getAll()) do
+    for index, item in ipairs(Actor.inventory(self):getAll()) do
         if types.Weapon.objectIsInstance(item) then
             equipment[Actor.EQUIPMENT_SLOT.CarriedRight] = item
+        elseif types.Armor.objectIsInstance(item) then
+            -- Slots beyond Ammunition ask the engine for the item's natural slot.
+            equipment[Actor.EQUIPMENT_SLOT.Ammunition + index] = item
         elseif types.Clothing.objectIsInstance(item) then
             local kind = types.Clothing.record(item).type
             if kind == types.Clothing.TYPE.Robe then
@@ -89,6 +92,7 @@ local function apply()
 end
 
 local function takeSide()
+    if data.side == 'mandalorian' then return end
     local rating = sRatings[data.rank] or sRatings[1]
     Actor.setJediwindAlignment(self, data.side == 'dark' and -rating or rating)
 end
@@ -146,8 +150,10 @@ return {
                 applied = true
                 apply()
                 takeSide()
-                local _, most = Actor.getJediwindForce(self)
-                Actor.setJediwindForce(self, most)
+                if data.side ~= 'mandalorian' then
+                    local _, most = Actor.getJediwindForce(self)
+                    Actor.setJediwindForce(self, most)
+                end
             end
             sinceThink = sinceThink + dt
             if sinceThink >= 1 then

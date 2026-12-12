@@ -86,11 +86,15 @@ end
 
 local recordIds = {} -- "<saber>.<colour>" (and "prism.<rrggbb>") -> record id
 
-local function makeRecord(kind, name, model, enchant)
+local iconDirectory = 'icons/jediwind/sabers/'
+local bladeColours = { blue = true, green = true, red = true, orange = true, yellow = true, purple = true }
+
+local function makeRecord(kind, name, model, icon, enchant)
     local record = world.createRecord(Weapon.createRecordDraft({
         template = Weapon.record(kind.template),
         name = name,
         model = model,
+        icon = icon,
         enchant = enchant,
         isMagical = enchant and true or nil,
         type = kind.type,
@@ -106,17 +110,20 @@ end
 local function saberRecord(saber, colour)
     saber = string.lower(saber)
     colour = colour and string.lower(colour) or ''
+    local shape = kindOf(saber)
+    local icon = iconDirectory .. shape .. '_' .. (bladeColours[colour] and colour or 'blue') .. '.png'
     local key = saber .. '.' .. colour
-    if recordIds[key] and Weapon.record(recordIds[key]) then
-        return recordIds[key]
+    local cached = recordIds[key] and Weapon.record(recordIds[key])
+    if cached and cached.icon == icon then
+        return cached.id
     end
-    local kind = kinds[kindOf(saber)]
+    local kind = kinds[shape]
     local model = 'meshes/jediwind/sabers/' .. saber .. (colour ~= '' and ('.' .. colour) or '') .. '.jwsaber'
     local name = kind.name
     if colour ~= '' then
         name = name .. ' (' .. colour:sub(1, 1):upper() .. colour:sub(2) .. ')'
     end
-    recordIds[key] = makeRecord(kind, name, model)
+    recordIds[key] = makeRecord(kind, name, model, icon)
     return recordIds[key]
 end
 
@@ -153,15 +160,17 @@ local function prismRecord(hex, arc)
     if arc then
         arc = visibleHex(arc, prism.defaultArc)
     end
+    local icon = iconDirectory .. 'prism.png'
     local key = 'prism.' .. hex .. (arc and ('.' .. arc) or '')
-    if recordIds[key] and Weapon.record(recordIds[key]) then
-        return recordIds[key]
+    local cached = recordIds[key] and Weapon.record(recordIds[key])
+    if cached and cached.icon == icon then
+        return cached.id
     end
     if arc then
         local kind = kinds.unstable
-        recordIds[key] = makeRecord(kind, prism.unstableName, prism.model(hex, arc), unstableEnchant())
+        recordIds[key] = makeRecord(kind, prism.unstableName, prism.model(hex, arc), icon, unstableEnchant())
     else
-        recordIds[key] = makeRecord(kinds.single, prism.name, prism.model(hex))
+        recordIds[key] = makeRecord(kinds.single, prism.name, prism.model(hex), icon)
     end
     return recordIds[key]
 end
@@ -172,7 +181,8 @@ local function unstableSaberRecord()
         return cached.id
     end
     local kind = kinds.unstable
-    recordIds.unstable = makeRecord(kind, kind.name, 'meshes/jediwind/sabers/single_1.red.unstable.jwsaber', unstableEnchant())
+    recordIds.unstable = makeRecord(kind, kind.name, 'meshes/jediwind/sabers/single_1.red.unstable.jwsaber',
+        iconDirectory .. 'single_red.png', unstableEnchant())
     return recordIds.unstable
 end
 
@@ -206,7 +216,7 @@ local function hatesaberRecord(unique)
     if cached and cached.model:lower():sub(-#file) == file then
         return cached.id
     end
-    recordIds[key] = makeRecord(kind, kind.name, kind.model, unique and hatebladeEnchant() or nil)
+    recordIds[key] = makeRecord(kind, kind.name, kind.model, nil, unique and hatebladeEnchant() or nil)
     return recordIds[key]
 end
 

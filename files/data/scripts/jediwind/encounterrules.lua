@@ -26,6 +26,16 @@ M.sides = {
     },
 }
 
+-- A warrior joins one in five eligible parties. In lairs it takes a
+-- follower's place so the leader and dungeon population cap are preserved.
+function M.addMandalorian(members, kind, random)
+    if kind == 'duelist' or random() >= 0.20 then
+        return
+    end
+    local index = kind == 'lair' and #members or #members + 1
+    members[index] = { side = 'mandalorian', rank = members[1].rank }
+end
+
 --- Chance of an encounter at each check, by the frequency setting.
 M.frequencies = { off = 0, rare = 0.08, normal = 0.15, dangerous = 0.25 }
 M.defaultFrequency = 'dangerous'

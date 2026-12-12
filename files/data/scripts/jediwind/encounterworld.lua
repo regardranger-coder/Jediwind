@@ -104,26 +104,45 @@ local function give(actor, id)
     end
 end
 
+local jediRobes = { 'jw_jedirobe', 'jw_jedirobe2', 'jw_jedirobe3', 'jw_jedirobe4' }
+
+local function dress(actor, member)
+    if not types.Clothing.records['jw_sithrobe'] then
+        give(actor, rules.pick(rules.sides[member.side].robes, random))
+        give(actor, 'common_shoes_01')
+    elseif member.side == 'dark' then
+        give(actor, 'jw_sithrobe')
+        give(actor, 'jw_sithboots')
+        if member.rank >= 2 then
+            give(actor, 'jw_sithglovel')
+            give(actor, 'jw_sithglover')
+        end
+    else
+        give(actor, member.rank == 3 and 'jw_jedirobearmor' or rules.pick(jediRobes, random))
+        give(actor, 'common_shoes_01')
+    end
+end
+
 local function spawn(e)
     local player = e.player
     local made = {}
     for i, member in ipairs(e.members) do
-        local recordId = recordFor(member.side, member.rank)
+        local warrior = member.side == 'mandalorian'
+        local recordId = warrior and 'jw_mandalorian_warrior' or recordFor(member.side, member.rank)
         if recordId then
             local actor = world.createObject(recordId, 1)
             actor:teleport(player.cell, member.position)
-            -- Every one of them carries a saber; a lair's leader may carry a Prismsaber
-            -- (or, on the dark side, an unstable saber).
-            if member.prism then
-                I.Jediwind.givePrism(actor, prism.randomColour(random))
-            elseif member.unstable then
-                I.Jediwind.giveUnstableSaber(actor)
-            else
-                local saber, colour = rules.saber(member.side, member.rank, random)
-                I.Jediwind.giveSaber(actor, saber, colour)
+            if not warrior then
+                if member.prism then
+                    I.Jediwind.givePrism(actor, prism.randomColour(random))
+                elseif member.unstable then
+                    I.Jediwind.giveUnstableSaber(actor)
+                else
+                    local saber, colour = rules.saber(member.side, member.rank, random)
+                    I.Jediwind.giveSaber(actor, saber, colour)
+                end
+                dress(actor, member)
             end
-            give(actor, rules.pick(rules.sides[member.side].robes, random))
-            give(actor, 'common_shoes_01')
             made[i] = { actor = actor, side = member.side, rank = member.rank }
             if not e.lair then
                 spawned[#spawned + 1] = actor
@@ -139,7 +158,7 @@ local function spawn(e)
                 foes[#foes + 1] = other.actor
             end
         end
-        local hostile = m.side == 'dark' or e.lightHostile
+        local hostile = m.side ~= 'light' or e.lightHostile
         m.actor:addScript('scripts/jediwind/encounteractor.lua', {
             side = m.side,
             rank = m.rank,

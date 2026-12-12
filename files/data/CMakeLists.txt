@@ -3,6 +3,20 @@ if (NOT DEFINED OPENMW_RESOURCES_ROOT)
 endif()
 
 set(BUILTIN_DATA_FILES
+    icons/jediwind/sabers/prism.png
+    icons/jediwind/sabers/single_blue.png
+    icons/jediwind/sabers/single_green.png
+    icons/jediwind/sabers/single_orange.png
+    icons/jediwind/sabers/single_purple.png
+    icons/jediwind/sabers/single_red.png
+    icons/jediwind/sabers/single_yellow.png
+    icons/jediwind/sabers/staff_blue.png
+    icons/jediwind/sabers/staff_green.png
+    icons/jediwind/sabers/staff_orange.png
+    icons/jediwind/sabers/staff_purple.png
+    icons/jediwind/sabers/staff_red.png
+    icons/jediwind/sabers/staff_yellow.png
+
     jediwind/retarget/humanoid.jwprofile
     jediwind/retarget/beast.jwprofile
     textures/jediwind/menu_backdrop.png

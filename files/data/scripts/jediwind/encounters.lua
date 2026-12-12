@@ -188,6 +188,9 @@ local function fillLair(side)
     local options = navOptions()
     local level = types.Actor.stats.level(self).current
     local members = rules.lairMembers(side, level, random)
+    if types.NPC.records['jw_mandalorian_warrior'] then
+        rules.addMandalorian(members, 'lair', random)
+    end
     for i, member in ipairs(members) do
         local place = places[(i - 1) % #places + 1] -- the leader at the furthest
         member.position = nearby.findRandomPointAroundCircle(place, rules.lairSpread, options) or place
@@ -249,6 +252,9 @@ local function start(kind, direction)
     end
     local options = navOptions()
     local members = rules.members(kind, level, random)
+    if types.NPC.records['jw_mandalorian_warrior'] then
+        rules.addMandalorian(members, kind, random)
+    end
     -- In a battle the light side stands a little off to one side.
     local side = turned(direction, math.pi / 2)
     local lightCentre = nearby.findNearestNavMeshPosition(place + side * rules.battleGap, options) or place
