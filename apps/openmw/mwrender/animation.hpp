@@ -491,7 +491,13 @@ namespace MWRender
         /// Returns false if the actor or the sequence is not supported.
         /// `hold` keeps the last frame of a one-shot sequence instead of
         /// fading back to native animation when it ends.
-        bool playJediAcademy(std::string_view sequence, float speed = 1.f, bool loop = false, bool hold = false);
+        /// `blendSeconds` (0: the usual time) and `settle`: how it blends in from the pose on screen.
+        bool playJediAcademy(std::string_view sequence, float speed = 1.f, bool loop = false, bool hold = false,
+            float blendSeconds = 0.f, bool settle = false);
+        /// Saber locks: turns the weapon in the hand to point its blade at `point` (world), by
+        /// at most `maxAngle` radians, until cleared.
+        void setJediwindBladeTarget(const osg::Vec3f& point, float maxAngle);
+        void clearJediwindBladeTarget();
         /// Jediwind: fades the Jedi Academy animation out.
         void stopJediAcademy();
         /// Jediwind: currently playing Jedi Academy sequence, or empty.
@@ -549,6 +555,8 @@ namespace MWRender
         /// Jediwind: the drawn weapon as a line in world space (butt to far end,
         /// lit saber blades included), or nullopt.
         virtual std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const { return std::nullopt; }
+        /// The blade as the pose alone holds it (no turn toward a target), with the hand it turns in.
+        virtual std::optional<Jediwind::Combat::HeldBlade> getJediwindHeldBlade() const { return std::nullopt; }
         /// Jediwind: the lit saber blades in the hand, in world space.
         virtual std::vector<Jediwind::Saber::LitBlade> getJediwindLitBlades() const { return {}; }
         /// Jediwind: light or put out the saber in the hand (see MWRender::JediwindSaber::setLit);

@@ -3,6 +3,7 @@
 
 #include <list>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -202,11 +203,16 @@ namespace MWMechanics
             float mSoundTimer = 0.f;
             float mGlowTimer = 0.f;
             float mSpacing = 0.f; ///< distance apart at which the blades cross mid-length; 0 not found yet
+            std::optional<osg::Vec3f> mMeeting; ///< where the two blades are brought together (world)
+            float mApartTime = 0.f; ///< seconds the blades have not touched, for all that
             float mPressProgress[2] = { 0.f, 0.f }; ///< an NPC's pushes, gathered up to the next press
         };
         std::vector<JediwindLock> mJediwindLocks;
         /// Lit blades' trails, wall sparks and burn marks.
         JediwindSaberContact mJediwindSaberContact;
+        /// Keeps the blades of a lock crossed: the distance between the fighters, and their wrists.
+        void holdJediwindLockTogether(
+            JediwindLock& lock, CharacterController& first, CharacterController& second, float duration);
         /// Advances the locks; ends those that are won or broken off.
         void updateJediwindLocks(float duration);
         CharacterController* findCharacterController(const MWWorld::Ptr& ptr);

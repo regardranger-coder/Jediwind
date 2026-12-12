@@ -1,5 +1,6 @@
 #include "saberchain.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -303,6 +304,36 @@ namespace Jediwind::Combat
         return byStyle(style, 0.3f, 0.4f, 0.6f);
     }
 
+    void AttackPause::start(bool queued, float seconds)
+    {
+        mLeft = std::max(mLeft, seconds);
+        mQueued = mQueued || queued;
+        mAge = 0.f;
+    }
+
+    bool AttackPause::update(float dt, bool held)
+    {
+        const bool pressed = held && !mHeld;
+        mHeld = held;
+        if (mLeft > 0.f)
+        {
+            mQueued = mQueued || pressed;
+            mLeft = std::max(0.f, mLeft - dt);
+            if (mLeft > 0.f)
+                return false;
+            mAge = 0.f;
+        }
+        else if (mQueued && (mAge += dt) > sQueueLapse)
+            mQueued = false;
+        return held || mQueued;
+    }
+
+    void AttackPause::clear()
+    {
+        mLeft = 0.f;
+        mQueued = false;
+    }
+
     SaberChain::SaberChain(SaberStyle style, std::function<bool(std::string_view)> exists)
         : mStyle(style)
         , mExists(std::move(exists))
@@ -370,9 +401,10 @@ namespace Jediwind::Combat
 
     ChainStep SaberChain::ready()
     {
+        const float blend = mPhase == Phase::Parrying ? sGuardReturnBlend : 0.f;
         mPhase = Phase::Ready;
         mChainLength = 0;
-        return { std::string(stanceSequence(mStyle)), true };
+        return { std::string(stanceSequence(mStyle)), true, 0.f, blend };
     }
 
     ChainStep SaberChain::bounce()
@@ -388,18 +420,22 @@ namespace Jediwind::Combat
         return {};
     }
 
-    ChainStep SaberChain::parry(Quadrant attackFrom, bool knockAway)
+    ChainStep SaberChain::parry(Quadrant attackFrom, bool knockAway, bool givesWay)
     {
-        if (mPhase == Phase::WindingUp || mPhase == Phase::Attacking)
+        if ((mPhase == Phase::WindingUp || mPhase == Phase::Attacking) && !givesWay)
             return {};
         std::string p = parrySequence(mStyle, parryQuadrant(attackFrom));
+        bool moves = false; // the knock-away is a move of its own, the guard a still pose
         if (knockAway)
             if (std::string k = knockAwaySequence(mStyle, parryQuadrant(attackFrom)); has(k))
+            {
                 p = std::move(k);
+                moves = true;
+            }
         if (!has(p))
             return {};
         mPhase = Phase::Parrying;
         mChainLength = 0;
-        return { std::move(p), false };
+        return { std::move(p), false, 0.f, moves ? 0.f : sGuardBlend, !moves };
     }
 }

@@ -206,7 +206,7 @@ Read off the names and checked with `jediwind-inspect blade`: `BOTH_LK_<own>_<ot
 
 | Part | Meaning (Jediwind's reading) | Use |
 | --- | --- | --- |
-| `L_1`, `L_2` | the struggle pose of each side; frame 0 pushes forward, the last frame is pushed back (`LK_S_S_T_L_1`: hand 20 units forward at frame 0, 2 at frame 44) | held and scrubbed by the lock's position |
+| `L_1`, `L_2` | the struggle pose of each side. The blades only touch at matching frames: in step for `S_S` and `S_ST`, opposite ways for `ST_ST`. `LK_S_S_T_L_1` goes from pushing forward to pushed back, its `L_2` the other way round | held and scrubbed by the lock's position |
 | `SB_1_W`, `SB_1_L` | the winner breaks through, the loser is thrown back | lock end |
 | `B_1_W`, `B_1_L` | a plainer break (not present for `S_S`) | not used yet |
 

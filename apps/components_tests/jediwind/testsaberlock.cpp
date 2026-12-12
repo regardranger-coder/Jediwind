@@ -11,6 +11,9 @@ namespace
         EXPECT_EQ(lockKind(Quadrant::Top, Quadrant::TopLeft), LockKind::Top);
         EXPECT_EQ(lockKind(Quadrant::TopRight, Quadrant::Left), LockKind::Circle);
         EXPECT_EQ(lockKind(Quadrant::BottomRight, Quadrant::BottomLeft), LockKind::Circle);
+        // Too close for the circle's blades to meet: always high.
+        EXPECT_EQ(lockKind(Quadrant::BottomRight, Quadrant::BottomLeft, 70.f), LockKind::Top);
+        EXPECT_EQ(lockKind(Quadrant::BottomRight, Quadrant::BottomLeft, 120.f), LockKind::Circle);
 
         EXPECT_EQ(lockSequence(SaberStyle::Medium, SaberStyle::Fast, LockKind::Top, false), "BOTH_LK_S_S_T_L_1");
         EXPECT_EQ(lockSequence(SaberStyle::Strong, SaberStyle::Medium, LockKind::Top, true), "BOTH_LK_S_S_T_L_2");
@@ -34,8 +37,6 @@ namespace
         SaberLock pressed(50.f, 50.f);
         pressed.update(0.1f, 3, 0);
         EXPECT_NEAR(pressed.getPosition(), 0.3f, 1e-5f);
-        EXPECT_NEAR(pressed.firstPoseProgress(), 0.35f, 1e-5f);
-        EXPECT_NEAR(pressed.secondPoseProgress(), 0.65f, 1e-5f);
         pressed.update(0.1f, 8, 0);
         ASSERT_TRUE(pressed.getWinner().has_value());
         EXPECT_EQ(*pressed.getWinner(), 0);
@@ -49,6 +50,42 @@ namespace
         drift.update(0.f, 0, 4);
         EXPECT_NEAR(drift.getPosition(), -0.225f, 1e-5f);
         EXPECT_FALSE(drift.getWinner().has_value());
+    }
+
+    TEST(JediwindSaberLock, posesGlideAfterThePresses)
+    {
+        SaberLock lock(50.f, 50.f);
+        lock.update(1.f / 60.f, 3, 0);
+        EXPECT_NEAR(lock.getPosition(), 0.3f, 1e-5f);
+        EXPECT_LT(lock.getShownPosition(), 0.05f); // no jump
+        float last = lock.getShownPosition();
+        for (int i = 0; i < 60; ++i)
+        {
+            lock.update(1.f / 60.f, 0, 0);
+            EXPECT_GE(lock.getShownPosition(), last);
+            last = lock.getShownPosition();
+        }
+        EXPECT_NEAR(last, 0.3f, 0.01f);
+    }
+
+    TEST(JediwindSaberLock, pairedPosesRunInStepExceptTwoStaffs)
+    {
+        const auto pair = [](SaberStyle a, SaberStyle b, float advantage) {
+            return std::pair{ lockPoseProgress(a, b, false, advantage), lockPoseProgress(b, a, true, -advantage) };
+        };
+        for (const float advantage : { -1.f, -0.3f, 0.f, 0.6f, 1.f })
+        {
+            for (const auto& [a, b] : { std::pair{ SaberStyle::Fast, SaberStyle::Strong },
+                     std::pair{ SaberStyle::Medium, SaberStyle::Staff }, std::pair{ SaberStyle::Staff, SaberStyle::Fast } })
+            {
+                const auto [first, second] = pair(a, b, advantage);
+                EXPECT_FLOAT_EQ(first, second);
+            }
+            const auto [first, second] = pair(SaberStyle::Staff, SaberStyle::Staff, advantage);
+            EXPECT_FLOAT_EQ(first, 1.f - second);
+            EXPECT_GE(first, 0.1f - 1e-5f);
+            EXPECT_LE(first, 0.9f + 1e-5f);
+        }
     }
 
     TEST(JediwindSaberLock, npcsPushFasterTheBetterTheyAre)

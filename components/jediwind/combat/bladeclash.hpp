@@ -2,6 +2,7 @@
 #define OPENMW_COMPONENTS_JEDIWIND_COMBAT_BLADECLASH_H
 
 #include <osg/BoundingBox>
+#include <osg/Quat>
 #include <osg/Vec3f>
 
 #include <cstdint>
@@ -32,6 +33,22 @@ namespace Jediwind::Combat
     /// Looks from `nearest` to `furthest`.
     float crossingShift(const BladeSegment& a, const BladeSegment& b, const osg::Vec3f& direction, float nearest,
         float furthest);
+
+    /// A blade and the hand it turns in.
+    struct HeldBlade
+    {
+        BladeSegment mBlade;
+        osg::Vec3f mHand;
+    };
+
+    /// Where the blades of a saber lock should meet: midway between the points where they
+    /// pass closest, kept off the hilts and the tips. Only the far side of the hand counts,
+    /// unless the weapon reaches well out on both sides of it (a staff).
+    osg::Vec3f meetingPoint(const HeldBlade& a, const HeldBlade& b);
+
+    /// The turn (about the hand) that points a blade along `direction` at `toPoint` (from the
+    /// hand), by at most `maxAngle` radians. A point behind the hand is met with the other end.
+    osg::Quat turnToward(osg::Vec3f direction, osg::Vec3f toPoint, float maxAngle);
 
     /// Point-wise blend of two segments (0 gives `from`, 1 gives `to`).
     BladeSegment blend(const BladeSegment& from, const BladeSegment& to, float t);

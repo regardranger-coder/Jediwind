@@ -1313,6 +1313,11 @@ namespace MWMechanics
         constexpr float sJediwindLockChance = 0.2f; ///< of a head-on swing clash
         constexpr float sJediwindLockFacing = 0.5f; ///< cosine: each must face the other within 60 degrees
         constexpr float sJediwindLockBreakOffDistance = 250.f; ///< pulled further apart, the lock ends undecided
+        constexpr float sJediwindLockSettle = 0.25f; ///< seconds for the two to turn to each other and cross blades
+        constexpr float sJediwindLockTurnSpeed = 7.f; ///< radians a second, until then
+        constexpr float sJediwindLockWrist = 0.6f; ///< radians a blade may turn in the hand to meet the other
+        constexpr float sJediwindLockGap = 6.f; ///< blades further apart than this do not touch to the eye
+        constexpr float sJediwindLockApartLimit = 0.4f; ///< seconds apart before the lock is off
         constexpr float sJediwindLockSoundInterval = 0.45f;
         constexpr float sJediwindLockGlowInterval = 0.09f;
 
@@ -1344,13 +1349,18 @@ namespace MWMechanics
             return osg::Vec3f(std::sin(yaw), std::cos(yaw), 0.f) * toOther >= sJediwindLockFacing;
         }
 
-        void jediwindFace(const MWWorld::Ptr& ptr, const MWWorld::Ptr& other)
+        /// Turns `ptr` toward `other` by at most `most` radians.
+        void jediwindFace(const MWWorld::Ptr& ptr, const MWWorld::Ptr& other, float most)
         {
             const osg::Vec3f toOther
                 = other.getRefData().getPosition().asVec3() - ptr.getRefData().getPosition().asVec3();
             const ESM::Position& position = ptr.getRefData().getPosition();
+            const float turn = static_cast<float>(
+                Misc::normalizeAngle(std::atan2(toOther.x(), toOther.y()) - position.rot[2]));
+            if (std::abs(turn) < 1e-4f)
+                return;
             MWBase::Environment::get().getWorld()->rotateObject(ptr,
-                osg::Vec3f(position.rot[0], position.rot[1], std::atan2(toOther.x(), toOther.y())),
+                osg::Vec3f(position.rot[0], position.rot[1], position.rot[2] + std::clamp(turn, -most, most)),
                 MWBase::RotationFlag_none);
         }
 
@@ -1407,7 +1417,9 @@ namespace MWMechanics
             const int from = ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mSwingFrom;
             return from >= 0 ? static_cast<Quadrant>(from) : Quadrant::Top;
         };
-        const LockKind kind = lockKind(swingFrom(first), swingFrom(second));
+        const float apart
+            = (first.getRefData().getPosition().asVec3() - second.getRefData().getPosition().asVec3()).length();
+        const LockKind kind = lockKind(swingFrom(first), swingFrom(second), apart);
         if (!firstController.startJediwindLock(lockSequence(firstStyle, secondStyle, kind, false)))
             return false;
         if (!secondController.startJediwindLock(lockSequence(secondStyle, firstStyle, kind, true)))
@@ -1415,11 +1427,62 @@ namespace MWMechanics
             firstController.endJediwindLock({});
             return false;
         }
-        jediwindFace(first, second);
-        jediwindFace(second, first);
         mJediwindLocks.push_back({ first, second, SaberLock(jediwindLockPower(first), jediwindLockPower(second)),
             firstStyle, secondStyle, kind });
         return true;
+    }
+
+    void Actors::holdJediwindLockTogether(
+        JediwindLock& lock, CharacterController& first, CharacterController& second, float duration)
+    {
+        using namespace Jediwind::Combat;
+        const osg::Vec3f between
+            = lock.mSecond.getRefData().getPosition().asVec3() - lock.mFirst.getRefData().getPosition().asVec3();
+        osg::Vec3f direction(between.x(), between.y(), 0.f);
+        const float apart = direction.normalize();
+        const std::optional<HeldBlade> a = first.getJediwindHeldBlade();
+        const std::optional<HeldBlade> b = second.getJediwindHeldBlade();
+        if (!a || !b)
+        {
+            lock.mApartTime += duration;
+            return;
+        }
+
+        // How far apart the poses cross their blades changes as the struggle goes to and fro, so the
+        // two keep giving way: at first to wherever is best, then following on from there.
+        constexpr float furthest = 150.f;
+        const MWBase::World* world = MWBase::Environment::get().getWorld();
+        const float nearest = std::max(50.f, world->getHalfExtents(lock.mFirst).y() + world->getHalfExtents(lock.mSecond).y() + 4.f);
+        constexpr float posesIn = 0.1f;
+        if (lock.mContest.getTime() >= posesIn)
+        {
+            const bool found = lock.mSpacing > 0.f;
+            constexpr float follow = 8.f;
+            const float from = found ? std::max(nearest, lock.mSpacing - follow) : nearest;
+            const float to = found ? std::min(furthest, lock.mSpacing + follow) : furthest;
+            const float best = apart + crossingShift(a->mBlade, b->mBlade, direction, from - apart, to - apart);
+            lock.mSpacing = found ? lock.mSpacing + (best - lock.mSpacing) * std::min(1.f, 10.f * duration) : best;
+        }
+        const float off = lock.mSpacing > 0.f ? apart - lock.mSpacing : 0.f;
+        const float slide = std::abs(off) < 1.f ? 0.f : std::clamp(off * 6.f, -160.f, 160.f);
+        first.setJediwindLockSlide(slide);
+        second.setJediwindLockSlide(slide);
+
+        // What the poses and the footwork leave open the wrists close: both blades turn to one point.
+        const osg::Vec3f meeting = meetingPoint(*a, *b);
+        lock.mMeeting = lock.mMeeting ? *lock.mMeeting + (meeting - *lock.mMeeting) * std::min(1.f, 12.f * duration) : meeting;
+        const float turn = sJediwindLockWrist * std::min(1.f, lock.mContest.getTime() / sJediwindLockSettle);
+        first.setJediwindLockMeeting(*lock.mMeeting, turn);
+        second.setJediwindLockMeeting(*lock.mMeeting, turn);
+
+        // A lock whose blades cannot be brought together (a wall behind, a step between) is none.
+        const std::optional<BladeSegment> drawnA = first.getJediwindBlade();
+        const std::optional<BladeSegment> drawnB = second.getJediwindBlade();
+        const bool touching = drawnA && drawnB && segmentDistance(*drawnA, *drawnB) < sJediwindLockGap;
+        if (lock.mContest.getTime() > 2.f * sJediwindLockSettle && !touching)
+            lock.mApartTime += duration;
+        else
+            lock.mApartTime = 0.f;
     }
 
     void Actors::updateJediwindLocks(float duration)
@@ -1434,8 +1497,9 @@ namespace MWMechanics
                 const CreatureStats& stats = ptr.getClass().getCreatureStats(ptr);
                 return !stats.isDead() && !stats.getKnockedDown() && !stats.isParalyzed();
             };
-            const bool together = first != nullptr && second != nullptr && first->isJediwindLocked()
-                && second->isJediwindLocked() && canFight(lock.mFirst) && canFight(lock.mSecond)
+            // (A fighter that flinches, is gripped or falls leaves the lock's pose, and with it the lock.)
+            const bool together = first != nullptr && second != nullptr && first->holdsJediwindLock()
+                && second->holdsJediwindLock() && lock.mApartTime < sJediwindLockApartLimit && canFight(lock.mFirst) && canFight(lock.mSecond)
                 && (lock.mFirst.getRefData().getPosition().asVec3() - lock.mSecond.getRefData().getPosition().asVec3())
                         .length2()
                     < sJediwindLockBreakOffDistance * sJediwindLockBreakOffDistance;
@@ -1454,10 +1518,14 @@ namespace MWMechanics
             // The player pushes with the attack button; an NPC at a pace set by its skill, unevenly.
             const auto presses = [duration](const MWWorld::Ptr& ptr, CharacterController& controller, float& progress) {
                 const unsigned pressed = controller.takeJediwindAttackPresses();
-                if (ptr == getPlayer())
+                // JEDIWIND_LOCK_PLAYER_RATE (presses a second) pushes for the player in tests.
+                static const char* playerRate = std::getenv("JEDIWIND_LOCK_PLAYER_RATE");
+                if (ptr == getPlayer() && playerRate == nullptr)
                     return pressed;
+                const float rate = ptr == getPlayer() ? static_cast<float>(std::atof(playerRate))
+                                                      : lockPressRate(jediwindWeaponSkill(ptr));
                 auto& prng = MWBase::Environment::get().getWorld()->getPrng();
-                progress += duration * lockPressRate(jediwindWeaponSkill(ptr)) * 2.f * Misc::Rng::rollProbability(prng);
+                progress += duration * rate * 2.f * Misc::Rng::rollProbability(prng);
                 const auto whole = static_cast<unsigned>(progress);
                 progress -= static_cast<float>(whole);
                 return whole;
@@ -1465,30 +1533,17 @@ namespace MWMechanics
             const unsigned firstPresses = presses(lock.mFirst, *first, lock.mPressProgress[0]);
             const unsigned secondPresses = presses(lock.mSecond, *second, lock.mPressProgress[1]);
             lock.mContest.update(duration, firstPresses, secondPresses);
-            // Both give way until their blades cross at mid-length: found once the poses have
-            // blended in, then held to (the winner's push does not drag them about).
-            {
-                const osg::Vec3f between = lock.mSecond.getRefData().getPosition().asVec3()
-                    - lock.mFirst.getRefData().getPosition().asVec3();
-                osg::Vec3f direction(between.x(), between.y(), 0.f);
-                const float apart = direction.normalize();
-                constexpr float sPosesSettled = 0.15f;
-                constexpr float sNearest = 50.f;
-                constexpr float sFurthest = 130.f;
-                if (lock.mSpacing <= 0.f && lock.mContest.getTime() >= sPosesSettled)
-                {
-                    const std::optional<BladeSegment> a = first->getJediwindBlade();
-                    const std::optional<BladeSegment> b = second->getJediwindBlade();
-                    lock.mSpacing = a && b
-                        ? apart + crossingShift(*a, *b, direction, sNearest - apart, sFurthest - apart)
-                        : std::max(apart, sNearest);
-                    Log(Debug::Verbose) << "Jediwind: saber lock spacing " << apart << " -> " << lock.mSpacing;
-                }
-                const float off = lock.mSpacing > 0.f ? apart - lock.mSpacing : 0.f;
-                const float slide = std::abs(off) < 2.f ? 0.f : std::clamp(off * 5.f, -160.f, 160.f);
-                first->setJediwindLockSlide(slide);
-                second->setJediwindLockSlide(slide);
-            }
+            // Face to face: held there against the mouse, once they have turned to each other.
+            const float time = lock.mContest.getTime();
+            const float turn = time < sJediwindLockSettle ? sJediwindLockTurnSpeed * duration : osg::PIf;
+            jediwindFace(lock.mFirst, lock.mSecond, turn);
+            jediwindFace(lock.mSecond, lock.mFirst, turn);
+            const float advantage = lock.mContest.getShownPosition();
+            first->setJediwindLockProgress(
+                lockPoseProgress(lock.mFirstStyle, lock.mSecondStyle, false, advantage));
+            second->setJediwindLockProgress(
+                lockPoseProgress(lock.mSecondStyle, lock.mFirstStyle, true, -advantage));
+            holdJediwindLockTogether(lock, *first, *second, duration);
             // The crossed blades burn against each other for as long as it lasts.
             lock.mGlowTimer -= duration;
             if (lock.mGlowTimer <= 0.f)
@@ -1504,8 +1559,6 @@ namespace MWMechanics
                     spawnJediwindLockGlow((onA + onB) * 0.5f, lock.mFirst, lock.mSecond, sJediwindLockGlowInterval);
                 }
             }
-            first->setJediwindLockProgress(lock.mContest.firstPoseProgress());
-            second->setJediwindLockProgress(lock.mContest.secondPoseProgress());
             lock.mSoundTimer -= duration;
             if (lock.mSoundTimer <= 0.f)
             {
@@ -1555,6 +1608,40 @@ namespace MWMechanics
         if (!Settings::jediwind().mMeleeAsSabers)
             return;
         updateJediwindLocks(duration);
+        // Diagnostics: JEDIWIND_DEBUG_DUEL=1 logs every saber fighter's state twenty times a second.
+        static const bool debugDuel = std::getenv("JEDIWIND_DEBUG_DUEL") != nullptr;
+        static float sinceDebugDuel = 0.f;
+        if (debugDuel && (sinceDebugDuel += duration) >= 0.05f)
+        {
+            sinceDebugDuel = 0.f;
+            for (Actor& actor : mActors)
+                if (!actor.isInvalid() && actor.getCharacterController().getJediwindBlade())
+                {
+                    const osg::Vec3f at = actor.getPtr().getRefData().getPosition().asVec3();
+                    Log(Debug::Verbose) << "Jediwind duel: " << actor.getPtr().getCellRef().getRefId().toDebugString()
+                                        << " at " << at.x() << " " << at.y() << " yaw "
+                                        << actor.getPtr().getRefData().getPosition().rot[2] << ": "
+                                        << actor.getCharacterController().describeJediwind();
+                }
+            for (const JediwindLock& lock : mJediwindLocks)
+            {
+                CharacterController* first = findCharacterController(lock.mFirst);
+                CharacterController* second = findCharacterController(lock.mSecond);
+                if (first == nullptr || second == nullptr)
+                    continue;
+                const auto a = first->getJediwindBlade();
+                const auto b = second->getJediwindBlade();
+                if (!a || !b)
+                    continue;
+                osg::Vec3f onA;
+                osg::Vec3f onB;
+                const float gap = Jediwind::Combat::segmentDistance(*a, *b, &onA, &onB);
+                Log(Debug::Verbose) << "Jediwind duel: lock " << lock.mContest.getTime() << " s position "
+                                    << lock.mContest.getPosition() << " gap " << gap << " at "
+                                    << (onA - a->mBase).length() / (a->mTip - a->mBase).length() << " and "
+                                    << (onB - b->mBase).length() / (b->mTip - b->mBase).length() << " of the blades";
+            }
+        }
         struct Blade
         {
             CharacterController* mController;

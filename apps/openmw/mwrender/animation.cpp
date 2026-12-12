@@ -1564,11 +1564,24 @@ namespace MWRender
         return ::Jediwind::Effects::GoreLimb::None;
     }
 
-    bool Animation::playJediAcademy(std::string_view sequence, float speed, bool loop, bool hold)
+    void Animation::setJediwindBladeTarget(const osg::Vec3f& point, float maxAngle)
+    {
+        if (mJediwindDriver)
+            mJediwindDriver->setWeaponTarget(point, maxAngle);
+    }
+
+    void Animation::clearJediwindBladeTarget()
+    {
+        if (mJediwindDriver)
+            mJediwindDriver->clearWeaponTarget();
+    }
+
+    bool Animation::playJediAcademy(
+        std::string_view sequence, float speed, bool loop, bool hold, float blendSeconds, bool settle)
     {
         if (!ensureJediwindDriver())
             return false;
-        if (!mJediwindDriver->play(sequence, speed, loop, hold))
+        if (!mJediwindDriver->play(sequence, speed, loop, hold, blendSeconds, settle))
             return false;
         mJediwindDriver->setUpperBodyOnly(mJediwindUpperBodyOnly);
         mJediwindSequence = sequence;

@@ -70,7 +70,10 @@ namespace Jediwind::Retarget
         /// when the sequence does not loop by itself. Returns false when the
         /// sequence does not exist. A one-shot sequence fades back to native
         /// animation when it ends, unless `hold` keeps its last frame.
-        bool play(std::string_view sequence, float speed = 1.f, bool loop = false, bool hold = false);
+        /// `blendSeconds`: how long it blends in from the pose on screen (0 or less: as
+        /// setCrossFadeSeconds says); `settle`: fast at first, then easing to rest.
+        bool play(std::string_view sequence, float speed = 1.f, bool loop = false, bool hold = false,
+            float blendSeconds = 0.f, bool settle = false);
         /// Fades back to the native animation (or to the movement layer).
         void stop();
 
@@ -213,6 +216,15 @@ namespace Jediwind::Retarget
         static float crossFadeFor(float setting, float length, bool oneShot);
         /// Eased blend factor (0..1) for a linear fade progress: slow out, slow in.
         static float easeFade(float progress);
+        /// The other curve: most of the way at once, then settling.
+        static float settleFade(float progress);
+
+        /// Turns the weapon in the hand so that its blade points at `point` (world), by at most
+        /// `maxAngle` radians: the crossed blades of a saber lock. Stays until cleared.
+        void setWeaponTarget(const osg::Vec3f& point, float maxAngle);
+        void clearWeaponTarget() { mWeaponTarget.reset(); }
+        /// The weapon's aim the pose gives on its own, before any turn toward a target.
+        const osg::Quat& getNaturalAim() const { return mNaturalAim; }
 
         /// Writes the current retargeted pose into the scene nodes. Called by
         /// the update callback after the native controllers; public for tests.
@@ -280,6 +292,11 @@ namespace Jediwind::Retarget
         osg::observer_ptr<osg::MatrixTransform> mWeaponAim;
         bool mWeaponAimWritten = false;
         osg::Quat mLastAim; ///< the weapon aim last written
+        osg::Quat mNaturalAim; ///< the same without the turn toward mWeaponTarget
+        std::optional<osg::Vec3f> mWeaponTarget;
+        float mWeaponTargetAngle = 0.f;
+        bool mCrossSettle = false;
+        void turnWeaponToTarget();
         osg::Quat mCrossAim; ///< the aim the cross-fade starts from (the blade follows the body's blend)
         void aimWeapon(std::span<const Matrix3x4> source, float weight, float cross = 1.f);
 

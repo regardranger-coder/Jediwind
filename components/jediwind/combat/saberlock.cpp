@@ -26,9 +26,9 @@ namespace Jediwind::Combat
         }
     }
 
-    LockKind lockKind(Quadrant firstFrom, Quadrant secondFrom)
+    LockKind lockKind(Quadrant firstFrom, Quadrant secondFrom, float apart)
     {
-        return isHigh(firstFrom) && isHigh(secondFrom) ? LockKind::Top : LockKind::Circle;
+        return apart < sTopLockReach || isHigh(firstFrom) && isHigh(secondFrom) ? LockKind::Top : LockKind::Circle;
     }
 
     std::string_view lockFamily(SaberStyle style)
@@ -64,6 +64,14 @@ namespace Jediwind::Combat
         return name + (won ? "SB_1_W" : "SB_1_L");
     }
 
+    float lockPoseProgress(SaberStyle own, SaberStyle other, bool second, float advantage)
+    {
+        constexpr float range = 0.4f;
+        const bool single = lockFamily(own) == "S";
+        const bool winsAtStart = single && !(second && lockFamily(other) == "S");
+        return 0.5f + range * std::clamp(advantage, -1.f, 1.f) * (winsAtStart ? -1.f : 1.f);
+    }
+
     float lockPressRate(float skill)
     {
         return 2.5f + 2.f * std::clamp(skill, 0.f, 100.f) / 100.f;
@@ -88,6 +96,7 @@ namespace Jediwind::Combat
         mPosition += sDriftPerSecond * mBias * dt
             + sPushPerPress * (static_cast<float>(firstPresses) - static_cast<float>(secondPresses));
         mPosition = std::clamp(mPosition, -1.f, 1.f);
+        mShown += (mPosition - mShown) * std::min(1.f, dt * sShownFollow);
         if (mPosition >= 1.f)
             mWinner = 0;
         else if (mPosition <= -1.f)

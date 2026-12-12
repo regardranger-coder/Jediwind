@@ -176,6 +176,7 @@ namespace MWRender
 
         bool getWeaponsShown() const override { return mShowWeapons; }
         std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const override;
+        std::optional<Jediwind::Combat::HeldBlade> getJediwindHeldBlade() const override;
         std::vector<Jediwind::Saber::LitBlade> getJediwindLitBlades() const override;
         void setJediwindSaberLit(bool lit) override { mJediwindSaber.setLit(lit); }
         bool hasJediwindSaber() const override { return mShowWeapons && mJediwindSaber.isActive(); }

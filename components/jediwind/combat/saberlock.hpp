@@ -17,18 +17,26 @@ namespace Jediwind::Combat
         Circle,
     };
 
-    /// Top when both swings started high (top or a top corner), else circle.
-    LockKind lockKind(Quadrant firstFrom, Quadrant secondFrom);
+    /// Top when both swings started high (top or a top corner), else circle. Fighters closer
+    /// than `sTopLockReach` always lock high: the circle's blades only meet further apart.
+    inline constexpr float sTopLockReach = 95.f;
+    LockKind lockKind(Quadrant firstFrom, Quadrant secondFrom, float apart = sTopLockReach);
 
     /// Weapon family in lock names: "S" for the single-blade styles, "ST" for
     /// the staff, empty when the style cannot lock.
     std::string_view lockFamily(SaberStyle style);
 
-    /// BOTH_LK_<own>_<other>_<T|S>_L_<n>: the struggle pose of one side. Its
-    /// first frame has the blade pushed forward (winning), its last pushed
-    /// back over the shoulder (losing). `second` picks the other side (n = 2)
+    /// BOTH_LK_<own>_<other>_<T|S>_L_<n>: the struggle pose of one side (see
+    /// lockPoseProgress). `second` picks the other side (n = 2)
     /// when both families are the same; mixed pairs each use their own n = 1.
     std::string lockSequence(SaberStyle own, SaberStyle other, LockKind kind, bool second);
+
+    /// How far through its lockSequence() a side is shown, for its `advantage` (-1 losing ..
+    /// 1 winning). The blades of a pair only meet when the two sides are at matching frames,
+    /// and the retail pairs differ (measured on the poses themselves): two single blades, and
+    /// a single blade against a staff, run through theirs in step; two staffs run opposite ways.
+    /// Stays off the first and last frames, where the blades part.
+    float lockPoseProgress(SaberStyle own, SaberStyle other, bool second, float advantage);
 
     /// BOTH_LK_<own>_<other>_<T|S>_SB_1_<W|L>: the side that won breaks through,
     /// the other is thrown back.
@@ -53,6 +61,7 @@ namespace Jediwind::Combat
         static constexpr float sDriftPerSecond = 0.35f; ///< at full power advantage
         static constexpr float sPushPerPress = 0.1f;
         static constexpr float sMaxTime = 5.f;
+        static constexpr float sShownFollow = 7.f; ///< how quickly the poses follow the struggle, per second
 
         SaberLock(float firstPower, float secondPower);
 
@@ -65,14 +74,13 @@ namespace Jediwind::Combat
         /// 0: the first side won, 1: the second; nullopt while it goes on.
         std::optional<int> getWinner() const { return mWinner; }
 
-        /// Progress of each side's struggle pose (0 = pushing forward, 1 =
-        /// pushed back).
-        float firstPoseProgress() const { return (1.f - mPosition) * 0.5f; }
-        float secondPoseProgress() const { return (1.f + mPosition) * 0.5f; }
+        /// The position the poses show: it glides after getPosition(), which jumps at every press.
+        float getShownPosition() const { return mShown; }
 
     private:
         float mBias = 0.f; ///< -1..1, positive when the first side is stronger
         float mPosition = 0.f;
+        float mShown = 0.f;
         float mTime = 0.f;
         std::optional<int> mWinner;
     };

@@ -1003,7 +1003,8 @@ namespace MWMechanics
             const CreatureStats& stats = actor.getClass().getCreatureStats(actor);
             mAttack = characterController.getJediwindSwingCount() - mJediwindComboStart < mJediwindComboSwings
                 && mJediwindComboTime < sComboLimit && !stats.getKnockedDown() && !stats.getHitRecovery()
-                && !stats.isParalyzed() && !characterController.isJediwindSpecialActive(); // a special move is the whole attack
+                && !stats.isParalyzed() && !characterController.isJediwindSpecialActive() // a special move is the whole attack
+                && !characterController.isJediwindLocked(); // a saber lock ends the combo: a new attack follows it
         }
         else if (mAttack)
         {

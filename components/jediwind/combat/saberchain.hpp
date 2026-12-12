@@ -106,6 +106,40 @@ namespace Jediwind::Combat
         std::string mSequence; ///< empty: keep holding the current pose
         bool mLoop = false; ///< loop (the stance) instead of holding the last frame
         float mMaxTime = 0.f; ///< play faster if it would take longer than this, seconds (0: as it is)
+        float mBlend = 0.f; ///< blend in from the pose on screen over this long, seconds (0: the usual time)
+        bool mSettle = false; ///< blend fast at first, then settle (a blade thrown up in defence)
+    };
+
+    /// Jedi Academy's guards are still poses, so a parry is all in the blends (Jediwind design):
+    /// the blade is thrown up into the guard, held there, and brought back down to the stance.
+    inline constexpr float sGuardBlend = 0.18f;
+    inline constexpr float sGuardTime = 0.45f; ///< from the parry to the way back
+    inline constexpr float sGuardReturnBlend = 0.28f;
+    /// The pause between two attacks of the player, in which a parry can be seen (Jediwind design).
+    inline constexpr float sPlayerAttackPause = 0.22f;
+
+    /// The player's pause between attacks. An attack pressed during it is not lost: it comes when
+    /// the pause is over, even if the button has been let go by then.
+    class AttackPause
+    {
+    public:
+        /// Starts the pause; `queued`: the next attack is already asked for.
+        void start(bool queued = false, float seconds = sPlayerAttackPause);
+        /// Once a frame. Whether an attack is wanted now, given whether the button is down.
+        bool update(float dt, bool held);
+        /// The attack update() asked for has begun.
+        void attackStarted() { mQueued = false; }
+        /// Forgets the pause and any attack waiting for it.
+        void clear();
+        bool isWaiting() const { return mLeft > 0.f; }
+        bool isQueued() const { return mQueued; }
+
+    private:
+        static constexpr float sQueueLapse = 0.4f; ///< a press that could not be used this long after the pause lapses
+        float mLeft = 0.f;
+        float mAge = 0.f;
+        bool mQueued = false;
+        bool mHeld = false;
     };
 
     /// Combo state machine for one actor. It turns Morrowind's attack phases
@@ -157,8 +191,9 @@ namespace Jediwind::Combat
         /// frame): hold the guard pose until ready() or the next wind-up. Not
         /// while winding up or swinging (the attacker's own swing goes on).
         /// `knockAway` plays the knock-away for that guard instead of the pose,
-        /// where the library has it.
-        ChainStep parry(Quadrant attackFrom, bool knockAway = false);
+        /// where the library has it. `givesWay`: so does what it interrupts,
+        /// a wind-up or a swing that is spent (it has landed or met a blade).
+        ChainStep parry(Quadrant attackFrom, bool knockAway = false, bool givesWay = false);
 
     private:
         bool has(const std::string& sequence) const { return !sequence.empty() && mExists(sequence); }

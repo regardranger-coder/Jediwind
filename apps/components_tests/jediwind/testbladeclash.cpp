@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
+
 namespace
 {
     using namespace Jediwind::Combat;
@@ -39,6 +42,36 @@ namespace
         EXPECT_LT(segmentDistance(a, moved), 2.f);
         // Never outside the range asked for.
         EXPECT_GE(crossingShift(a, b, away, 70.f, 100.f), 70.f);
+    }
+
+    TEST(JediwindBladeClash, wristsBringTwoBladesToOnePoint)
+    {
+        // Hands 80 apart, blades up and leaning in, passing each other 10 apart sideways.
+        const HeldBlade a{ { { 0, -10, 0 }, { 0, 50, 60 } }, { 0, 0, 10 } };
+        const HeldBlade b{ { { 10, 90, 0 }, { 10, 30, 60 } }, { 10, 80, 10 } };
+        const osg::Vec3f at = meetingPoint(a, b);
+        EXPECT_NEAR(at.x(), 5.f, 1e-3f);
+        const auto turned = [&](const HeldBlade& held, float most) {
+            const osg::Vec3f along = held.mBlade.mTip - held.mHand;
+            return BladeSegment{ held.mHand, held.mHand + turnToward(along, at - held.mHand, most) * along };
+        };
+        EXPECT_LT(segmentDistance(turned(a, 1.f), turned(b, 1.f)), 1e-2f);
+        // Never further than allowed.
+        const osg::Vec3f along = a.mBlade.mTip - a.mHand;
+        const osg::Vec3f little = turnToward(along, osg::Vec3f(0, 0, -1), 0.1f) * along;
+        EXPECT_NEAR(std::acos(std::min(1.f, (little * along) / along.length2())), 0.1f, 1e-3f);
+    }
+
+    TEST(JediwindBladeClash, bladesMeetOffTheHilts)
+    {
+        // Closest at the hands: they are to meet 0.3 of the way up instead.
+        const HeldBlade a{ { { 0, 0, 0 }, { -30, 0, 100 } }, { 0, 0, 0 } };
+        const HeldBlade b{ { { 6, 0, 0 }, { 36, 0, 100 } }, { 6, 0, 0 } };
+        EXPECT_NEAR(meetingPoint(a, b).z(), 30.f, 1e-3f);
+        // A staff held at its middle may meet with its other end.
+        const HeldBlade staff{ { { 0, 0, -50 }, { 0, 0, 50 } }, { 0, 0, 0 } };
+        const HeldBlade low{ { { 20, 0, -60 }, { 5, 0, -30 } }, { 20, 0, -60 } };
+        EXPECT_LT(meetingPoint(staff, low).z(), -25.f);
     }
 
     TEST(JediwindBladeClash, closestPointsClampToSegmentEnds)

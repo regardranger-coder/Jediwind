@@ -93,6 +93,46 @@ namespace Jediwind::Combat
         return best;
     }
 
+    namespace
+    {
+        /// The point of `held` nearest `at` that a lock may hold: 0.3 to 0.9 of the way out from the hand.
+        osg::Vec3f keepOffEnds(const HeldBlade& held, const osg::Vec3f& at)
+        {
+            osg::Vec3f along = held.mBlade.mTip - held.mBlade.mBase;
+            if (along.normalize() <= 0.f)
+                return at;
+            constexpr float nearest = 0.3f;
+            constexpr float furthest = 0.9f;
+            const float hand = (held.mHand - held.mBlade.mBase) * along;
+            const float ahead = (held.mBlade.mTip - held.mBlade.mBase).length() - hand;
+            float out = (at - held.mBlade.mBase) * along - hand;
+            if (out < 0.f && hand > 0.5f * ahead)
+                out = -std::clamp(-out, nearest * hand, furthest * hand);
+            else
+                out = std::clamp(out, nearest * std::max(ahead, 0.f), furthest * std::max(ahead, 0.f));
+            return held.mBlade.mBase + along * (hand + out);
+        }
+    }
+
+    osg::Vec3f meetingPoint(const HeldBlade& a, const HeldBlade& b)
+    {
+        osg::Vec3f onA;
+        osg::Vec3f onB;
+        segmentDistance(a.mBlade, b.mBlade, &onA, &onB);
+        return (keepOffEnds(a, onA) + keepOffEnds(b, onB)) * 0.5f;
+    }
+
+    osg::Quat turnToward(osg::Vec3f direction, osg::Vec3f toPoint, float maxAngle)
+    {
+        if (direction.normalize() <= 0.f || toPoint.normalize() <= 0.f)
+            return {};
+        if (direction * toPoint < 0.f)
+            direction = -direction;
+        osg::Vec3f axis = direction ^ toPoint;
+        const float angle = std::atan2(axis.normalize(), direction * toPoint);
+        return angle > 1e-5f ? osg::Quat(std::min(angle, maxAngle), axis) : osg::Quat();
+    }
+
     BladeSegment blend(const BladeSegment& from, const BladeSegment& to, float t)
     {
         return { from.mBase + (to.mBase - from.mBase) * t, from.mTip + (to.mTip - from.mTip) * t };

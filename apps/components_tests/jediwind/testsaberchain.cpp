@@ -280,6 +280,72 @@ namespace
         EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Attacking);
     }
 
+    TEST(JediwindSaberChain, aParryIsBlendedInAndOut)
+    {
+        SaberChain chain(SaberStyle::Medium, exists);
+        const ChainStep guard = chain.parry(Q::TopLeft);
+        EXPECT_FLOAT_EQ(guard.mBlend, sGuardBlend);
+        EXPECT_TRUE(guard.mSettle);
+        EXPECT_FLOAT_EQ(chain.ready().mBlend, sGuardReturnBlend);
+        EXPECT_FLOAT_EQ(chain.ready().mBlend, 0.f); // only on the way back from a guard
+        // It is seen whole before the blade comes down or the next attack starts.
+        EXPECT_LT(sGuardBlend, sPlayerAttackPause);
+        EXPECT_LT(sPlayerAttackPause, sGuardTime);
+    }
+
+    TEST(JediwindSaberChain, aWindUpGivesWayToTheGuardWhenAsked)
+    {
+        SaberChain chain(SaberStyle::Medium, exists);
+        chain.windUp({ Q::Top, Q::Bottom });
+        EXPECT_EQ(chain.parry(Q::TopLeft, false, true).mSequence, "BOTH_P1_S1_TR");
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::Parrying);
+        // The attack then goes on from the guard; a swing gives way only when asked (it is spent).
+        chain.windUp({ Q::Top, Q::Bottom });
+        EXPECT_EQ(chain.getPhase(), SaberChain::Phase::WindingUp);
+        chain.release();
+        EXPECT_EQ(chain.parry(Q::TopLeft).mSequence, "");
+        EXPECT_EQ(chain.parry(Q::TopLeft, false, true).mSequence, "BOTH_P1_S1_TR");
+        EXPECT_EQ(chain.getChainLength(), 0u);
+    }
+
+    TEST(JediwindAttackPause, holdsTheNextAttackBackAndKeepsThePress)
+    {
+        constexpr float frame = 0.02f;
+        AttackPause pause;
+        EXPECT_FALSE(pause.update(frame, false));
+        EXPECT_TRUE(pause.update(frame, true)); // no pause: at once
+        pause.attackStarted();
+        EXPECT_FALSE(pause.update(frame, false));
+
+        // Held through the pause: it comes when the pause is over, not before.
+        pause.start();
+        float waited = 0.f;
+        while (!pause.update(frame, true))
+            waited += frame;
+        EXPECT_NEAR(waited + frame, sPlayerAttackPause, frame + 1e-4f);
+        pause.attackStarted();
+
+        // A quick press during the pause is remembered.
+        pause.update(frame, false);
+        pause.start();
+        pause.update(frame, true);
+        bool wanted = false;
+        for (float t = 0.f; t < sPlayerAttackPause + 2 * frame; t += frame)
+            wanted = pause.update(frame, false);
+        EXPECT_TRUE(wanted);
+        pause.attackStarted();
+        EXPECT_FALSE(pause.update(frame, false)); // once
+
+        // No press, no attack; and one that cannot be used lapses.
+        pause.start();
+        for (int i = 0; i < 30; ++i)
+            EXPECT_FALSE(pause.update(frame, false));
+        pause.start(true);
+        for (int i = 0; i < 40; ++i)
+            wanted = pause.update(frame, false);
+        EXPECT_FALSE(wanted);
+    }
+
     TEST(JediwindSaberChain, aKnockAwayReplacesTheGuardPoseWhereItExists)
     {
         const auto all = [](std::string_view) { return true; };

@@ -3,8 +3,10 @@
 // (Morrowind "Data Files" directory containing Morrowind.bsa); skipped otherwise.
 
 #include "fixtures.hpp"
+#include <components/jediwind/combat/bladeclash.hpp>
 #include <components/jediwind/combat/locomotion.hpp>
 #include <components/jediwind/combat/reaction.hpp>
+#include <components/jediwind/combat/saberlock.hpp>
 
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
@@ -667,6 +669,31 @@ namespace
                 EXPECT_GT(weaponAxis().z(), 0.99f) << "strong stance holds the blade upright";
         }
 
+        // A saber lock's meeting point: the blade turns in the hand to pass through it, wherever
+        // the actor stands, and returns to the pose's own aim once let go.
+        {
+            osg::ref_ptr<osg::MatrixTransform> world = new osg::MatrixTransform(osg::Matrix::scale(1.1, 1.1, 1.1)
+                * osg::Matrix::rotate(2.0, osg::Vec3d(0, 0, 1)) * osg::Matrix::translate(500, -300, 40));
+            world->addChild(root);
+            root->addUpdateCallback(driver);
+            const osg::Matrix bone = osg::computeLocalToWorld(nodes[*weaponBone]->getParentalNodePaths()[0]);
+            const osg::Vec3f before = osg::Matrix::transform3x3(
+                osg::Vec3f(0, 1, 0), osg::computeLocalToWorld(aim->getParentalNodePaths()[0]));
+            const osg::Vec3f point = bone.getTrans() + before * 40.f + osg::Vec3f(10, 8, 0);
+            driver->setWeaponTarget(point, 0.6f);
+            osgUtil::UpdateVisitor update;
+            world->accept(update);
+            const osg::Vec3f axis = osg::Matrix::transform3x3(
+                osg::Vec3f(0, 1, 0), osg::computeLocalToWorld(aim->getParentalNodePaths()[0]));
+            EXPECT_GT(angleDegrees(before, axis), 5.0);
+            EXPECT_LT(angleDegrees(axis, point - osg::Vec3f(bone.getTrans())), 0.1);
+            driver->clearWeaponTarget();
+            world->accept(update);
+            EXPECT_LT(angleDegrees(before, osg::Matrix::transform3x3(osg::Vec3f(0, 1, 0),
+                                               osg::computeLocalToWorld(aim->getParentalNodePaths()[0]))),
+                0.1);
+        }
+
         driver->stop();
         driver->advance(1.f);
         driver->applyToScene();
@@ -1162,6 +1189,82 @@ namespace
     // lengths, so characters of any size compare, over every BOTH_ sequence.
     // JEDIWIND_DEBUG_RETARGET=1 prints the 25 worst sequences, =frames every
     // frame (with the head joint's place).
+    // A saber lock as MWMechanics::Actors runs it, on every pair of retail poses: whoever is
+    // winning, the fighters find a distance and a turn of the wrist at which the blades touch.
+    TEST_F(JediwindRetailRetarget, lockedBladesTouchThroughoutTheStruggle)
+    {
+        using namespace Jediwind::Combat;
+        const Skeleton source = skeletonFromGla(*sGla);
+        const Skeleton target = loadNifSkeleton("meshes/base_anim.nif");
+        const Retargeter retargeter(loadProfile("humanoid"), source, target);
+        const bool print = std::getenv("JEDIWIND_DEBUG_RETARGET") != nullptr;
+        GlaSampler sampler;
+        constexpr float length = 80.f;
+        // One fighter's blade: +Y is ahead. A staff has one on either side of the hand.
+        const auto hold = [&](SaberStyle style, const std::string& name, float progress) {
+            const auto* sequence = sConfig->find(name);
+            if (sequence == nullptr)
+                throw std::runtime_error("no sequence " + name);
+            const auto m = sampler.sample(
+                *sGla, Ghoul2::sampleSequence(*sequence, progress * static_cast<float>(sequence->mFrameCount - 1)));
+            Pose pose{ target.mBindLocal };
+            retargeter.apply(m, pose);
+            std::vector<Matrix3x4> model(target.mNames.size());
+            for (int bone : target.topologicalOrder())
+                model[bone] = target.mParents[bone] < 0 ? pose.mLocal[bone]
+                                                        : model[target.mParents[bone]] * pose.mLocal[bone];
+            const Matrix3x4& hilt = m[*source.find("rhang_tag_bone")];
+            osg::Vec3f along
+                = retargeter.toTargetDirection(hilt.transformPoint(osg::Vec3f(0, 0, 1)) - hilt.translation());
+            along.normalize();
+            const osg::Vec3f hand = model[*target.find("Weapon Bone")].translation();
+            const float behind = style == SaberStyle::Staff ? length : 0.f;
+            return HeldBlade{ { hand - along * behind, hand + along * length }, hand };
+        };
+        // The other fighter: turned round, `apart` ahead.
+        const auto opposite = [](const HeldBlade& held, float apart) {
+            const auto place = [&](const osg::Vec3f& v) { return osg::Vec3f(-v.x(), apart - v.y(), v.z()); };
+            return HeldBlade{ { place(held.mBlade.mBase), place(held.mBlade.mTip) }, place(held.mHand) };
+        };
+        const auto turned = [](const HeldBlade& held, const osg::Vec3f& at, float most) {
+            const osg::Vec3f along = held.mBlade.mTip - held.mHand;
+            const osg::Quat turn = turnToward(along, at - held.mHand, most);
+            return BladeSegment{
+                held.mHand + turn * (held.mBlade.mBase - held.mHand), held.mHand + turn * along };
+        };
+        constexpr float wrist = 0.6f; // sJediwindLockWrist
+        for (const auto& [own, other] : { std::pair{ SaberStyle::Medium, SaberStyle::Strong },
+                 std::pair{ SaberStyle::Staff, SaberStyle::Staff }, std::pair{ SaberStyle::Medium, SaberStyle::Staff },
+                 std::pair{ SaberStyle::Staff, SaberStyle::Fast } })
+            for (const LockKind kind : { LockKind::Top, LockKind::Circle })
+            {
+                const std::string first = lockSequence(own, other, kind, false);
+                const std::string second = lockSequence(other, own, kind, true);
+                float worst = 0.f;
+                float worstUnturned = 0.f;
+                float nearest = 1000.f;
+                float furthest = 0.f;
+                for (int step = -10; step <= 10; ++step)
+                {
+                    const float advantage = static_cast<float>(step) / 10.f;
+                    const HeldBlade a = hold(own, first, lockPoseProgress(own, other, false, advantage));
+                    const HeldBlade still = hold(other, second, lockPoseProgress(other, own, true, -advantage));
+                    const float apart = crossingShift(
+                        a.mBlade, opposite(still, 0.f).mBlade, osg::Vec3f(0, 1, 0), 62.f, 150.f);
+                    const HeldBlade b = opposite(still, apart);
+                    const osg::Vec3f at = meetingPoint(a, b);
+                    worstUnturned = std::max(worstUnturned, segmentDistance(a.mBlade, b.mBlade));
+                    worst = std::max(worst, segmentDistance(turned(a, at, wrist), turned(b, at, wrist)));
+                    nearest = std::min(nearest, apart);
+                    furthest = std::max(furthest, apart);
+                }
+                if (print)
+                    std::cout << first << " / " << second << ": " << nearest << " to " << furthest
+                              << " apart, gap up to " << worstUnturned << ", " << worst << " after the wrists\n";
+                EXPECT_LT(worst, 2.f) << first << " / " << second;
+            }
+    }
+
     TEST_F(JediwindRetailRetarget, handsReachWhereJediAcademyHandsAre)
     {
         const Skeleton source = skeletonFromGla(*sGla);

@@ -801,6 +801,25 @@ namespace MWRender
         return Jediwind::Combat::BladeSegment{ local->mBase * world, local->mTip * world };
     }
 
+    std::optional<Jediwind::Combat::HeldBlade> NpcAnimation::getJediwindHeldBlade() const
+    {
+        const std::optional<Jediwind::Combat::BladeSegment> drawn = getJediwindBlade();
+        osg::ref_ptr<osg::MatrixTransform> grip;
+        if (!drawn || !mJediwindDriver || !mJediwindGrip.lock(grip))
+            return std::nullopt;
+        // From where it is drawn back to the weapon bone's frame, and out again along the pose's own aim.
+        const auto* aim = dynamic_cast<const osg::MatrixTransform*>(grip->getParent(0));
+        if (aim == nullptr || aim->getNumParents() == 0)
+            return std::nullopt;
+        const osg::NodePathList paths = aim->getParent(0)->getParentalNodePaths();
+        if (paths.empty())
+            return std::nullopt;
+        const osg::Matrix bone = osg::computeLocalToWorld(paths[0]);
+        const osg::Matrix undo = osg::Matrix::inverse(aim->getMatrix() * bone)
+            * osg::Matrix::rotate(mJediwindDriver->getNaturalAim()) * bone;
+        return Jediwind::Combat::HeldBlade{ { drawn->mBase * undo, drawn->mTip * undo }, bone.getTrans() };
+    }
+
     void NpcAnimation::setJediwindThrownSaber(const osg::Vec3f* position, float spin)
     {
         if (position == nullptr)

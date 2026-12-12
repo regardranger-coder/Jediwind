@@ -225,7 +225,7 @@ namespace MWMechanics
         void refreshMovementAnims(CharacterState movement, bool force = false);
         void refreshIdleAnims(CharacterState idle, bool force = false);
 
-        bool updateWeaponState();
+        bool updateWeaponState(float duration);
         void updateIdleStormState(bool inwater) const;
 
         std::string chooseRandomAttackAnimation() const;
@@ -291,6 +291,12 @@ namespace MWMechanics
         /// at Morrowind's hit key; cleared when it hits, clashes or ends.
         bool mJediwindBladeSwing{ false };
         std::string mJediwindBreakSequence; ///< the stagger or lock break that mJediwindBreaking waits for
+        float mJediwindBreakTime{ 0.f }; ///< seconds it has been playing
+        std::string mJediwindLockSequence; ///< the pose of the saber lock this actor is in
+        /// Drops the Morrowind attack under way, wherever it has got to (a saber lock took over).
+        bool mJediwindCancelNativeAttack{ false };
+        /// The player's pause between attacks.
+        Jediwind::Combat::AttackPause mJediwindAttackPause;
         float mJediwindLockSlide{ 0.f }; ///< speed toward (or, negative, away from) the other fighter in a lock
         bool mJediwindLocked{ false }; ///< in a saber lock (MWMechanics::Actors drives the pose)
         bool mJediwindBreaking{ false }; ///< a lock break is playing
@@ -606,10 +612,18 @@ namespace MWMechanics
         /// animation drives it standing, ready to fight (None otherwise).
         Jediwind::Combat::SaberStyle getJediwindLockStyle() const;
         bool isJediwindLocked() const { return mJediwindLocked; }
+        /// Diagnostics (JEDIWIND_DEBUG_DUEL): what this fighter's saber states are.
+        std::string describeJediwind() const;
         /// Enters the lock: the swing is over, `sequence` is held and scrubbed.
         bool startJediwindLock(const std::string& sequence); ///< false: the pose is missing, nothing changed
-        /// Shows the struggle: 0 pushing forward .. 1 pushed back.
+        /// Still in the lock's pose: nothing (a flinch, a grip) has taken over its animation.
+        bool holdsJediwindLock() const;
+        /// Shows the struggle: how far through the lock's pose (Jediwind::Combat::lockPoseProgress).
         void setJediwindLockProgress(float progress);
+        /// The blade as the pose holds it, for the lock to bring the two together.
+        std::optional<Jediwind::Combat::HeldBlade> getJediwindHeldBlade() const;
+        /// In a lock: points the blade at `point` (world), by turning it at most `maxAngle` in the hand.
+        void setJediwindLockMeeting(const osg::Vec3f& point, float maxAngle);
         /// Leaves the lock playing `breakSequence` (empty: straight back to the stance).
         void endJediwindLock(const std::string& breakSequence);
         /// The lock's winner cuts the loser: a full-strength hit that cannot be blocked or parried.

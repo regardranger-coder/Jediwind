@@ -1,6 +1,7 @@
 #include "scenedriver.hpp"
 
 #include <components/debug/debuglog.hpp>
+#include <components/jediwind/combat/bladeclash.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/nifosg/matrixtransform.hpp>
 #include <components/sceneutil/skeleton.hpp>
@@ -259,7 +260,14 @@ namespace Jediwind::Retarget
         return t * t * (3.f - 2.f * t);
     }
 
-    bool SceneDriver::play(std::string_view sequence, float speed, bool loop, bool hold)
+    float SceneDriver::settleFade(float progress)
+    {
+        const float left = 1.f - std::clamp(progress, 0.f, 1.f);
+        return 1.f - left * left * left;
+    }
+
+    bool SceneDriver::play(
+        std::string_view sequence, float speed, bool loop, bool hold, float blendSeconds, bool settle)
     {
         mHold = hold;
         const Ghoul2::AnimationSequence* found = mLibrary->mConfig->find(sequence);
@@ -268,8 +276,11 @@ namespace Jediwind::Retarget
         // Blend in from the pose on screen, so a swing, a chain transition, a parry or the
         // return to the stance never snaps from one sequence to the next.
         const float rate = found->framesPerSecond() * std::abs(speed);
-        mCrossSeconds = crossFadeFor(mCrossFadeSeconds, rate > 0.f ? found->mFrameCount / rate : 0.f,
-            !loop && found->mLoopFrame < 0);
+        mCrossSeconds = blendSeconds > 0.f && mCrossFadeSeconds > 0.f
+            ? blendSeconds
+            : crossFadeFor(mCrossFadeSeconds, rate > 0.f ? found->mFrameCount / rate : 0.f,
+                !loop && found->mLoopFrame < 0);
+        mCrossSettle = settle;
         if (mSequence && mWeight > 0.f && mCrossSeconds > 0.f)
         {
             mCrossFrom = mLastWritten;
@@ -546,7 +557,7 @@ namespace Jediwind::Retarget
             else if (mRootAtRest && mGroundProbe)
                 fitGround(weight);
         }
-        const float cross = main && mCrossFade < 1.f ? easeFade(mCrossFade) : 1.f;
+        const float cross = main && mCrossFade < 1.f ? (mCrossSettle ? settleFade(mCrossFade) : easeFade(mCrossFade)) : 1.f;
 
         // The movement layer's legs turn toward where the actor travels, as far as
         // that layer still shows in the legs.
@@ -623,6 +634,7 @@ namespace Jediwind::Retarget
         if (mGroundProbe)
             mWorld = osg::computeLocalToWorld(nv->getNodePath());
         applyToScene();
+        turnWeaponToTarget(); // the hands are where they will be drawn now
         // Skinned meshes computed this frame's bone matrices during the
         // traversal above, before the pose was written: make them recompute.
         if (mSequence || mBaseSequence)
@@ -742,7 +754,33 @@ namespace Jediwind::Retarget
         }
         aim->setMatrix(osg::Matrix::rotate(rotation));
         mLastAim = rotation;
+        mNaturalAim = rotation;
         mWeaponAimWritten = true;
+    }
+
+    void SceneDriver::setWeaponTarget(const osg::Vec3f& point, float maxAngle)
+    {
+        mWeaponTarget = point;
+        mWeaponTargetAngle = maxAngle;
+    }
+
+    void SceneDriver::turnWeaponToTarget()
+    {
+        if (!mWeaponTarget || !mWeaponAimWritten || mWeaponTargetAngle <= 0.f)
+            return;
+        osg::MatrixTransform* aim = findWeaponAim();
+        if (!aim || aim->getNumParents() == 0)
+            return;
+        const osg::NodePathList paths = aim->getParent(0)->getParentalNodePaths();
+        if (paths.empty())
+            return;
+        // Everything in the weapon bone's own frame, where the hand is the origin.
+        const osg::Matrix toBone = osg::Matrix::inverse(osg::computeLocalToWorld(paths[0]));
+        const osg::Vec3f point = *mWeaponTarget * toBone;
+        const osg::Quat turned
+            = mNaturalAim * Combat::turnToward(mNaturalAim * osg::Vec3f(0, 1, 0), point, mWeaponTargetAngle);
+        aim->setMatrix(osg::Matrix::rotate(turned));
+        mLastAim = turned; // what comes next blends from here
     }
 
     void SceneDriver::resetWeaponAim()
