@@ -12,6 +12,7 @@ namespace Jediwind::Combat
             case SaberStyle::Fast:
                 return 0.55f;
             case SaberStyle::Staff:
+            case SaberStyle::Dual:
                 return 0.7f;
             case SaberStyle::Medium:
                 return 0.8f;
@@ -63,6 +64,7 @@ namespace Jediwind::Combat
             case SaberStyle::Fast:
                 return 10;
             case SaberStyle::Staff:
+            case SaberStyle::Dual:
                 return 5;
             case SaberStyle::Strong:
                 return -15;

@@ -32,6 +32,8 @@
 #include "../mwworld/inventorystore.hpp"
 
 #include "actorutil.hpp"
+#include "jediwindblaster.hpp"
+#include "jediwindsaberfx.hpp"
 #include "difficultyscaling.hpp"
 #include "movement.hpp"
 #include "npcstats.hpp"
@@ -259,6 +261,7 @@ namespace MWMechanics
             attackerStyle = Jediwind::Combat::chosenSaberStyle(
                 Jediwind::Combat::styleForWeaponType(weapon.get<ESM::Weapon>()->mBase->mData.mType),
                 static_cast<Jediwind::Combat::SaberStyle>(attackerSwing.mSaberStyleChoice));
+        attackerStyle = Jediwind::Combat::withOffhandSaber(attackerStyle, !jediwindOffhandSaber(attacker).isEmpty());
         const int style = Jediwind::Combat::styleParryModifier(attackerStyle);
         const int chance = Jediwind::Combat::saberParryChance(defenderTerm, attackerTerm, read, style);
         auto& prng = MWBase::Environment::get().getWorld()->getPrng();
@@ -357,7 +360,7 @@ namespace MWMechanics
     }
 
     void projectileHit(const MWWorld::Ptr& attacker, const MWWorld::Ptr& victim, MWWorld::Ptr weapon,
-        const MWWorld::Ptr& projectile, const osg::Vec3f& hitPosition, float attackStrength)
+        const MWWorld::Ptr& projectile, const osg::Vec3f& hitPosition, float attackStrength, bool certain)
     {
         MWBase::World* world = MWBase::Environment::get().getWorld();
         const MWWorld::Store<ESM::GameSetting>& gmst = world->getStore().get<ESM::GameSetting>();
@@ -376,7 +379,8 @@ namespace MWMechanics
 
             int skillValue = static_cast<int>(attacker.getClass().getSkill(attacker, weaponSkill));
 
-            if (Misc::Rng::roll0to99(world->getPrng()) >= getHitChance(attacker, victim, skillValue))
+            // (Jediwind: a bolt turned by a lightsaber was not aimed with Marksman: where it lands, it lands.)
+            if (!certain && Misc::Rng::roll0to99(world->getPrng()) >= getHitChance(attacker, victim, skillValue))
             {
                 MWBase::Environment::get().getLuaManager()->onHit(attacker, victim, weapon, projectile, 0,
                     attackStrength, damage, false, hitPosition, false, MWMechanics::DamageSourceType::Ranged);
@@ -429,7 +433,8 @@ namespace MWMechanics
         if (validVictim)
         {
             // Non-enchanted arrows shot at enemies have a chance to turn up in their inventory
-            if (victim != getPlayer() && !appliedEnchantment)
+            // (Jediwind: a blaster's bolt is light, there is nothing to find.)
+            if (victim != getPlayer() && !appliedEnchantment && !jediwindBlasterKind(weapon))
             {
                 static const float fProjectileThrownStoreChance
                     = gmst.find("fProjectileThrownStoreChance")->mValue.getFloat();

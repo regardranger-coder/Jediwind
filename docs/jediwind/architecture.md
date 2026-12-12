@@ -920,3 +920,79 @@ the rules are in `holocronrules.lua`.
   crystal, to be taken out of it at the Saber tab by putting another in.
 - **Console.** `I.JediwindLoot.fill(cell, always)` rolls a cell again (with `always`, every container
   gets a find); `I.Jediwind.giveHolocron`, `givePart` and `giveCustom` give the things themselves.
+
+## Two sabers
+
+A fighter with a single-bladed lightsaber in the weapon hand, a second one in the pack and nothing in the
+shield hand may light the second in the off hand. Their style is then `SaberStyle::Dual`
+(`withOffhandSaber`), which has Jedi Academy's own stance (`BOTH_SABERDUAL_STANCE`), swings and
+transitions (`BOTH_A6_*`, `BOTH_T6_*`), parries (`BOTH_P6_*`), run and specials.
+
+- **State.** `JediwindCombatState::mOffhandSaber` is the record chosen for the off hand; Lua sets it with
+  `types.Actor.setJediwindOffhandSaber(actor, recordId or nil)` and reads it with
+  `getJediwindOffhandSaber`. `jediwindOffhandSaber(actor)` (`mwmechanics/jediwindsaberfx`) returns the item
+  while the conditions above hold; if the chosen saber has gone to the weapon hand, the other one takes
+  its place, so swapping hands keeps the style.
+- **Drawing it.** `NpcAnimation` attaches the second saber to the left hand; the scene driver aims it along
+  Jedi Academy's left-hand blade. Its blade has its own trail, light, wall marks, clashes and hits
+  (`actors.cpp` runs the blade pass for both).
+- **Player.** The style key cycles fast, medium, strong and, with a second single-bladed saber in the
+  pack, two sabers (`controls.lua`); the choice is saved.
+- **NPCs.** `dualwielder.lua` lights a second saber for any NPC who carries one. Road encounters give one to
+  some of the higher ranks (`encounterrules.offhandSaber`: rank 2 fifteen in a hundred, rank 3 a third;
+  never beside a staff).
+
+## Blaster bolts and deflection
+
+Jediwind has its own blasters, for games without any (Morrowind): `meshes/jediwind/blasters/pistol.jwblaster`
+and `rifle.jwblaster`, crossbow-type weapon records made at run time, loaded with power cells (bolt-type
+ammunition, the `cell` prop). The guns are Jedi Academy's (the Bryar pistol and the E-11 rifle), read from
+the user's own installation (`components/jediwind/saber/blastermodel`), like saber hilts.
+
+- **Hold.** A held Jediwind blaster always gets the pistol or rifle poses of [Blasters](#blasters), whatever
+  `ranged weapons as blasters` says. In first person, where Morrowind's crossbow animation plays, the grip
+  node lays the gun along the crossbow's stock instead (`nativeGunGrip` in `npcanimation.cpp`).
+- **Bolts.** A shot leaves the muzzle tag as a short bolt of light at 4200 units a second, with no gravity,
+  a light, Jedi Academy's fire sound and muzzle flash, and its impact effect where it lands
+  (`weaponanimation.cpp`, `ProjectileManager`, `mwmechanics/jediwindblaster`). Blaster hits do not bleed and
+  leave no ammunition in the body.
+- **Deflection** (`components/jediwind/combat/deflect`). Anyone, player or NPC, with a lit lightsaber drawn
+  who is on their feet may meet a projectile that would have hit them, if it comes from the front (two
+  sabers and a staff reach a little past the side). The chance is 40 + 0.6 x weapon skill, +10 with two
+  sabers or a staff, halved in the middle of an attack, x0.6 below a quarter fatigue, between 5 and 100.
+  Meeting one costs half a block's fatigue and plays the parry on the side the shot came in.
+    - A **blaster bolt** is turned back toward whoever fired it, within a spread that shrinks with skill
+      (0.6 to 0.03 radians). It is then the defender's shot: it always hits what it reaches and does the
+      blaster's damage. A turned bolt can be turned again.
+    - An **arrow, bolt or thrown weapon** is cut out of the air.
+    - What counts as a blaster bolt: a shot from one of Jediwind's blasters, and, while
+      `ranged weapons as blasters` is on (Starwind), a shot from any bow or crossbow record.
+- **Not kept in a save:** that a bolt in flight was turned. One saved in that tenth of a second flies on as
+  an ordinary shot of its new owner.
+
+## Blasters for archers
+
+With `[Jediwind] blasters for archers = true` (the default) and `ranged weapons as blasters` off,
+`scripts/jediwind/blasters.lua` exchanges the bows and crossbows of NPCs for blasters as they come into
+play; rules in `blasterrules.lua`.
+
+- **What.** Short bows become pistols, other bows and crossbows rifles, named after the material ("Steel
+  Blaster Rifle"), with the weapon's weight, value, condition and damage (a bow's damage is that of a good
+  draw, as a blaster cannot be drawn). Arrows and bolts become power cells of the same damage, and an
+  archer short of ammunition is given cells up to twenty.
+- **Who is left alone.** The player, the dead, creatures, anyone who sells weapons, and anyone carrying a
+  bow, crossbow, arrow or bolt that is enchanted, scripted or looked for by a quest. Such a person keeps
+  everything, plain bows too. Thrown weapons are never exchanged. Bows lying in the world or in
+  containers stay bows.
+- **Quest items.** Two guards, both applied:
+    1. A list of the bows and arrows that the scripts and dialogue of Morrowind, Tribunal and Bloodmoon
+       test, count or take (`blasterrules.protected`): Auriel's Bow, the Bow of Shadows, the Bonebiter Bow,
+       Carnius's steel longbow, the Daedric long bow (Golena Sadri's script takes hers), and the arrows
+       `ebony arrow_sadri`, `bm_arrow_riekling_uni`, `steel arrow_carnius`, `silver arrow_thirsk_*`.
+    2. At run time `core.jediwindScriptsUseItem(id)` reads every script, dialogue result and dialogue
+       condition of the loaded game files (mods included) for the item
+       (`components/jediwind/combat/questitems`): any mention counts except a line that only adds the item.
+- **Checked against the data.** All 103 bow, crossbow, arrow and bolt records of the three games were
+  searched for in every script and dialogue record. Left exchangeable on purpose: `steel crossbow`,
+  `steel longbow`, `steel arrow`, `steel bolt` (only the developers' `testPlayerStats` adds them) and
+  `bonemold long bow`, `dire viperarrow` (only given to an assassin, never checked).

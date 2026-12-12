@@ -55,6 +55,10 @@ namespace MWRender
         void setLit(bool lit);
         bool isLit() const { return mLit; }
 
+        /// A second saber on an actor (dual wielding): it leaves the hum to the first, so that
+        /// neither stops the other's, and plays only its own on- and off-sounds. Set before attach.
+        void setSecondary(bool secondary) { mSecondary = secondary; }
+
         /// The blades showing now, in world space (none for an inventory preview).
         std::vector<Jediwind::Saber::LitBlade> getLitBlades() const;
 
@@ -77,6 +81,9 @@ namespace MWRender
         /// The blade's light on its surroundings: how strong it is, read by the light each frame.
         osg::ref_ptr<osg::Callback> mLight;
         bool mLit = true;
+        bool mSecondary = false;
+        /// Whether putting it out should be heard: the hum is playing, or a secondary's blade is out.
+        bool sounding() const { return mSecondary ? mExtent > 0.f : !mHumming.empty(); }
         bool mRetracting = false;
         float mRetractElapsed = 0.f;
         float mFlareElapsed = -1.f; ///< time since the flare started; negative = none

@@ -99,6 +99,9 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testretailrotation.cpp
     jediwind/testsaberstyle.cpp
     jediwind/testblaster.cpp
+    jediwind/testblasters.cpp
+    jediwind/testdeflect.cpp
+    jediwind/testquestitems.cpp
     jediwind/testcombos.cpp
     jediwind/testsaberchain.cpp
     jediwind/testbladeclash.cpp

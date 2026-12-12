@@ -15,6 +15,8 @@
 #include <components/esm3/loadench.hpp>
 #include <components/esm3/loadmgef.hpp>
 #include <components/esm3/loadrace.hpp>
+#include <components/esm3/loadweap.hpp>
+#include <components/jediwind/saber/blastermodel.hpp>
 #include <components/esm3/projectilestate.hpp>
 
 #include <components/esm/quaternion.hpp>
@@ -47,6 +49,7 @@
 
 #include "../mwmechanics/actorutil.hpp"
 #include "../mwmechanics/combat.hpp"
+#include "../mwmechanics/jediwindblaster.hpp"
 #include "../mwmechanics/creaturestats.hpp"
 #include "../mwmechanics/spellcasting.hpp"
 
@@ -375,14 +378,39 @@ namespace MWWorld
         MWWorld::ManualRef ref(*MWBase::Environment::get().getESMStore(), projectile.getCellRef().getRefId());
         MWWorld::Ptr ptr = ref.getPtr();
 
-        const VFS::Path::Normalized model = ptr.getClass().getCorrectedModel(ptr);
-        createModel(state, model, pos, orient, false, false, osg::Vec4(0, 0, 0, 0));
-        if (!ptr.getClass().getEnchantment(ptr).empty())
+        // Jediwind: whatever a blaster is loaded with leaves it as a bolt of light.
+        state.mJediwindBolt = isJediwindBlaster(state.mBowId);
+        const VFS::Path::Normalized model = state.mJediwindBolt
+            ? VFS::Path::Normalized(Jediwind::Saber::blasterBoltModelPath())
+            : VFS::Path::Normalized(ptr.getClass().getCorrectedModel(ptr));
+        createModel(state, model, pos, orient, false, state.mJediwindBolt, osg::Vec4(1.f, 0.35f, 0.15f, 1.f));
+        if (!state.mJediwindBolt && !ptr.getClass().getEnchantment(ptr).empty())
             SceneUtil::addEnchantedGlow(state.mNode, mResourceSystem, ptr.getClass().getEnchantmentColor(ptr));
 
         state.mProjectileId = mPhysics->addProjectile(actor, pos, model, false);
         state.mToDelete = false;
         mProjectiles.push_back(std::move(state));
+    }
+
+    bool ProjectileManager::firesJediwindBolts(const ESM::RefId& bowId, const ESM::RefId& projectileId) const
+    {
+        if (isJediwindBlaster(bowId))
+            return true;
+        // Where every ranged weapon is a blaster (Starwind), so is whatever a bow or crossbow
+        // record fires. A thrown weapon is its own launcher and stays what it is.
+        if (!Settings::jediwind().mRangedAsBlasters || bowId.empty() || bowId == projectileId)
+            return false;
+        const ESM::Weapon* weapon = MWBase::Environment::get().getESMStore()->get<ESM::Weapon>().search(bowId);
+        return weapon != nullptr
+            && (weapon->mData.mType == ESM::Weapon::MarksmanBow || weapon->mData.mType == ESM::Weapon::MarksmanCrossbow);
+    }
+
+    bool ProjectileManager::isJediwindBlaster(const ESM::RefId& bowId) const
+    {
+        if (bowId.empty())
+            return false;
+        const ESM::Weapon* weapon = MWBase::Environment::get().getESMStore()->get<ESM::Weapon>().search(bowId);
+        return weapon != nullptr && Jediwind::Saber::isBlasterGunModel(weapon->mModel);
     }
 
     void ProjectileManager::updateCasters()
@@ -508,8 +536,10 @@ namespace MWWorld
                 continue;
             // gravity constant - must be way lower than the gravity affecting actors, since we're not
             // simulating aerodynamics at all
-            projectileState.mVelocity
-                -= osg::Vec3f(0, 0, Constants::GravityConst * Constants::UnitsPerMeter * 0.1f) * duration;
+            // (Jediwind: a blaster's bolt is light and does not fall.)
+            if (!projectileState.mJediwindBolt)
+                projectileState.mVelocity
+                    -= osg::Vec3f(0, 0, Constants::GravityConst * Constants::UnitsPerMeter * 0.1f) * duration;
 
             projectile->setVelocity(projectileState.mVelocity);
 
@@ -550,10 +580,55 @@ namespace MWWorld
             if (caster.isEmpty())
                 caster = target;
 
+            const auto hitPosition = Misc::Convert::toOsg(projectile->getHitPosition());
+
+            // Jediwind: a fighter with a lit lightsaber may turn a blaster bolt back the way it came,
+            // or cut an arrow out of the air (components/jediwind/combat/deflect.hpp).
+            if (!target.isEmpty() && target.getClass().isActor())
+            {
+                const MWMechanics::JediwindDeflectResult deflect = MWMechanics::jediwindDeflectProjectile(
+                    target, projectileState.getCaster(), hitPosition, projectileState.mVelocity,
+                    firesJediwindBolts(projectileState.mBowId, projectileState.mIdArrow));
+                if (deflect.mResult == MWMechanics::JediwindDeflect::Burned)
+                {
+                    projectileState.mToDelete = true;
+                    continue;
+                }
+                if (deflect.mResult == MWMechanics::JediwindDeflect::Turned)
+                {
+                    // The same bolt flies on, now the defender's.
+                    const float speed = projectileState.mVelocity.length();
+                    projectileState.mVelocity = deflect.mDirection * speed;
+                    projectileState.mCaster = target.getCellRef().getRefNum();
+                    projectileState.mCasterHandle = target;
+                    projectileState.mJediwindDeflected = true;
+                    mPhysics->removeProjectile(projectileState.mProjectileId);
+                    VFS::Path::Normalized shape(Jediwind::Saber::blasterBoltModelPath());
+                    if (!projectileState.mJediwindBolt)
+                    {
+                        MWWorld::ManualRef fired(*MWBase::Environment::get().getESMStore(), projectileState.mIdArrow);
+                        shape = VFS::Path::Normalized(fired.getPtr().getClass().getCorrectedModel(fired.getPtr()));
+                    }
+                    projectileState.mProjectileId = mPhysics->addProjectile(target, hitPosition, shape, false);
+                    projectileState.mNode->setPosition(hitPosition);
+                    projectileState.mNode->setAttitude(lookAt(projectileState.mVelocity));
+                    continue;
+                }
+            }
+
             // Try to get a Ptr to the bow that was used. It might no longer exist.
             MWWorld::ManualRef projectileRef(*MWBase::Environment::get().getESMStore(), projectileState.mIdArrow);
             MWWorld::Ptr bow = projectileRef.getPtr();
-            if (!caster.isEmpty() && projectileState.mIdArrow != projectileState.mBowId)
+            // Jediwind: a turned bolt still does the damage of the blaster that fired it. Its new
+            // owner does not hold that blaster, so a blaster of the same kind stands in for it.
+            std::optional<MWWorld::ManualRef> turnedBow;
+            if (projectileState.mJediwindDeflected
+                && firesJediwindBolts(projectileState.mBowId, projectileState.mIdArrow))
+            {
+                turnedBow.emplace(*MWBase::Environment::get().getESMStore(), projectileState.mBowId);
+                bow = turnedBow->getPtr();
+            }
+            else if (!caster.isEmpty() && projectileState.mIdArrow != projectileState.mBowId)
             {
                 MWWorld::InventoryStore& inv = caster.getClass().getInventoryStore(caster);
                 MWWorld::ContainerStoreIterator invIt = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
@@ -561,13 +636,19 @@ namespace MWWorld
                     bow = *invIt;
             }
 
-            const auto hitPosition = Misc::Convert::toOsg(projectile->getHitPosition());
-
             if (projectile->getHitWater())
                 mRendering->emitWaterRipple(hitPosition);
 
-            MWMechanics::projectileHit(
-                caster, target, bow, projectileRef.getPtr(), hitPosition, projectileState.mAttackStrength);
+            if (projectileState.mJediwindBolt)
+                MWMechanics::jediwindBoltImpact(target, hitPosition, projectileState.mVelocity);
+
+            if (projectileState.mJediwindDeflected)
+                Log(Debug::Verbose) << "Jediwind: a turned blaster bolt hits "
+                                    << (target.isEmpty() ? std::string("the scenery")
+                                                         : target.getCellRef().getRefId().toDebugString());
+
+            MWMechanics::projectileHit(caster, target, bow, projectileRef.getPtr(), hitPosition,
+                projectileState.mAttackStrength, projectileState.mJediwindDeflected);
             projectileState.mToDelete = true;
         }
         const MWWorld::ESMStore& esmStore = *MWBase::Environment::get().getESMStore();
@@ -716,13 +797,15 @@ namespace MWWorld
             state.mIdArrow = esm.mId;
             state.mAttackStrength = esm.mAttackStrength;
             state.mToDelete = false;
+            state.mJediwindBolt = isJediwindBlaster(state.mBowId);
 
             VFS::Path::Normalized model;
             try
             {
                 MWWorld::ManualRef ref(*MWBase::Environment::get().getESMStore(), esm.mId);
                 MWWorld::Ptr ptr = ref.getPtr();
-                model = ptr.getClass().getCorrectedModel(ptr);
+                model = state.mJediwindBolt ? VFS::Path::Normalized(Jediwind::Saber::blasterBoltModelPath())
+                                            : VFS::Path::Normalized(ptr.getClass().getCorrectedModel(ptr));
 
                 state.mProjectileId
                     = mPhysics->addProjectile(state.getCaster(), osg::Vec3f(esm.mPosition), model, false);
@@ -734,8 +817,8 @@ namespace MWWorld
                 return true;
             }
 
-            createModel(state, model, osg::Vec3f(esm.mPosition), osg::Quat(esm.mOrientation), false, false,
-                osg::Vec4(0, 0, 0, 0));
+            createModel(state, model, osg::Vec3f(esm.mPosition), osg::Quat(esm.mOrientation), false,
+                state.mJediwindBolt, osg::Vec4(1.f, 0.35f, 0.15f, 1.f));
 
             mProjectiles.push_back(std::move(state));
             return true;

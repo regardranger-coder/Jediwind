@@ -71,6 +71,7 @@
 #include "actorutil.hpp"
 #include "aicombataction.hpp"
 #include "creaturestats.hpp"
+#include "jediwindblaster.hpp"
 #include "jediwindsaberfx.hpp"
 #include "movement.hpp"
 #include "npcstats.hpp"
@@ -3341,8 +3342,12 @@ namespace MWMechanics
         using namespace Jediwind::Combat;
         JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
         const bool shotRequest = std::exchange(combat.mBlasterShot, false);
-        const BlasterGrip grip = Settings::jediwind().mRangedAsBlasters ? blasterGripForWeaponType(mWeaponType)
-                                                                        : BlasterGrip::None;
+        BlasterGrip grip = Settings::jediwind().mRangedAsBlasters ? blasterGripForWeaponType(mWeaponType)
+                                                                  : BlasterGrip::None;
+        // One of Jediwind's own blasters is held as what it is, whatever the setting.
+        if (blasterGripForWeaponType(mWeaponType) != BlasterGrip::None)
+            if (const auto gun = jediwindHeldBlaster(mPtr))
+                grip = *gun == Jediwind::Saber::BlasterModelKind::Rifle ? BlasterGrip::Rifle : BlasterGrip::Pistol;
         if (grip == BlasterGrip::None)
         {
             if (mJediwindBlaster != BlasterGrip::None)
@@ -3448,6 +3453,20 @@ namespace MWMechanics
             || mJediwindChain->getStyle() == Jediwind::Combat::SaberStyle::None)
             return std::nullopt;
         return mAnimation->getJediwindBlade();
+    }
+
+    std::optional<Jediwind::Combat::BladeSegment> CharacterController::getJediwindOffhandBlade() const
+    {
+        if (mJediwindSequence.empty() || !mJediwindChain
+            || mJediwindChain->getStyle() != Jediwind::Combat::SaberStyle::Dual)
+            return std::nullopt;
+        return mAnimation->getJediwindOffhandBlade();
+    }
+
+    std::optional<Jediwind::Combat::BladeSegment> CharacterController::exchangeJediwindOffhandBlade(
+        const std::optional<Jediwind::Combat::BladeSegment>& current)
+    {
+        return std::exchange(mJediwindPreviousOffhandBlade, current);
     }
 
     std::optional<Jediwind::Combat::BladeSegment> CharacterController::exchangeJediwindBlade(
@@ -3654,7 +3673,10 @@ namespace MWMechanics
             if (picked != weaponStyle)
                 choice = static_cast<int>(picked);
         }
-        return Jediwind::Combat::chosenSaberStyle(weaponStyle, static_cast<Jediwind::Combat::SaberStyle>(choice));
+        // A second saber lit in the off hand: two sabers fight their own way, whatever was chosen.
+        return Jediwind::Combat::withOffhandSaber(
+            Jediwind::Combat::chosenSaberStyle(weaponStyle, static_cast<Jediwind::Combat::SaberStyle>(choice)),
+            !jediwindOffhandSaber(mPtr).isEmpty());
     }
 
     bool CharacterController::jediwindBladeHitsApply() const

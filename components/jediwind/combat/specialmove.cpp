@@ -46,7 +46,7 @@ namespace Jediwind::Combat
             return ifAffordable(SpecialMove::BackAttack, input);
         if (!input.mSneaking)
             return SpecialMove::None;
-        if (input.mForward > 0.5f && style == SaberStyle::Fast)
+        if (input.mForward > 0.5f && (style == SaberStyle::Fast || style == SaberStyle::Dual))
             return ifAffordable(SpecialMove::Lunge, input);
         return SpecialMove::None;
     }
@@ -61,7 +61,7 @@ namespace Jediwind::Combat
             return ifAffordable(SpecialMove::BackAttack, input);
         const float factor = aiSkillFactor(input.mSkill);
         const bool lungeRange = distanceToTarget >= 100.f && distanceToTarget <= 250.f;
-        if (style == SaberStyle::Fast && lungeRange && roll < 0.25f * factor)
+        if ((style == SaberStyle::Fast || style == SaberStyle::Dual) && lungeRange && roll < 0.25f * factor)
             return ifAffordable(SpecialMove::Lunge, input);
         if ((style == SaberStyle::Medium || style == SaberStyle::Strong) && lungeRange
             && roll < 0.16f * std::max(factor - 1.f, 0.f))
@@ -88,15 +88,21 @@ namespace Jediwind::Combat
                 return {};
             case SpecialMove::Lunge:
                 // Jedi Academy's lunge is the fast style's; a direction combo lets
-                // every single blade use it. The staff has none.
+                // every single blade use it. The staff has none. Two sabers stab ahead and behind at once.
+                if (style == SaberStyle::Dual)
+                    return "BOTH_A6_FB";
                 return style == SaberStyle::Staff ? "" : "BOTH_LUNGE2_B__T_";
             case SpecialMove::BackAttack:
                 return style == SaberStyle::Medium ? "BOTH_A2_STABBACK1" : "BOTH_ATTACK_BACK";
             case SpecialMove::SpinSlash:
+                if (style == SaberStyle::Dual)
+                    return "BOTH_SPINATTACK6";
                 return style == SaberStyle::Staff ? "BOTH_SPINATTACK7" : "BOTH_ALORA_SPIN_SLASH";
             case SpecialMove::RollStab:
                 return "BOTH_ROLL_STAB";
             case SpecialMove::StabDown:
+                if (style == SaberStyle::Dual)
+                    return "BOTH_STABDOWN_DUAL";
                 return style == SaberStyle::Staff ? "BOTH_STABDOWN_STAFF" : "BOTH_STABDOWN";
             case SpecialMove::JumpAttack:
                 return jumpAttackSequence(style);
@@ -113,6 +119,9 @@ namespace Jediwind::Combat
                         return "BOTH_A3_SPECIAL";
                     case SaberStyle::Staff:
                         return "BOTH_A7_SOULCAL";
+                    case SaberStyle::Dual:
+                        // Both blades whirled round the body.
+                        return "BOTH_A6_SABERPROTECT";
                     case SaberStyle::None:
                         break;
                 }

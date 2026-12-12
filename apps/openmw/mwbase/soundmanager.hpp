@@ -192,6 +192,11 @@ namespace MWBase
         ///< Play a 3D sound at \a initialPos. If the sound should be moving, it must be updated using
         ///< Sound::setPosition.
 
+        /// Jediwind: the same for a sound file (a Jedi Academy sound, which has no record).
+        virtual Sound* playSound3D(const osg::Vec3f& initialPos, VFS::Path::NormalizedView fileName, float volume,
+            float pitch, Type type = Type::Sfx, PlayMode mode = PlayMode::Normal, float offset = 0)
+            = 0;
+
         virtual void stopSound(Sound* sound) = 0;
         ///< Stop the given sound from playing
 

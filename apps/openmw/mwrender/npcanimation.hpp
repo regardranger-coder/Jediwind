@@ -88,9 +88,18 @@ namespace MWRender
         osg::Vec3f mJediwindGripOffset;
         float mJediwindGripBlend = 0.f;
         float mJediwindBlasterGripBlend = 0.f; ///< 1 while a blaster pose turns the weapon to point its barrel
-        void wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon);
+        bool mJediwindGunGrip = false; ///< the held weapon is one of Jediwind's blasters (its own hold)
+        void wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon, bool gun);
         void updateJediwindGrip(float duration);
         JediwindSaber mJediwindSaber;
+        // Dual wielding: the second saber, in the left hand (MWMechanics::jediwindOffhandSaber).
+        // Left hand bone -> Jediwind Offhand (to the palm) -> Jediwind Aim Left (written by the
+        // scene driver) -> the saber.
+        JediwindSaber mJediwindOffhand;
+        osg::ref_ptr<osg::MatrixTransform> mJediwindOffhandMount;
+        std::string mJediwindOffhandModel;
+        void updateJediwindOffhand();
+        void removeJediwindOffhand(bool putAway);
         // A thrown saber: a copy of the weapon in the world, the one in the hand hidden.
         osg::ref_ptr<osg::MatrixTransform> mJediwindThrown;
         osg::Vec3f mJediwindThrownCenter;
@@ -178,7 +187,12 @@ namespace MWRender
         std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const override;
         std::optional<Jediwind::Combat::HeldBlade> getJediwindHeldBlade() const override;
         std::vector<Jediwind::Saber::LitBlade> getJediwindLitBlades() const override;
-        void setJediwindSaberLit(bool lit) override { mJediwindSaber.setLit(lit); }
+        std::optional<Jediwind::Combat::BladeSegment> getJediwindOffhandBlade() const override;
+        void setJediwindSaberLit(bool lit) override
+        {
+            mJediwindSaber.setLit(lit);
+            mJediwindOffhand.setLit(lit);
+        }
         bool hasJediwindSaber() const override { return mShowWeapons && mJediwindSaber.isActive(); }
         bool isJediwindFirstPerson() const override { return mViewMode == VM_FirstPerson; }
         void setJediwindThrownSaber(const osg::Vec3f* position, float spin) override;

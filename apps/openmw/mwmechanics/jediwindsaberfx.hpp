@@ -32,6 +32,13 @@ namespace MWMechanics
     /// The actor holds a lit lightsaber (not a Morrowind blade used with saber animation).
     bool hasJediwindLitBlade(const MWWorld::Ptr& actor);
 
+    /// Dual wielding: the lightsaber an NPC (or the player) holds in the off hand, or an
+    /// empty Ptr. That is the item of the record it chose (JediwindCombatState::mOffhandSaber)
+    /// while that item is still in the inventory and is a single-bladed lightsaber, another
+    /// single-bladed lightsaber is in the weapon hand (the same stack counts when it holds two)
+    /// and the shield hand is empty.
+    MWWorld::Ptr jediwindOffhandSaber(const MWWorld::Ptr& actor);
+
     enum class JediwindBladeImpact
     {
         Cut, ///< the blade went into the victim

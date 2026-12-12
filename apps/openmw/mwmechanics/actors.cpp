@@ -1683,6 +1683,12 @@ namespace MWMechanics
             const std::optional<Jediwind::Combat::BladeSegment> previous = controller.exchangeJediwindBlade(current);
             if (current)
                 blades.push_back({ &controller, actor.getPtr(), previous.value_or(*current), *current });
+            // Dual wielding: the blade in the off hand clashes and cuts as the other does.
+            const std::optional<Jediwind::Combat::BladeSegment> offhand = controller.getJediwindOffhandBlade();
+            const std::optional<Jediwind::Combat::BladeSegment> offhandBefore
+                = controller.exchangeJediwindOffhandBlade(offhand);
+            if (offhand)
+                blades.push_back({ &controller, actor.getPtr(), offhandBefore.value_or(*offhand), *offhand });
         }
 
         // Blade axes closer than this touch (Morrowind units; a lit saber's
@@ -1697,6 +1703,8 @@ namespace MWMechanics
             {
                 Blade& a = blades[i];
                 Blade& b = blades[j];
+                if (a.mController == b.mController)
+                    continue; // one fighter's two blades
                 const bool aSwinging = a.mController->isJediwindSwinging();
                 const bool bSwinging = b.mController->isJediwindSwinging();
                 if (!Jediwind::Combat::bladesStopEachOther(aSwinging, bSwinging))

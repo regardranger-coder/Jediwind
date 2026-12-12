@@ -58,6 +58,11 @@ PLAYER: scripts/jediwind/killcam.lua
 # Jediwind: conversations in a living world, with the camera on the speaker
 PLAYER: scripts/jediwind/dialogue.lua
 NPC, CREATURE: scripts/jediwind/dialogueactor.lua
+# Jediwind: blasters, and a blaster in place of the bow or crossbow of everyone who carries one
+GLOBAL: scripts/jediwind/blasters.lua
+CUSTOM: scripts/jediwind/blasterwielder.lua
+# Jediwind: an NPC with two single-bladed lightsabers fights with both
+NPC: scripts/jediwind/dualwielder.lua
 PLAYER: scripts/jediwind/forcetraining.lua
 # Jediwind: studying a holocron, and the inventory's Saber tab (lightsaber modification)
 PLAYER: scripts/jediwind/holocron.lua

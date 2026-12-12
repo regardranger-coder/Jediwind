@@ -86,6 +86,11 @@ return {
             for _, id in ipairs({ 'cracked', 'needle', 'wide', 'shoto' }) do
                 I.Jediwind.givePart(player, 'lens', id)
             end
+            -- A blaster rifle and pistol with power cells, to shoot at saber fighters.
+            if I.JediwindBlasters then
+                I.JediwindBlasters.giveBlaster(player, 'rifle', 60)
+                I.JediwindBlasters.giveBlaster(player, 'pistol', 0)
+            end
             print('jwplay: starter kit given')
         end,
         onUpdate = function()

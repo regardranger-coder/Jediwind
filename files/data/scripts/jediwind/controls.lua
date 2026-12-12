@@ -3,7 +3,9 @@
 --   Alternate attack (right button or Alt; Jedi Academy's +altattack): the
 --     saber throw; with attack held, the style's kata.
 --   Saber style (L or the middle button; saberAttackCycle): a single blade
---     cycles fast, medium, strong.
+--     cycles fast, medium, strong; with a second single-bladed lightsaber in
+--     the pack the cycle goes on to two sabers (the second lit in the off
+--     hand, which must be empty: a shield or light there is taken off).
 --   Holding jump: a Force jump (Jedi Academy's held +moveup), for those who
 --     know it.
 --   Dodge (mouse button 4 or H): a roll the way you are moving (back if
@@ -119,13 +121,64 @@ local function dodge()
 end
 
 local chosenStyle = '' -- '' = the weapon's own
+local offhandSaber = '' -- record id of the saber lit in the off hand, '' = none
+
+local oneHanded = {
+    [types.Weapon.TYPE.ShortBladeOneHand] = true, [types.Weapon.TYPE.LongBladeOneHand] = true,
+    [types.Weapon.TYPE.BluntOneHand] = true, [types.Weapon.TYPE.AxeOneHand] = true,
+}
+local function isSingleSaber(item)
+    if not item or not types.Weapon.objectIsInstance(item) then return false end
+    local record = types.Weapon.record(item)
+    return oneHanded[record.type] == true and record.model:lower():sub(-8) == '.jwsaber'
+end
+
+-- A second single-bladed lightsaber in the pack for the off hand: the one
+-- used last if it is still there, else the first found. Nil for none.
+local function secondSaber()
+    local held = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    if not isSingleSaber(held) then return nil end
+    local found
+    for _, item in ipairs(types.Actor.inventory(self):getAll(types.Weapon)) do
+        if isSingleSaber(item) and (item ~= held or item.count > 1) then
+            if item.recordId == offhandSaber then return item.recordId end
+            found = found or item.recordId
+        end
+    end
+    return found
+end
+
+local function setOffhand(recordId)
+    offhandSaber = recordId or ''
+    types.Actor.setJediwindOffhandSaber(self, offhandSaber)
+    if offhandSaber ~= '' then
+        -- The off hand must be free.
+        local equipment = types.Actor.getEquipment(self)
+        if equipment[types.Actor.EQUIPMENT_SLOT.CarriedLeft] then
+            equipment[types.Actor.EQUIPMENT_SLOT.CarriedLeft] = nil
+            types.Actor.setEquipment(self, equipment)
+        end
+    end
+end
+
 local function cycleStyle()
     if not sabreReady() then return end
     local current = types.Actor.getJediwindSaberStyle(self)
-    local nextStyle = ({ fast = 'medium', medium = 'strong', strong = 'fast' })[current]
+    local nextStyle = ({ fast = 'medium', medium = 'strong', strong = 'fast', dual = 'fast' })[current]
     if not nextStyle then
         ui.showMessage(l10n('saberStyleFixed'))
         return
+    end
+    if current == 'strong' then
+        -- After the three single styles: two sabers, if there is a second one to light.
+        local second = secondSaber()
+        if second then
+            setOffhand(second)
+            ui.showMessage(l10n('saberStyle_dual'))
+            return
+        end
+    elseif current == 'dual' then
+        setOffhand(nil)
     end
     chosenStyle = nextStyle
     types.Actor.setJediwindSaberStyle(self, nextStyle)
@@ -314,12 +367,16 @@ return {
             end
         end,
         onSave = function()
-            return { style = chosenStyle }
+            return { style = chosenStyle, offhand = offhandSaber }
         end,
         onLoad = function(data)
             chosenStyle = data and data.style or ''
             if chosenStyle ~= '' then
                 types.Actor.setJediwindSaberStyle(self, chosenStyle)
+            end
+            offhandSaber = data and data.offhand or ''
+            if offhandSaber ~= '' then
+                types.Actor.setJediwindOffhandSaber(self, offhandSaber)
             end
         end,
     },

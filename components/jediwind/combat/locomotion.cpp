@@ -8,7 +8,8 @@ namespace Jediwind::Combat
     std::string_view locomotionSequence(Gait gait, Direction direction, SaberStyle style)
     {
         const bool staff = style == SaberStyle::Staff;
-        const bool saber = style != SaberStyle::None && !staff;
+        const bool dual = style == SaberStyle::Dual;
+        const bool saber = style != SaberStyle::None && !staff && !dual;
         switch (gait)
         {
             case Gait::Stand:
@@ -26,12 +27,16 @@ namespace Jediwind::Combat
                     case Direction::Forward:
                         if (staff)
                             return run ? "BOTH_RUN_STAFF" : "BOTH_WALK_STAFF";
+                        if (dual)
+                            return run ? "BOTH_RUN_DUAL" : "BOTH_WALK_DUAL";
                         if (saber)
                             return run ? "BOTH_RUN2" : "BOTH_WALK2";
                         return run ? "BOTH_RUN1" : "BOTH_WALK1";
                     case Direction::Back:
                         if (staff)
                             return run ? "BOTH_RUNBACK_STAFF" : "BOTH_WALKBACK_STAFF";
+                        if (dual)
+                            return run ? "BOTH_RUNBACK_DUAL" : "BOTH_WALKBACK_DUAL";
                         if (saber)
                             return run ? "BOTH_RUNBACK2" : "BOTH_WALKBACK2";
                         return run ? "BOTH_RUNBACK1" : "BOTH_WALKBACK1";

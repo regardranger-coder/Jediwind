@@ -265,11 +265,13 @@ local function spawnBloodEffect(position)
 end
 
 -- Jediwind: a lightsaber burns a wound shut as it makes it, so it draws no blood
--- (the engine shows the plasma and the burn instead).
+-- (the engine shows the plasma and the burn instead). Nor does a blaster's bolt.
 local function isLightsaber(weapon)
     if not weapon or not types.Weapon.objectIsInstance(weapon) then return false end
     local model = types.Weapon.record(weapon).model
-    return model ~= nil and model:lower():sub(-8) == '.jwsaber'
+    if model == nil then return false end
+    model = model:lower()
+    return model:sub(-8) == '.jwsaber' or model:sub(-10) == '.jwblaster'
 end
 
 local function onHit(data)

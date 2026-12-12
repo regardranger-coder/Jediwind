@@ -121,7 +121,19 @@ namespace MWWorld
 
             osg::Vec3f mVelocity;
             float mAttackStrength;
+
+            /// Jediwind: fired by a blaster: a bolt of light that flies straight.
+            bool mJediwindBolt = false;
+            /// Jediwind: turned back by a lightsaber: mCaster is now whoever turned it,
+            /// and mBowId still the blaster it came from.
+            bool mJediwindDeflected = false;
         };
+
+        /// Jediwind: whether the weapon record `bowId` is a blaster, and the model its bolts fly as.
+        bool isJediwindBlaster(const ESM::RefId& bowId) const;
+        /// Jediwind: what this launcher fires is a blaster bolt that a lightsaber can turn back: one of
+        /// Jediwind's blasters, or any bow or crossbow record while "ranged weapons as blasters" is on.
+        bool firesJediwindBolts(const ESM::RefId& bowId, const ESM::RefId& projectileId) const;
 
         std::vector<MagicBoltState> mMagicBolts;
         std::vector<ProjectileState> mProjectiles;

@@ -98,7 +98,7 @@ namespace
     TEST(JediwindSaberStyleTest, styleNamesRoundTrip)
     {
         using namespace Jediwind::Combat;
-        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
             EXPECT_EQ(saberStyleFromName(saberStyleName(style)), style);
         EXPECT_EQ(saberStyleFromName("purple"), SaberStyle::None);
         EXPECT_EQ(saberStyleName(SaberStyle::None), "none");

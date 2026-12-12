@@ -31,6 +31,8 @@ namespace Jediwind::Props
         Crystal,
         /// A focusing lens: a ring of metal round a disc of light.
         Lens,
+        /// A blaster's power cell: a small metal case with a strip of light.
+        PowerCell,
     };
 
     struct PropModelName
@@ -39,7 +41,7 @@ namespace Jediwind::Props
         osg::Vec4f mColor{ 1.f, 1.f, 1.f, 1.f };
     };
 
-    /// The kind named "holocron_cube", "holocron_pyramid", "crystal" or "lens" (any case).
+    /// The kind named "holocron_cube", "holocron_pyramid", "crystal", "lens" or "cell" (any case).
     std::optional<PropKind> propKindFromName(std::string_view name);
     std::string_view propKindName(PropKind kind);
     /// A kind's glow when its model path names none.

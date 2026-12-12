@@ -1,5 +1,6 @@
 # Draws Jediwind's own inventory icons for holocrons, saber crystals, focusing
-# lenses and the sabers of the new crystal colours (32 x 32, transparent), with
+# lenses, blasters and their power cells, and the sabers of the new crystal
+# colours (32 x 32, transparent), with
 # System.Drawing: shapes and gradients only, no other picture is read.
 #
 #     jediwind\tools\make-item-icons.ps1 [-Out <files\data\icons\jediwind>]
@@ -184,6 +185,50 @@ function New-PyramidIcon([string]$path, [string]$hex) {
     Save-Canvas $canvas $path
 }
 
+# A blaster seen from the side, muzzle to the left: a pistol, or a rifle with a stock and scope.
+function New-BlasterIcon([string]$path, [bool]$rifle) {
+    $canvas = New-Canvas
+    $g = $canvas.Graphics
+    $dark = [System.Drawing.Color]::FromArgb(255, 44, 46, 52)
+    $mid = [System.Drawing.Color]::FromArgb(255, 92, 96, 106)
+    $light = [System.Drawing.Color]::FromArgb(255, 150, 156, 168)
+    $grip = [System.Drawing.Color]::FromArgb(255, 70, 50, 36)
+    if ($rifle) {
+        Fill-Polygon $g $dark @(2, 13, 20, 12, 20, 17, 2, 16)             # barrel
+        Fill-Polygon $g $mid @(10, 11, 24, 10, 25, 19, 10, 18)            # body
+        Fill-Polygon $g $dark @(24, 12, 30, 13, 30, 21, 26, 21, 24, 18)   # stock
+        Fill-Polygon $g $grip @(17, 18, 22, 18, 23, 26, 19, 26)           # grip
+        Fill-Polygon $g $light @(11, 6, 21, 6, 21, 9, 11, 9)              # scope
+        Draw-Line $g $dark 1.4 13 9 13 11
+        Draw-Line $g $dark 1.4 19 9 19 11
+        Draw-Line $g $light 1.0 3 13.6 10 13.2
+        Fill-Polygon $g ([System.Drawing.Color]::FromArgb(255, 255, 90, 40)) @(1, 13.4, 2.6, 13.2, 2.6, 16, 1, 15.8)
+    }
+    else {
+        Fill-Polygon $g $dark @(3, 11, 18, 10, 18, 15, 3, 14.5)           # barrel
+        Fill-Polygon $g $mid @(13, 8, 26, 8, 27, 17, 13, 17)              # body
+        Fill-Polygon $g $grip @(20, 16, 26, 16, 28, 27, 22, 27)           # grip
+        Fill-Polygon $g $light @(15, 5.5, 23, 5.5, 23, 8, 15, 8)          # sight
+        Draw-Line $g $dark 1.2 17 17 19 21
+        Draw-Line $g $dark 1.2 19 21 22 20
+        Draw-Line $g $light 1.0 4 11.8 13 11.2
+        Fill-Polygon $g ([System.Drawing.Color]::FromArgb(255, 255, 90, 40)) @(2, 11.2, 3.6, 11, 3.6, 14.4, 2, 14.2)
+    }
+    Save-Canvas $canvas $path
+}
+
+# A blaster's power cell: a gunmetal case with a strip of light.
+function New-PowerCellIcon([string]$path, [string]$hex) {
+    $canvas = New-Canvas
+    $g = $canvas.Graphics
+    Fill-Polygon $g ([System.Drawing.Color]::FromArgb(255, 48, 50, 56)) @(8, 9, 24, 5, 26, 23, 10, 27)
+    Fill-Polygon $g ([System.Drawing.Color]::FromArgb(255, 104, 108, 118)) @(8, 9, 24, 5, 24.6, 8, 8.6, 12)
+    Fill-Polygon $g (Get-Rgb $hex 255 1.0 0.0) @(12, 15, 21, 12.8, 21.8, 18.6, 12.8, 20.8)
+    Fill-Polygon $g (Get-Rgb $hex 255 1.0 0.6) @(13.4, 16.4, 20, 14.8, 20.3, 16.6, 13.7, 18.2)
+    Fill-Polygon $g ([System.Drawing.Color]::FromArgb(255, 160, 166, 178)) @(13, 4.5, 19, 3, 19.4, 5.8, 13.4, 7.3)
+    Save-Canvas $canvas $path
+}
+
 $crystals = [ordered]@{
     clear = 'aab6c4'; blue = '2666ff'; green = '33ff33'; yellow = 'fff226'; purple = 'b233ff'
     orange = 'ff800d'; red = 'ff261a'; white = 'ffffff'; void = '30283c'
@@ -203,4 +248,7 @@ foreach ($id in 'clear', 'white', 'void') {
     New-SaberIcon (Join-Path $Out "sabers\single_$id.png") $crystals[$id] $false ($id -eq 'void')
     New-SaberIcon (Join-Path $Out "sabers\staff_$id.png") $crystals[$id] $true ($id -eq 'void')
 }
+New-BlasterIcon (Join-Path $Out 'items\blaster_pistol.png') $false
+New-BlasterIcon (Join-Path $Out 'items\blaster_rifle.png') $true
+New-PowerCellIcon (Join-Path $Out 'items\power_cell.png') 'ff401a'
 Write-Host "Icons written to $Out"

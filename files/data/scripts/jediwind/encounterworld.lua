@@ -143,6 +143,11 @@ local function spawn(e)
                 else
                     local saber, colour = rules.saber(member.side, member.rank, random)
                     I.Jediwind.giveSaber(actor, saber, colour)
+                    -- Some of the higher ranks fight with two sabers.
+                    local second, secondColour = rules.offhandSaber(member.side, member.rank, saber, random)
+                    if second then
+                        I.Jediwind.giveSaber(actor, second, secondColour)
+                    end
                 end
                 dress(actor, member)
                 -- A lair's leader may carry a holocron of their side (scripts/jediwind/holocronrules.lua).

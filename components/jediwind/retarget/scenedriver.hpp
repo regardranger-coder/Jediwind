@@ -43,6 +43,11 @@ namespace Jediwind::Retarget
     /// (docs/jediwind/formats.md, "Hand tags").
     inline constexpr std::string_view sSourceSaberBone = "rhang_tag_bone";
     inline constexpr std::string_view sTargetWeaponBone = "Weapon Bone";
+    /// Dual wielding: the same for the saber in the left hand. The aim node hangs (below a
+    /// translation to the palm) from the target's left hand bone.
+    inline constexpr std::string_view sOffhandAimNodeName = "Jediwind Aim Left";
+    inline constexpr std::string_view sSourceOffhandBone = "lhang_tag_bone";
+    inline constexpr std::string_view sTargetOffhandBone = "Bip01 L Hand";
 
     /// Rotation, in the frame of a bone whose model-space transform is
     /// `weaponBoneModel`, that turns the Morrowind weapon axis (+Y) onto
@@ -299,6 +304,15 @@ namespace Jediwind::Retarget
         void turnWeaponToTarget();
         osg::Quat mCrossAim; ///< the aim the cross-fade starts from (the blade follows the body's blend)
         void aimWeapon(std::span<const Matrix3x4> source, float weight, float cross = 1.f);
+        // The off hand's saber, aimed the same way (no target turn).
+        int mSourceOffhandBone = -1;
+        int mTargetOffhandBone = -1;
+        osg::observer_ptr<osg::MatrixTransform> mOffhandAim;
+        bool mOffhandAimWritten = false;
+        osg::Quat mLastOffhandAim;
+        osg::Quat mCrossOffhandAim;
+        osg::MatrixTransform* findOffhandAim();
+        void aimOffhand(std::span<const Matrix3x4> source, float weight, float cross = 1.f);
 
         std::unique_ptr<Ghoul2::AnimationSequence> mBaseSequence;
         Ghoul2::SequencePlayer mBasePlayer;

@@ -75,6 +75,7 @@ namespace MWRender
         mBladeColors.clear();
         mFlares.clear();
         mSparks.clear();
+        const bool reattached = mDetached;
         mDetached = false;
         mActor = actor;
         mSoundsEnabled = soundsEnabled;
@@ -139,6 +140,21 @@ namespace MWRender
         }
         setEffects(0.f, 0.f);
         mRetracting = false;
+        if (mSecondary)
+        {
+            // No hum of its own. Rebuilt while lit (re-attached within the frame): no second ignition.
+            mSounds = sounds;
+            mSounds.mLoop.clear();
+            if (reattached && mLit && mExtent >= 1.f)
+            {
+                setExtent(1.f);
+                return;
+            }
+            setExtent(0.f);
+            if (mLit)
+                ignite();
+            return;
+        }
 
         const auto soundManager = MWBase::Environment::get().getSoundManager();
         if (!mHumming.empty() && mHumming != sounds.mLoop)
@@ -166,6 +182,8 @@ namespace MWRender
             return;
         Log(Debug::Verbose) << "Jediwind: saber of " << describe(mActor) << " ignites (" << mBlades.size() << " blades)";
         play(mActor, mSounds.mOn, MWSound::PlayMode::Normal);
+        if (mSecondary)
+            return;
         play(mActor, mSounds.mLoop, MWSound::PlayMode::Loop);
         mHumming = mSounds.mLoop;
     }
@@ -177,10 +195,11 @@ namespace MWRender
         mRetracting = true;
         mRetractElapsed = 0.f;
         mFlareElapsed = -1.f;
-        if (mSoundsEnabled && !mHumming.empty() && !mActor.isEmpty())
+        if (mSoundsEnabled && sounding() && !mActor.isEmpty())
         {
             Log(Debug::Verbose) << "Jediwind: saber of " << describe(mActor) << " retracts";
-            MWBase::Environment::get().getSoundManager()->stopSound3D(mActor, VFS::Path::Normalized(mHumming));
+            if (!mHumming.empty())
+                MWBase::Environment::get().getSoundManager()->stopSound3D(mActor, VFS::Path::Normalized(mHumming));
             play(mActor, mSounds.mOff, MWSound::PlayMode::Normal);
         }
         mHumming.clear();
@@ -201,10 +220,11 @@ namespace MWRender
 
     void JediwindSaber::extinguish()
     {
-        if (mSoundsEnabled && !mHumming.empty() && !mActor.isEmpty())
+        if (mSoundsEnabled && sounding() && !mActor.isEmpty())
         {
             Log(Debug::Verbose) << "Jediwind: saber of " << describe(mActor) << " goes out";
-            MWBase::Environment::get().getSoundManager()->stopSound3D(mActor, VFS::Path::Normalized(mHumming));
+            if (!mHumming.empty())
+                MWBase::Environment::get().getSoundManager()->stopSound3D(mActor, VFS::Path::Normalized(mHumming));
             play(mActor, mSounds.mOff, MWSound::PlayMode::Normal);
         }
         mHumming.clear();
@@ -216,6 +236,7 @@ namespace MWRender
         mDetached = false;
         mRetracting = false;
         mFlareElapsed = -1.f;
+        mExtent = 0.f;
     }
 
     std::vector<Jediwind::Saber::LitBlade> JediwindSaber::getLitBlades() const

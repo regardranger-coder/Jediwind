@@ -287,6 +287,7 @@ namespace MWMechanics
         void stopJediwindBlaster(bool owned);
         bool mJediwindClashed{ false }; ///< the current swing has met a blade or been parried
         std::optional<Jediwind::Combat::BladeSegment> mJediwindPreviousBlade;
+        std::optional<Jediwind::Combat::BladeSegment> mJediwindPreviousOffhandBlade;
         /// The released swing lands by blade contact (MWMechanics::Actors), not
         /// at Morrowind's hit key; cleared when it hits, clashes or ends.
         bool mJediwindBladeSwing{ false };
@@ -596,6 +597,10 @@ namespace MWMechanics
         std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const;
         /// Remembers this frame's blade and returns the previous frame's.
         std::optional<Jediwind::Combat::BladeSegment> exchangeJediwindBlade(
+            const std::optional<Jediwind::Combat::BladeSegment>& current);
+        /// Dual wielding: the lit blade in the off hand, likewise, and its exchange.
+        std::optional<Jediwind::Combat::BladeSegment> getJediwindOffhandBlade() const;
+        std::optional<Jediwind::Combat::BladeSegment> exchangeJediwindOffhandBlade(
             const std::optional<Jediwind::Combat::BladeSegment>& current);
         /// In a swing that has not clashed or been parried yet.
         bool isJediwindSwinging() const;

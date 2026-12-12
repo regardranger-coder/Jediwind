@@ -131,6 +131,21 @@ namespace
         EXPECT_EQ(eval<std::string>("s"), "single_2"); // never a staff for the light side
     }
 
+    TEST_F(JediwindEncounters, someOfTheHigherRanksCarryASecondSaber)
+    {
+        // Never the lowest rank, never beside a staff.
+        EXPECT_TRUE(eval<bool>("rules.offhandSaber('dark', 1, 'single_3', seq{ 0 }) == nil"));
+        EXPECT_TRUE(eval<bool>("rules.offhandSaber('dark', 3, 'dual_2', seq{ 0 }) == nil"));
+        EXPECT_TRUE(eval<bool>("rules.offhandSaber('light', 3, 'single_3', seq{ 0.5 }) == nil")); // over the chance
+        mLua.script("s, c = rules.offhandSaber('dark', 3, 'single_3', seq{ 0.1, 0, 0.99 })");
+        EXPECT_EQ(eval<std::string>("s"), "single_9");
+        EXPECT_EQ(eval<std::string>("c"), "red");
+        mLua.script("s, c = rules.offhandSaber('light', 2, 'single_1', seq{ 0.1, 0.99, 0 })");
+        EXPECT_EQ(eval<std::string>("s"), "single_1");
+        EXPECT_EQ(eval<std::string>("c"), "purple");
+        EXPECT_TRUE(eval<bool>("rules.offhandSaber('light', 2, 'single_1', seq{ 0.2 }) == nil"));
+    }
+
     TEST_F(JediwindEncounters, namesAndHostility)
     {
         EXPECT_EQ(eval<std::string>("rules.name('dark', 3)"), "Sith Lord");

@@ -22,6 +22,8 @@ namespace Jediwind::Combat
                     return 3;
                 case SaberStyle::Staff:
                     return 7;
+                case SaberStyle::Dual:
+                    return 6;
                 case SaberStyle::None:
                     break;
             }
@@ -30,7 +32,7 @@ namespace Jediwind::Combat
 
         int readyNumber(SaberStyle style)
         {
-            return style == SaberStyle::Staff ? 7 : 1;
+            return style == SaberStyle::Staff ? 7 : style == SaberStyle::Dual ? 6 : 1;
         }
 
         std::string prefix(char kind, int number)
@@ -259,6 +261,7 @@ namespace Jediwind::Combat
         {
             case SaberStyle::Fast:
             case SaberStyle::Staff:
+            case SaberStyle::Dual:
                 return 8;
             case SaberStyle::Medium:
                 return 5;
@@ -282,6 +285,7 @@ namespace Jediwind::Combat
                     return medium;
                 case SaberStyle::Fast:
                 case SaberStyle::Staff:
+                case SaberStyle::Dual:
                 case SaberStyle::None:
                     break;
             }

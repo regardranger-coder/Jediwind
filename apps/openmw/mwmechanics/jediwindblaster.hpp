@@ -1,0 +1,66 @@
+#ifndef GAME_MWMECHANICS_JEDIWINDBLASTER_H
+#define GAME_MWMECHANICS_JEDIWINDBLASTER_H
+
+#include <osg/Vec3f>
+
+#include <optional>
+
+#include <components/esm/refid.hpp>
+#include <components/jediwind/saber/blastermodel.hpp>
+
+namespace MWWorld
+{
+    class Ptr;
+    class ConstPtr;
+}
+
+namespace MWMechanics
+{
+    /// Jediwind: blasters (weapon records whose model is a `.jwblaster` gun,
+    /// components/jediwind/saber/blastermodel.hpp) and lightsabers turning
+    /// their bolts aside (components/jediwind/combat/deflect.hpp).
+
+    /// The kind of blaster an item is, nullopt if it is not one.
+    std::optional<Jediwind::Saber::BlasterModelKind> jediwindBlasterKind(const MWWorld::ConstPtr& item);
+
+    /// The kind of blaster the actor has in hand, nullopt for none.
+    std::optional<Jediwind::Saber::BlasterModelKind> jediwindHeldBlaster(const MWWorld::Ptr& actor);
+
+    /// Speed of a blaster bolt, Morrowind units a second. It flies straight.
+    constexpr float sJediwindBoltSpeed = 4200.f;
+
+    /// A blaster goes off: its sound on the shooter and the flash at the muzzle.
+    void jediwindBlasterFired(const MWWorld::Ptr& shooter, Jediwind::Saber::BlasterModelKind kind,
+        const osg::Vec3f& muzzle, const osg::Vec3f& direction);
+
+    /// A bolt ends at `where`, flying along `direction`: on `victim`, or on the world when it is empty.
+    void jediwindBoltImpact(const MWWorld::Ptr& victim, const osg::Vec3f& where, const osg::Vec3f& direction);
+
+    /// Whether any Morrowind script, or any line of dialogue (its result script or its
+    /// conditions), looks for the item `id` (Jediwind::Combat::scriptUsesItem): such an
+    /// item may be what a quest sends the player after, and is never replaced by a blaster.
+    /// Looked up once for each item and kept.
+    bool jediwindScriptsUseItem(const ESM::RefId& id);
+
+    enum class JediwindDeflect
+    {
+        None, ///< the shot lands
+        Turned, ///< a blaster bolt batted away: it flies on along mDirection, now the defender's
+        Burned, ///< an arrow, bolt or thrown weapon cut out of the air: it is gone
+    };
+
+    struct JediwindDeflectResult
+    {
+        JediwindDeflect mResult = JediwindDeflect::None;
+        osg::Vec3f mDirection;
+    };
+
+    /// A projectile from `shooter` (may be empty) reaches `defender` at `where`,
+    /// flying along `velocity`. A defender with a lit lightsaber may meet it:
+    /// rolls the chance, and when it does plays the guard, the sound and the
+    /// flash and takes the fatigue. `bolt`: a blaster bolt (else something solid).
+    JediwindDeflectResult jediwindDeflectProjectile(const MWWorld::Ptr& defender, const MWWorld::Ptr& shooter,
+        const osg::Vec3f& where, const osg::Vec3f& velocity, bool bolt);
+}
+
+#endif

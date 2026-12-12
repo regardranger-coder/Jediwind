@@ -42,6 +42,10 @@ namespace MWMechanics
         /// Jediwind::Combat::SaberStyle chosen with the saber style key for single
         /// blades (chosenSaberStyle); 0 (None): the weapon's own style.
         int mSaberStyleChoice = 0;
+        /// The record of the second lightsaber, lit in the off hand while a single-bladed saber
+        /// is in the weapon hand (MWMechanics::jediwindOffhandSaber); empty: none. Not in the
+        /// save: scripts/jediwind/controls.lua keeps the player's, an NPC's own script its own.
+        ESM::RefId mOffhandSaber;
         bool mKataRequest = false; ///< alternate attack with attack held (Lua): start the kata
         int mSpecialRequest = 0; ///< Jediwind::Combat::SpecialMove asked for by Lua (a direction combo), 0 none
         /// Jediwind::Combat::Direction a Lua script asked to dodge toward, -1 none;

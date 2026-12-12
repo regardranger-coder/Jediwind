@@ -99,6 +99,10 @@ namespace Jediwind::Retarget
             mSourceSaberBone = *bone;
         if (const auto bone = target.find(sTargetWeaponBone))
             mTargetWeaponBone = *bone;
+        if (const auto bone = mLibrary->mSource.find(sSourceOffhandBone))
+            mSourceOffhandBone = *bone;
+        if (const auto bone = target.find(sTargetOffhandBone))
+            mTargetOffhandBone = *bone;
 
         // Upper body: Bip01 Spine and everything below it in the hierarchy,
         // except the legs (a Biped skeleton hangs the thighs under the spine).
@@ -286,6 +290,7 @@ namespace Jediwind::Retarget
             mCrossFrom = mLastWritten;
             mHasCrossFrom = mHasWritten;
             mCrossAim = mWeaponAimWritten ? mLastAim : osg::Quat();
+            mCrossOffhandAim = mOffhandAimWritten ? mLastOffhandAim : osg::Quat();
             mCrossFade = 0.f;
         }
         auto copy = std::make_unique<Ghoul2::AnimationSequence>(*found);
@@ -594,9 +599,15 @@ namespace Jediwind::Retarget
             mHasWritten[b] = 1;
         }
         if (main)
+        {
             aimWeapon(source, weight, cross);
+            aimOffhand(source, weight, cross);
+        }
         else
+        {
             aimWeapon(baseSource, easeFade(mBaseWeight) * easeFade(mBaseUpper));
+            aimOffhand(baseSource, easeFade(mBaseWeight) * easeFade(mBaseUpper));
+        }
     }
 
     void SceneDriver::applyLegsYaw(float radians)
@@ -758,6 +769,60 @@ namespace Jediwind::Retarget
         mWeaponAimWritten = true;
     }
 
+    osg::MatrixTransform* SceneDriver::findOffhandAim()
+    {
+        osg::ref_ptr<osg::MatrixTransform> cached;
+        if (mOffhandAim.lock(cached) && cached->getNumParents() > 0)
+            return cached.get();
+        if (mTargetOffhandBone < 0 || !mNodes[mTargetOffhandBone])
+            return nullptr;
+        // Below the hand bone: a translation to the palm, then the aim node.
+        osg::Group* hand = mNodes[mTargetOffhandBone];
+        for (unsigned i = 0; i < hand->getNumChildren(); ++i)
+        {
+            osg::Group* mount = hand->getChild(i)->asGroup();
+            if (mount == nullptr)
+                continue;
+            for (unsigned j = 0; j < mount->getNumChildren(); ++j)
+                if (mount->getChild(j)->getName() == sOffhandAimNodeName)
+                    if (auto* aim = dynamic_cast<osg::MatrixTransform*>(mount->getChild(j)))
+                    {
+                        mOffhandAim = aim;
+                        return aim;
+                    }
+        }
+        return nullptr;
+    }
+
+    void SceneDriver::aimOffhand(std::span<const Matrix3x4> source, float weight, float cross)
+    {
+        if (mSourceOffhandBone < 0 || mTargetOffhandBone < 0)
+            return;
+        osg::MatrixTransform* aim = findOffhandAim();
+        if (!aim)
+            return;
+        const Skeleton& target = mRetargeter->getTarget();
+        Matrix3x4 hand = mPose.mLocal[mTargetOffhandBone];
+        for (int parent = target.mParents[mTargetOffhandBone]; parent >= 0; parent = target.mParents[parent])
+            hand = mPose.mLocal[parent] * hand;
+        const Matrix3x4& saber = source[mSourceOffhandBone];
+        osg::Vec3f blade
+            = mRetargeter->toTargetDirection(saber.transformPoint(osg::Vec3f(0, 0, 1)) - saber.translation());
+        if (mFirstPerson)
+            blade = rotationOnly(mArmRemap).transformPoint(blade);
+        osg::Quat rotation;
+        rotation.slerp(weight, osg::Quat(), weaponAimRotation(hand, blade));
+        if (cross < 1.f)
+        {
+            osg::Quat blended;
+            blended.slerp(cross, mCrossOffhandAim, rotation);
+            rotation = blended;
+        }
+        aim->setMatrix(osg::Matrix::rotate(rotation));
+        mLastOffhandAim = rotation;
+        mOffhandAimWritten = true;
+    }
+
     void SceneDriver::setWeaponTarget(const osg::Vec3f& point, float maxAngle)
     {
         mWeaponTarget = point;
@@ -785,6 +850,12 @@ namespace Jediwind::Retarget
 
     void SceneDriver::resetWeaponAim()
     {
+        if (mOffhandAimWritten)
+        {
+            if (osg::MatrixTransform* aim = findOffhandAim())
+                aim->setMatrix(osg::Matrix::identity());
+            mOffhandAimWritten = false;
+        }
         if (!mWeaponAimWritten)
             return;
         if (osg::MatrixTransform* aim = findWeaponAim())

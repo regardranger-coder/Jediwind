@@ -7,7 +7,10 @@
 #include <components/jediwind/effects/effectfile.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
+#include <components/esm3/loadweap.hpp>
+#include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/effects/gore.hpp>
+#include <components/jediwind/saber/saberloader.hpp>
 #include <components/misc/rng.hpp>
 #include <components/resource/resourcesystem.hpp>
 #include <components/settings/values.hpp>
@@ -23,6 +26,7 @@
 #include "../mwworld/cellref.hpp"
 #include "../mwworld/class.hpp"
 #include "../mwworld/datetimemanager.hpp"
+#include "../mwworld/inventorystore.hpp"
 
 #include "actorutil.hpp"
 #include "creaturestats.hpp"
@@ -259,6 +263,48 @@ namespace MWMechanics
     {
         const MWRender::Animation* animation = MWBase::Environment::get().getWorld()->getAnimation(actor);
         return animation != nullptr && !animation->getJediwindLitBlades().empty();
+    }
+
+    namespace
+    {
+        bool isSingleBladedSaber(const MWWorld::ConstPtr& item)
+        {
+            if (item.getType() != ESM::Weapon::sRecordId)
+                return false;
+            const ESM::Weapon* weapon = item.get<ESM::Weapon>()->mBase;
+            return Jediwind::Combat::isSingleBladeStyle(Jediwind::Combat::styleForWeaponType(weapon->mData.mType))
+                && Jediwind::Saber::isSaberModel(weapon->mModel);
+        }
+    }
+
+    MWWorld::Ptr jediwindOffhandSaber(const MWWorld::Ptr& actor)
+    {
+        if (actor.isEmpty() || !actor.getClass().isNpc() || !actor.getClass().hasInventoryStore(actor))
+            return {};
+        const ESM::RefId& chosen = actor.getClass().getCreatureStats(actor).getJediwindCombat().mOffhandSaber;
+        if (chosen.empty())
+            return {};
+        MWWorld::InventoryStore& inv = actor.getClass().getInventoryStore(actor);
+        const MWWorld::ContainerStoreIterator held = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+        if (held == inv.end() || !isSingleBladedSaber(*held))
+            return {};
+        if (inv.getSlot(MWWorld::InventoryStore::Slot_CarriedLeft) != inv.end())
+            return {};
+        MWWorld::Ptr other;
+        for (MWWorld::ContainerStoreIterator it = inv.begin(MWWorld::ContainerStore::Type_Weapon); it != inv.end(); ++it)
+        {
+            if (it->getCellRef().getCount() <= 0 || !isSingleBladedSaber(*it))
+                continue;
+            // The saber in the weapon hand is not also in the other, unless the stack holds a second.
+            if (it == held && it->getCellRef().getCount() < 2)
+                continue;
+            if (it->getCellRef().getRefId() == chosen)
+                return *it;
+            if (other.isEmpty())
+                other = *it;
+        }
+        // The chosen saber has gone to the weapon hand (the two were swapped): the other one takes its place.
+        return other;
     }
 
     void jediwindBladeImpact(const MWWorld::Ptr& attacker, const MWWorld::Ptr& victim, const osg::Vec3f& where,

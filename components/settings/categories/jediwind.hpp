@@ -17,6 +17,9 @@ namespace Settings
         /// animation (upper body; bows as pistols, crossbows as rifles). For
         /// settings where ranged weapons are blasters, such as Starwind.
         SettingValue<bool> mRangedAsBlasters{ mIndex, "Jediwind", "ranged weapons as blasters" };
+        /// People who carry a bow or crossbow carry a blaster in its place (never a
+        /// bow a quest looks for). Not where ranged weapons are blasters already.
+        SettingValue<bool> mBlastersForArchers{ mIndex, "Jediwind", "blasters for archers" };
         /// Humanoid actors walk, run, strafe, turn, crouch, swim and fall with Jedi
         /// Academy's movement animation in place of Morrowind's (third person).
         SettingValue<bool> mJediAcademyMovement{ mIndex, "Jediwind", "jedi academy movement" };

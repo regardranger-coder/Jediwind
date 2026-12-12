@@ -31,6 +31,7 @@
 #include <components/nif/niffile.hpp>
 
 #include <components/jediwind/props/propmodel.hpp>
+#include <components/jediwind/saber/blastermodel.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
 
 #include <components/misc/algorithm.hpp>
@@ -824,6 +825,9 @@ namespace Resource
                     return NifOsg::Loader::load(
                         *nifFileManager->get(VFS::Path::Normalized(mesh)), imageManager, materialMgr);
                 });
+        // Jediwind integration: blasters come from the user's Jedi Academy install, their bolts are made in code.
+        else if (ext == Jediwind::Saber::sBlasterModelExtension)
+            return Jediwind::Saber::loadBlasterModel(normalizedFilename.value(), *vfs, *imageManager);
         // Jediwind integration: holocrons, saber crystals and lenses are made in code.
         else if (ext == Jediwind::Props::sPropModelExtension)
             return Jediwind::Props::loadPropModel(normalizedFilename.value());

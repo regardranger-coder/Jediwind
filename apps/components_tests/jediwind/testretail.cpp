@@ -18,6 +18,7 @@
 #include <components/jediwind/ghoul2/playback.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
 #include <components/jediwind/installation.hpp>
+#include <components/jediwind/saber/blastermodel.hpp>
 #include <components/jediwind/saber/saberdefinition.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
@@ -110,7 +111,7 @@ namespace
         using namespace Jediwind::Combat;
         const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
         const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
-        for (auto style : { SaberStyle::None, SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+        for (auto style : { SaberStyle::None, SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
             for (auto gait : { Gait::Stand, Gait::Turn, Gait::Walk, Gait::Run, Gait::Sneak, Gait::Swim, Gait::Fall })
                 for (auto dir : { Direction::Up, Direction::Forward, Direction::Back, Direction::Left, Direction::Right })
                 {
@@ -128,7 +129,7 @@ namespace
         using namespace Jediwind::Combat;
         const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
         const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
-        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
         {
             EXPECT_NE(config.find(stanceSequence(style)), nullptr) << stanceSequence(style);
             for (SwingKind kind : { SwingKind::Chop, SwingKind::Thrust, SwingKind::Slash })
@@ -153,7 +154,7 @@ namespace
         const Swing swings[] = { { Q::Top, Q::Bottom }, { Q::TopLeft, Q::BottomRight }, { Q::TopRight, Q::BottomLeft },
             { Q::BottomLeft, Q::TopRight }, { Q::BottomRight, Q::TopLeft }, { Q::Left, Q::Right },
             { Q::Right, Q::Left } };
-        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
         {
             for (const Swing& swing : swings)
             {
@@ -187,7 +188,7 @@ namespace
         const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
         const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
         const Q starts[] = { Q::Top, Q::TopLeft, Q::TopRight, Q::BottomLeft, Q::BottomRight, Q::Left, Q::Right };
-        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
             for (Q from : starts)
             {
                 EXPECT_NE(config.find(bounceSequence(style, from)), nullptr) << bounceSequence(style, from);
@@ -202,7 +203,7 @@ namespace
         using namespace Jediwind::Combat;
         const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
         const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
-        const SaberStyle styles[] = { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff };
+        const SaberStyle styles[] = { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual };
         for (SaberStyle own : styles)
             for (SaberStyle other : styles)
                 for (LockKind kind : { LockKind::Top, LockKind::Circle })
@@ -223,7 +224,7 @@ namespace
         const auto text = readFile(*sVfs, "jediacademy/models/players/_humanoid/animation.cfg");
         const auto config = AnimationConfig::parse(std::string_view(text.data(), text.size()));
         std::size_t found = 0;
-        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
             for (SpecialMove move :
                 { SpecialMove::Lunge, SpecialMove::BackAttack, SpecialMove::Kata, SpecialMove::StabDown,
                     SpecialMove::SpinSlash, SpecialMove::RollStab })
@@ -234,7 +235,7 @@ namespace
                 EXPECT_NE(config.find(sequence), nullptr) << sequence;
                 ++found;
             }
-        EXPECT_EQ(found, 23u); // every move in every style, but the staff has no lunge
+        EXPECT_EQ(found, 29u); // every move in each of the five styles, but the staff has no lunge
     }
 
     TEST_F(JediwindRetail, acrobaticsSequencesExist)
@@ -253,7 +254,7 @@ namespace
         for (Direction direction : { Direction::Forward, Direction::Back, Direction::Left, Direction::Right })
             for (bool inAir : { false, true })
                 names.push_back(kickSequence(direction, inAir));
-        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
             names.push_back(jumpAttackSequence(style));
         for (Direction direction : { Direction::Forward, Direction::Back, Direction::Left, Direction::Right })
         {
@@ -274,7 +275,7 @@ namespace
         for (KickKind kind : { KickKind::Spin, KickKind::HiltBash })
             names.push_back(kickKindSequence(kind));
         // Knock-aways for every guard a parry takes, and the staggers for every swing start.
-        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
             for (Quadrant from : { Quadrant::Top, Quadrant::TopRight, Quadrant::Right, Quadrant::BottomRight,
                      Quadrant::Bottom, Quadrant::BottomLeft, Quadrant::Left, Quadrant::TopLeft })
             {
@@ -325,6 +326,37 @@ namespace
             sounds.push_back(forcePowerSound(power));
         for (const std::string& sound : sounds)
             EXPECT_FALSE(Jediwind::Saber::findJediAcademyFile(*sVfs, sound, { ".wav", ".mp3" }).empty()) << sound;
+    }
+
+    // Blasters: the guns, with the muzzle tag their bolts start at, and every sound and effect.
+    TEST_F(JediwindRetail, blasterGunsSoundsAndEffectsExist)
+    {
+        using namespace Jediwind::Saber;
+        for (BlasterModelKind kind : { BlasterModelKind::Pistol, BlasterModelKind::Rifle })
+        {
+            for (std::string_view source : blasterGunSources(kind))
+            {
+                const std::string path = findJediAcademyFile(*sVfs, source, {});
+                ASSERT_FALSE(path.empty()) << source;
+                const auto bytes = readFile(*sVfs, path);
+                const GlmFile glm = GlmFile::parse(Jediwind::BinaryView(bytes.data(), bytes.size()), path);
+                EXPECT_GE(glm.findSurface("*flash"), 0) << source;
+            }
+            EXPECT_FALSE(findJediAcademyFile(*sVfs, blasterFireSound(kind), { ".wav", ".mp3" }).empty());
+        }
+        EXPECT_FALSE(findJediAcademyFile(*sVfs, sBlasterHitWallSound, { ".wav", ".mp3" }).empty());
+        for (int i = 1; i <= sBlasterReflectSoundCount; ++i)
+            EXPECT_FALSE(findJediAcademyFile(
+                             *sVfs, std::string(sBlasterReflectSound) + std::to_string(i), { ".wav", ".mp3" })
+                             .empty())
+                << i;
+        for (std::string_view effect : { sBlasterMuzzleEffect, sBlasterWallEffect, sBlasterFleshEffect, sBlasterDeflectEffect })
+            EXPECT_FALSE(findJediAcademyFile(*sVfs, effect, {}).empty()) << effect;
+        // The saber's sound on something solid cut out of the air.
+        for (int i = 1; i <= 3; ++i)
+            EXPECT_FALSE(findJediAcademyFile(
+                             *sVfs, "sound/weapons/saber/saberhitwall" + std::to_string(i), { ".wav", ".mp3" })
+                             .empty());
     }
 
     // The decisive check for the transform convention: rigid limb segments

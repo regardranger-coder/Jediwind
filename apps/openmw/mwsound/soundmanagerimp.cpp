@@ -607,7 +607,20 @@ namespace MWSound
             return nullptr;
 
         // Look up the sound in the ESM data
-        SoundBuffer* sfx = mSoundBuffers.load(soundId);
+        return playSound3D(initialPos, mSoundBuffers.load(soundId), volume, pitch, type, mode, offset);
+    }
+
+    Sound* SoundManager::playSound3D(const osg::Vec3f& initialPos, VFS::Path::NormalizedView fileName, float volume,
+        float pitch, Type type, PlayMode mode, float offset)
+    {
+        if (!mOutput->isInitialized() || !mVFS->exists(fileName))
+            return nullptr;
+        return playSound3D(initialPos, mSoundBuffers.load(fileName), volume, pitch, type, mode, offset);
+    }
+
+    Sound* SoundManager::playSound3D(const osg::Vec3f& initialPos, SoundBuffer* sfx, float volume, float pitch,
+        Type type, PlayMode mode, float offset)
+    {
         if (!sfx)
             return nullptr;
 

@@ -24,6 +24,7 @@
 #include <components/jediwind/effects/bodymarks.hpp>
 #include <components/jediwind/effects/gore.hpp>
 #include <components/jediwind/retarget/scenedriver.hpp>
+#include <components/jediwind/saber/blastermodel.hpp>
 
 #include <components/misc/rng.hpp>
 
@@ -35,6 +36,7 @@
 #include <components/esm3/loadrace.hpp>
 #include <components/resource/resourcesystem.hpp>
 #include <components/resource/scenemanager.hpp>
+#include <components/sceneutil/attach.hpp>
 #include <components/sceneutil/depth.hpp>
 #include <components/sceneutil/keyframe.hpp>
 #include <components/sceneutil/lightcommon.hpp>
@@ -50,6 +52,7 @@
 #include "../mwworld/inventorystore.hpp"
 
 #include "../mwmechanics/actorutil.hpp"
+#include "../mwmechanics/jediwindsaberfx.hpp"
 #include "../mwmechanics/npcstats.hpp"
 #include "../mwmechanics/weapontype.hpp"
 
@@ -717,7 +720,7 @@ namespace MWRender
             mGlowUpdater = SceneUtil::addEnchantedGlow(attached, mResourceSystem, *glowColor);
         if (weaponGrip)
         {
-            wrapJediwindGrip(attached);
+            wrapJediwindGrip(attached, Jediwind::Saber::isBlasterGunModel(model.value()));
             mJediwindSaber.attach(*attached, model.value(), mPtr, *mResourceSystem->getSceneManager(),
                 *mResourceSystem->getVFS(), !mSoundsDisabled);
         }
@@ -725,8 +728,20 @@ namespace MWRender
         return std::make_unique<PartHolder>(std::move(attached));
     }
 
-    void NpcAnimation::wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon)
+    namespace
     {
+        /// How one of Jediwind's blasters (barrel +X, top +Z) sits in a hand that plays Morrowind's
+        /// own crossbow animation, as in first person: its barrel along a crossbow's stock (+Y of
+        /// the weapon bone) and its top where the crossbow's is (-X). Checked in game.
+        osg::Quat nativeGunGrip()
+        {
+            return osg::Matrixf(0, 1, 0, 0, 0, 0, -1, 0, -1, 0, 0, 0, 0, 0, 0, 1).getRotate();
+        }
+    }
+
+    void NpcAnimation::wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon, bool gun)
+    {
+        mJediwindGunGrip = false;
         // Rigid weapons only: a skinned part hangs under the object root and is
         // posed by the skeleton, so a transform above it would have no effect.
         if (weapon->getNumParents() != 1 || weapon->getParent(0) == mObjectRoot.get())
@@ -747,6 +762,9 @@ namespace MWRender
         mJediwindGrip = grip;
         mJediwindGripOffset = Jediwind::Combat::centerGripOffset(bounds.getBoundingBox());
         mJediwindGripBlend = 0.f;
+        mJediwindGunGrip = gun;
+        if (gun)
+            grip->setMatrix(osg::Matrix::rotate(nativeGunGrip()));
         weapon = aim; // the part holder removes this outermost node with the part
     }
 
@@ -771,7 +789,14 @@ namespace MWRender
             mJediwindGripBlend, Jediwind::Combat::usesCenterGrip(sequence) || staffPose ? 1.f : 0.f);
         const bool blaster
             = approach(mJediwindBlasterGripBlend, Jediwind::Combat::isBlasterSequence(sequence) ? 1.f : 0.f);
-        if (centre || blaster)
+        if (mJediwindGunGrip)
+        {
+            osg::Quat turn;
+            turn.slerp(mJediwindBlasterGripBlend, nativeGunGrip(),
+                osg::Quat(Jediwind::Combat::blasterGripPitch(), osg::X_AXIS));
+            grip->setMatrix(osg::Matrix::rotate(turn));
+        }
+        else if (centre || blaster)
             grip->setMatrix(osg::Matrix::rotate(
                                 Jediwind::Combat::blasterGripPitch() * mJediwindBlasterGripBlend, osg::X_AXIS)
                 * osg::Matrix::translate(mJediwindGripOffset * mJediwindGripBlend));
@@ -781,7 +806,91 @@ namespace MWRender
     {
         if (!mShowWeapons)
             return {};
-        return mJediwindSaber.getLitBlades();
+        std::vector<Jediwind::Saber::LitBlade> blades = mJediwindSaber.getLitBlades();
+        const std::vector<Jediwind::Saber::LitBlade> offhand = mJediwindOffhand.getLitBlades();
+        blades.insert(blades.end(), offhand.begin(), offhand.end());
+        return blades;
+    }
+
+    std::optional<Jediwind::Combat::BladeSegment> NpcAnimation::getJediwindOffhandBlade() const
+    {
+        if (!mShowWeapons)
+            return std::nullopt;
+        const std::vector<Jediwind::Saber::LitBlade> lit = mJediwindOffhand.getLitBlades();
+        if (lit.empty())
+            return std::nullopt;
+        return Jediwind::Combat::BladeSegment{ lit.front().mBase, lit.front().mTip };
+    }
+
+    void NpcAnimation::removeJediwindOffhand(bool putAway)
+    {
+        if (mJediwindOffhandMount)
+        {
+            while (mJediwindOffhandMount->getNumParents() > 0)
+                mJediwindOffhandMount->getParent(0)->removeChild(mJediwindOffhandMount);
+            mJediwindOffhandMount = nullptr;
+        }
+        mJediwindOffhandModel.clear();
+        if (putAway)
+            mJediwindOffhand.extinguish();
+        else
+            mJediwindOffhand.detach();
+    }
+
+    void NpcAnimation::updateJediwindOffhand()
+    {
+        std::string model;
+        if (mShowWeapons && mViewMode != VM_HeadOnly)
+        {
+            const MWWorld::Ptr item = MWMechanics::jediwindOffhandSaber(mPtr);
+            if (!item.isEmpty())
+                model = item.getClass().getCorrectedModel(item).value();
+        }
+        const bool attached = mJediwindOffhandMount && mJediwindOffhandMount->getNumParents() > 0;
+        if (model == mJediwindOffhandModel && (model.empty() || attached))
+            return;
+        if (model.empty())
+        {
+            removeJediwindOffhand(true);
+            return;
+        }
+        // The same saber on a rebuilt skeleton goes back as it was; another one ignites anew.
+        removeJediwindOffhand(model != mJediwindOffhandModel && !mJediwindOffhandModel.empty());
+        const NodeMap& nodeMap = getNodeMap();
+        const auto hand = nodeMap.find(Jediwind::Retarget::sTargetOffhandBone);
+        if (hand == nodeMap.end())
+            return;
+        // The palm: where the weapon bone sits in the right hand, mirrored.
+        osg::Vec3f palm(6.26f, 0.78f, -2.33f);
+        if (const auto weaponBone = nodeMap.find(Jediwind::Retarget::sTargetWeaponBone); weaponBone != nodeMap.end())
+        {
+            const osg::Vec3f right = weaponBone->second->getMatrix().getTrans();
+            palm = osg::Vec3f(right.x(), right.y(), -right.z());
+        }
+        try
+        {
+            osg::ref_ptr<osg::MatrixTransform> mount = new osg::MatrixTransform(osg::Matrix::translate(palm));
+            mount->setName("Jediwind Offhand");
+            osg::ref_ptr<osg::MatrixTransform> aim = new osg::MatrixTransform;
+            aim->setName(std::string(Jediwind::Retarget::sOffhandAimNodeName));
+            aim->setDataVariance(osg::Object::DYNAMIC);
+            mount->addChild(aim);
+            Resource::SceneManager* sceneManager = mResourceSystem->getSceneManager();
+            osg::ref_ptr<osg::Node> saber = SceneUtil::attach(
+                sceneManager->getTemplate(VFS::Path::Normalized(model)), mObjectRoot, "Weapon Bone", aim, sceneManager);
+            hand->second->addChild(mount);
+            mJediwindOffhandMount = mount;
+            mJediwindOffhandModel = model;
+            mJediwindOffhand.setSecondary(true);
+            mJediwindOffhand.attach(*saber, model, mPtr, *sceneManager, *mResourceSystem->getVFS(), !mSoundsDisabled);
+        }
+        catch (std::exception& e)
+        {
+            Log(Debug::Error) << "Jediwind: could not put a saber in the off hand: " << e.what();
+            mJediwindOffhandModel = model; // not tried again every frame
+            mJediwindOffhandMount = new osg::MatrixTransform;
+            hand->second->addChild(mJediwindOffhandMount);
+        }
     }
 
     std::optional<Jediwind::Combat::BladeSegment> NpcAnimation::getJediwindBlade() const
@@ -889,6 +998,8 @@ namespace MWRender
         WeaponAnimation::configureControllers(mPtr.getRefData().getPosition().rot[0] + getBodyPitchRadians());
         updateJediwindGrip(timepassed);
         mJediwindSaber.update(timepassed);
+        updateJediwindOffhand();
+        mJediwindOffhand.update(timepassed);
 
         return ret;
     }
@@ -1726,6 +1837,7 @@ namespace MWRender
         else
         {
             mJediwindSaber.extinguish();
+            removeJediwindOffhand(true);
             removeIndividualPart(ESM::PRT_Weapon);
             // If we remove/hide weapon from player, we should reset attack animation as well
             if (mPtr == MWMechanics::getPlayer())

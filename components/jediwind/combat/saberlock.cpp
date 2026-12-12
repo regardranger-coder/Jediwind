@@ -41,6 +41,8 @@ namespace Jediwind::Combat
                 return "S";
             case SaberStyle::Staff:
                 return "ST";
+            case SaberStyle::Dual:
+                return "DL";
             case SaberStyle::None:
                 break;
         }

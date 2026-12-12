@@ -379,6 +379,8 @@ namespace Jediwind::Combat
                 return "BOTH_FORCELEAP2_T__B_";
             case SaberStyle::Staff:
                 return "BOTH_JUMPATTACK7";
+            case SaberStyle::Dual:
+                return "BOTH_JUMPATTACK6";
             case SaberStyle::None:
                 break;
         }

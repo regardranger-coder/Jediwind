@@ -37,6 +37,9 @@ set(BUILTIN_DATA_FILES
     icons/jediwind/items/lens_shoto.png
     icons/jediwind/items/holocron_jedi.png
     icons/jediwind/items/holocron_sith.png
+    icons/jediwind/items/blaster_pistol.png
+    icons/jediwind/items/blaster_rifle.png
+    icons/jediwind/items/power_cell.png
 
     jediwind/retarget/humanoid.jwprofile
     jediwind/retarget/beast.jwprofile
@@ -179,6 +182,10 @@ set(BUILTIN_DATA_FILES
     scripts/jediwind/sabers.lua
     scripts/jediwind/hatesaber.lua
     scripts/jediwind/hatesaberwielder.lua
+    scripts/jediwind/dualwielder.lua
+    scripts/jediwind/blasterrules.lua
+    scripts/jediwind/blasters.lua
+    scripts/jediwind/blasterwielder.lua
     scripts/jediwind/force.lua
     scripts/jediwind/controls.lua
     scripts/jediwind/hotbar.lua

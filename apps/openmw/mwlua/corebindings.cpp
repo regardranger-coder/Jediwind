@@ -17,6 +17,7 @@
 #include "../mwbase/statemanager.hpp"
 #include "../mwbase/world.hpp"
 #include "../mwworld/datetimemanager.hpp"
+#include "../mwmechanics/jediwindblaster.hpp"
 #include "../mwworld/esmstore.hpp"
 
 #include "context.hpp"
@@ -85,6 +86,14 @@ namespace MWLua
         // Jediwind: whether new key bindings follow Jedi Academy's defaults ([Jediwind] jedi academy controls).
         api["jediAcademyControls"] = Settings::jediwind().mJediAcademyControls.get();
         api["jediwindHud"] = Settings::jediwind().mJediwindHud.get();
+        // Jediwind: whether [Jediwind] ranged weapons as blasters is on (a game whose own ranged weapons are blasters).
+        api["jediwindRangedAsBlasters"] = Settings::jediwind().mRangedAsBlasters.get();
+        // Jediwind: whether people who carry a bow or crossbow get a blaster in its place ([Jediwind] blasters for archers).
+        api["jediwindBlastersForArchers"] = Settings::jediwind().mBlastersForArchers.get();
+        // Jediwind: whether any Morrowind script or line of dialogue looks for the item (never replaced by a blaster).
+        api["jediwindScriptsUseItem"] = [](std::string_view recordId) {
+            return MWMechanics::jediwindScriptsUseItem(ESM::RefId::deserializeText(recordId));
+        };
         api["contentFiles"] = initContentFilesBindings(lua);
         api["getFormId"] = [](std::string_view contentFile, unsigned int index) -> std::string {
             const std::vector<std::string>& contentList = MWBase::Environment::get().getWorld()->getContentFiles();

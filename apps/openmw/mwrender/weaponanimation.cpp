@@ -4,6 +4,7 @@
 
 #include <components/resource/resourcesystem.hpp>
 #include <components/resource/scenemanager.hpp>
+#include <components/sceneutil/visitor.hpp>
 
 #include "../mwbase/environment.hpp"
 #include "../mwbase/soundmanager.hpp"
@@ -14,6 +15,7 @@
 #include "../mwworld/inventorystore.hpp"
 
 #include "../mwmechanics/combat.hpp"
+#include "../mwmechanics/jediwindblaster.hpp"
 #include "../mwmechanics/weapontype.hpp"
 
 #include "animation.hpp"
@@ -148,6 +150,30 @@ namespace MWRender
             MWWorld::ContainerStoreIterator ammo = inv.getSlot(MWWorld::InventoryStore::Slot_Ammunition);
             if (ammo == inv.end())
                 return;
+
+            // Jediwind: a blaster has no arrow on its string. Its bolt starts at the muzzle,
+            // flies straight and fast, and the gun makes Jedi Academy's sound and flash.
+            if (const auto gun = MWMechanics::jediwindBlasterKind(*weapon))
+            {
+                osg::Vec3f launchPos = actor.getRefData().getPosition().asVec3() + osg::Vec3f(0.f, 0.f, 90.f);
+                if (osg::Node* weaponNode = getWeaponNode())
+                {
+                    SceneUtil::FindByNameVisitor findMuzzle(Jediwind::Saber::sMuzzleNodeName);
+                    weaponNode->accept(findMuzzle);
+                    osg::Node* from = findMuzzle.mFoundNode ? findMuzzle.mFoundNode : weaponNode;
+                    const osg::NodePathList paths = from->getParentalNodePaths();
+                    if (!paths.empty())
+                        launchPos = osg::computeLocalToWorld(paths[0]).getTrans();
+                }
+                MWWorld::Ptr weaponPtr = *weapon;
+                MWWorld::Ptr ammoPtr = *ammo;
+                MWBase::Environment::get().getWorld()->launchProjectile(
+                    actor, ammoPtr, launchPos, orient, weaponPtr, MWMechanics::sJediwindBoltSpeed, attackStrength);
+                MWMechanics::jediwindBlasterFired(actor, *gun, launchPos, orient * osg::Vec3f(0, 1, 0));
+                inv.remove(ammoPtr, 1);
+                mAmmunition.reset();
+                return;
+            }
 
             if (!mAmmunition)
                 return;

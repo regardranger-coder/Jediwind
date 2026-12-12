@@ -562,6 +562,8 @@ namespace MWRender
         virtual std::optional<Jediwind::Combat::BladeSegment> getJediwindBlade() const { return std::nullopt; }
         /// The blade as the pose alone holds it (no turn toward a target), with the hand it turns in.
         virtual std::optional<Jediwind::Combat::HeldBlade> getJediwindHeldBlade() const { return std::nullopt; }
+        /// Jediwind, dual wielding: the lit blade of the saber in the off hand, in world space, or nullopt.
+        virtual std::optional<Jediwind::Combat::BladeSegment> getJediwindOffhandBlade() const { return std::nullopt; }
         /// Jediwind: the lit saber blades in the hand, in world space.
         virtual std::vector<Jediwind::Saber::LitBlade> getJediwindLitBlades() const { return {}; }
         /// Jediwind: light or put out the saber in the hand (see MWRender::JediwindSaber::setLit);

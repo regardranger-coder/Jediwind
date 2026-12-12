@@ -39,6 +39,16 @@ namespace Jediwind::Combat
         return singleBlade(weaponStyle) && singleBlade(choice) ? choice : weaponStyle;
     }
 
+    SaberStyle withOffhandSaber(SaberStyle style, bool offhand)
+    {
+        return offhand && singleBlade(style) ? SaberStyle::Dual : style;
+    }
+
+    bool isSingleBladeStyle(SaberStyle style)
+    {
+        return singleBlade(style);
+    }
+
     SaberStyle aiSaberStyle(SaberStyle weaponStyle, float strength, float agility)
     {
         if (!singleBlade(weaponStyle))
@@ -77,6 +87,8 @@ namespace Jediwind::Combat
                 return "strong";
             case SaberStyle::Staff:
                 return "staff";
+            case SaberStyle::Dual:
+                return "dual";
             case SaberStyle::None:
                 break;
         }
@@ -86,7 +98,7 @@ namespace Jediwind::Combat
     SaberStyle saberStyleFromName(std::string_view name)
     {
         for (SaberStyle style :
-            { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff })
+            { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
             if (name == saberStyleName(style))
                 return style;
         return SaberStyle::None;
@@ -116,6 +128,8 @@ namespace Jediwind::Combat
                 // the ground: the medium stance with the staff gripped at its middle.
                 // (Jedi Academy's own BOTH_SABERSTAFF_STANCE holds it out on one arm.)
                 return "BOTH_STAND2";
+            case SaberStyle::Dual:
+                return "BOTH_SABERDUAL_STANCE";
             case SaberStyle::None:
                 break;
         }
@@ -138,6 +152,9 @@ namespace Jediwind::Combat
                 break;
             case SaberStyle::Staff:
                 set = "BOTH_A7";
+                break;
+            case SaberStyle::Dual:
+                set = "BOTH_A6";
                 break;
             case SaberStyle::None:
                 return {};

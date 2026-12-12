@@ -574,12 +574,30 @@ namespace MWLua
                 if (held != inv.end() && held->getType() == ESM::Weapon::sRecordId)
                     weaponStyle = Jediwind::Combat::styleForWeaponType(held->get<ESM::Weapon>()->mBase->mData.mType);
             }
-            return std::string(
-                Jediwind::Combat::saberStyleName(Jediwind::Combat::chosenSaberStyle(weaponStyle, choice)));
+            return std::string(Jediwind::Combat::saberStyleName(Jediwind::Combat::withOffhandSaber(
+                Jediwind::Combat::chosenSaberStyle(weaponStyle, choice),
+                !MWMechanics::jediwindOffhandSaber(ptr).isEmpty())));
+        };
+        // Dual wielding: the record id of a second single-bladed lightsaber in the inventory to
+        // light in the off hand ('' for none). It shows, and the "dual" style is fought in, while
+        // a single-bladed lightsaber is drawn and the shield hand is empty.
+        actor["setJediwindOffhandSaber"] = [context](const SelfObject& self, std::string_view recordId) {
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), id = ESM::RefId::deserializeText(recordId)] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mOffhandSaber = id;
+                },
+                "setJediwindOffhandSaberAction");
+        };
+        // The record id of the saber showing in the off hand now, or ''.
+        actor["getJediwindOffhandSaber"] = [](const Object& object) -> std::string {
+            const MWWorld::Ptr item = MWMechanics::jediwindOffhandSaber(object.ptr());
+            return item.isEmpty() ? std::string() : item.getCellRef().getRefId().serializeText();
         };
         actor["setJediwindSaberStyle"] = [context](const SelfObject& self, std::string_view name) {
             const Jediwind::Combat::SaberStyle style = Jediwind::Combat::saberStyleFromName(name);
-            if (style == Jediwind::Combat::SaberStyle::Staff || (style == Jediwind::Combat::SaberStyle::None && !name.empty()))
+            if (style == Jediwind::Combat::SaberStyle::Staff || style == Jediwind::Combat::SaberStyle::Dual
+                || (style == Jediwind::Combat::SaberStyle::None && !name.empty()))
                 throw std::runtime_error("setJediwindSaberStyle: expected 'fast', 'medium', 'strong' or '', got '"
                     + std::string(name) + "'");
             context.mLuaManager->addAction(

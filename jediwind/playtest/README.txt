@@ -32,6 +32,13 @@ WHAT TO TRY (not yet judged by a person playing)
   - First person.
   - The Saber tab of the inventory: a new game carries every crystal and lens.
     Attune a colourless kyber crystal, fit a lens, bleed or heal a crystal.
+  - Two sabers: with a saber drawn, press the saber style key until the
+    style reads "Two sabers" (a new game carries three single sabers).
+  - Blaster deflection: face an archer (they carry blasters now) with a saber
+    drawn; bolts you meet fly back at them. Or shoot a saber fighter with the
+    blaster rifle from a new game's pack and watch the bolt come back.
+    In an older save: console, luag, then
+        I.JediwindBlasters.giveBlaster(world.players[1], 'rifle', 60)
   - Use a holocron from the inventory (two Jedi, two Sith in a new game).
 Too bright? Turn down "clash flare strength" in settings.cfg under [Jediwind]
 (0 = off).

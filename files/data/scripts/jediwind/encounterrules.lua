@@ -205,6 +205,19 @@ function M.saber(side, rank, random)
     return 'single_' .. (1 + math.min(8, math.floor(random() * 9))), colour
 end
 
+--- The second saber of a member that fights with two (scripts/jediwind/dualwielder.lua
+--- lights it in the off hand): a hilt and blade colour, or nil. Only for one
+--- who carries a single-bladed saber: one in seven of rank 2, one in three of rank 3.
+M.dualChance = { 0, 0.15, 0.33 }
+function M.offhandSaber(side, rank, saber, random)
+    if type(saber) ~= 'string' or saber:sub(1, 7) ~= 'single_' or random() >= (M.dualChance[rank] or 0) then
+        return nil
+    end
+    local colours = M.sides[side].colours
+    local colour = colours[1 + math.min(#colours - 1, math.floor(random() * #colours))]
+    return 'single_' .. (1 + math.min(8, math.floor(random() * 9))), colour
+end
+
 --- One of a list, by roll.
 function M.pick(list, random)
     return list[1 + math.min(#list - 1, math.floor(random() * #list))]

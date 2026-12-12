@@ -219,6 +219,17 @@ namespace Jediwind::Props
         }
     }
 
+    namespace
+    {
+        void buildPowerCell(Mesh& body, Mesh& frame)
+        {
+            // A flat case lying on the ground, a strip of light along its top and a contact at one end.
+            frame.box(osg::Vec3f(0.f, 0.f, 1.3f), osg::Vec3f(2.2f, 0, 0), osg::Vec3f(0, 4.2f, 0), osg::Vec3f(0, 0, 1.3f));
+            frame.box(osg::Vec3f(0.f, 4.6f, 1.3f), osg::Vec3f(1.2f, 0, 0), osg::Vec3f(0, 0.5f, 0), osg::Vec3f(0, 0, 0.7f));
+            body.box(osg::Vec3f(0.f, -0.3f, 2.65f), osg::Vec3f(1.1f, 0, 0), osg::Vec3f(0, 3.f, 0), osg::Vec3f(0, 0, 0.12f));
+        }
+    }
+
     std::string_view propKindName(PropKind kind)
     {
         switch (kind)
@@ -229,6 +240,8 @@ namespace Jediwind::Props
                 return "holocron_pyramid";
             case PropKind::Lens:
                 return "lens";
+            case PropKind::PowerCell:
+                return "cell";
             case PropKind::Crystal:
                 break;
         }
@@ -237,7 +250,8 @@ namespace Jediwind::Props
 
     std::optional<PropKind> propKindFromName(std::string_view name)
     {
-        for (PropKind kind : { PropKind::HolocronCube, PropKind::HolocronPyramid, PropKind::Crystal, PropKind::Lens })
+        for (PropKind kind : { PropKind::HolocronCube, PropKind::HolocronPyramid, PropKind::Crystal, PropKind::Lens,
+                 PropKind::PowerCell })
             if (Misc::StringUtils::ciEqual(name, propKindName(kind)))
                 return kind;
         return std::nullopt;
@@ -253,6 +267,8 @@ namespace Jediwind::Props
                 return { 1.f, 0.14f, 0.1f, 1.f };
             case PropKind::Lens:
                 return { 0.75f, 0.85f, 0.95f, 1.f };
+            case PropKind::PowerCell:
+                return { 1.f, 0.25f, 0.1f, 1.f };
             case PropKind::Crystal:
                 break;
         }
@@ -314,6 +330,10 @@ namespace Jediwind::Props
             case PropKind::Lens:
                 buildLens(body, frame);
                 frameTint = osg::Vec3f(0.42f, 0.44f, 0.48f); // steel
+                break;
+            case PropKind::PowerCell:
+                buildPowerCell(body, frame);
+                frameTint = osg::Vec3f(0.2f, 0.21f, 0.23f); // gunmetal
                 break;
         }
         osg::ref_ptr<osg::Group> group = new osg::Group;
