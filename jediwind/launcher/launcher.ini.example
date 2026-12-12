@@ -8,6 +8,7 @@ exe=build\openmw.exe
 close_on_launch=1
 
 # One [buttonN] section per plate, drawn in number order.
+#   feature  optional line listed under the subtitle (one per line; the plate grows)
 #   config   the profile's folder that holds openmw.cfg (settings, keys and logs are kept there too)
 #   args     optional extra arguments, e.g.  --skip-menu --start "Balmora"
 #   env      optional NAME=VALUE set for the game (one per line), e.g.  JEDIWIND_LOCK_CHANCE=1

@@ -2,14 +2,22 @@ Jediwind playtest
 
 Start "Jediwind Playtest.exe" and pick a plate:
 
-  1  Saber arena     a fight at once in Vivec's arena: trained, saber in hand,
-                     and the test menu open to choose an opponent
-  2  Saber locks     the same, but blades that meet always lock when they can
-  3  Open world      outside Balmora at once, no character creation
-  4  New character   Vvardenfell from the start, at once: character creation
-                     with every Jediwind feature and the test menu
-  5  Full game       the main menu: a new game from the start, or load a save
-  6  Starwind        the Starwind profile's main menu
+  1  Saber Duels           a fight at once in Vivec's arena: trained, saber in
+                           hand, and the test menu open to choose an opponent.
+                           "Back outdoors" in the test menu goes to Balmora.
+  2  Jediwind              Morrowind with every Jediwind feature and the test
+                           menu: the main menu, for a new character (character
+                           creation from the start) or a save. In it:
+                           lightsabers (Jedi Academy styles, parries, locks,
+                           two sabers); saber modification (crystals, lenses,
+                           colours: the inventory's Saber tab); blasters (eleven
+                           Jedi Academy guns, archers carry them, sabers turn
+                           bolts back); Sith and the light side's Wind knights
+                           (the Jedi of this world) on the roads (ambushes,
+                           patrols, battles) and in lairs; Force powers, the
+                           light and dark side, holocrons, Force training;
+                           acrobatics, kicks, kill cams, RPG or Duel Mode
+  3  Starwind              the Starwind total conversion: its main menu
 
 THE TEST MENU: Shift+F10, any time in the game. Click to bring in opponents,
 go to the dark or light side, set your skills, refill, or travel.
@@ -37,7 +45,8 @@ WHAT TO TRY (not yet judged by a person playing)
   - Hold attack with a movement key: the swings should flow, never the same
     twice. Attack alone: one swing, then it waits for a direction.
   - Repeat one direction: it should get parried, and then knocked aside.
-  - Win a saber lock (plate 2): tap attack as fast as you can.
+  - Win a saber lock (blades that meet sometimes lock): tap attack as fast as
+    you can.
   - Two or three opponents at once; a staff opponent.
   - Indoors, and at midnight (test menu): flare, saber light and trails.
   - First person.

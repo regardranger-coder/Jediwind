@@ -69,38 +69,26 @@ exe=game\openmw.exe
 close_on_launch=1
 
 [button1]
-title=Saber arena
-subtitle=Trained, saber in hand, pick an opponent
+title=Saber Duels
+subtitle=The arena: trained, saber in hand, pick an opponent
 config=profile\cfg
 args=--skip-menu --start "Vivec, Arena Pit"
 
 [button2]
-title=Saber locks
-subtitle=The arena, where blades that meet lock: tap attack to win
-config=profile\cfg
-args=--skip-menu --start "Vivec, Arena Pit"
-env=JEDIWIND_LOCK_CHANCE=1
-
-[button3]
-title=Open world
-subtitle=Outside Balmora at once, with road encounters
-config=profile\cfg
-args=--skip-menu --start "Balmora"
-
-[button4]
-title=New character
-subtitle=Vvardenfell from the start: character creation, with the test menu
-config=profile\cfg
-args=--skip-menu --new-game
-
-[button5]
-title=Full game
-subtitle=Main menu: start from the beginning or load a save
+title=Jediwind
+subtitle=Morrowind with every Jediwind feature: new character or save
+feature=Lightsabers: Jedi Academy styles, parries, locks, two sabers
+feature=Saber modification: crystals, lenses, colours (Saber tab)
+feature=Blasters: eleven Jedi Academy guns, bolts turned by sabers
+feature=Sith and light side Wind knights: road encounters and lairs
+feature=Force powers, light and dark side, holocrons, training
+feature=Acrobatics, kicks, kill cams, RPG Mode or Duel Mode
+feature=Test menu: Shift+F10
 config=profile\cfg
 '@
 # (A Starwind profile made by an earlier run keeps its plate.)
 if ($StarwindProfile -or (Test-Path -LiteralPath (Join-Path $Out 'profile-starwind\cfg\openmw.cfg'))) {
-    $ini += "`r`n`r`n[button6]`r`ntitle=Starwind`r`nsubtitle=The Starwind total conversion, main menu`r`nconfig=profile-starwind\cfg`r`n"
+    $ini += "`r`n`r`n[button3]`r`ntitle=Starwind`r`nsubtitle=The Starwind total conversion`r`nconfig=profile-starwind\cfg`r`n"
 }
 [IO.File]::WriteAllText((Join-Path $Out 'launcher.ini'), ($ini -replace "`r?`n", "`r`n"), $utf8)
 & (Join-Path $jediwind 'launcher\build-launcher.ps1') -Out $Out -Name 'Jediwind Playtest' | Out-Null

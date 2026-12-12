@@ -33,6 +33,7 @@ namespace Jediwind
     {
         public string Title = "";
         public string Subtitle = "";
+        public List<string> Features = new List<string>(); // lines listed under the subtitle
         public string Config = "";   // the profile's config folder (holds openmw.cfg)
         public string Args = "";     // extra arguments for openmw.exe
         public List<KeyValuePair<string, string>> Env = new List<KeyValuePair<string, string>>(); // set for the game only
@@ -96,6 +97,7 @@ namespace Jediwind
                     if (!buttons.TryGetValue(n, out e)) { e = new Entry(); buttons[n] = e; }
                     if (key == "title") e.Title = value;
                     else if (key == "subtitle") e.Subtitle = value;
+                    else if (key == "feature") e.Features.Add(value);
                     else if (key == "config") e.Config = value;
                     else if (key == "args") e.Args = value;
                     else if (key == "env")
@@ -128,7 +130,13 @@ namespace Jediwind
     class LauncherForm : Form
     {
         const int CloseIndex = 1000;
-        const float BaseWidth = 720, HeaderHeight = 176, PlateHeight = 84, PlateGap = 14, PlateMargin = 70, FooterHeight = 64;
+        const float BaseWidth = 720, HeaderHeight = 176, PlateHeight = 84, PlateGap = 14, PlateMargin = 70, FooterHeight = 64, FeatureHeight = 17;
+
+        /// A plate is taller by its feature lines.
+        static float HeightOf(Entry e)
+        {
+            return PlateHeight + (e.Features.Count > 0 ? e.Features.Count * FeatureHeight + 8 : 0);
+        }
 
         readonly Settings mSettings;
         readonly float mScale;
@@ -160,12 +168,19 @@ namespace Jediwind
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
 
             int n = Math.Max(1, settings.Entries.Count);
-            float height = HeaderHeight + n * PlateHeight + (n - 1) * PlateGap + FooterHeight;
+            float plates = 0;
+            foreach (Entry e in settings.Entries) plates += HeightOf(e);
+            if (settings.Entries.Count == 0) plates = PlateHeight;
+            float height = HeaderHeight + plates + (n - 1) * PlateGap + FooterHeight;
             ClientSize = new Size((int)Math.Round(BaseWidth * mScale), (int)Math.Round(height * mScale));
 
+            float y = HeaderHeight;
             for (int i = 0; i < settings.Entries.Count; i++)
-                settings.Entries[i].Bounds = new RectangleF(PlateMargin, HeaderHeight + i * (PlateHeight + PlateGap),
-                    BaseWidth - 2 * PlateMargin, PlateHeight);
+            {
+                float tall = HeightOf(settings.Entries[i]);
+                settings.Entries[i].Bounds = new RectangleF(PlateMargin, y, BaseWidth - 2 * PlateMargin, tall);
+                y += tall + PlateGap;
+            }
             mCloseBounds = new RectangleF(BaseWidth - 58, 22, 30, 30);
         }
 
@@ -410,6 +425,10 @@ namespace Jediwind
                         Centered(g, e.Title.ToUpperInvariant(), title, tb, new RectangleF(r.Left + 24, r.Top + 10, r.Width - 48, 38), StringAlignment.Center);
                     using (SolidBrush sb = new SolidBrush(sc))
                         Centered(g, dead ? e.Problem : e.Subtitle, sub, sb, new RectangleF(r.Left + 24, r.Top + 46, r.Width - 48, 26), StringAlignment.Center);
+                    if (!dead)
+                        using (SolidBrush fb = new SolidBrush(lit ? Color.FromArgb(190, 214, 246) : Color.FromArgb(110, 146, 198)))
+                            for (int k = 0; k < e.Features.Count; k++)
+                                Centered(g, e.Features[k], sub, fb, new RectangleF(r.Left + 24, r.Top + 72 + k * FeatureHeight, r.Width - 48, FeatureHeight), StringAlignment.Center);
                 }
 
                 // Footer: a status lamp, then an error or what will be started.
