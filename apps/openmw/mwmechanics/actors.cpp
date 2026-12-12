@@ -59,6 +59,7 @@
 #include "aiwander.hpp"
 #include "attacktype.hpp"
 #include "character.hpp"
+#include "combat.hpp"
 #include "creaturestats.hpp"
 #include "greetingstate.hpp"
 #include "movement.hpp"
@@ -969,7 +970,7 @@ namespace MWMechanics
         static const float fFatigueReturnBase = settings.find("fFatigueReturnBase")->mValue.getFloat();
         static const float fFatigueReturnMult = settings.find("fFatigueReturnMult")->mValue.getFloat();
 
-        const float x = fFatigueReturnBase + fFatigueReturnMult * endurance;
+        const float x = (fFatigueReturnBase + fFatigueReturnMult * endurance) * jediwindFatigueRegen(ptr);
 
         fatigue.setCurrent(fatigue.getCurrent() + duration * x);
         stats.setFatigue(fatigue);

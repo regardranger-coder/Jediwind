@@ -273,7 +273,7 @@ duelModeGroup_description: "How lightsabers fight. It can be changed at any time
 combatModeRpg: "RPG Mode"
 combatModeDuel: "Duel Mode"
 duelMode_mode: "Mode"
-duelMode_mode_description: "RPG Mode: Morrowind's systems decide (weapon damage, skills, armour, fatigue, difficulty). Duel Mode: one or two clean hits from a lightsaber kill anyone, you too, as in Jedi Academy's duels, so blocking decides the fight. Everyone with a lit saber drawn is also quick, whatever their stats: they run, jump, dodge and swing fast, and acrobatics cost no fatigue. Intelligence and Willpower give you ten times the Force. Spells, blasters and ordinary weapons work the same in both. The settings below count in Duel Mode only."
+duelMode_mode_description: "RPG Mode: Morrowind's systems decide (weapon damage, skills, armour, fatigue, difficulty). Duel Mode: one or two clean hits from a lightsaber kill anyone, you too, as in Jedi Academy's duels, so blocking decides the fight. Everyone with a lit saber drawn is also quick, whatever their stats: they run, jump, dodge and swing fast, and acrobatics cost no fatigue. Your fatigue comes back four times as fast, and so does theirs. Intelligence and Willpower give you ten times the Force. Spells, blasters and ordinary weapons work the same in both. The settings below count in Duel Mode only."
 duelLethalityStyle: "By style"
 duelLethalityOne: "One hit"
 duelLethalityTwo: "Two hits"

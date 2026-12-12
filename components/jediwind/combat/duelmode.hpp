@@ -65,6 +65,8 @@ namespace Jediwind::Combat
     constexpr float sDuelAttackPause = 0.12f;
     /// An NPC's pause between combos, times what it is in RPG Mode (attackPauseScale).
     constexpr float sDuelComboPause = 0.4f;
+    /// How much faster fatigue comes back than in RPG Mode.
+    constexpr float sDuelFatigueRegen = 4.f;
     /// A stat as it counts for a duellist.
     float duelAgility(float stat);
 

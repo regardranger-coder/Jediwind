@@ -272,6 +272,12 @@ namespace MWMechanics
         return jediwindDuelApplies(actor) ? 0.f : cost;
     }
 
+    float jediwindFatigueRegen(const MWWorld::Ptr& actor)
+    {
+        const bool quick = jediwindDuelRules().mEnabled && (actor == getPlayer() || jediwindDuelApplies(actor));
+        return quick ? Jediwind::Combat::sDuelFatigueRegen : 1.f;
+    }
+
     float jediwindDuelDamage(const MWWorld::Ptr& attacker, const MWWorld::Ptr& victim, bool helpless, bool thrown)
     {
         const DynamicStat<float>& health = victim.getClass().getCreatureStats(victim).getHealth();

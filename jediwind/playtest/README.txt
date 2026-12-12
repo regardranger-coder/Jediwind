@@ -34,8 +34,9 @@ F8 full dark side, F9 five levels up, F12 help.
 
 RPG MODE OR DUEL MODE: Options > Scripts > Jediwind, "Combat mode", or the
 button in the test menu. In Duel Mode one or two clean lightsaber hits kill
-anyone, you too; everyone with a lit saber is quick whatever their stats, and
-Intelligence and Willpower give you ten times the Force. Set your auto-block there (chance, arc, wear), or turn it off
+anyone, you too; everyone with a lit saber is quick whatever their stats,
+fatigue comes back four times as fast, and Intelligence and Willpower give you
+ten times the Force. Set your auto-block there (chance, arc, wear), or turn it off
 and hold Block yourself: mouse button 5 or Y, changed under "Block key" there.
 
 FULL DARK SIDE BY HAND. Open the console (~), and type:

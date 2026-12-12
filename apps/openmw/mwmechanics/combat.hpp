@@ -42,6 +42,10 @@ namespace MWMechanics
     /// fatigue: nothing for a duellist.
     float jediwindAcrobaticCost(const MWWorld::Ptr& actor, float cost);
 
+    /// How many times faster than Morrowind's the actor's fatigue comes back: Duel Mode speeds it up
+    /// for the player always, and for others with a lit lightsaber drawn. Not for waiting or resting.
+    float jediwindFatigueRegen(const MWWorld::Ptr& actor);
+
     /// What a clean hit by the attacker's lightsaber takes from the victim's health in Duel Mode.
     /// A thrown one kills outright only where every hit does.
     float jediwindDuelDamage(
