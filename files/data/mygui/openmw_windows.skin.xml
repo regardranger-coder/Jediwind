@@ -9,6 +9,18 @@
         </BasisSkin>
     </Resource>
 
+    <!-- Jediwind: scan lines with a rolling band of light over a window's background
+         (drawn by the interface theme; blank without it) -->
+    <Resource type="AutoSizedResourceSkin" name="JW_Scanlines" texture="textures\jediwind\scanlines_window.dds">
+        <Property key="NeedMouse" value="false"/>
+        <BasisSkin type="TileRect" align="Stretch">
+            <State name="normal">
+                <Property key="TileH" value="true"/>
+                <Property key="TileV" value="true"/>
+            </State>
+        </BasisSkin>
+    </Resource>
+
      <!-- Defines a non-transparent background -->
     <Resource type="ResourceSkin" name="FullBlackBG" size="8 8" texture="black">
         <BasisSkin type="MainSkin" offset="0 0 8 8">
@@ -465,6 +477,7 @@
         <Property key="MinSize" value="64 64"/>
 
         <Child type="Widget" skin="BlackBG" offset="0 0 256 256" align="Stretch"/>
+        <Child type="Widget" skin="JW_Scanlines" offset="0 0 256 256" align="Stretch"/>
         <Child type="Widget" skin="" offset="8 28 240 220" align="Stretch" name="Client"/>
 
         <!-- Outer Borders -->
@@ -599,6 +612,7 @@
         <Property key="MinSize" value="64 64"/>
 
         <Child type="Widget" skin="BlackBG" offset=" 0 0 256 256" align="Stretch"/>
+        <Child type="Widget" skin="JW_Scanlines" offset="0 0 256 256" align="Stretch"/>
         <Child type="Widget" skin="" offset="8 28 240 220" align="Stretch" name="Client"/>
 
         <!-- Outer Borders -->
@@ -735,6 +749,7 @@
         <Property key="MinSize" value="64 64"/>
 
         <Child type="Widget" skin="BlackBG" offset=" 0 0 256 256" align="Stretch"/>
+        <Child type="Widget" skin="JW_Scanlines" offset="0 0 256 256" align="Stretch"/>
         <Child type="Widget" skin="" offset="8 28 240 220" align="Stretch" name="Client"/>
 
         <!-- Outer Borders -->

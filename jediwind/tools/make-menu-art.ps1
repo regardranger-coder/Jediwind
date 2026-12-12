@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Draws the main menu's artwork (Jediwind's own design) with ImageMagick 7.
+  Draws the main menu's artwork (Jediwind's own design) with ImageMagick 7:
+  a terminal's display in the interface theme's blue, under scan lines.
 
 .DESCRIPTION
   Everything is drawn from shapes, gradients, noise and system fonts; no image
@@ -46,27 +47,27 @@ $frame = Cut 700 150 1640 812 64
 $inner = Cut 714 164 1626 798 56
 $well = Cut 822 486 1508 786 34
 M -size "${W}x${H}" xc:none -fill '#000000c0' -draw $frame -blur 0x26 "$tmp\shadow.png"
-M -size "${W}x${H}" xc:none -fill '#060a17' -stroke '#8c6a36' -strokewidth 4 -draw $frame `
-    -fill none -stroke '#d6ad55a0' -strokewidth 1.5 -draw $inner "$tmp\frame.png"
+M -size "${W}x${H}" xc:none -fill '#060a17' -stroke '#2f6fd0' -strokewidth 3 -draw $frame `
+    -fill none -stroke '#7fc0ffa0' -strokewidth 1.5 -draw $inner "$tmp\frame.png"
 # A cold light behind the wordmark and a darker well for the plates.
 M -size "${W}x${H}" xc:none -fill '#2450a8' -draw 'ellipse 1170,320 300,90 0,360' -channel RGBA -blur 0x60 +channel `
     '(' -size "${W}x${H}" xc:none -fill white -draw $inner ')' -compose DstIn -composite "$tmp\light.png"
 M -size "${W}x${H}" xc:none -fill '#02040c' -stroke '#27477c' -strokewidth 2 -draw $well "$tmp\well.png"
 # Bronze ticks on the frame's long sides.
 $ticks = foreach ($x in 860, 1000, 1340, 1480) { "rectangle $x,146 $($x+34),154 rectangle $x,808 $($x+34),816" }
-M -size "${W}x${H}" xc:none -fill '#d6ad55' -draw ($ticks -join ' ') "$tmp\ticks.png"
+M -size "${W}x${H}" xc:none -fill '#e6f4ff' -draw ($ticks -join ' ') "$tmp\ticks.png"
 
 # --- wordmark ----------------------------------------------------------------
-M -size "${W}x${H}" xc:black -font Palatino-Linotype-Bold -pointsize 140 -kerning 10 -fill white `
+M -size "${W}x${H}" xc:black -font Bahnschrift -pointsize 150 -kerning 22 -fill white `
     -gravity North -annotate +210+222 'JEDIWIND' "$tmp\wordmask.png"
-M -size "${W}x${H}" xc:none '(' -size "${W}x170" gradient:'#fff3bf-#8a5510' ')' -geometry +0+232 -composite `
-    '(' -size "${W}x60" gradient:'#8a5510-#e9bd55' ')' -geometry +0+340 -composite `
+M -size "${W}x${H}" xc:none '(' -size "${W}x170" gradient:'#ffffff-#5aa8ff' ')' -geometry +0+232 -composite `
+    '(' -size "${W}x60" gradient:'#5aa8ff-#bfe0ff' ')' -geometry +0+340 -composite `
     "$tmp\wordmask.png" -compose CopyOpacity -composite "$tmp\word.png"
-M "$tmp\wordmask.png" -morphology Dilate Disk:3 -blur 0x2 -alpha copy -fill '#1a0e02' -colorize 100 "$tmp\wordedge.png"
-M "$tmp\wordmask.png" -blur 0x18 -alpha copy -fill '#e0a030' -colorize 100 -channel A -evaluate Multiply 0.35 +channel `
+M "$tmp\wordmask.png" -morphology Dilate Disk:3 -blur 0x2 -alpha copy -fill '#020814' -colorize 100 "$tmp\wordedge.png"
+M "$tmp\wordmask.png" -blur 0x18 -alpha copy -fill '#3a8cff' -colorize 100 -channel A -evaluate Multiply 0.35 +channel `
     "$tmp\wordglow.png"
 # The rule under the wordmark: two tapering lines and a diamond.
-M -size "${W}x${H}" xc:none -fill '#e3b95c' `
+M -size "${W}x${H}" xc:none -fill '#7fc0ff' `
     -draw 'polygon 860,428 1140,425 1140,431' -draw 'polygon 1480,428 1200,425 1200,431' `
     -draw 'polygon 1170,414 1186,428 1170,442 1154,428' `
     -fill '#060a17' -draw 'polygon 1170,421 1178,428 1170,435 1162,428' "$tmp\rule.png"
@@ -89,10 +90,12 @@ for ($i = 0; $i -lt 5; $i++) {
 }
 M @text "$tmp\captions.png"
 
+# Scan lines: every third row darker, as on the game's windows.
+M -size "${W}x${H}" pattern:horizontal3 +level '76%,100%' "$tmp\scan.png"
 M "$tmp\base.png" "$tmp\shadow.png" -composite "$tmp\frame.png" -composite "$tmp\light.png" -compose Screen -composite `
     -compose Over "$tmp\well.png" -composite "$tmp\ticks.png" -composite "$tmp\wordglow.png" -composite `
     "$tmp\wordedge.png" -composite "$tmp\word.png" -composite "$tmp\rule.png" -composite `
-    "$tmp\plates.png" -composite "$tmp\captions.png" -composite -alpha off -strip -define png:compression-level=9 `
+    "$tmp\plates.png" -composite "$tmp\captions.png" -composite "$tmp\scan.png" -compose Multiply -composite -alpha off -strip -define png:compression-level=9 `
     "$Out\menu_backdrop.png"
 
 # --- fog over the character's legs: 1100x420, drawn at (40, 600) 1100x480 --------------------
@@ -106,7 +109,7 @@ M -size 1100x420 xc:'#34373f' "$tmp\fogalpha.png" -compose CopyOpacity -composit
 $pw = $plateX1 - $plateX0
 $shape = Cut 1 1 ($pw - 2) ($plateH - 2) 13
 M -size "${pw}x${plateH}" xc:none -fill '#5fb4ff38' -stroke '#bfe4ffd0' -strokewidth 2 -draw $shape `
-    -stroke none -fill '#ffbf4de0' -draw "polygon 3,15 15,3 15,$($plateH-4) 3,$($plateH-16)" `
+    -stroke none -fill '#ffffffe0' -draw "polygon 3,15 15,3 15,$($plateH-4) 3,$($plateH-16)" `
     -draw "polygon $($pw-4),15 $($pw-16),3 $($pw-16),$($plateH-4) $($pw-4),$($plateH-16)" -strip "PNG32:$Out\menu_focus.png"
 M -size 8x8 xc:none -strip "PNG32:$Out\menu_clear.png"
 

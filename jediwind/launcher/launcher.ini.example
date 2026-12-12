@@ -1,0 +1,22 @@
+# Jediwind launcher settings. Copy to launcher.ini next to "Jediwind Launcher.exe".
+# Paths may be absolute or relative to the launcher's folder.
+
+[launcher]
+# The game. Started as: openmw.exe --replace=config --config="<config>" <args>
+exe=build\openmw.exe
+# 1: the launcher closes once the game starts. 0: it stays open.
+close_on_launch=1
+
+# One [buttonN] section per plate, drawn in number order.
+#   config   the profile's folder that holds openmw.cfg (settings, keys and logs are kept there too)
+#   args     optional extra arguments, e.g.  --skip-menu --start "Balmora"
+
+[button1]
+title=Morrowind
+subtitle=Vvardenfell with Starwind encounters, music and town surfaces
+config=morrowind-starwind\cfg
+
+[button2]
+title=Starwind
+subtitle=The Starwind total conversion, with Starwind - Vvardenfell
+config=starwind\cfg

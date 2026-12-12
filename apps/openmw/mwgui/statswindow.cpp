@@ -92,7 +92,7 @@ namespace MWGui
         auto* marker = mAlignmentGauge->getParent()->createWidget<MyGUI::ImageBox>(
             "ImageBox", MyGUI::IntCoord(0, 0, 3, 24), MyGUI::Align::Default);
         marker->setImageTexture("white");
-        marker->setColour(MyGUI::Colour(1.f, 0.86f, 0.45f));
+        marker->setColour(MyGUI::Colour(1.f, 1.f, 1.f));
         marker->setNeedMouseFocus(false);
         mAlignmentMarker = marker;
         mAlignmentLightEmblem->setColour(MyGUI::Colour(0.80f, 0.88f, 1.f));

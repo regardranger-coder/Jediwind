@@ -150,10 +150,13 @@ local function selectedPower()
     return force and force.selected() or nil
 end
 
-local function buildStats(side, values)
+local function buildStats(side, values, blink)
     local p = hf.palette(side)
     local content = {}
     hf.frame(content, v2(0, 0), v2(330, 150), side)
+    -- A lamp that blinks while the display is live, and a ruler down the meters' left.
+    content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = blink and p.lamp or p.dim, position = v2(311, 128), size = v2(5, 5) } }
+    content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = p.dim, alpha = 0.8, position = v2(119, 14), size = v2(1, 100) } }
     local rows = {
         { 'hudHealth', hf.glyph('heal'), hf.health, values.health },
         { 'hudMagicka', hf.glyph('mindtrick'), hf.magicka, values.magicka },
@@ -163,14 +166,18 @@ local function buildStats(side, values)
     for i, row in ipairs(rows) do
         local y = 14 + (i - 1) * 26
         local current, most = row[4][1], row[4][2]
+        -- Health under a quarter: its row flashes in the warning colour.
+        local low = i == 1 and most > 0 and current / most < 0.25
         content[#content + 1] = { type = ui.TYPE.Image, props = { resource = row[2], color = row[3], position = v2(16, y), size = v2(20, 20) } }
-        content[#content + 1] = hf.text(l10n(row[1]), { textSize = 16, textColor = p.text, position = v2(42, y + 10), anchor = v2(0, 0.5) })
-        hf.meter(content, v2(124, y + 3), v2(190, 14), most > 0 and current / most or 0, row[3])
-        content[#content + 1] = hf.text(string.format('%d / %d', math.max(0, math.floor(current)), math.floor(most)), {
+        content[#content + 1] = hf.text(l10n(row[1]), { textSize = 14, textColor = (low and blink) and p.alert or p.text, position = v2(42, y + 10), anchor = v2(0, 0.5) })
+        content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = p.dim, position = v2(115, y + 10), size = v2(5, 1) } }
+        hf.meter(content, v2(124, y + 3), v2(118, 14), most > 0 and current / most or 0, row[3])
+        -- The reading beside the meter, not over it: the segments would cut through the digits.
+        content[#content + 1] = hf.text(string.format('%d/%d', math.max(0, math.floor(current)), math.floor(most)), {
             textSize = 12,
-            textColor = util.color.rgb(1, 1, 1),
-            position = v2(219, y + 10),
-            anchor = v2(0.5, 0.5),
+            textColor = (low and blink) and p.alert or p.text,
+            position = v2(316, y + 10),
+            anchor = v2(1, 0.5),
         })
     end
     if values.power then
@@ -186,13 +193,18 @@ end
 ---------------------------------------------------------------------------
 -- Level and experience.
 
-local function buildLevel(side, lv, xpText, fraction, ready)
+local function buildLevel(side, lv, xpText, fraction, ready, step)
     local p = hf.palette(side)
     local content = {}
     hf.frame(content, v2(0, 0), v2(540, 50), side)
-    content[#content + 1] = hf.text(l10n('hudLevel', { level = lv }), { textSize = 18, textColor = p.text, position = v2(20, 25), anchor = v2(0, 0.5) })
-    hf.meter(content, v2(96, 18), v2(270, 14), fraction, ready and p.accent or p.xp)
-    content[#content + 1] = hf.text(xpText, { textSize = 16, textColor = ready and p.accent or p.text, position = v2(522, 25), anchor = v2(1, 0.5) })
+    content[#content + 1] = hf.text(l10n('hudLevel', { level = lv }), { textSize = 16, textColor = p.text, position = v2(20, 25), anchor = v2(0, 0.5) })
+    hf.meter(content, v2(96, 18), v2(270, 14), fraction, (ready and step % 2 == 0) and p.lamp or p.xp)
+    -- A ruler under the meter, a tick every tenth, and a light walking along its lamps.
+    for i = 0, 10 do
+        content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = p.dim, position = v2(96 + i * 27 - (i == 10 and 1 or 0), 34), size = v2(1, i % 5 == 0 and 5 or 3) } }
+    end
+    hf.lamps(content, v2(98, 10), 6, step % 6 + 1, p)
+    content[#content + 1] = hf.text(xpText, { textSize = 14, textColor = ready and p.accent or p.text, position = v2(522, 25), anchor = v2(1, 0.5) })
     return content
 end
 
@@ -229,7 +241,10 @@ end
 local function box(content, x, side, title, active)
     local p = hf.palette(side)
     hf.frame(content, v2(x, 0), v2(88, 108), side)
-    content[#content + 1] = hf.text(title, { textSize = 13, textColor = active and p.accent or p.dim, position = v2(x + 44, 16), anchor = v2(0.5, 0.5) })
+    content[#content + 1] = hf.text(title, { textSize = 11, textColor = active and p.accent or p.dim, position = v2(x + 44, 16), anchor = v2(0.5, 0.5) })
+    -- A rule under the title; the box in use carries a lit lamp.
+    content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = active and p.accent or p.dim, alpha = 0.8, position = v2(x + 10, 25), size = v2(68, 1) } }
+    content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = active and p.lamp or p.dim, position = v2(x + 74, 96), size = v2(4, 4) } }
 end
 
 local function buildBoxes(side, style, weapon, spell, stance)
@@ -238,7 +253,7 @@ local function buildBoxes(side, style, weapon, spell, stance)
     local Stance = types.Actor.STANCE
     -- Saber style
     box(content, 0, side, l10n('hudStyle'), style ~= 'none')
-    content[#content + 1] = hf.text(l10n('hudStyle_' .. style), { textSize = 16, textColor = style ~= 'none' and p.text or p.dim, position = v2(44, 62), anchor = v2(0.5, 0.5) })
+    content[#content + 1] = hf.text(l10n('hudStyle_' .. style), { textSize = 14, textColor = style ~= 'none' and p.text or p.dim, position = v2(44, 62), anchor = v2(0.5, 0.5) })
     -- Weapon
     local x = 94
     box(content, x, side, l10n('hudWeapon'), stance == Stance.Weapon)
@@ -248,7 +263,7 @@ local function buildBoxes(side, style, weapon, spell, stance)
             hf.meter(content, v2(x + 16, 86), v2(56, 6), weapon.condition, util.color.rgb(0.8, 0.7, 0.3))
         end
     else
-        content[#content + 1] = hf.text(l10n('hudNoWeapon'), { textSize = 14, textColor = p.dim, position = v2(x + 44, 62), anchor = v2(0.5, 0.5) })
+        content[#content + 1] = hf.text(l10n('hudNoWeapon'), { textSize = 13, textColor = p.dim, position = v2(x + 44, 62), anchor = v2(0.5, 0.5) })
     end
     -- Spell
     x = 188
@@ -256,7 +271,7 @@ local function buildBoxes(side, style, weapon, spell, stance)
     if spell and spell.icon then
         content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.texture(spell.icon), position = v2(x + 22, 34), size = v2(44, 44) } }
     else
-        content[#content + 1] = hf.text(l10n('hudNoSpell'), { textSize = 14, textColor = p.dim, position = v2(x + 44, 62), anchor = v2(0.5, 0.5) })
+        content[#content + 1] = hf.text(l10n('hudNoSpell'), { textSize = 13, textColor = p.dim, position = v2(x + 44, 62), anchor = v2(0.5, 0.5) })
     end
     return content
 end
@@ -279,6 +294,9 @@ return {
             end
             if not visible then return end
             local side = hf.side()
+            -- The display's own clock (it runs while the game is paused): lamps blink twice a second.
+            local step = math.floor(core.getRealTime() * 2)
+            local blink = step % 2 == 0
 
             local heading = math.deg(camera.getYaw()) % 360
             refresh(compass, 'compass', side .. math.floor(heading * 2), function() return buildCompass(side, heading) end)
@@ -292,9 +310,9 @@ return {
             local power = selectedPower()
             local powerLevel = power and types.Actor.getJediwindForcePowerLevel(self, power) or 0
             local sig = table.concat({ side, math.floor(h), math.floor(hm), math.floor(m), math.floor(mm), math.floor(f), math.floor(fm),
-                percent(fc, fcm), math.floor(fcm), tostring(power), powerLevel }, ',')
+                percent(fc, fcm), math.floor(fcm), tostring(power), powerLevel, tostring(blink) }, ',')
             refresh(stats, 'stats', sig, function()
-                return buildStats(side, { health = { h, hm }, magicka = { m, mm }, fatigue = { f, fm }, force = { fc, fcm }, power = power, powerLevel = powerLevel })
+                return buildStats(side, { health = { h, hm }, magicka = { m, mm }, fatigue = { f, fm }, force = { fc, fcm }, power = power, powerLevel = powerLevel }, blink)
             end)
 
             local lv = types.Actor.stats.level(self).current
@@ -312,8 +330,8 @@ return {
                 ready = progress >= total
                 xpText = l10n('hudProgress', { progress = progress, total = total })
             end
-            refresh(level, 'level', table.concat({ side, lv, xpText, tostring(ready) }, ','), function()
-                return buildLevel(side, lv, xpText, fraction, ready)
+            refresh(level, 'level', table.concat({ side, lv, xpText, tostring(ready), step }, ','), function()
+                return buildLevel(side, lv, xpText, fraction, ready, step)
             end)
 
             local style = types.Actor.getJediwindSaberStyle(self) or 'none'

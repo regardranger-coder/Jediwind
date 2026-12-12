@@ -43,7 +43,18 @@ namespace MyGUIPlatform
                 continue;
             if (osg::ref_ptr<osg::Image> replacement = imageFilter()(texture->mPath, *texture->mOriginal))
                 if (replacement->s() == texture->mWidth && replacement->t() == texture->mHeight)
-                    texture->mTexture->setImage(replacement);
+                {
+                    // The draw thread may be using mTexture (and this runs many times a second
+                    // for the theme's moving parts): put the image in a new texture, as unlock() does.
+                    osg::ref_ptr<osg::Texture2D> fresh = new osg::Texture2D(replacement);
+                    fresh->setWrap(osg::Texture::WRAP_S, texture->mTexture->getWrap(osg::Texture::WRAP_S));
+                    fresh->setWrap(osg::Texture::WRAP_T, texture->mTexture->getWrap(osg::Texture::WRAP_T));
+                    fresh->setFilter(osg::Texture::MIN_FILTER, texture->mTexture->getFilter(osg::Texture::MIN_FILTER));
+                    fresh->setFilter(osg::Texture::MAG_FILTER, texture->mTexture->getFilter(osg::Texture::MAG_FILTER));
+                    fresh->setTextureWidth(replacement->s());
+                    fresh->setTextureHeight(replacement->t());
+                    texture->mTexture = fresh;
+                }
         }
     }
 

@@ -187,7 +187,7 @@ namespace MWGui
         // select it for the "use selected" key), its level and its cost.
         constexpr int rowHeight = 34;
         const int width = viewWidth - 18;
-        const MyGUI::Colour glyphColour = dark ? MyGUI::Colour(1.f, 0.32f, 0.25f) : MyGUI::Colour(0.95f, 0.80f, 0.48f);
+        const MyGUI::Colour glyphColour = dark ? MyGUI::Colour(1.f, 0.32f, 0.25f) : MyGUI::Colour(0.55f, 0.80f, 1.f);
         int y = 0;
         std::size_t index = 0;
         for (Combat::ForcePower power : Combat::allForcePowers())
@@ -200,7 +200,7 @@ namespace MWGui
             MyGUI::ImageBox* icon = mForceView->createWidget<MyGUI::ImageBox>(
                 "ImageBox", MyGUI::IntCoord(2, y + 3, 28, 28), MyGUI::Align::Left | MyGUI::Align::Top);
             icon->setImageTexture(glyph);
-            icon->setColour(level > 0 ? glyphColour : MyGUI::Colour(0.45f, 0.42f, 0.38f));
+            icon->setColour(level > 0 ? glyphColour : MyGUI::Colour(0.30f, 0.38f, 0.52f));
             icon->setAlpha(level > 0 ? 1.f : 0.5f);
             icon->setNeedMouseFocus(false);
 

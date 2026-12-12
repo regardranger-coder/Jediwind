@@ -163,8 +163,13 @@ bool parseOptions(int argc, char** argv, OMW::Engine& engine, Files::Configurati
     std::map<std::string, std::string> fallbacks = variables["fallback"].as<Fallback::FallbackMap>().mMap;
     // Jediwind's interface theme brings its own text, bar and window colours.
     if (Settings::jediwind().mInterfaceTheme)
+    {
         for (const auto& [name, value] : Jediwind::Ui::themeFontColours())
             fallbacks[std::string(name)] = value;
+        // A display's plain, evenly spaced letters in place of Morrowind's hand
+        // (the bundled console font). Books and scrolls keep their own fonts.
+        fallbacks["Fonts_Font_0"] = "DejaVuLGCSansMono";
+    }
     Fallback::Map::init(fallbacks);
     engine.setSoundUsage(!variables["no-sound"].as<bool>());
     engine.setActivationDistanceOverride(variables["activate-dist"].as<int>());

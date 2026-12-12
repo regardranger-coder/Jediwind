@@ -23,24 +23,28 @@ namespace Jediwind::Ui
             return a * (1.f - t) + b * t;
         }
 
-        // The palette, by side (setThemeSide), after the user's light and dark
-        // mockups. Light: bronze frames and gold light lines around warm dark
-        // panels, blue for what is chosen. Dark: black iron and ember red.
+        // The palette, by side (setThemeSide): the interface is a terminal
+        // display, line art on a dark screen. Light: blue lines and blocks with
+        // white highlights and red markers. Dark: red lines with amber markers.
         struct Palette
         {
-            Rgb panel; ///< window and box fill
-            Rgb steel; ///< frame metal
-            Rgb steelLight; ///< lit frame metal
-            Rgb line; ///< light lines along frames
-            Rgb accent; ///< ticks, cut corners, title ends, the wordmark's glow
+            Rgb panel; ///< the screen: window and box fill
+            Rgb steel; ///< filled blocks (title strips, buttons)
+            Rgb steelLight; ///< lit blocks
+            Rgb line; ///< the display's lines
+            Rgb accent; ///< ticks, cut corners, title ends: the brightest lines
             Rgb select; ///< pressed and chosen buttons and tabs
-            Rgb ice; ///< bright highlights (stars, the crosshair's dot, the wordmark's core)
+            Rgb ice; ///< highlights (the crosshair's dot, the wordmark's core, moving lights)
+            Rgb alert; ///< sparse warning markers
         };
-        constexpr Palette sLightPalette{ { 0.050f, 0.043f, 0.036f }, { 0.30f, 0.20f, 0.09f }, { 0.60f, 0.44f, 0.21f },
-            { 0.95f, 0.78f, 0.45f }, { 1.f, 0.90f, 0.62f }, { 0.20f, 0.40f, 0.86f }, { 1.f, 0.95f, 0.84f } };
-        constexpr Palette sDarkPalette{ { 0.055f, 0.030f, 0.030f }, { 0.13f, 0.11f, 0.11f }, { 0.34f, 0.30f, 0.30f },
-            { 1.f, 0.22f, 0.14f }, { 1.f, 0.48f, 0.26f }, { 0.62f, 0.08f, 0.06f }, { 1.f, 0.87f, 0.83f } };
+        constexpr Palette sLightPalette{ { 0.012f, 0.028f, 0.065f }, { 0.05f, 0.16f, 0.42f }, { 0.20f, 0.48f, 0.95f },
+            { 0.42f, 0.74f, 1.f }, { 0.90f, 0.96f, 1.f }, { 0.10f, 0.34f, 0.85f }, { 1.f, 1.f, 1.f },
+            { 1.f, 0.22f, 0.18f } };
+        constexpr Palette sDarkPalette{ { 0.060f, 0.008f, 0.008f }, { 0.36f, 0.03f, 0.025f }, { 0.85f, 0.10f, 0.07f },
+            { 1.f, 0.22f, 0.15f }, { 1.f, 0.80f, 0.74f }, { 0.62f, 0.05f, 0.04f }, { 1.f, 0.92f, 0.90f },
+            { 1.f, 0.72f, 0.20f } };
         bool sDarkSide = false;
+        float sTime = 0.f; ///< seconds, for what moves (setThemeTime)
         const Palette& P()
         {
             return sDarkSide ? sDarkPalette : sLightPalette;
@@ -185,34 +189,43 @@ namespace Jediwind::Ui
         /// pixels along it, `thickness` its width in pixels, `length` its tiled length.
         Shade bandShade(ThemeKind kind, ThemePart part, float c, float along, int thickness, int length)
         {
-            const float line = thickness <= 2 ? 1.f : std::exp(-std::pow(c * static_cast<float>(thickness) / 1.6f, 2.f));
+            // Line art: a crisp line one or two pixels wide down the band's middle, the screen's dark beside it.
+            const bool core = thickness <= 2 || c < std::max(0.34f, 1.01f / static_cast<float>(thickness));
+            const Rgb beside = mix(P().panel, P().steel, 0.6f);
             switch (kind)
             {
                 case ThemeKind::ThinBorder:
-                    return { mix(P().steel, P().line, line * 0.9f), 0.9f };
+                    return { core ? P().line * 0.85f : beside, core ? 0.95f : 0.9f };
                 case ThemeKind::ButtonFrame:
-                    return { mix(P().panel, P().line, line * 0.7f), 0.75f + 0.2f * line };
+                    return { core ? P().line * 0.8f : P().panel, core ? 0.95f : 0.75f };
                 case ThemeKind::ThickBorder:
                 {
-                    Rgb colour = c > 0.7f ? P().steelLight : mix(P().panel, P().steel, c);
-                    colour = mix(colour, P().line, line);
-                    // Amber ticks on the centre line, a whole number of them per tile.
-                    if (length >= 24 && c < 0.4f)
+                    Rgb colour = core ? P().line : beside;
+                    if (length >= 24)
                     {
-                        const float period = static_cast<float>(length) / std::round(static_cast<float>(length) / 32.f);
-                        if (std::fmod(along, period) < 3.f)
-                            colour = mix(colour, P().accent, 0.85f);
+                        // A ruler tick across the band, one per tile (more would crowd the line).
+                        if (along < 1.5f)
+                            colour = P().accent;
+                        // A light that runs along the line, once per tile (setThemeTime moves it).
+                        if (core)
+                        {
+                            float behind = std::fmod(sTime * 40.f - along, static_cast<float>(length));
+                            if (behind < 0.f)
+                                behind += static_cast<float>(length);
+                            if (behind < 10.f)
+                                colour = mix(colour, P().ice, 1.f - behind / 10.f);
+                        }
                     }
                     return { colour, 0.96f };
                 }
                 case ThemeKind::HeadBlock:
                     if (part == ThemePart::Left || part == ThemePart::Right)
-                        return { mix(P().panel, P().accent, std::exp(-std::pow(c * 1.4f, 2.f))), 0.92f };
-                    return { mix(P().panel, P().line, line * 0.85f), 0.9f };
+                        return { c < 0.5f ? P().accent : P().steel, 0.95f };
+                    return { core ? P().line : P().steel, 0.92f };
                 case ThemeKind::ButtonUp:
-                    return { mix(P().steel, P().line, line * 0.55f), 0.9f };
+                    return { core ? P().line * 0.7f : P().steel * 0.6f, 0.9f };
                 case ThemeKind::ButtonDown:
-                    return { mix(P().select, P().line, line * 0.8f), 0.95f };
+                    return { core ? P().accent : P().select, 0.95f };
                 default:
                     return {};
             }
@@ -263,17 +276,24 @@ namespace Jediwind::Ui
                         {
                             Rgb colour = P().panel;
                             float alpha = 0.88f;
+                            const float scan = (y % 2 == 0) ? 1.f : 0.72f;
                             if (kind == ThemeKind::HeadBlock)
                             {
-                                // A title strip: lighter at the top, faint scan lines.
-                                colour = mix(P().steel, P().panel, v) * ((y % 2 == 0) ? 1.f : 0.88f);
+                                // A title strip: a filled block with scan lines, and one
+                                // bright line that rolls down it (setThemeTime moves it).
+                                colour = mix(P().steelLight, P().steel, 0.35f + 0.65f * v) * scan;
+                                const int row = static_cast<int>(std::fmod(sTime * 14.f, static_cast<float>(h + 10)));
+                                if (y == row)
+                                    colour = mix(colour, P().ice, 0.55f);
+                                else if (y == row - 1)
+                                    colour = mix(colour, P().ice, 0.2f);
                                 alpha = 0.92f;
                             }
                             else if (kind == ThemeKind::ButtonUp)
-                                colour = mix(P().steelLight, P().steel, v);
+                                colour = P().steel * (0.75f * scan);
                             else if (kind == ThemeKind::ButtonDown)
                             {
-                                colour = mix(P().select, P().select * 0.55f, v);
+                                colour = P().select * scan;
                                 alpha = 0.95f;
                             }
                             canvas.over(x, y, colour, alpha);
@@ -306,16 +326,13 @@ namespace Jediwind::Ui
 
         void drawBar(Canvas& canvas)
         {
-            // White, tinted by the skin's colour: a glossy vertical gradient.
+            // White, tinted by the skin's colour: a flat fill with scan lines.
             const int h = canvas.height();
             for (int y = 0; y < h; ++y)
             {
-                const float v = (static_cast<float>(y) + 0.5f) / static_cast<float>(h);
-                float light = 0.58f + 0.42f * (1.f - v);
-                light += 0.25f * std::exp(-std::pow((v - 0.22f) / 0.09f, 2.f));
+                float light = (y % 2 == 0) ? 1.f : 0.74f;
                 if (y == h - 1 && h > 3)
-                    light *= 0.6f;
-                light = std::min(light, 1.f);
+                    light = 0.55f;
                 for (int x = 0; x < canvas.width(); ++x)
                     canvas.over(x, y, { light, light, light }, 1.f);
             }
@@ -387,11 +404,8 @@ namespace Jediwind::Ui
             const int h = canvas.height();
             for (int y = 0; y < h; ++y)
                 for (int x = 0; x < w; ++x)
-                {
-                    const float t = vertical ? (static_cast<float>(x) + 0.5f) / static_cast<float>(w)
-                                             : (static_cast<float>(y) + 0.5f) / static_cast<float>(h);
-                    canvas.over(x, y, mix(P().steelLight, P().steel, t), 0.95f);
-                }
+                    canvas.over(x, y, mix(P().steel, P().steelLight, 0.35f) * (((vertical ? y : x) % 2 == 0) ? 1.f : 0.75f),
+                        0.95f);
             drawBoxOutline(canvas, P().line, 0.85f);
         }
 
@@ -536,103 +550,306 @@ namespace Jediwind::Ui
                 std::max(2.f, 0.35f * scale), P().accent, 1.f, 0.8f * scale);
         }
 
+        void drawDisc(Canvas& canvas, float cx, float cy, float r, const Rgb& colour, float alpha, float glow);
+
+        void fillRect(Canvas& canvas, float x0, float y0, float x1, float y1, const Rgb& colour, float alpha)
+        {
+            const int left = std::max(0, static_cast<int>(std::floor(x0)));
+            const int right = std::min(canvas.width(), static_cast<int>(std::ceil(x1)));
+            const int top = std::max(0, static_cast<int>(std::floor(y0)));
+            const int bottom = std::min(canvas.height(), static_cast<int>(std::ceil(y1)));
+            for (int y = top; y < bottom; ++y)
+                for (int x = left; x < right; ++x)
+                    canvas.over(x, y, colour, alpha);
+        }
+
+        void drawRing(Canvas& canvas, float cx, float cy, float r, float width, const Rgb& colour, float alpha)
+        {
+            const float reach = r + width + 1.f;
+            const int x0 = std::max(0, static_cast<int>(cx - reach));
+            const int x1 = std::min(canvas.width() - 1, static_cast<int>(cx + reach));
+            const int y0 = std::max(0, static_cast<int>(cy - reach));
+            const int y1 = std::min(canvas.height() - 1, static_cast<int>(cy + reach));
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x)
+                {
+                    const float d
+                        = std::abs(std::hypot(static_cast<float>(x) + 0.5f - cx, static_cast<float>(y) + 0.5f - cy) - r);
+                    canvas.over(x, y, colour, alpha * smoothstep(width * 0.5f + 0.6f, width * 0.5f - 0.6f, d));
+                }
+        }
+
+        /// A made-up readout: a row of glyphs, each a few strokes between the points
+        /// of a 3 x 4 grid picked by the seed. They belong to no alphabet.
+        void drawReadout(Canvas& canvas, float x, float y, int glyphs, float size, const Rgb& colour, float alpha,
+            unsigned seed)
+        {
+            for (int g = 0; g < glyphs; ++g)
+            {
+                const float ox = x + static_cast<float>(g) * size * 1.5f;
+                const int strokes = 2 + static_cast<int>(hash(static_cast<std::uint32_t>(g), 1u, seed) % 3u);
+                for (int s = 0; s < strokes; ++s)
+                {
+                    const std::uint32_t r = hash(static_cast<std::uint32_t>(g), static_cast<std::uint32_t>(s) + 7u, seed);
+                    const float ax = static_cast<float>(r % 3u) * 0.5f;
+                    const float ay = static_cast<float>((r >> 4) % 4u) / 3.f;
+                    // Each stroke runs along the grid or across one cell of it.
+                    const bool flat = ((r >> 8) & 1u) != 0;
+                    const float bx = flat ? 1.f - ax : ax + (((r >> 9) & 1u) != 0 ? 0.5f : 0.f);
+                    const float by = flat ? ay : 1.f - ay;
+                    drawLine(canvas, ox + ax * size, y + ay * size * 1.3f, ox + std::min(bx, 1.f) * size,
+                        y + by * size * 1.3f, std::max(1.f, size * 0.16f), colour, alpha);
+                }
+            }
+        }
+
+        /// Loading screens and the stock main menu's background: a terminal's
+        /// display. Lines, blocks, rulers, a sweep scope, a row of meters and
+        /// made-up readouts, placed by the seed; Jediwind's own composition.
         void drawBackdrop(Canvas& canvas, bool title, unsigned seed)
         {
             const int w = canvas.width();
             const int h = canvas.height();
             const float fw = static_cast<float>(w);
             const float fh = static_cast<float>(h);
-            const float size = std::max(fw, fh);
-            // Deep space, a nebula and a planet's lit rim along the bottom.
-            const float planetX = fw * (0.62f + 0.2f * hashUnit(1, 2, seed));
-            const float planetY = fh * 1.62f;
-            const float planetR = fh * 0.86f;
+            const float unit = std::max(1.f, fh / 540.f); // a hairline
+            const int scanRow = std::max(1, static_cast<int>(std::lround(unit)));
+            auto rnd = [seed](unsigned i, unsigned k) { return hashUnit(i, k, seed); };
+            const Rgb line = P().line;
+            const Rgb block = mix(P().steel, P().steelLight, 0.3f);
+            const Rgb bright = P().accent;
+            const Rgb alert = P().alert;
+
+            // The screen: nearly black, lit a little in the middle, with scan lines.
             for (int y = 0; y < h; ++y)
                 for (int x = 0; x < w; ++x)
                 {
-                    const float u = static_cast<float>(x) / size;
-                    const float v = static_cast<float>(y) / size;
-                    const float vy = static_cast<float>(y) / fh;
-                    Rgb colour = mix({ 0.008f, 0.012f, 0.03f }, { 0.03f, 0.05f, 0.1f }, vy);
-                    const float cloud = fbm(u * 3.2f + 7.f, v * 3.2f + 3.f, seed);
-                    const float tint = fbm(u * 1.7f + 1.f, v * 1.7f + 9.f, seed + 17u);
-                    const float band = std::exp(-std::pow((u - v * 0.7f - 0.15f) * 2.2f, 2.f));
-                    const float nebula = smoothstep(0.42f, 0.9f, cloud) * (0.25f + 0.75f * band);
-                    colour = colour + mix({ 0.32f, 0.13f, 0.52f }, { 0.08f, 0.34f, 0.55f }, tint) * (nebula * 0.42f);
-
-                    const float dx = static_cast<float>(x) - planetX;
-                    const float dy = static_cast<float>(y) - planetY;
-                    const float distance = std::sqrt(dx * dx + dy * dy);
-                    if (distance < planetR)
-                    {
-                        // The night side, faintly lit towards the upper left.
-                        const float lit = std::max(0.f, (-dx - dy) / (planetR * 1.414f));
-                        colour = mix({ 0.006f, 0.01f, 0.02f }, { 0.04f, 0.07f, 0.11f }, lit * 0.6f);
-                    }
-                    const float rim = std::exp(-std::pow((distance - planetR) / (fh * 0.012f), 2.f));
-                    const float rimSide = std::clamp(0.35f + (-dx - dy * 1.6f) / (planetR * 1.6f), 0.f, 1.f);
-                    colour = colour + P().line * (rim * rimSide * 0.9f);
-                    if (distance > planetR)
-                        colour = colour
-                            + P().line * (0.18f * rimSide * std::exp(-(distance - planetR) / (fh * 0.06f)));
-
-                    // Vignette.
                     const float ex = (static_cast<float>(x) / fw) * 2.f - 1.f;
-                    const float ey = vy * 2.f - 1.f;
-                    colour = colour * (1.f - 0.35f * std::min(1.f, (ex * ex + ey * ey) * 0.5f));
+                    const float ey = (static_cast<float>(y) / fh) * 2.f - 1.f;
+                    const float glow = 1.f - std::min(1.f, (ex * ex + ey * ey) * 0.55f);
+                    Rgb colour = mix(P().panel * 0.3f, P().panel * 1.4f + P().steel * 0.10f, glow);
+                    if ((y / scanRow) % 2 == 1)
+                        colour = colour * 0.78f;
                     canvas.over(x, y, colour, 1.f);
                 }
 
-            // Stars, the brightest with four-pointed glints; none on the planet.
-            const int stars = std::max(1, (w * h) / 700);
-            for (int i = 0; i < stars; ++i)
+            const float top = fh * 0.06f;
+            const float fieldBottom = fh * 0.70f;
+            const float left = fw * 0.04f;
+            const float right = fw * 0.96f;
+
+            // A faint grid.
+            for (float gx = left; gx < right; gx += 60.f * unit)
+                fillRect(canvas, gx, top, gx + unit, fieldBottom, line, 0.07f);
+            for (float gy = top; gy < fieldBottom; gy += 60.f * unit)
+                fillRect(canvas, left, gy, right, gy + unit, line, 0.07f);
+
+            // Filled blocks under the lines.
+            for (unsigned i = 0; i < 12; ++i)
             {
-                const float sx = hashUnit(static_cast<std::uint32_t>(i), 11u, seed) * fw;
-                const float sy = hashUnit(static_cast<std::uint32_t>(i), 23u, seed) * fh;
-                const float pdx = sx - planetX;
-                const float pdy = sy - planetY;
-                if (pdx * pdx + pdy * pdy < planetR * planetR)
-                    continue;
-                const float brightness = std::pow(hashUnit(static_cast<std::uint32_t>(i), 37u, seed), 3.f);
-                const Rgb starColour = mix(P().ice, { 1.f, 0.85f, 0.7f }, hashUnit(static_cast<std::uint32_t>(i), 41u, seed) * 0.5f);
-                const float radius = 0.6f + 1.2f * brightness;
-                const int r = static_cast<int>(std::ceil(radius * 2.f));
-                for (int oy = -r; oy <= r; ++oy)
-                    for (int ox = -r; ox <= r; ++ox)
-                    {
-                        const int px = static_cast<int>(sx) + ox;
-                        const int py = static_cast<int>(sy) + oy;
-                        const float d2 = (px + 0.5f - sx) * (px + 0.5f - sx) + (py + 0.5f - sy) * (py + 0.5f - sy);
-                        canvas.add(px, py, starColour, (0.25f + 0.75f * brightness) * std::exp(-d2 / (radius * radius)));
-                    }
-                if (brightness > 0.75f)
+                const float bw = fw * (0.04f + 0.10f * rnd(i, 61));
+                const float bh = unit * (8.f + 24.f * rnd(i, 62));
+                const float bx = left + (right - left - bw) * rnd(i, 63);
+                const float by = top + (fieldBottom - top - bh) * rnd(i, 64);
+                fillRect(canvas, bx, by, bx + bw, by + bh, block, 0.40f + 0.40f * rnd(i, 65));
+            }
+
+            // Long horizontal lines, and one tight bundle of them.
+            for (unsigned i = 0; i < 18; ++i)
+            {
+                const float y = top + (fieldBottom - top) * rnd(i, 1);
+                const float x0 = left + (right - left) * 0.4f * rnd(i, 2);
+                const float x1 = left + (right - left) * (0.55f + 0.45f * rnd(i, 3));
+                fillRect(canvas, x0, y, x1, y + unit, line, 0.25f + 0.55f * rnd(i, 4));
+            }
+            const float bundleY = top + (fieldBottom - top) * (0.15f + 0.3f * rnd(0, 5));
+            for (int i = 0; i < 7; ++i)
+                fillRect(canvas, left, bundleY + static_cast<float>(i) * 5.f * unit, right,
+                    bundleY + static_cast<float>(i) * 5.f * unit + unit, i == 3 ? bright : line, i == 3 ? 0.9f : 0.6f);
+
+            // A bundle of vertical lines, the middle one marked at both ends.
+            const float columnX = left + (right - left) * (0.40f + 0.25f * rnd(0, 6));
+            for (int i = 0; i < 9; ++i)
+            {
+                const float x = columnX + static_cast<float>(i) * 5.f * unit;
+                fillRect(canvas, x, top, x + unit, fieldBottom, i == 4 ? bright : line, i == 4 ? 0.95f : 0.5f);
+            }
+            const float markX = columnX + 20.5f * unit;
+            for (int i = 0; i < static_cast<int>(9.f * unit); ++i)
+            {
+                const float half = (9.f * unit - static_cast<float>(i)) * 0.6f;
+                fillRect(canvas, markX - half, top + static_cast<float>(i), markX + half, top + static_cast<float>(i) + 1.f,
+                    bright, 1.f);
+                fillRect(canvas, markX - half, fieldBottom - static_cast<float>(i) - 1.f, markX + half,
+                    fieldBottom - static_cast<float>(i), bright, 1.f);
+            }
+
+            // Brackets: tall lines with a foot at each end.
+            for (unsigned i = 0; i < 3; ++i)
+            {
+                const float x = left + (right - left) * (0.08f + 0.84f * rnd(i, 8));
+                const float foot = (rnd(i, 9) < 0.5f ? -10.f : 10.f) * unit;
+                fillRect(canvas, x, top, x + 1.5f * unit, fieldBottom, line, 0.85f);
+                fillRect(canvas, std::min(x, x + foot), top, std::max(x, x + foot), top + 1.5f * unit, line, 0.85f);
+                fillRect(canvas, std::min(x, x + foot), fieldBottom - 1.5f * unit, std::max(x, x + foot), fieldBottom, line,
+                    0.85f);
+            }
+
+            // Two long diagonals that cross, with a target mark where they meet.
+            const float ax = left + (right - left) * 0.3f * rnd(0, 10);
+            const float ay = top + (fieldBottom - top) * (0.75f + 0.25f * rnd(0, 11));
+            const float bx = right;
+            const float by = top + (fieldBottom - top) * (0.1f + 0.25f * rnd(0, 12));
+            const float cx = left + (right - left) * (0.45f + 0.2f * rnd(0, 13));
+            const float cy = top;
+            const float dx = right;
+            const float dy = top + (fieldBottom - top) * (0.5f + 0.3f * rnd(0, 14));
+            drawLine(canvas, ax, ay, bx, by, 1.4f * unit, line, 0.75f);
+            drawLine(canvas, cx, cy, dx, dy, 1.4f * unit, line, 0.75f);
+            {
+                // Where a*(1-t) + b*t meets c*(1-s) + d*s.
+                const float rx = bx - ax, ry = by - ay, sx = dx - cx, sy = dy - cy;
+                const float det = rx * sy - ry * sx;
+                if (std::abs(det) > 1e-3f)
                 {
-                    const float glint = 6.f + 10.f * brightness;
-                    for (int k = -static_cast<int>(glint); k <= static_cast<int>(glint); ++k)
+                    const float t = ((cx - ax) * sy - (cy - ay) * sx) / det;
+                    if (t > 0.f && t < 1.f)
                     {
-                        const float fade = 0.5f * (1.f - std::abs(static_cast<float>(k)) / glint);
-                        canvas.add(static_cast<int>(sx) + k, static_cast<int>(sy), starColour, fade);
-                        canvas.add(static_cast<int>(sx), static_cast<int>(sy) + k, starColour, fade);
+                        const float mx = ax + rx * t, my = ay + ry * t;
+                        drawRing(canvas, mx, my, 11.f * unit, 3.f * unit, bright, 1.f);
+                        drawRing(canvas, mx, my, 4.f * unit, 2.f * unit, bright, 1.f);
+                        fillRect(canvas, mx - 20.f * unit, my - unit, mx - 14.f * unit, my + unit, bright, 1.f);
+                        fillRect(canvas, mx + 14.f * unit, my - unit, mx + 20.f * unit, my + unit, bright, 1.f);
                     }
                 }
             }
 
+            // A sweep scope: rings, a cross, ticks round the rim, a fading sweep and a few returns.
+            const float scopeR = fh * 0.17f;
+            const float scopeX = left + scopeR + (right - left - 2.f * scopeR) * rnd(0, 20);
+            const float scopeY = top + scopeR + (fieldBottom - top - 2.f * scopeR) * rnd(0, 21);
+            const float sweep = 6.2832f * rnd(0, 22);
+            for (int y = static_cast<int>(scopeY - scopeR); y <= static_cast<int>(scopeY + scopeR); ++y)
+                for (int x = static_cast<int>(scopeX - scopeR); x <= static_cast<int>(scopeX + scopeR); ++x)
+                {
+                    const float px = static_cast<float>(x) + 0.5f - scopeX;
+                    const float py = static_cast<float>(y) + 0.5f - scopeY;
+                    if (px * px + py * py > scopeR * scopeR)
+                        continue;
+                    canvas.over(x, y, P().panel * 0.5f, 0.85f);
+                    float behind = std::fmod(sweep - std::atan2(py, px) + 12.5664f, 6.2832f);
+                    if (behind < 1.1f)
+                        canvas.add(x, y, line, 0.30f * (1.f - behind / 1.1f));
+                }
+            for (const float f : { 1.f, 0.66f, 0.33f })
+                drawRing(canvas, scopeX, scopeY, scopeR * f, 1.2f * unit, line, f == 1.f ? 0.95f : 0.6f);
+            fillRect(canvas, scopeX - scopeR, scopeY, scopeX + scopeR, scopeY + unit, line, 0.5f);
+            fillRect(canvas, scopeX, scopeY - scopeR, scopeX + unit, scopeY + scopeR, line, 0.5f);
+            for (int i = 0; i < 24; ++i)
+            {
+                const float a = static_cast<float>(i) * 0.2618f;
+                const float r1 = scopeR * (i % 3 == 0 ? 1.10f : 1.05f);
+                drawLine(canvas, scopeX + scopeR * std::cos(a), scopeY + scopeR * std::sin(a), scopeX + r1 * std::cos(a),
+                    scopeY + r1 * std::sin(a), 1.2f * unit, line, 0.8f);
+            }
+            for (unsigned i = 0; i < 5; ++i)
+            {
+                const float a = 6.2832f * rnd(i, 23);
+                const float r = scopeR * (0.2f + 0.7f * rnd(i, 24));
+                drawDisc(canvas, scopeX + r * std::cos(a), scopeY + r * std::sin(a), 2.2f * unit, i == 0 ? alert : bright,
+                    1.f, 2.f * unit);
+            }
+
+            // Warning markers: two chevrons, point to point.
+            for (unsigned i = 0; i < 4; ++i)
+            {
+                const float mx = left + (right - left) * rnd(i, 30);
+                const float my = top + (fieldBottom - top) * rnd(i, 31);
+                const float s = 5.f * unit;
+                drawLine(canvas, mx - s, my - s * 0.4f, mx, my - s * 1.3f, 1.6f * unit, alert, 1.f);
+                drawLine(canvas, mx + s, my - s * 0.4f, mx, my - s * 1.3f, 1.6f * unit, alert, 1.f);
+                drawLine(canvas, mx - s, my + s * 0.4f, mx, my + s * 1.3f, 1.6f * unit, alert, 1.f);
+                drawLine(canvas, mx + s, my + s * 0.4f, mx, my + s * 1.3f, 1.6f * unit, alert, 1.f);
+            }
+
+            // Made-up readouts down the right side.
+            for (unsigned i = 0; i < 6; ++i)
+            {
+                const float y = top + (fieldBottom - top) * (0.05f + 0.16f * static_cast<float>(i));
+                drawReadout(canvas, right - 70.f * unit, y, 3 + static_cast<int>(rnd(i, 40) * 3.f), 7.f * unit, bright, 0.9f,
+                    seed + i * 31u);
+                fillRect(canvas, right - 84.f * unit, y + 3.f * unit, right - 76.f * unit, y + 4.f * unit + unit, line, 0.8f);
+            }
+
+            // The console strip along the bottom: boxed meters, lamps and columns.
+            const float stripTop = fh * 0.745f;
+            const float stripBottom = fh * 0.95f;
+            fillRect(canvas, left, stripTop - 8.f * unit, right, stripTop - 8.f * unit + unit, line, 0.6f);
+            const int panels = 6;
+            const float panelW = (right - left) / static_cast<float>(panels);
+            for (int p = 0; p < panels; ++p)
+            {
+                const auto up = static_cast<unsigned>(p);
+                const float x0 = left + static_cast<float>(p) * panelW + 6.f * unit;
+                const float x1 = x0 + panelW * 0.62f;
+                const float y0 = stripTop + (rnd(up, 50) < 0.5f ? 0.f : 12.f * unit);
+                const float y1 = y0 + (stripBottom - stripTop) * 0.5f;
+                // The box, a filled band along its top, and thin strokes inside.
+                fillRect(canvas, x0, y0, x1, y0 + unit, line, 0.9f);
+                fillRect(canvas, x0, y1, x1, y1 + unit, line, 0.9f);
+                fillRect(canvas, x0, y0, x0 + unit, y1, line, 0.9f);
+                fillRect(canvas, x1, y0, x1 + unit, y1 + unit, line, 0.9f);
+                fillRect(canvas, x0 + 3.f * unit, y0 + 3.f * unit, x1 - 2.f * unit, y0 + 9.f * unit, block, 0.9f);
+                const int strokes = 5 + static_cast<int>(rnd(up, 51) * 9.f);
+                for (int s = 0; s < strokes; ++s)
+                {
+                    const float sx = x0 + (x1 - x0) * (0.06f + 0.9f * rnd(up * 16u + static_cast<unsigned>(s), 52));
+                    fillRect(canvas, sx, y0 + 11.f * unit, sx + unit, y1 - 2.f * unit, bright, 0.9f);
+                }
+                // Lamps and columns beside and below it.
+                for (int k = 0; k < 4; ++k)
+                {
+                    const float roll = rnd(up * 8u + static_cast<unsigned>(k), 53);
+                    const float lx = x1 + 8.f * unit + static_cast<float>(k % 2) * 9.f * unit;
+                    const float ly = y0 + 2.f * unit + static_cast<float>(k / 2) * 9.f * unit;
+                    fillRect(canvas, lx, ly, lx + 5.f * unit, ly + 5.f * unit, roll < 0.15f ? alert : roll < 0.6f ? bright : block,
+                        1.f);
+                }
+                for (int k = 0; k < 4; ++k)
+                {
+                    const float ch = (stripBottom - y1) * (0.25f + 0.6f * rnd(up * 8u + static_cast<unsigned>(k), 54));
+                    const float colX = x0 + static_cast<float>(k) * 11.f * unit;
+                    fillRect(canvas, colX, stripBottom - ch, colX + 6.f * unit, stripBottom, block, 0.95f);
+                }
+            }
+
+            // A frame round the whole display, corners cut.
+            const float m = fh * 0.025f;
+            const float cut = fh * 0.05f;
+            const float fx0 = m, fy0 = m, fx1 = fw - m, fy1 = fh - m;
+            const float fwid = 1.6f * unit;
+            drawLine(canvas, fx0 + cut, fy0, fx1 - cut, fy0, fwid, line, 0.9f);
+            drawLine(canvas, fx1 - cut, fy0, fx1, fy0 + cut, fwid, bright, 0.9f);
+            drawLine(canvas, fx1, fy0 + cut, fx1, fy1 - cut, fwid, line, 0.9f);
+            drawLine(canvas, fx1, fy1 - cut, fx1 - cut, fy1, fwid, bright, 0.9f);
+            drawLine(canvas, fx1 - cut, fy1, fx0 + cut, fy1, fwid, line, 0.9f);
+            drawLine(canvas, fx0 + cut, fy1, fx0, fy1 - cut, fwid, bright, 0.9f);
+            drawLine(canvas, fx0, fy1 - cut, fx0, fy0 + cut, fwid, line, 0.9f);
+            drawLine(canvas, fx0, fy0 + cut, fx0 + cut, fy0, fwid, bright, 0.9f);
+
             if (title)
+            {
+                // A cleared band behind the wordmark.
+                fillRect(canvas, fw * 0.14f, fh * 0.14f, fw * 0.86f, fh * 0.40f, P().panel * 0.4f, 0.9f);
                 drawWordmark(canvas, "JEDIWIND", fw * 0.5f, fh * 0.26f, fw / 90.f);
+            }
         }
 
         // ---- The HUD's own art (scripts/jediwind/hud.lua) ----
 
-        constexpr Rgb sBronzeDark{ 0.27f, 0.17f, 0.07f };
-        constexpr Rgb sBronze{ 0.60f, 0.43f, 0.20f };
-        constexpr Rgb sBronzeLight{ 0.95f, 0.80f, 0.48f };
-        constexpr Rgb sIronDark{ 0.08f, 0.07f, 0.075f };
-        constexpr Rgb sIron{ 0.25f, 0.23f, 0.24f };
-        constexpr Rgb sIronLight{ 0.50f, 0.47f, 0.48f };
-        constexpr Rgb sEmber{ 1.f, 0.14f, 0.08f };
         constexpr Rgb sWhite{ 1.f, 1.f, 1.f };
 
-        void drawDisc(Canvas& canvas, float cx, float cy, float r, const Rgb& colour, float alpha, float glow = 0.f)
+        void drawDisc(Canvas& canvas, float cx, float cy, float r, const Rgb& colour, float alpha, float glow)
         {
             const float reach = r + 2.5f * glow + 1.f;
             for (int y = static_cast<int>(cy - reach); y <= static_cast<int>(cy + reach); ++y)
@@ -642,19 +859,6 @@ namespace Jediwind::Ui
                     if (glow > 0.f && d > 0.f)
                         canvas.add(x, y, colour, alpha * 0.45f * std::exp(-std::pow(d / glow, 2.f)));
                     canvas.over(x, y, colour, alpha * smoothstep(0.6f, -0.6f, d));
-                }
-        }
-
-        void drawRivet(Canvas& canvas, float cx, float cy, float r, const Rgb& base, const Rgb& light)
-        {
-            for (int y = static_cast<int>(cy - r - 1); y <= static_cast<int>(cy + r + 1); ++y)
-                for (int x = static_cast<int>(cx - r - 1); x <= static_cast<int>(cx + r + 1); ++x)
-                {
-                    const float dx = static_cast<float>(x) + 0.5f - cx;
-                    const float dy = static_cast<float>(y) + 0.5f - cy;
-                    const float d = std::hypot(dx, dy);
-                    const float lit = std::clamp(0.5f - (dx + dy) / (2.f * r), 0.f, 1.f);
-                    canvas.over(x, y, mix(base * 0.5f, light, lit), smoothstep(r + 0.6f, r - 0.6f, d));
                 }
         }
 
@@ -679,57 +883,37 @@ namespace Jediwind::Ui
             }
         }
 
-        /// A frame for the HUD's panels: a bevelled metal band lit from the top
-        /// left around a dark panel, corners cut, a rivet in each corner. Light:
-        /// bronze with a gold hairline; dark: black iron with an ember line.
+        /// A frame for the HUD's panels, a terminal's readout box: the dark
+        /// screen inside one thin line, corners cut, with a brighter bracket
+        /// inside each corner that slowly pulses (setThemeTime). Light: blue;
+        /// dark: red. Sliced 16 / 16 / 16: the brackets stay in the corners.
         void drawHudFrame(Canvas& canvas, bool dark)
         {
+            const Palette& p = dark ? sDarkPalette : sLightPalette;
             const float w = static_cast<float>(canvas.width());
             const float h = static_cast<float>(canvas.height());
-            const Rgb metalDark = dark ? sIronDark : sBronzeDark;
-            const Rgb metal = dark ? sIron : sBronze;
-            const Rgb metalLight = dark ? sIronLight : sBronzeLight;
-            const Rgb panel = dark ? Rgb{ 0.05f, 0.028f, 0.028f } : Rgb{ 0.035f, 0.045f, 0.07f };
-            auto inset = [&](float px, float py, bool& lit) {
-                const float top = py, left = px, bottom = h - py, right = w - px;
-                const float nearest = std::min(std::min(top, left), std::min(bottom, right));
-                lit = nearest == top || nearest == left;
-                const float cut = (std::min(px, w - px) + std::min(py, h - py) - 3.f) * 0.7071f;
-                return std::min(nearest, cut);
-            };
+            const float pulse = 0.5f + 0.5f * std::sin(sTime * 2.4f);
+            const Rgb bracket = mix(p.line, p.accent, 0.35f + 0.65f * pulse);
             for (int y = 0; y < canvas.height(); ++y)
                 for (int x = 0; x < canvas.width(); ++x)
                 {
-                    bool lit = false;
-                    const float d = inset(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f, lit);
-                    if (d < 0.f)
+                    const float px = static_cast<float>(x) + 0.5f;
+                    const float py = static_cast<float>(y) + 0.5f;
+                    const float cornerX = std::min(px, w - px);
+                    const float cornerY = std::min(py, h - py);
+                    const float inset = std::min(std::min(cornerX, cornerY), (cornerX + cornerY - 7.f) * 0.7071f);
+                    if (inset < 1.f)
                         continue;
-                    if (d < 1.f)
-                        canvas.over(x, y, Rgb{ 0.02f, 0.015f, 0.01f }, 1.f);
-                    else if (d < 5.f)
+                    if (inset < 2.2f)
                     {
-                        const float across = (d - 1.f) / 4.f;
-                        const float ridge = std::clamp(1.f - std::abs(across - 0.35f) * 1.6f, 0.f, 1.f);
-                        Rgb c = mix(metalDark, metal, ridge);
-                        c = mix(c, metalLight, (lit ? 0.65f : 0.15f) * ridge * ridge);
-                        canvas.over(x, y, c, 1.f);
+                        canvas.over(x, y, p.line, 0.95f);
+                        continue;
                     }
-                    else if (d < 6.f)
-                        canvas.over(x, y, Rgb{ 0.01f, 0.008f, 0.006f }, 1.f);
-                    else
-                    {
-                        canvas.over(x, y, panel, 0.92f);
-                        if (!dark && d < 7.f)
-                            canvas.over(x, y, sBronzeLight, 0.35f);
-                    }
-                    if (dark && d >= 5.f && d < 12.f)
-                        canvas.add(x, y, sEmber, 0.85f * std::exp(-std::pow((d - 6.5f) / 1.3f, 2.f)));
+                    canvas.over(x, y, p.panel, 0.80f);
+                    canvas.add(x, y, p.line, 0.22f * std::exp(-(inset - 2.2f) / 2.2f));
+                    if (inset >= 4.f && inset < 6.f && cornerX < 15.f && cornerY < 15.f)
+                        canvas.over(x, y, bracket, 0.95f);
                 }
-            const Rgb rivet = dark ? sIronLight : sBronze;
-            const Rgb rivetLight = dark ? Rgb{ 0.8f, 0.75f, 0.75f } : sBronzeLight;
-            for (const float cy : { 3.f, h - 3.f })
-                for (const float cx : { 8.f, w - 8.f })
-                    drawRivet(canvas, cx, cy, 1.6f, rivet, rivetLight);
         }
 
         /// Light side: a sun with twelve rays and a swept wing to each side.
@@ -889,18 +1073,40 @@ namespace Jediwind::Ui
             }
         }
 
-        /// A glossy fill, white to be tinted: lit along the top, darker below.
+        /// A meter's fill, white to be tinted, tiled along the meter: a
+        /// segment six pixels wide with scan lines, then a gap of two.
         void drawHudBar(Canvas& canvas)
         {
             const int h = canvas.height();
+            const int w = canvas.width();
             for (int y = 0; y < h; ++y)
             {
-                const float t = (static_cast<float>(y) + 0.5f) / static_cast<float>(h);
-                float v = 0.62f + 0.38f * (1.f - t);
-                if (t > 0.12f && t < 0.3f)
-                    v = 1.f;
-                for (int x = 0; x < canvas.width(); ++x)
+                const float v = (y % 2 == 0) ? 1.f : 0.78f;
+                for (int x = 0; x < w - w / 4; ++x)
                     canvas.over(x, y, sWhite * v, 1.f);
+            }
+        }
+
+        /// Scan lines over a window's or a HUD panel's screen, tiled: every
+        /// third row darkened, and a faint band of light that rolls down the
+        /// tile (setThemeTime) as a display's refresh does.
+        void drawScanlines(Canvas& canvas)
+        {
+            const int h = canvas.height();
+            const float band = std::fmod(sTime * 22.f, static_cast<float>(h));
+            // The whole display flickers a little, a step at a time.
+            const float flicker = 0.85f + 0.15f * hashUnit(static_cast<std::uint32_t>(sTime * 15.f), 3u, 77u);
+            for (int y = 0; y < h; ++y)
+            {
+                float away = std::abs(static_cast<float>(y) + 0.5f - band);
+                away = std::min(away, static_cast<float>(h) - away);
+                const float light = 0.10f * flicker * std::exp(-std::pow(away / 6.f, 2.f));
+                for (int x = 0; x < canvas.width(); ++x)
+                {
+                    if (y % 3 == 2)
+                        canvas.over(x, y, Rgb{ 0.f, 0.f, 0.f }, 0.24f);
+                    canvas.add(x, y, P().line, light);
+                }
             }
         }
 
@@ -973,6 +1179,11 @@ namespace Jediwind::Ui
             }
             else if (stem == "hud_bar")
                 result.mKind = ThemeKind::HudBar;
+            else if (stem == "scanlines_window" || stem == "scanlines_hud")
+            {
+                result.mKind = ThemeKind::Scanlines;
+                result.mWindowOnly = stem == "scanlines_window";
+            }
             else if (stem.starts_with("glyph_"))
             {
                 const auto found = std::find(sGlyphNames.begin(), sGlyphNames.end(), stem.substr(6));
@@ -1098,9 +1309,32 @@ namespace Jediwind::Ui
             case ThemeKind::ScrollThumb:
             case ThemeKind::Crosshair:
             case ThemeKind::MenuPlate:
+            case ThemeKind::Scanlines:
                 return true;
             case ThemeKind::HudEmblem:
                 return texture.mSideEmblem != 0;
+            default:
+                return false;
+        }
+    }
+
+    void setThemeTime(float seconds)
+    {
+        sTime = seconds;
+    }
+
+    bool dependsOnTime(const ThemeTexture& texture)
+    {
+        switch (texture.mKind)
+        {
+            case ThemeKind::ThickBorder:
+                return texture.mPart == ThemePart::Top || texture.mPart == ThemePart::Bottom
+                    || texture.mPart == ThemePart::Left || texture.mPart == ThemePart::Right;
+            case ThemeKind::HeadBlock:
+                return texture.mPart == ThemePart::Middle;
+            case ThemeKind::Scanlines:
+            case ThemeKind::HudFrame:
+                return true;
             default:
                 return false;
         }
@@ -1114,6 +1348,7 @@ namespace Jediwind::Ui
             case ThemeKind::HudEmblem:
             case ThemeKind::HudGlyph:
             case ThemeKind::HudBar:
+            case ThemeKind::Scanlines:
                 return true;
             default:
                 return false;
@@ -1131,7 +1366,9 @@ namespace Jediwind::Ui
             case ThemeKind::HudGlyph:
                 return { 64, 64 };
             case ThemeKind::HudBar:
-                return { 4, 16 };
+                return { 8, 16 };
+            case ThemeKind::Scanlines:
+                return { 8, 128 };
             default:
                 return { 0, 0 };
         }
@@ -1203,6 +1440,9 @@ namespace Jediwind::Ui
             case ThemeKind::HudBar:
                 drawHudBar(canvas);
                 break;
+            case ThemeKind::Scanlines:
+                drawScanlines(canvas);
+                break;
             case ThemeKind::None:
                 return std::nullopt;
         }
@@ -1212,45 +1452,45 @@ namespace Jediwind::Ui
     const std::vector<std::pair<std::string_view, std::string_view>>& themeFontColours()
     {
         static const std::vector<std::pair<std::string_view, std::string_view>> colours = {
-            { "FontColor_color_normal", "224,210,178" },
-            { "FontColor_color_normal_over", "255,226,150" },
+            { "FontColor_color_normal", "196,218,250" },
+            { "FontColor_color_normal_over", "255,255,255" },
             { "FontColor_color_normal_pressed", "255,255,255" },
-            { "FontColor_color_active", "244,196,96" },
-            { "FontColor_color_active_over", "255,226,150" },
+            { "FontColor_color_active", "255,255,255" },
+            { "FontColor_color_active_over", "190,225,255" },
             { "FontColor_color_active_pressed", "255,255,255" },
-            { "FontColor_color_disabled", "120,108,92" },
-            { "FontColor_color_disabled_over", "150,138,120" },
-            { "FontColor_color_disabled_pressed", "170,158,140" },
-            { "FontColor_color_link", "130,180,255" },
-            { "FontColor_color_link_over", "190,215,255" },
+            { "FontColor_color_disabled", "74,98,142" },
+            { "FontColor_color_disabled_over", "96,122,168" },
+            { "FontColor_color_disabled_pressed", "118,144,190" },
+            { "FontColor_color_link", "110,180,255" },
+            { "FontColor_color_link_over", "190,225,255" },
             { "FontColor_color_link_pressed", "255,255,255" },
-            { "FontColor_color_answer", "244,190,110" },
-            { "FontColor_color_answer_over", "255,226,170" },
+            { "FontColor_color_answer", "255,128,104" },
+            { "FontColor_color_answer_over", "255,186,170" },
             { "FontColor_color_answer_pressed", "255,255,255" },
-            { "FontColor_color_header", "240,196,110" },
-            { "FontColor_color_notify", "236,228,210" },
-            { "FontColor_color_big_normal", "224,210,178" },
-            { "FontColor_color_big_normal_over", "255,226,150" },
+            { "FontColor_color_header", "120,190,255" },
+            { "FontColor_color_notify", "224,236,255" },
+            { "FontColor_color_big_normal", "196,218,250" },
+            { "FontColor_color_big_normal_over", "255,255,255" },
             { "FontColor_color_big_normal_pressed", "255,255,255" },
-            { "FontColor_color_big_link", "130,180,255" },
-            { "FontColor_color_big_link_over", "190,215,255" },
+            { "FontColor_color_big_link", "110,180,255" },
+            { "FontColor_color_big_link_over", "190,225,255" },
             { "FontColor_color_big_link_pressed", "255,255,255" },
-            { "FontColor_color_big_answer", "244,190,110" },
-            { "FontColor_color_big_answer_over", "255,226,170" },
+            { "FontColor_color_big_answer", "255,128,104" },
+            { "FontColor_color_big_answer_over", "255,186,170" },
             { "FontColor_color_big_answer_pressed", "255,255,255" },
-            { "FontColor_color_big_header", "240,196,110" },
-            { "FontColor_color_big_notify", "236,228,210" },
-            { "FontColor_color_background", "12,10,9" },
-            { "FontColor_color_focus", "240,200,120" },
-            { "FontColor_color_health", "226,64,72" },
-            { "FontColor_color_magic", "64,142,255" },
-            { "FontColor_color_fatigue", "72,214,150" },
-            { "FontColor_color_misc", "240,200,120" },
-            { "FontColor_color_weapon_fill", "244,196,96" },
-            { "FontColor_color_magic_fill", "130,180,255" },
-            { "FontColor_color_positive", "110,226,150" },
-            { "FontColor_color_negative", "236,88,88" },
-            { "FontColor_color_count", "236,228,210" },
+            { "FontColor_color_big_header", "120,190,255" },
+            { "FontColor_color_big_notify", "224,236,255" },
+            { "FontColor_color_background", "2,6,16" },
+            { "FontColor_color_focus", "255,255,255" },
+            { "FontColor_color_health", "255,64,56" },
+            { "FontColor_color_magic", "64,150,255" },
+            { "FontColor_color_fatigue", "80,230,170" },
+            { "FontColor_color_misc", "150,200,255" },
+            { "FontColor_color_weapon_fill", "200,225,255" },
+            { "FontColor_color_magic_fill", "110,170,255" },
+            { "FontColor_color_positive", "110,235,170" },
+            { "FontColor_color_negative", "255,90,80" },
+            { "FontColor_color_count", "230,240,255" },
         };
         return colours;
     }

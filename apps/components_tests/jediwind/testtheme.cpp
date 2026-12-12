@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <fstream>
 #include <sstream>
 #include <string>
 
@@ -72,7 +74,7 @@ namespace
         const auto top = drawThemeTexture(classifyThemeTexture("textures/menu_thin_border_top.dds"), 32, 5);
         ASSERT_TRUE(top);
         EXPECT_GT(brightness(top->pixel(10, 2)), brightness(top->pixel(10, 0)));
-        EXPECT_GT(top->pixel(10, 2)[0], top->pixel(10, 2)[2]); // the light side's gold: more red than blue
+        EXPECT_GT(top->pixel(10, 2)[2], top->pixel(10, 2)[0]); // the light side's display blue: more blue than red
         EXPECT_GT(top->pixel(10, 0)[3], 200); // the band is nearly opaque
     }
 
@@ -83,10 +85,10 @@ namespace
         ASSERT_TRUE(corner);
         EXPECT_EQ(corner->pixel(0, 0)[3], 0); // outer corner cut away
         EXPECT_GT(corner->pixel(7, 7)[3], 200); // inner corner filled
-        // The cut carries an amber accent: more red than blue.
+        // The cut carries the accent, the display's brightest line.
         const auto onCut = corner->pixel(3, 4);
         EXPECT_GT(onCut[3], 200);
-        EXPECT_GT(onCut[0], onCut[2]);
+        EXPECT_GT(brightness(onCut), 600);
 
         const auto other
             = drawThemeTexture(classifyThemeTexture("textures/menu_thin_border_bottom_right_corner.dds"), 4, 4);
@@ -95,7 +97,7 @@ namespace
         EXPECT_GT(other->pixel(0, 0)[3], 200);
     }
 
-    TEST(JediwindThemeTest, barsAreGreyGradientsForTheSkinToTint)
+    TEST(JediwindThemeTest, barsAreGreyScanLinesForTheSkinToTint)
     {
         const auto bar = drawThemeTexture(classifyThemeTexture("textures/menu_bar_gray.dds"), 16, 16);
         ASSERT_TRUE(bar);
@@ -106,7 +108,8 @@ namespace
             EXPECT_EQ(p[1], p[2]);
             EXPECT_EQ(p[3], 255);
         }
-        EXPECT_GT(bar->pixel(5, 3)[0], bar->pixel(5, 14)[0]);
+        EXPECT_GT(bar->pixel(5, 2)[0], bar->pixel(5, 3)[0]); // every other row is dimmer
+        EXPECT_EQ(bar->pixel(5, 2)[0], bar->pixel(5, 4)[0]);
     }
 
     TEST(JediwindThemeTest, crosshairIsOpenInTheMiddleOfItsTicks)
@@ -223,11 +226,55 @@ namespace
             if (stem.starts_with("glyph_") || stem.starts_with("emblem_"))
                 EXPECT_LT(covered, 0.6f) << stem; // a symbol, not a block
         }
-        // Frames are solid at their edge, cut at the corner, and lit along the top.
+        // Frames are a thin light line round a dark, see-through screen, cut at the corner.
         const ThemeImage frame = *drawThemeTexture(classifyThemeTexture("textures/jediwind/hud_frame_light.dds"), 48, 48);
         EXPECT_EQ(frame.pixel(0, 0)[3], 0);
-        EXPECT_EQ(frame.pixel(24, 0)[3], 255);
-        EXPECT_GT(frame.pixel(24, 2)[0], frame.pixel(24, 45)[0]);
+        EXPECT_GT(frame.pixel(24, 1)[3], 200);
+        EXPECT_GT(brightness(frame.pixel(24, 1)), brightness(frame.pixel(24, 24)) + 200);
+        EXPECT_LT(frame.pixel(24, 24)[3], 230);
+        // A meter segment ends in a gap, so the tiled fill reads as segments.
+        const ThemeImage bar = *drawThemeTexture(classifyThemeTexture("textures/jediwind/hud_bar.dds"), 8, 16);
+        EXPECT_EQ(bar.pixel(0, 4)[3], 255);
+        EXPECT_EQ(bar.pixel(7, 4)[3], 0);
+    }
+
+    TEST(JediwindThemeTest, theDisplayMovesWithTheClock)
+    {
+        const ThemeTexture windowLines = classifyThemeTexture("textures/jediwind/scanlines_window.dds");
+        const ThemeTexture hudLines = classifyThemeTexture("textures/jediwind/scanlines_hud.dds");
+        EXPECT_EQ(windowLines.mKind, ThemeKind::Scanlines);
+        EXPECT_TRUE(windowLines.mWindowOnly);
+        EXPECT_FALSE(hudLines.mWindowOnly);
+        EXPECT_TRUE(isHudTexture(hudLines));
+        EXPECT_TRUE(dependsOnSide(hudLines));
+
+        EXPECT_TRUE(dependsOnTime(windowLines));
+        EXPECT_TRUE(dependsOnTime(classifyThemeTexture("textures/menu_thick_border_top.dds")));
+        EXPECT_TRUE(dependsOnTime(classifyThemeTexture("textures/menu_head_block_middle.dds")));
+        EXPECT_TRUE(dependsOnTime(classifyThemeTexture("textures/jediwind/hud_frame_dark.dds")));
+        EXPECT_FALSE(dependsOnTime(classifyThemeTexture("textures/menu_thick_border_top_left_corner.dds")));
+        EXPECT_FALSE(dependsOnTime(classifyThemeTexture("textures/menu_thin_border_top.dds")));
+        EXPECT_FALSE(dependsOnTime(classifyThemeTexture("splash/splash_guar.tga")));
+        EXPECT_FALSE(dependsOnTime(classifyThemeTexture("textures/jediwind/glyph_push.dds")));
+
+        const auto [width, height] = hudTextureSize(windowLines);
+        ASSERT_GT(height, width); // a tall tile: the band of light has room to roll
+        const ThemeTexture border = classifyThemeTexture("textures/menu_thick_border_top.dds");
+        setThemeTime(0.f);
+        const auto linesThen = drawThemeTexture(windowLines, width, height);
+        const auto borderThen = drawThemeTexture(border, 32, 4);
+        setThemeTime(1.3f);
+        const auto linesNow = drawThemeTexture(windowLines, width, height);
+        const auto borderNow = drawThemeTexture(border, 32, 4);
+        setThemeTime(0.f);
+        ASSERT_TRUE(linesThen && linesNow && borderThen && borderNow);
+        EXPECT_NE(linesThen->mPixels, linesNow->mPixels);
+        EXPECT_NE(borderThen->mPixels, borderNow->mPixels);
+        // Scan lines only darken and tint: most of the tile stays see-through.
+        int strong = 0;
+        for (std::size_t i = 3; i < linesNow->mPixels.size(); i += 4)
+            strong += linesNow->mPixels[i] > 96 ? 1 : 0;
+        EXPECT_EQ(strong, 0);
     }
 
     TEST(JediwindThemeTest, windowArtTakesTheSidesColours)
@@ -242,7 +289,7 @@ namespace
         const auto dark = drawThemeTexture(border, 32, 5);
         setThemeSide(false);
         ASSERT_TRUE(light && dark);
-        // Gold has much more green than the dark side's ember red.
+        // The light side's blue line has much more green than the dark side's red.
         const auto gold = light->pixel(10, 2);
         const auto ember = dark->pixel(10, 2);
         EXPECT_GT(gold[1] * 2, gold[0]);
@@ -274,5 +321,48 @@ namespace
         EXPECT_GT(titleAlpha, 200); // the title's emblem is solid
         EXPECT_GT(watermarkAlpha, 0); // the watermark is there but faint
         EXPECT_LT(watermarkAlpha, 40);
+    }
+
+    // Not a check: with JEDIWIND_THEME_DUMP set to a folder, writes the theme's art there as
+    // PPM pictures (over black; alpha is dropped) to look at without starting the game.
+    TEST(JediwindThemeTest, dumpsItsArtWhenAsked)
+    {
+        const char* folder = std::getenv("JEDIWIND_THEME_DUMP");
+        if (folder == nullptr || *folder == '\0')
+            return;
+        struct Item
+        {
+            const char* mPath;
+            int mWidth;
+            int mHeight;
+        };
+        const Item items[] = {
+            { "splash/splash_bonelord.tga", 1024, 512 },
+            { "splash/splash_guar.tga", 1024, 512 },
+            { "textures/menu_morrowind.dds", 1024, 512 },
+            { "textures/menu_thick_border_top.dds", 64, 4 },
+            { "textures/menu_head_block_middle.dds", 32, 20 },
+            { "textures/jediwind/hud_frame_light.dds", 48, 48 },
+            { "textures/jediwind/hud_frame_dark.dds", 48, 48 },
+            { "textures/jediwind/scanlines_hud.dds", 8, 128 },
+        };
+        for (const bool dark : { false, true })
+        {
+            setThemeSide(dark);
+            for (const Item& item : items)
+            {
+                const auto image = drawThemeTexture(classifyThemeTexture(item.mPath), item.mWidth, item.mHeight);
+                ASSERT_TRUE(image) << item.mPath;
+                std::string name(item.mPath);
+                name = name.substr(name.find_last_of('/') + 1);
+                name = name.substr(0, name.find_last_of('.'));
+                std::ofstream out(std::string(folder) + "/" + name + (dark ? "-dark.ppm" : "-light.ppm"), std::ios::binary);
+                out << "P6\n" << image->mWidth << " " << image->mHeight << "\n255\n";
+                for (std::size_t i = 0; i + 3 < image->mPixels.size(); i += 4)
+                    for (int c = 0; c < 3; ++c)
+                        out.put(static_cast<char>(image->mPixels[i + c] * image->mPixels[i + 3] / 255));
+            }
+        }
+        setThemeSide(false);
     }
 }

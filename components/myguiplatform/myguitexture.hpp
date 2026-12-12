@@ -51,7 +51,7 @@ namespace MyGUIPlatform
         static void setImageFilter(ImageFilter filter);
 
         /// Runs the image filter again on loaded textures whose path `which` picks
-        /// (Jediwind: the theme's side changed) and swaps in the new images.
+        /// (Jediwind: the theme's side changed, or its clock moved) and swaps in the new images.
         static void refilterAll(const std::function<bool(std::string_view path)>& which);
 
         OSGTexture(const std::string& name, Resource::ImageManager* imageManager);

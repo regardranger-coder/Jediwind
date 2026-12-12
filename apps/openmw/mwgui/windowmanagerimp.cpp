@@ -235,7 +235,7 @@ namespace MWGui
                         = Jediwind::Ui::drawThemeTexture(texture, width, height);
                     if (!drawn)
                         return nullptr;
-                    if (texture.mSideEmblem != 0 && !theme)
+                    if ((texture.mSideEmblem != 0 || texture.mWindowOnly) && !theme)
                         std::fill(drawn->mPixels.begin(), drawn->mPixels.end(), std::uint8_t(0));
                     osg::ref_ptr<osg::Image> image = new osg::Image;
                     image->allocateImage(drawn->mWidth, drawn->mHeight, 1, GL_RGBA, GL_UNSIGNED_BYTE);
@@ -1027,6 +1027,24 @@ namespace MWGui
     void WindowManager::update(float frameDuration)
     {
         handleScheduledMessageBoxes();
+
+        // Jediwind: the interface is a terminal's display. Fifteen times a second the theme's
+        // clock moves and what depends on it is drawn again: the lights along window borders,
+        // the line down title strips, the scan lines over windows and HUD panels, the HUD
+        // frames' pulse. All of them are small textures.
+        {
+            static const auto start = std::chrono::steady_clock::now();
+            static float lastStep = -1.f;
+            const float now = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+            if (now - lastStep >= 1.f / 15.f)
+            {
+                lastStep = now;
+                Jediwind::Ui::setThemeTime(now);
+                MyGUIPlatform::OSGTexture::refilterAll([](std::string_view path) {
+                    return Jediwind::Ui::dependsOnTime(Jediwind::Ui::classifyThemeTexture(path));
+                });
+            }
+        }
 
         bool gameRunning
             = MWBase::Environment::get().getStateManager()->getState() != MWBase::StateManager::State_NoGame;
