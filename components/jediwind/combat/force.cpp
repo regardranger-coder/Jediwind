@@ -1,8 +1,11 @@
 #include "force.hpp"
 
+#include <components/misc/constants.hpp>
+
 #include "specialmove.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <utility>
 
@@ -418,6 +421,22 @@ namespace Jediwind::Combat
             case Direction::Up:
                 break;
         }
+        return v;
+    }
+
+    float vaultAirTime()
+    {
+        constexpr float gravity = Constants::GravityConst * Constants::UnitsPerMeter;
+        // The flight, the rest of the rise, and the fall from the top.
+        const float height = sVaultUp * sForceJumpTime + sVaultUp * sVaultUp / (2.f * gravity);
+        return sForceJumpTime + sVaultUp / gravity + std::sqrt(2.f * height / gravity);
+    }
+
+    WallVelocity vaultVelocity(float distance)
+    {
+        WallVelocity v;
+        v.mUp = sVaultUp;
+        v.mForward = std::max(distance, 0.f) / vaultAirTime();
         return v;
     }
 

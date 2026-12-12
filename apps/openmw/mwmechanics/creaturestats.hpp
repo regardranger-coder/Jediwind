@@ -69,6 +69,8 @@ namespace MWMechanics
         bool mKnockedFromBehind = false; ///< the blow that is knocking this actor down came from behind
         int mHitFrom = 0; ///< Jediwind::Combat::HitSide of the last blow from an attacker (0: front)
         bool mAcrobaticFlight = false; ///< a wall move carries this actor: physics treat it as flying (no gravity)
+        /// With `mAcrobaticFlight`: the speed of the flight carries on when it ends (a vault), else it drops.
+        bool mFlightMomentum = false;
         // The Force pool (Jediwind::Combat::maxForce). Not in the save: the
         // player's Lua script keeps it (scripts/jediwind/force.lua); others refill.
         float mForce = -1.f; ///< current Force; below zero until first filled
@@ -77,6 +79,8 @@ namespace MWMechanics
         float mForceBonus = 0.f;
         float mForceRegenDelay = 0.f; ///< seconds before Force comes back after a power
         int mForceRequest = 0; ///< Jediwind::Combat::ForcePower asked for by a Lua script, 0 none
+        /// With a Force jump asked for: the duel AI's vault, which is to come down this far on (0: an ordinary one).
+        float mVaultDistance = 0.f;
         // A push or pull slides this actor (world units/s) for mShoveTime seconds.
         float mShoveX = 0.f;
         float mShoveY = 0.f;

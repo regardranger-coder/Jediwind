@@ -5,6 +5,7 @@
 #include <components/detournavigator/navigatorutils.hpp>
 #include <components/debug/debuglog.hpp>
 #include <components/esm3/aisequence.hpp>
+#include <components/jediwind/combat/duelmode.hpp>
 #include <components/jediwind/combat/acrobatics.hpp>
 #include <components/jediwind/combat/duel.hpp>
 #include <components/settings/values.hpp>
@@ -47,6 +48,15 @@ namespace
     {
         ESM::RefNum hitNum = actor.getClass().getCreatureStats(actor).getHitAttemptActor();
         return hitNum.isSet() && target.getCellRef().getRefNum() == hitNum;
+    }
+
+    /// Jediwind: in mid-jump or falling (not levitating, flying or swimming).
+    bool isJediwindAirborne(const MWWorld::Ptr& actor)
+    {
+        if (actor.getClass().getCreatureStats(actor).getJediwindCombat().mAcrobaticFlight)
+            return true;
+        const MWBase::World* world = MWBase::Environment::get().getWorld();
+        return !world->isOnGround(actor) && !world->isFlying(actor) && !world->isSwimming(actor);
     }
 }
 
@@ -226,6 +236,8 @@ namespace MWMechanics
                 storage.mMovement.mPosition[1] = 0.f;
                 return true;
             }
+            if (storage.mJediwindVaultTime > 0.f)
+                return true; // in the air: what comes next waits for the landing
             if (storage.mJediwindDuelTime > 0.f && !newThreat)
                 return true;
             // Each hit taken gets one answer too.
@@ -252,10 +264,11 @@ namespace MWMechanics
             input.mHurt = newlyHurt;
             input.mJustAttacked = storage.mJediwindSinceSwing < sJustAttackedTime;
             input.mSkill = cls.getSkill(actor, weaponType != nullptr ? weaponType->mSkill : ESM::Skill::HandToHand);
-            input.mAcrobatics = cls.getSkill(actor, ESM::Skill::Acrobatics);
-            input.mAgility = cls.getCreatureStats(actor).getAttribute(ESM::Attribute::Agility).getModified();
+            input.mAcrobatics = jediwindDuelAgility(actor, cls.getSkill(actor, ESM::Skill::Acrobatics));
+            input.mAgility = jediwindDuelAgility(
+                actor, cls.getCreatureStats(actor).getAttribute(ESM::Attribute::Agility).getModified());
             input.mFatigueFraction
-                = fatigue.getModified() > 0.f ? fatigue.getCurrent() / fatigue.getModified() : 1.f;
+                = fatigue.getModified() > 0.f && !jediwindDuelApplies(actor) ? fatigue.getCurrent() / fatigue.getModified() : 1.f;
             input.mCircleSide = storage.mJediwindCircleSide;
             input.mRoll = jediwindDuelRoll("JEDIWIND_AI_DUEL_ROLL");
             input.mRoll2 = jediwindDuelRoll("JEDIWIND_AI_DUEL_ROLL2");
@@ -270,6 +283,8 @@ namespace MWMechanics
             };
             DuelMove hold;
             hold.mDuration = sHoldTime;
+            if (move.mStep == DuelStep::Dodge && controller.isJediwindSpecialActive())
+                move = hold; // a special move plays out first
             if (move.mStep == DuelStep::Dodge
                 && (storage.mAttack || controller.isJediwindSwinging() || !controller.readyToStartAttack()))
             {
@@ -282,7 +297,7 @@ namespace MWMechanics
             {
                 const float right = move.mRoll == Direction::Left ? -1.f : move.mRoll == Direction::Right ? 1.f : 0.f;
                 const float forward = move.mRoll == Direction::Back ? -1.f : 0.f;
-                const float cost = move.mHop ? sHopFatigue : sRollFatigue;
+                const float cost = jediwindAcrobaticCost(actor, move.mHop ? sHopFatigue : sRollFatigue);
                 const float travel = move.mHop ? sHopSpeed * sHopMoveTime : sRollSpeed * sRollMoveTime;
                 if (fatigue.getCurrent() >= cost && jediwindWayClear(actor, right, forward, travel + 20.f))
                 {
@@ -305,25 +320,29 @@ namespace MWMechanics
             }
             if (move.mStep == DuelStep::Leap)
             {
-                if (controller.isJediwindSwinging() || !controller.readyToStartAttack()
-                    || !clear(0.f, 1.f, 1.f, 0.5f))
+                if (controller.isJediwindSwinging() || controller.isJediwindSpecialActive()
+                    || !controller.readyToStartAttack() || !clear(0.f, 1.f, 1.f, 0.5f))
                     move = hold;
                 else
                     controller.requestJediwindLeap();
             }
             if (move.mStep == DuelStep::Vault)
             {
-                // It lands about as far past the target as it stands before it now.
-                if (controller.isJediwindSwinging() || !controller.readyToStartAttack()
-                    || !jediwindWayClear(actor, 0.f, 1.f, 2.f * distToTarget + 100.f))
+                // It comes down just behind the target, however near that is now.
+                osg::Vec3f toTarget
+                    = target.getRefData().getPosition().asVec3() - actor.getRefData().getPosition().asVec3();
+                toTarget.z() = 0.f;
+                const float distance = toTarget.length() + sVaultPast;
+                if (controller.isJediwindSwinging() || !controller.isJediwindReadyToJump()
+                    || !jediwindWayClear(actor, 0.f, 1.f, distance + 40.f))
                     move = hold;
                 else
                 {
-                    cls.getCreatureStats(actor).getJediwindCombat().mForceRequest = static_cast<int>(ForcePower::Jump);
+                    JediwindCombatState& combat = cls.getCreatureStats(actor).getJediwindCombat();
+                    combat.mForceRequest = static_cast<int>(ForcePower::Jump);
+                    combat.mVaultDistance = distance;
                     storage.mJediwindVaultTime = move.mDuration;
-                    // The jump goes the way this frame's movement points.
-                    cls.getMovementSettings(actor).mPosition[0] = 0.f;
-                    cls.getMovementSettings(actor).mPosition[1] = 1.f;
+                    storage.mJediwindVaultFlying = false;
                     storage.mJediwindRollAsked = true; // no attack starts with it
                 }
             }
@@ -384,7 +403,35 @@ namespace MWMechanics
             storage.mJediwindSinceSwing
                 = storage.mJediwindWasSwinging && !swinging ? 0.f : storage.mJediwindSinceSwing + duration;
             storage.mJediwindWasSwinging = swinging;
-            storage.mJediwindVaultTime = std::max(0.f, storage.mJediwindVaultTime - duration);
+            if (storage.mJediwindVaultTime > 0.f)
+            {
+                // A vault lasts until the landing; one whose jump was refused is given up at once.
+                using namespace Jediwind::Combat;
+                storage.mJediwindVaultTime = std::max(0.f, storage.mJediwindVaultTime - duration);
+                JediwindCombatState& combat = actor.getClass().getCreatureStats(actor).getJediwindCombat();
+                const bool rising = static_cast<ForcePower>(combat.mForceInUse) == ForcePower::Jump;
+                storage.mJediwindVaultFlying = storage.mJediwindVaultFlying || rising;
+                const bool refused
+                    = !storage.mJediwindVaultFlying && sVaultTime - storage.mJediwindVaultTime > sVaultRefusedTime;
+                const bool landed = storage.mJediwindVaultFlying && !rising
+                    && MWBase::Environment::get().getWorld()->isOnGround(actor);
+                const osg::Vec3f toTarget
+                    = target.getRefData().getPosition().asVec3() - actor.getRefData().getPosition().asVec3();
+                if (refused || landed)
+                {
+                    Log(Debug::Verbose) << "Jediwind: " << actor.getCellRef().getRefId().toDebugString()
+                                        << (landed ? " lands its vault " : " gives up its vault ")
+                                        << osg::Vec2f(toTarget.x(), toTarget.y()).length() << " units from its target";
+                    combat.mVaultDistance = 0.f;
+                    storage.mJediwindVaultTime = 0.f;
+                    storage.mJediwindDuelTime = 0.f;
+                    storage.mJediwindDuelStep = DuelStep::Hold;
+                    storage.mMovement.mPosition[0] = 0.f;
+                    storage.mMovement.mPosition[1] = 0.f;
+                }
+                else if (storage.mJediwindVaultFlying && !rising)
+                    storage.mMovement.mRotation[2] = getZAngleToDir(toTarget); // it turns to the target in the air
+            }
             if (storage.mJediwindDuelTime > 0.f)
             {
                 storage.mJediwindDuelTime -= duration;
@@ -458,8 +505,12 @@ namespace MWMechanics
         if (stats.isParalyzed() || stats.getKnockedDown())
             return false;
 
+        // Jediwind: whether the target can be reached is not judged while either is in mid-jump. Straight above
+        // it, or with no path (none starts or ends in the air), the actor would drop the fight or flee.
+        const bool jediwindMidJump = isJediwindAirborne(actor) || isJediwindAirborne(target);
+
         bool forceFlee = false;
-        if (!canFight(actor, target))
+        if (!jediwindMidJump && !canFight(actor, target))
         {
             storage.stopAttack();
             stats.setAttackingOrSpell(false);
@@ -573,7 +624,7 @@ namespace MWMechanics
         // If actor uses custom destination it has to try to rebuild path because environment can change
         // (door is opened between actor and target) or target position has changed and current custom destination
         // is not good enough to attack target.
-        if (storage.mCurrentAction->isAttackingOrSpell()
+        if (storage.mCurrentAction->isAttackingOrSpell() && !jediwindMidJump
             && ((!storage.mReadyToAttack && !mPathFinder.isPathConstructed())
                 || (storage.mUseCustomDestination && (storage.mCustomDestination - vTargetPos).length() > rangeAttack)))
         {
@@ -751,11 +802,17 @@ namespace MWMechanics
     {
         if (storage.mJediwindVaultTime > 0.f)
         {
-            // Jediwind: flying over the target, straight on; it turns around once it has landed.
+            // Jediwind: a vault flies by itself to where it was aimed (steps in the air would carry it
+            // on past); the heading holds while it rises, then follows the target.
             MWMechanics::Movement& vault = actor.getClass().getMovementSettings(actor);
             vault.mPosition[0] = 0.f;
-            vault.mPosition[1] = 1.f;
+            vault.mPosition[1] = 0.f;
+            vault.mPosition[2] = 0.f;
             vault.mRotation[0] = vault.mRotation[2] = 0.f;
+            const auto power = static_cast<Jediwind::Combat::ForcePower>(
+                actor.getClass().getCreatureStats(actor).getJediwindCombat().mForceInUse);
+            if (storage.mJediwindVaultFlying && power != Jediwind::Combat::ForcePower::Jump)
+                rotateActorOnAxis(actor, 2, vault, storage);
             return;
         }
         // apply combat movement
@@ -980,10 +1037,12 @@ namespace MWMechanics
                     const float skill = actor.getClass().getSkill(
                         actor, weaponType != nullptr ? weaponType->mSkill : ESM::Skill::HandToHand);
                     mJediwindComboSwings = Jediwind::Combat::comboLength(
-                        skill, Jediwind::Combat::chainLimit(style), Misc::Rng::rollProbability(prng));
+                        jediwindDuelAgility(actor, skill), Jediwind::Combat::chainLimit(style), Misc::Rng::rollProbability(prng));
                     mJediwindComboStart = characterController.getJediwindSwingCount();
                     mJediwindComboTime = 0.f;
-                    mAttackCooldown *= Jediwind::Combat::attackPauseScale(skill);
+                    mAttackCooldown *= Jediwind::Combat::attackPauseScale(jediwindDuelAgility(actor, skill));
+                    if (jediwindDuelApplies(actor))
+                        mAttackCooldown *= Jediwind::Combat::sDuelComboPause;
                 }
             }
             else if (mJediwindComboSwings == 0) // else it runs in updateAttack

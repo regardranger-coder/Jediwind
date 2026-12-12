@@ -262,6 +262,16 @@ namespace MWMechanics
             && hasJediwindLitBlade(attacker);
     }
 
+    float jediwindDuelAgility(const MWWorld::Ptr& actor, float stat)
+    {
+        return jediwindDuelApplies(actor) ? Jediwind::Combat::duelAgility(stat) : stat;
+    }
+
+    float jediwindAcrobaticCost(const MWWorld::Ptr& actor, float cost)
+    {
+        return jediwindDuelApplies(actor) ? 0.f : cost;
+    }
+
     float jediwindDuelDamage(const MWWorld::Ptr& attacker, const MWWorld::Ptr& victim, bool helpless, bool thrown)
     {
         const DynamicStat<float>& health = victim.getClass().getCreatureStats(victim).getHealth();

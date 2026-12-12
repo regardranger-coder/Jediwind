@@ -333,6 +333,30 @@ namespace
         EXPECT_FLOAT_EQ(forceJumpVelocity(Direction::Right, 50.f).mRight, 250.f);
     }
 
+    TEST(JediwindForce, aVaultComesDownWhereItIsAimed)
+    {
+        for (float distance : { 130.f, 200.f, 300.f })
+        {
+            const WallVelocity v = vaultVelocity(distance);
+            EXPECT_FLOAT_EQ(v.mRight, 0.f);
+            // Flown out step by step: the flight, then a free fall that keeps its forward speed.
+            constexpr float dt = 0.001f;
+            float x = 0.f, z = 0.f, up = v.mUp, t = 0.f;
+            while (t < 5.f && (t < 0.1f || z > 0.f))
+            {
+                if (t >= sForceJumpTime)
+                    up -= 627.2f * dt;
+                x += v.mForward * dt;
+                z += up * dt;
+                t += dt;
+            }
+            EXPECT_NEAR(x, distance, 3.f);
+            EXPECT_NEAR(t, vaultAirTime(), 0.02f);
+            EXPECT_LT(v.mForward, forceJumpVelocity(Direction::Forward, 50.f).mForward); // not flung past
+        }
+        EXPECT_GT(sVaultUp * sForceJumpTime, 130.f); // over a person's head by the end of the flight
+    }
+
     AiForceInput aiInput(float distance, float health = 1.f, float force = 100.f)
     {
         AiForceInput in;

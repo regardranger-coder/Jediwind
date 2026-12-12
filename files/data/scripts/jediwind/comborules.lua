@@ -4,11 +4,13 @@
 -- A tap is a movement direction pressed from no movement or from another
 -- direction. While attacking (attack held, or pressed a moment ago), the last
 -- taps can make a combo, a unique saber move:
---   left, right, left (or right, left, right)  the style's kata
 --   back, forward                              a spin slash
 --   forward, forward                           a lunge (the staff: a spin slash)
 --   back, back                                 a backstab
 -- Outside an attack the same direction tapped twice quickly is a dodge (a hop).
+-- Left, right, left is no combo here: those are plain swings, and the third comes
+-- down from overhead (comboSwing in components/jediwind/combat/saberchain.hpp).
+-- The kata has a key of its own (scripts/jediwind/controls.lua).
 -- These combos are Jediwind's own; Jedi Academy starts its special moves with
 -- a direction and the attack (or both attacks) at once, which still works.
 local M = {}
@@ -26,10 +28,8 @@ M.defaults = {
     goreChunks = 1, -- how many burned chunks fly, times the usual
 }
 
--- Longest first: a kata's last two taps are not also read as something shorter.
+-- A longer combo would go before the shorter ones its last taps make.
 M.combos = {
-    { taps = { 'left', 'right', 'left' }, move = 'kata' },
-    { taps = { 'right', 'left', 'right' }, move = 'kata' },
     { taps = { 'back', 'forward' }, move = 'spinslash' },
     { taps = { 'forward', 'forward' }, move = 'lunge' },
     { taps = { 'back', 'back' }, move = 'backstab' },

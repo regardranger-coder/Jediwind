@@ -67,7 +67,8 @@ namespace MWMechanics
         bool mJediwindHurtSeen = false; ///< the last hit taken has had its answer
         bool mJediwindWasSwinging = false;
         float mJediwindSinceSwing = 1000.f; ///< seconds since this actor's own swing ended
-        float mJediwindVaultTime = 0.f; ///< time left on a vault: the heading stays as it was at the jump
+        float mJediwindVaultTime = 0.f; ///< time left on a vault at most: no steps of its own till it lands
+        bool mJediwindVaultFlying = false; ///< the vault's jump has begun
         unsigned mJediwindComboSwings = 0; ///< swings this attack runs to, 0: one, as Morrowind's does
         unsigned mJediwindComboStart = 0; ///< the controller's swing count when it began
         float mJediwindComboTime = 0.f; ///< seconds it has run

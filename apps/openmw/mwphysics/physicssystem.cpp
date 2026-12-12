@@ -901,6 +901,8 @@ namespace MWPhysics
         , mOldHeight(0)
         , mStuckFrames(0)
         , mFlying(MWBase::Environment::get().getWorld()->isFlying(actor.getPtr()))
+        , mKeepMomentum(actor.getPtr().getClass().isActor()
+              && actor.getPtr().getClass().getCreatureStats(actor.getPtr()).getJediwindCombat().mFlightMomentum)
         , mWasOnGround(actor.getOnGround())
         , mIsAquatic(actor.getPtr().getClass().isPureWaterCreature(actor.getPtr()))
         , mWaterCollision(waterCollision)

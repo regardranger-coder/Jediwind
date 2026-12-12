@@ -85,10 +85,13 @@ MenuExitGame: "QUIT"
 saberControls: "Jediwind: saber controls"
 JediwindAltAttack_name: "Alternate attack"
 JediwindAltAttack_description: |
-    Jedi Academy's alternate attack: throws the saber; with attack held, the style's kata.
+    Jedi Academy's alternate attack: throws the saber.
 JediwindAltAttackKey_name: "Alternate attack (second key)"
 JediwindAltAttackKey_description: |
     The same as the alternate attack.
+JediwindKata_name: "Kata"
+JediwindKata_description: |
+    The saber style's kata, a long flourish of several cuts. It costs 30 fatigue.
 JediwindSaberStyle_name: "Saber style"
 JediwindSaberStyle_description: |
     Changes a single saber's style: fast, medium, strong.
@@ -270,7 +273,7 @@ duelModeGroup_description: "How lightsabers fight. It can be changed at any time
 combatModeRpg: "RPG Mode"
 combatModeDuel: "Duel Mode"
 duelMode_mode: "Mode"
-duelMode_mode_description: "RPG Mode: Morrowind's systems decide (weapon damage, skills, armour, fatigue, difficulty). Duel Mode: one or two clean hits from a lightsaber kill anyone, you too, as in Jedi Academy's duels, so blocking decides the fight. Spells, Force powers, blasters and ordinary weapons work the same in both. The settings below count in Duel Mode only."
+duelMode_mode_description: "RPG Mode: Morrowind's systems decide (weapon damage, skills, armour, fatigue, difficulty). Duel Mode: one or two clean hits from a lightsaber kill anyone, you too, as in Jedi Academy's duels, so blocking decides the fight. Everyone with a lit saber drawn is also quick, whatever their stats: they run, jump, dodge and swing fast, and acrobatics cost no fatigue. Intelligence and Willpower give you ten times the Force. Spells, blasters and ordinary weapons work the same in both. The settings below count in Duel Mode only."
 duelLethalityStyle: "By style"
 duelLethalityOne: "One hit"
 duelLethalityTwo: "Two hits"
@@ -297,7 +300,7 @@ JediwindBlock_name: "Block (hold)"
 JediwindBlock_description: "Duel Mode: holds your saber ready to block everything in your block arc. Guard wear still counts, and you cannot block in the middle of a swing."
 combatGroup: "Combat"
 combosEnabled: "Direction combos"
-combosEnabled_description: "While attacking (attack held, or pressed a moment ago), tap directions for a unique saber move: left-right-left (or right-left-right) the style's kata, back-forward a spin slash, forward-forward a lunge (the staff spins), back-back a backstab."
+combosEnabled_description: "While attacking (attack held, or pressed a moment ago), tap directions for a unique saber move: back-forward a spin slash, forward-forward a lunge (the staff spins), back-back a backstab."
 comboWindow: "Combo time (seconds)"
 comboWindow_description: "How long a combo's taps may take, from the first to the last."
 comboMessages: "Name combo moves"

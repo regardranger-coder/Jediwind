@@ -112,8 +112,10 @@ namespace Jediwind::Combat
     inline constexpr float sPressTime = 0.25f;
     inline constexpr float sGiveGroundSpeed = 0.7f;
     inline constexpr float sGiveGroundTime = 0.25f;
-    /// How long a vault's jump and flight are given.
-    inline constexpr float sVaultTime = 1.1f;
+    /// The longest a vault is given; it ends when the jumper lands (about 1.9 s on level ground).
+    inline constexpr float sVaultTime = 3.f;
+    /// A vault whose jump has not begun this soon was refused: it is given up.
+    inline constexpr float sVaultRefusedTime = 0.15f;
     /// How far past its reach a swing still makes the defender react.
     inline constexpr float sThreatMargin = 1.1f;
     /// Sidestep and step speeds, as a fraction of the actor's run.

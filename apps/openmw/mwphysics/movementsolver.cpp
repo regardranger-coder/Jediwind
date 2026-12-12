@@ -425,7 +425,9 @@ namespace MWPhysics
             }
         }
 
-        if ((isOnGround && !isOnSlope) || newPosition.z() < swimlevel || actor.mFlying)
+        if (actor.mFlying && actor.mKeepMomentum && newPosition.z() >= swimlevel)
+            actor.mInertia = origVelocity; // Jediwind: what the fall starts with when this flight ends
+        else if ((isOnGround && !isOnSlope) || newPosition.z() < swimlevel || actor.mFlying)
             actor.mInertia = osg::Vec3f(0.f, 0.f, 0.f);
         else
         {

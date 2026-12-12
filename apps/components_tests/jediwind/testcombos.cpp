@@ -63,10 +63,6 @@ namespace
 
     TEST_F(JediwindCombos, eachComboMakesItsMove)
     {
-        mLua.script("tap('left', 0) tap('right', 0.2) tap('left', 0.4)");
-        EXPECT_EQ(eval<std::string>("cr.match(t, 0.5, 0.9, 'medium')"), "kata");
-        mLua.script("cr.clear(t) tap('right', 1) tap('left', 1.2) tap('right', 1.4)");
-        EXPECT_EQ(eval<std::string>("cr.match(t, 1.5, 0.9, 'fast')"), "kata");
         mLua.script("cr.clear(t) tap('back', 2) tap('forward', 2.2)");
         EXPECT_EQ(eval<std::string>("cr.match(t, 2.3, 0.9, 'strong')"), "spinslash");
         mLua.script("cr.clear(t) tap('forward', 3) tap('forward', 3.2)");
@@ -76,9 +72,17 @@ namespace
         EXPECT_EQ(eval<std::string>("cr.match(t, 4.3, 0.9, 'medium')"), "backstab");
     }
 
+    TEST_F(JediwindCombos, sideToSideIsPlainSwingsNotAKata)
+    {
+        mLua.script("tap('left', 0) tap('right', 0.2) tap('left', 0.4)");
+        EXPECT_TRUE(eval<bool>("cr.match(t, 0.5, 0.9, 'medium') == nil"));
+        mLua.script("cr.clear(t) tap('right', 1) tap('left', 1.2) tap('right', 1.4)");
+        EXPECT_TRUE(eval<bool>("cr.match(t, 1.5, 0.9, 'fast') == nil"));
+    }
+
     TEST_F(JediwindCombos, tooSlowOrWrongOrderIsNoCombo)
     {
-        mLua.script("tap('left', 0) tap('right', 0.5) tap('left', 1.0)");
+        mLua.script("tap('back', 0) tap('forward', 1.0)");
         EXPECT_TRUE(eval<bool>("cr.match(t, 1.1, 0.9, 'medium') == nil")); // 1.0 s from first to last
         mLua.script("cr.clear(t) tap('forward', 2) tap('back', 2.2)");
         EXPECT_TRUE(eval<bool>("cr.match(t, 2.3, 0.9, 'medium') == nil"));

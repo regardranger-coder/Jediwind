@@ -1,5 +1,7 @@
 #include "duelmode.hpp"
 
+#include "force.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -23,6 +25,29 @@ namespace Jediwind::Combat
         rules.mGuardWear = std::clamp(rules.mGuardWear, 0, 50);
         rules.mOpponentBlock = std::clamp(rules.mOpponentBlock, 0, 100);
         return rules;
+    }
+
+    float duelAgility(float stat)
+    {
+        return std::max(stat, sDuelAgility);
+    }
+
+    namespace
+    {
+        float duelMind(float intelligence, float willpower)
+        {
+            return 0.5f * (std::max(intelligence, 0.f) + std::max(willpower, 0.f));
+        }
+    }
+
+    float duelMaxForce(float intelligence, float willpower, float mysticism)
+    {
+        return maxForce(0.f, mysticism) + sDuelForceBoost * duelMind(intelligence, willpower);
+    }
+
+    float duelForceRegen(float intelligence, float willpower)
+    {
+        return forceRegen(sDuelForceBoost * duelMind(intelligence, willpower));
     }
 
     float duelDamage(DuelLethality lethality, SaberStyle style, bool helpless, float health, float fullHealth)

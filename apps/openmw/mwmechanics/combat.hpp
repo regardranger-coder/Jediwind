@@ -34,6 +34,14 @@ namespace MWMechanics
     /// Duel Mode is on and the attacker fights with a lit lightsaber: its clean hits follow jediwindDuelDamage.
     bool jediwindDuelApplies(const MWWorld::Ptr& attacker);
 
+    /// Duel Mode makes a duellist quick: a Speed, Athletics, Acrobatics or Agility of the actor as it
+    /// counts (Jediwind::Combat::duelAgility with a lit lightsaber drawn, else `stat` itself).
+    float jediwindDuelAgility(const MWWorld::Ptr& actor, float stat);
+
+    /// What an acrobatic move (a roll, hop, kick, wall move or jump attack) costs the actor in
+    /// fatigue: nothing for a duellist.
+    float jediwindAcrobaticCost(const MWWorld::Ptr& actor, float cost);
+
     /// What a clean hit by the attacker's lightsaber takes from the victim's health in Duel Mode.
     /// A thrown one kills outright only where every hit does.
     float jediwindDuelDamage(

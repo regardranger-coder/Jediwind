@@ -1018,7 +1018,8 @@ namespace MWClass
         const float encumbranceTerm = gmst.fJumpEncumbranceBase->mValue.getFloat()
             + gmst.fJumpEncumbranceMultiplier->mValue.getFloat() * (1.0f - normalizedEncumbrance);
 
-        float a = getSkill(ptr, ESM::Skill::Acrobatics);
+        // Jediwind's Duel Mode: a duellist is quick, whatever the character sheet says (here and in the speeds below).
+        float a = MWMechanics::jediwindDuelAgility(ptr, getSkill(ptr, ESM::Skill::Acrobatics));
         float b = 0.0f;
         if (a > 50.0f)
         {
@@ -1473,7 +1474,7 @@ namespace MWClass
         const bool sneaking = MWBase::Environment::get().getMechanicsManager()->isSneaking(ptr);
 
         float walkSpeed = gmst.fMinWalkSpeed->mValue.getFloat()
-            + 0.01f * stats.getAttribute(ESM::Attribute::Speed).getModified()
+            + 0.01f * MWMechanics::jediwindDuelAgility(ptr, stats.getAttribute(ESM::Attribute::Speed).getModified())
                 * (gmst.fMaxWalkSpeed->mValue.getFloat() - gmst.fMinWalkSpeed->mValue.getFloat());
         walkSpeed *= 1.0f - gmst.fEncumberedMoveEffect->mValue.getFloat() * normalizedEncumbrance;
         walkSpeed = std::max(0.0f, walkSpeed);
@@ -1487,7 +1488,8 @@ namespace MWClass
     {
         const GMST& gmst = getGmst();
         return getWalkSpeed(ptr)
-            * (0.01f * getSkill(ptr, ESM::Skill::Athletics) * gmst.fAthleticsRunBonus->mValue.getFloat()
+            * (0.01f * MWMechanics::jediwindDuelAgility(ptr, getSkill(ptr, ESM::Skill::Athletics))
+                    * gmst.fAthleticsRunBonus->mValue.getFloat()
                 + gmst.fBaseRunMultiplier->mValue.getFloat());
     }
 

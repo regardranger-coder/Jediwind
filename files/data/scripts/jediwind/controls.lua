@@ -1,7 +1,8 @@
 -- Jediwind: Jedi Academy's saber and acrobatics controls that Morrowind has
 -- no action for. Every one is a rebindable trigger in the Controls settings.
 --   Alternate attack (right button or Alt; Jedi Academy's +altattack): the
---     saber throw; with attack held, the style's kata.
+--     saber throw.
+--   Kata (V): the style's kata, standing or on the move.
 --   Saber style (L or the middle button; saberAttackCycle): a single blade
 --     cycles fast, medium, strong; with a second single-bladed lightsaber in
 --     the pack the cycle goes on to two sabers (the second lit in the off
@@ -11,8 +12,8 @@
 --   Dodge (mouse button 4 or H): a roll the way you are moving (back if
 --     standing); tapping a direction twice is a quick hop that way.
 --   Direction combos while attacking (scripts/jediwind/comborules.lua):
---     left-right-left the kata, back-forward a spin slash, forward-forward a
---     lunge, back-back a backstab; attacking during a roll is a roll stab.
+--     back-forward a spin slash, forward-forward a lunge, back-back a
+--     backstab; attacking during a roll is a roll stab.
 -- With Jedi Academy's controls on ([Jediwind] jedi academy controls) the
 -- player also runs by default and walks with Shift, as Jedi Academy does.
 local async = require('openmw.async')
@@ -100,11 +101,13 @@ end
 
 local function altAttack()
     if not sabreReady() then return end
-    if input.isActionPressed(input.ACTION.Use) then
-        types.Actor.requestJediwindKata(self)
-    else
-        types.Actor.useJediwindForcePower(self, 'saberthrow')
-    end
+    types.Actor.useJediwindForcePower(self, 'saberthrow')
+end
+
+-- The style's kata. It waits a moment for a swing in flight to end.
+local function kata()
+    if not sabreReady() or I.UI.getMode() ~= nil then return end
+    types.Actor.requestJediwindSpecial(self, 'kata')
 end
 
 -- The way the player is pushing the movement keys (or stick), nil for none.
@@ -189,6 +192,7 @@ end
 local triggers = {
     { key = 'JediwindAltAttack', handler = altAttack, default = { 'mouse', 3 } },
     { key = 'JediwindAltAttackKey', handler = altAttack, default = { 'keyboard', input.KEY.LeftAlt } },
+    { key = 'JediwindKata', handler = kata, default = { 'keyboard', input.KEY.V } },
     { key = 'JediwindSaberStyle', handler = cycleStyle, default = { 'keyboard', input.KEY.L } },
     { key = 'JediwindSaberStyleMouse', handler = cycleStyle, default = { 'mouse', 2 } },
     { key = 'JediwindDodge', handler = dodge, default = { 'keyboard', input.KEY.H } },
@@ -240,7 +244,7 @@ local function rightButton(binding)
 end
 local function setDefaults()
     -- Keys added after the first defaults: bound once, in either controls.
-    for _, key in ipairs({ 'JediwindPrism', 'JediwindDodge', 'JediwindDodgeMouse' }) do
+    for _, key in ipairs({ 'JediwindPrism', 'JediwindDodge', 'JediwindDodgeMouse', 'JediwindKata' }) do
         if not state:get('bound.' .. key) then
             for _, t in ipairs(triggers) do
                 if t.key == key and bindings:get(key) == nil then

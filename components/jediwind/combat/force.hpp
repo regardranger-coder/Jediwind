@@ -190,6 +190,16 @@ namespace Jediwind::Combat
     inline constexpr float sForceJumpTime = 0.35f;
     WallVelocity forceJumpVelocity(Direction direction, float mysticism);
 
+    /// An NPC's vault over its target: a Force jump that rises at `sVaultUp` and goes forward just
+    /// fast enough to come down `distance` units on (on level ground), since the fall keeps the
+    /// flight's speed.
+    WallVelocity vaultVelocity(float distance);
+    /// How long such a vault is in the air, seconds.
+    float vaultAirTime();
+    inline constexpr float sVaultUp = 400.f;
+    /// How far past its target (middle to middle) a vault comes down: just behind, within a blade's reach.
+    inline constexpr float sVaultPast = 110.f;
+
     // --- Held powers ---
 
     /// Health a grip takes each second: none at level 1 (it only holds), 8 at

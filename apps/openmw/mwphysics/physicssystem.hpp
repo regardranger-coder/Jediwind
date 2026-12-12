@@ -99,6 +99,7 @@ namespace MWPhysics
         float mOldHeight;
         unsigned int mStuckFrames;
         const bool mFlying;
+        const bool mKeepMomentum; ///< Jediwind: a flight whose speed carries on into the fall after it
         const bool mWasOnGround;
         const bool mIsAquatic;
         const bool mWaterCollision;

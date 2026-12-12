@@ -52,6 +52,30 @@ namespace Jediwind::Combat
     /// How truly a turned bolt flies back, as a skill (`deflectSpread`).
     constexpr int sDuelDeflectSkill = 75;
 
+    // --- A duellist is quick, whatever the character sheet says ---
+
+    /// Speed, Athletics, Acrobatics and Agility count as at least this for anyone with a lit saber
+    /// drawn: how fast they run, how high they jump and how far they fall unhurt, and how
+    /// readily an NPC hops, rolls, leaps and attacks again.
+    constexpr float sDuelAgility = 80.f;
+    /// Every lit saber swings this fast, whatever the skill, the weapon's speed or the fatigue
+    /// (RPG Mode: `swingSpeed`, 1 for an average fighter).
+    constexpr float sDuelSwingSpeed = 1.25f;
+    /// The player's pause between attacks (RPG Mode: sPlayerAttackPause).
+    constexpr float sDuelAttackPause = 0.12f;
+    /// An NPC's pause between combos, times what it is in RPG Mode (attackPauseScale).
+    constexpr float sDuelComboPause = 0.4f;
+    /// A stat as it counts for a duellist.
+    float duelAgility(float stat);
+
+    /// How much more Intelligence and Willpower give the player's Force than Willpower does in RPG Mode.
+    constexpr float sDuelForceBoost = 10.f;
+    /// The most Force the player holds: 50 + half Mysticism, as in RPG Mode, + ten times the mean of
+    /// Intelligence and Willpower (575 for an average character; 100 in RPG Mode).
+    float duelMaxForce(float intelligence, float willpower, float mysticism);
+    /// Force the player regains per second: 5 + the mean of the two (55 for an average character).
+    float duelForceRegen(float intelligence, float willpower);
+
     /// The health a clean hit takes from someone with `health` left of `fullHealth`. `helpless`: the
     /// victim was down or unaware, or has just lost a saber lock.
     float duelDamage(DuelLethality lethality, SaberStyle style, bool helpless, float health, float fullHealth);

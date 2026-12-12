@@ -321,7 +321,8 @@ namespace
 
         if (fallHeight >= fallDistanceMin)
         {
-            const float acrobaticsSkill = static_cast<float>(ptr.getClass().getSkill(ptr, ESM::Skill::Acrobatics));
+            const float acrobaticsSkill
+                = MWMechanics::jediwindDuelAgility(ptr, ptr.getClass().getSkill(ptr, ESM::Skill::Acrobatics));
             const float jumpSpellBonus = ptr.getClass()
                                              .getCreatureStats(ptr)
                                              .getMagicEffects()
@@ -2380,7 +2381,8 @@ namespace MWMechanics
                     static const float fJumpMoveBase = gmst.find("fJumpMoveBase")->mValue.getFloat();
                     static const float fJumpMoveMult = gmst.find("fJumpMoveMult")->mValue.getFloat();
                     float factor = fJumpMoveBase
-                        + fJumpMoveMult * mPtr.getClass().getSkill(mPtr, ESM::Skill::Acrobatics) / 100.f;
+                        + fJumpMoveMult * jediwindDuelAgility(mPtr, mPtr.getClass().getSkill(mPtr, ESM::Skill::Acrobatics))
+                            / 100.f;
                     factor = std::min(1.f, factor);
                     vec.x() *= factor;
                     vec.y() *= factor;
@@ -2426,7 +2428,7 @@ namespace MWMechanics
                                 MWBase::Environment::get().getWindowManager()->activateHitOverlay();
                         }
 
-                        const float acrobaticsSkill = cls.getSkill(mPtr, ESM::Skill::Acrobatics);
+                        const float acrobaticsSkill = jediwindDuelAgility(mPtr, cls.getSkill(mPtr, ESM::Skill::Acrobatics));
                         if (healthLost > (acrobaticsSkill * fatigueTerm))
                         {
                             if (!godmode)
@@ -3948,7 +3950,7 @@ namespace MWMechanics
 
     float CharacterController::jediwindAcrobatics() const
     {
-        if (mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat().mEasyAcrobatics)
+        if (mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat().mEasyAcrobatics || jediwindDuelApplies(mPtr))
             return 100.f;
         return mPtr.getClass().getSkill(mPtr, ESM::Skill::Acrobatics);
     }
@@ -4018,6 +4020,14 @@ namespace MWMechanics
                 distance = (target.getRefData().getPosition().asVec3() - position).length();
         }
 
+        // Duel Mode: acrobatics cost a duellist nothing (the kata and the other saber moves still do).
+        const auto costOf = [&](SpecialMove special) {
+            const bool acrobatic = special == SpecialMove::JumpAttack || special == SpecialMove::RollStab;
+            const float cost = specialFatigueCost(special);
+            return acrobatic ? jediwindAcrobaticCost(mPtr, cost) : cost;
+        };
+        const auto kickCostOf
+            = [&](KickKind kind) { return jediwindAcrobaticCost(mPtr, kickKindFatigueCost(kind, inAir)); };
         SpecialMove move = SpecialMove::None;
         Direction kick = Direction::Up;
         KickKind kickKind = KickKind::Plain;
@@ -4026,13 +4036,13 @@ namespace MWMechanics
             // In the air: a kick to the side or back, else the style's jump attack.
             kick = isPlayer ? chooseKick(input.mSneaking, true, input.mRight, input.mForward, input.mEnemyBehind)
                             : chooseAiKick(distance, aiRoll("JEDIWIND_AI_KICK_ROLL"), kickChance);
-            if (kick == Direction::Up && input.mFatigue >= sJumpAttackFatigue)
+            if (kick == Direction::Up && input.mFatigue >= costOf(SpecialMove::JumpAttack))
                 move = SpecialMove::JumpAttack;
         }
         else if (forced != SpecialMove::None)
         {
             // A direction combo: that move or nothing (no kick in its place).
-            if (input.mFatigue < specialFatigueCost(forced) || specialSequence(style, forced).empty()
+            if (input.mFatigue < costOf(forced) || specialSequence(style, forced).empty()
                 || !mAnimation->hasJediAcademySequence(specialSequence(style, forced)))
                 return false;
             move = forced;
@@ -4052,7 +4062,7 @@ namespace MWMechanics
                 else if (kick != Direction::Up)
                     kickKind = chooseAiKickKind(style, kickRoll, kickChance);
                 if (kickKind != KickKind::Plain
-                    && (input.mFatigue < kickKindFatigueCost(kickKind, false)
+                    && (input.mFatigue < kickCostOf(kickKind)
                         || !mAnimation->hasJediAcademySequence(kickKindSequence(kickKind))))
                     kickKind = KickKind::Plain;
                 if (kickKind != KickKind::Plain)
@@ -4061,14 +4071,14 @@ namespace MWMechanics
         }
         // The staff's attack begun in the air to the side is a butterfly, not a kick.
         std::string butterfly;
-        if (inAir && style == SaberStyle::Staff && input.mFatigue >= sJumpAttackFatigue)
+        if (inAir && style == SaberStyle::Staff && input.mFatigue >= costOf(SpecialMove::JumpAttack))
             butterfly = butterflySequence(kick);
         if (!butterfly.empty())
         {
             kick = Direction::Up;
             move = SpecialMove::JumpAttack;
         }
-        if (kick != Direction::Up && input.mFatigue >= kickKindFatigueCost(kickKind, inAir))
+        if (kick != Direction::Up && input.mFatigue >= kickCostOf(kickKind))
             move = SpecialMove::Kick;
         const std::string sequence = !butterfly.empty() ? butterfly
             : move != SpecialMove::Kick                 ? specialSequence(style, move)
@@ -4095,6 +4105,7 @@ namespace MWMechanics
         mJediwindSequence = sequence;
         mAnimation->setJediAcademyUpperBodyOnly(false);
         mJediwindSpecial = move;
+        mJediwindSpecialSequence = sequence;
         mJediwindSpecialTime = 0.f;
         mJediwindSpecialAttack = true;
         mJediwindSpecialHits.clear();
@@ -4102,8 +4113,7 @@ namespace MWMechanics
         mJediwindChain->ready();
         DynamicStat<float> fatigue = stats.getFatigue();
         fatigue.setCurrent(
-            fatigue.getCurrent()
-                - (move == SpecialMove::Kick ? kickKindFatigueCost(kickKind, inAir) : specialFatigueCost(move)));
+            fatigue.getCurrent() - (move == SpecialMove::Kick ? kickCostOf(kickKind) : costOf(move)));
         stats.setFatigue(fatigue);
         Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " starts special move "
                             << sequence;
@@ -4393,6 +4403,8 @@ namespace MWMechanics
     {
         if (mWeapon.isEmpty() || mWeapon.getType() != ESM::Weapon::sRecordId)
             return 1.f;
+        if (jediwindDuelApplies(mPtr))
+            return Jediwind::Combat::sDuelSwingSpeed;
         const MWWorld::Class& cls = mPtr.getClass();
         return Jediwind::Combat::swingSpeed(mWeapon.get<ESM::Weapon>()->mBase->mData.mSpeed,
             cls.getSkill(mPtr, mWeapon.getClass().getEquipmentSkill(mWeapon)),
@@ -4574,7 +4586,9 @@ namespace MWMechanics
     {
         if (!mPtr.getClass().isActor())
             return;
-        mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat().mAcrobaticFlight = flight;
+        JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
+        combat.mAcrobaticFlight = flight;
+        combat.mFlightMomentum = false;
     }
 
     bool CharacterController::updateJediwindRoll(float duration, Jediwind::Combat::SaberStyle style)
@@ -4649,6 +4663,7 @@ namespace MWMechanics
             = aiRoll != Direction::Up ? aiRoll : inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
         if ((!crouchPressed && aiRoll == Direction::Up) || direction == Direction::Up || style == SaberStyle::None || !mJediwindChain || mJumpState != JumpState_None || isDead()
             || isKnockedDown() || isKnockedOut() || mHitState != CharState_None || mJediwindUnsupported
+            || mJediwindSpecial != SpecialMove::None // a special move plays out first
             || mUpperBodyState != UpperBodyState::WeaponEquipped)
         {
             if (aiRoll != Direction::Up)
@@ -4661,7 +4676,7 @@ namespace MWMechanics
         // A hop (a Lua script's double tap) where the library has it, else the roll.
         const bool hop = (hopRequest || aiHop) && aiRoll != Direction::Up
             && mAnimation->hasJediAcademySequence(hopSequence(direction));
-        const float cost = hop ? sHopFatigue : sRollFatigue;
+        const float cost = jediwindAcrobaticCost(mPtr, hop ? sHopFatigue : sRollFatigue);
         if (stats.getFatigue().getCurrent() < cost)
             return false;
         const std::string sequence = hop ? hopSequence(direction) : rollSequence(direction, jediwindAcrobatics());
@@ -4689,7 +4704,8 @@ namespace MWMechanics
     {
         using namespace Jediwind::Combat;
         CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
-        if (mJediwindWall != WallMove::None || stats.getFatigue().getCurrent() < sWallMoveFatigue)
+        const float cost = jediwindAcrobaticCost(mPtr, sWallMoveFatigue);
+        if (mJediwindWall != WallMove::None || stats.getFatigue().getCurrent() < cost)
             return false;
         const MWPhysics::RayCastingInterface* rayCasting = MWBase::Environment::get().getWorld()->getRayCasting();
         const osg::Vec3f halfExtents = MWBase::Environment::get().getWorld()->getHalfExtents(mPtr);
@@ -4711,7 +4727,7 @@ namespace MWMechanics
         mJediwindWallTime = 0.f;
         setJediwindFlight(true);
         DynamicStat<float> fatigue = stats.getFatigue();
-        fatigue.setCurrent(fatigue.getCurrent() - sWallMoveFatigue);
+        fatigue.setCurrent(fatigue.getCurrent() - cost);
         stats.setFatigue(fatigue);
         Jediwind::Combat::countClash(); // diagnostics: JEDIWIND_SCREENSHOT_ON_CLASH shoots acrobatics too
         Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " wall move "
@@ -5399,6 +5415,7 @@ namespace MWMechanics
         const bool isPlayer = mPtr == getPlayer();
         const float mysticism = mPtr.getClass().getSkill(mPtr, ESM::Skill::Mysticism);
         const int level = combat.forcePowerLevel(power, mysticism);
+        const float vaultDistance = std::exchange(combat.mVaultDistance, 0.f);
         if (level <= 0)
         {
             if (isPlayer)
@@ -5439,7 +5456,8 @@ namespace MWMechanics
         {
             if (!midJump && !MWBase::Environment::get().getWorld()->isOnGround(mPtr))
                 return false;
-            direction = inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
+            direction = vaultDistance > 0.f ? Direction::Forward
+                                            : inputDirection(mJediwindMoveInput.x(), mJediwindMoveInput.y());
             mJediwindJumpPhase = JediwindJumpPhase::None; // the Force jump takes over a jump in progress
         }
         const std::string played = power == ForcePower::Jump ? forcePowerSequence(power, direction) : sequence;
@@ -5474,8 +5492,10 @@ namespace MWMechanics
         if (power == ForcePower::Jump)
         {
             mJediwindJump = forceJumpSequences(direction);
-            mJediwindForceJumpVelocity = forceJumpVelocity(direction, mysticism);
+            mJediwindForceJumpVelocity
+                = vaultDistance > 0.f ? vaultVelocity(vaultDistance) : forceJumpVelocity(direction, mysticism);
             setJediwindFlight(true);
+            combat.mFlightMomentum = vaultDistance > 0.f;
         }
         playJediwindForceSound(forcePowerSound(power));
         trainJediwindMove(TrainedMove::ForcePower);
@@ -6281,7 +6301,7 @@ namespace MWMechanics
         return true;
     }
 
-    Jediwind::Combat::Swing CharacterController::nextJediwindSwing()
+    Jediwind::Combat::ChainStep CharacterController::windUpNextJediwindSwing()
     {
         using namespace Jediwind::Combat;
         osg::Vec2f input = mJediwindMoveInput;
@@ -6294,9 +6314,12 @@ namespace MWMechanics
         }
         const SwingKind kind = swingKindFromAttackType(mAttackType);
         const unsigned index = mJediwindSlashCount++;
-        if (mJediwindLastSwing && mJediwindSinceRelease < sGuardMemory)
-            return flowSwing(*mJediwindLastSwing, input.x(), input.y(), kind, index);
-        return swingForDirection(input.x(), input.y(), kind, index);
+        if (!mJediwindLastSwing || mJediwindSinceRelease >= sGuardMemory)
+            return mJediwindChain->windUp(swingForDirection(input.x(), input.y(), kind, index));
+        // Left, right, left ends in a big cut down from overhead, and a new combo starts from there.
+        const Swing flowing = flowSwing(*mJediwindLastSwing, input.x(), input.y(), kind, index);
+        const Swing next = comboSwing(mJediwindSwingBefore, mJediwindLastSwing, flowing);
+        return mJediwindChain->windUp(next, next != flowing);
     }
 
     void CharacterController::updateJediwindCombatSteps(float duration)
@@ -6324,14 +6347,20 @@ namespace MWMechanics
             // The Force pool refills, after a pause once a power is used.
             const CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
             const float willpower = stats.getAttribute(ESM::Attribute::Willpower).getModified();
-            combat.mForceMax = maxForce(willpower, mPtr.getClass().getSkill(mPtr, ESM::Skill::Mysticism))
+            const float mysticism = mPtr.getClass().getSkill(mPtr, ESM::Skill::Mysticism);
+            // Duel Mode: Intelligence and Willpower give the player ten times as much.
+            const bool duel = jediwindDuelRules().mEnabled && mPtr == getPlayer();
+            const float intelligence = stats.getAttribute(ESM::Attribute::Intelligence).getModified();
+            combat.mForceMax
+                = (duel ? duelMaxForce(intelligence, willpower, mysticism) : maxForce(willpower, mysticism))
                 + std::max(combat.mForceBonus, 0.f);
+            const float regen = duel ? duelForceRegen(intelligence, willpower) : forceRegen(willpower);
             if (combat.mForce < 0.f)
                 combat.mForce = combat.mForceMax;
             if (combat.mForceRegenDelay > 0.f)
                 combat.mForceRegenDelay = std::max(0.f, combat.mForceRegenDelay - duration);
             else if (!isDead())
-                combat.mForce = std::min(combat.mForceMax, combat.mForce + forceRegen(willpower) * duration);
+                combat.mForce = std::min(combat.mForceMax, combat.mForce + regen * duration);
             combat.mForce = std::min(combat.mForce, combat.mForceMax);
         }
         const bool bounced = std::exchange(combat.mBounced, false);
@@ -6452,7 +6481,9 @@ namespace MWMechanics
                 mJediwindKickDone = true;
                 landJediwindKick();
             }
-            if (!interrupted && !mAnimation->getJediAcademySequence().empty() && !mAnimation->isJediAcademyFinished())
+            // (Something else playing means it was cut short: a looping stance would never finish.)
+            if (!interrupted && mAnimation->getJediAcademySequence() == mJediwindSpecialSequence
+                && !mAnimation->isJediAcademyFinished())
                 return;
             mJediwindSpecial = Jediwind::Combat::SpecialMove::None;
             mJediwindAttackPause.start();
@@ -6504,7 +6535,7 @@ namespace MWMechanics
             return;
         const bool active = style != SaberStyle::None && !isDead() && !isKnockedDown() && !isKnockedOut()
             && mHitState == CharState_None && mJumpState == JumpState_None
-            && (standing || attacking || (inSwing && mUpperBodyState == UpperBodyState::WeaponEquipped));
+            && (standing || attacking || mJediwindComboMove != SpecialMove::None || (inSwing && mUpperBodyState == UpperBodyState::WeaponEquipped));
 
         if (!active)
         {
@@ -6558,6 +6589,7 @@ namespace MWMechanics
         // The player's own wind-up, or a swing that has landed or met a blade, gives way to the
         // guard, so that every parry is seen; a held attack goes on from the guard a moment later.
         const bool isPlayer = mPtr == getPlayer();
+        const float attackPause = jediwindDuelApplies(mPtr) ? sDuelAttackPause : sPlayerAttackPause;
         const bool givesWay = isPlayer
             && (phase == SaberChain::Phase::WindingUp
                 || (phase == SaberChain::Phase::Attacking && !isJediwindSwinging()));
@@ -6667,7 +6699,7 @@ namespace MWMechanics
                 else if (!startJediwindSpecial())
                 {
                     // The direction held now picks the swing (Jedi Academy: WASD + attack).
-                    const ChainStep step = chain.windUp(nextJediwindSwing());
+                    const ChainStep step = windUpNextJediwindSwing();
                     // From the stance a missing start keeps the stance until release.
                     playJediwindStep(step);
                     if (mJediwindSequence.empty())
@@ -6685,7 +6717,7 @@ namespace MWMechanics
                     if (phase != SaberChain::Phase::WindingUp)
                     {
                         // Released without a wind-up we saw: pick the swing now.
-                        chain.windUp(nextJediwindSwing());
+                        windUpNextJediwindSwing();
                     }
                     playJediwindStep(chain.release());
                     ++mJediwindSwingCount;
@@ -6695,6 +6727,7 @@ namespace MWMechanics
                         const bool recent = combat.mSwingFrom >= 0 && mJediwindSinceRelease < sGuardMemory;
                         combat.mEarlierSwingFrom = recent ? combat.mPreviousSwingFrom : -1;
                         combat.mPreviousSwingFrom = recent ? combat.mSwingFrom : -1;
+                        mJediwindSwingBefore = recent ? mJediwindLastSwing : std::nullopt;
                     }
                     combat.mSwingFrom = static_cast<int>(chain.getSwing().mFrom);
                     mJediwindLastSwing = chain.getSwing();
@@ -6717,14 +6750,14 @@ namespace MWMechanics
                     if (attackHeld && chain.canChain() && flows)
                     {
                         mJediwindSwingDirection = direction;
-                        playJediwindStep(chain.windUp(nextJediwindSwing()));
+                        playJediwindStep(windUpNextJediwindSwing());
                         if (isPlayer)
-                            mJediwindAttackPause.start(true); // the blade is on its way there meanwhile
+                            mJediwindAttackPause.start(true, attackPause); // the blade is on its way there meanwhile
                     }
                     else
                     {
                         if (isPlayer)
-                            mJediwindAttackPause.start();
+                            mJediwindAttackPause.start(false, attackPause);
                         playJediwindStep(chain.finishSwing());
                         if (attackHeld && isPlayer && !(flows && Settings::jediwind().mHeldAttackFlows))
                             mJediwindAwaitDirection = true;

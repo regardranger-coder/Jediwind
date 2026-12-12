@@ -20,6 +20,7 @@ namespace
         "BOTH_R1_B__S1",
         "BOTH_R1__R_S1",
         "BOTH_T1__R_T_",
+        "BOTH_T1__R_TR",
         "BOTH_T1_BL__L",
         "BOTH_B1__L___",
         "BOTH_R1__L_S1",
@@ -46,6 +47,45 @@ namespace
         EXPECT_EQ(swingForDirection(0, 0, SwingKind::Thrust, 0), (Swing{ Q::BottomRight, Q::TopLeft }));
         EXPECT_EQ(swingForDirection(0, 0, SwingKind::Slash, 0), (Swing{ Q::Left, Q::Right }));
         EXPECT_EQ(swingForDirection(0, 0, SwingKind::Slash, 1), (Swing{ Q::Right, Q::Left }));
+    }
+
+    TEST(JediwindSaberChain, leftRightLeftEndsInACutFromOverhead)
+    {
+        const Swing left{ Q::Right, Q::Left };
+        const Swing right{ Q::Left, Q::Right };
+        const Swing overLeft{ Q::TopRight, Q::BottomLeft };
+        EXPECT_EQ(comboSwing(left, right, left), overLeft);
+        EXPECT_EQ(comboSwing(right, left, right), (Swing{ Q::TopLeft, Q::BottomRight }));
+        // Not before the third, nor for anything but three alternating slashes.
+        EXPECT_EQ(comboSwing(std::nullopt, right, left), left);
+        EXPECT_EQ(comboSwing(std::nullopt, std::nullopt, left), left);
+        EXPECT_EQ(comboSwing(Swing{ Q::Top, Q::Bottom }, right, left), left);
+        EXPECT_EQ(comboSwing(left, right, { Q::Top, Q::Bottom }), (Swing{ Q::Top, Q::Bottom }));
+        // The finisher opens a new combo: two plain slashes come before the next one.
+        EXPECT_EQ(comboSwing(right, overLeft, right), right);
+        EXPECT_EQ(comboSwing(overLeft, right, left), left);
+        EXPECT_EQ(comboSwing(right, left, right), (Swing{ Q::TopLeft, Q::BottomRight }));
+    }
+
+    TEST(JediwindSaberChain, aFinisherStartsTheChainAnew)
+    {
+        SaberChain chain(SaberStyle::Fast, exists);
+        chain.windUp({ Q::Right, Q::Left });
+        chain.release();
+        chain.windUp({ Q::Left, Q::Right });
+        chain.release();
+        EXPECT_EQ(chain.getChainLength(), 2u);
+        EXPECT_EQ(chain.windUp({ Q::TopRight, Q::BottomLeft }, true).mSequence, "BOTH_T1__R_TR");
+        EXPECT_EQ(chain.getChainLength(), 1u);
+        // The strong style's three swings would end with it; now the next combo flows on.
+        SaberChain strong(SaberStyle::Strong, exists);
+        strong.windUp({ Q::Right, Q::Left });
+        strong.release();
+        strong.windUp({ Q::Left, Q::Right });
+        strong.release();
+        strong.windUp({ Q::TopRight, Q::BottomLeft }, true);
+        strong.release();
+        EXPECT_TRUE(strong.canChain());
     }
 
     TEST(JediwindSaberChain, sequenceNamesFollowJediAcademyScheme)

@@ -152,6 +152,15 @@ namespace Jediwind::Combat
         return { next.mTo, next.mFrom };
     }
 
+    Swing comboSwing(const std::optional<Swing>& beforeLast, const std::optional<Swing>& last, const Swing& next)
+    {
+        using Q = Quadrant;
+        const bool slash = next == Swing{ Q::Right, Q::Left } || next == Swing{ Q::Left, Q::Right };
+        if (!slash || !beforeLast || !last || *beforeLast != next || *last != Swing{ next.mTo, next.mFrom })
+            return next;
+        return next.mTo == Q::Left ? Swing{ Q::TopRight, Q::BottomLeft } : Swing{ Q::TopLeft, Q::BottomRight };
+    }
+
     std::string attackSequence(SaberStyle style, Swing swing)
     {
         const int set = setNumber(style);
@@ -344,7 +353,7 @@ namespace Jediwind::Combat
     {
     }
 
-    ChainStep SaberChain::windUp(Swing next)
+    ChainStep SaberChain::windUp(Swing next, bool restarts)
     {
         const bool afterSwing = mPhase == Phase::Attacking || mPhase == Phase::Returning;
         const bool chaining = afterSwing && mChainLength > 0 && mChainLength < chainLimit(mStyle);
@@ -354,7 +363,7 @@ namespace Jediwind::Combat
         mPhase = Phase::WindingUp;
         if (chaining)
         {
-            ++mChainLength;
+            mChainLength = restarts ? 1 : mChainLength + 1;
             // The blade already rests where the next swing starts.
             if (wasAttacking && end == next.mFrom)
                 return {};

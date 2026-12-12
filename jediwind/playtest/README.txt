@@ -32,7 +32,8 @@ F8 full dark side, F9 five levels up, F12 help.
 
 RPG MODE OR DUEL MODE: Options > Scripts > Jediwind, "Combat mode", or the
 button in the test menu. In Duel Mode one or two clean lightsaber hits kill
-anyone, you too. Set your auto-block there (chance, arc, wear), or turn it off
+anyone, you too; everyone with a lit saber is quick whatever their stats, and
+Intelligence and Willpower give you ten times the Force. Set your auto-block there (chance, arc, wear), or turn it off
 and hold Block yourself: mouse button 5 or Y, changed under "Block key" there.
 
 FULL DARK SIDE BY HAND. Open the console (~), and type:
@@ -47,6 +48,9 @@ WHAT TO TRY (not yet judged by a person playing)
     much again for the light or the dark side).
   - Hold attack with a movement key: the swings should flow, never the same
     twice. Attack alone: one swing, then it waits for a direction.
+  - Left, right, left (or right, left, right) with attack: the third swing comes
+    down big from overhead, and the next combo starts from there.
+  - The kata: V (Options > Controls, "Kata"), standing or running.
   - Repeat one direction: it should get parried, and then knocked aside.
   - Win a saber lock (blades that meet sometimes lock): tap attack as fast as
     you can.

@@ -1,4 +1,8 @@
 #include <components/jediwind/combat/duelmode.hpp>
+#include <components/jediwind/combat/acrobatics.hpp>
+#include <components/jediwind/combat/force.hpp>
+#include <components/jediwind/combat/saberchain.hpp>
+#include <components/jediwind/combat/skills.hpp>
 
 #include <gtest/gtest.h>
 
@@ -16,6 +20,25 @@ namespace
             ++hits;
         }
         return hits;
+    }
+
+    TEST(JediwindDuelMode, aDuellistIsQuickWhateverTheStats)
+    {
+        EXPECT_FLOAT_EQ(duelAgility(5.f), sDuelAgility);
+        EXPECT_FLOAT_EQ(duelAgility(100.f), 100.f); // better stats still count
+        EXPECT_TRUE(jumpFlips(Direction::Forward, duelAgility(5.f)));
+        EXPECT_GT(sDuelSwingSpeed, swingSpeed(sReferenceWeaponSpeed, 100.f, 1.25f));
+        EXPECT_LT(sDuelAttackPause, sPlayerAttackPause);
+    }
+
+    TEST(JediwindDuelMode, intelligenceAndWillpowerGiveTenTimesTheForce)
+    {
+        EXPECT_FLOAT_EQ(duelMaxForce(50.f, 50.f, 50.f), 575.f);
+        EXPECT_FLOAT_EQ(duelMaxForce(100.f, 100.f, 100.f), 1100.f);
+        EXPECT_FLOAT_EQ(duelMaxForce(100.f, 0.f, 0.f), duelMaxForce(0.f, 100.f, 0.f));
+        EXPECT_FLOAT_EQ(duelMaxForce(-20.f, -20.f, -20.f), maxForce(0.f, 0.f)); // drained attributes
+        EXPECT_FLOAT_EQ(duelForceRegen(50.f, 50.f), 55.f);
+        EXPECT_FLOAT_EQ(duelForceRegen(0.f, 0.f), forceRegen(0.f));
     }
 
     TEST(JediwindDuelMode, oneOrTwoHitsKillWhateverTheHealth)

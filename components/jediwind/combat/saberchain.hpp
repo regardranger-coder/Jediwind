@@ -4,6 +4,7 @@
 #include "saberstyle.hpp"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -62,6 +63,12 @@ namespace Jediwind::Combat
     /// there). An overhead chop has no way back; a forward diagonal follows it,
     /// its side alternating with `slashIndex`.
     Swing flowSwing(const Swing& last, float right, float forward, SwingKind fallback, unsigned slashIndex);
+
+    /// The third of three side slashes that alternate (left, right, left or right, left, right) is
+    /// the combo's finisher, as in Jedi Academy: in place of a third flat cut the blade comes round
+    /// over the head and down to the side it was going (left: top right to bottom left). `last` and
+    /// `beforeLast` are the two swings before `next`, if recent. Any other `next` comes back as it is.
+    Swing comboSwing(const std::optional<Swing>& beforeLast, const std::optional<Swing>& last, const Swing& next);
 
     /// Sequence names for a style (empty for SaberStyle::None).
     std::string attackSequence(SaberStyle style, Swing swing); ///< BOTH_A<n>_<from>_<to>
@@ -174,8 +181,9 @@ namespace Jediwind::Combat
         /// The swing wound up or played last.
         const Swing& getSwing() const { return mSwing; }
 
-        /// Morrowind began winding up an attack that will become `next`.
-        ChainStep windUp(Swing next);
+        /// Morrowind began winding up an attack that will become `next`. `restarts`: it finishes a
+        /// combo (comboSwing), so the chain limit counts from it anew and the next combo can follow.
+        ChainStep windUp(Swing next, bool restarts = false);
         /// Morrowind released the attack: play the swing that was wound up.
         ChainStep release();
         /// The swing finished without a follow-up: return to the ready pose.

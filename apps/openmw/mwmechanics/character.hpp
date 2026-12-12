@@ -270,10 +270,12 @@ namespace MWMechanics
         float mJediwindFlinchTime{ 0.f }; ///< seconds the current flinch has lasted
         float mJediwindPoise{ 0.f }; ///< seconds in which hits do not stagger this saber fighter again
         std::optional<Jediwind::Combat::Swing> mJediwindLastSwing; ///< as released; a bounce does not change it
+        std::optional<Jediwind::Combat::Swing> mJediwindSwingBefore; ///< the one before that, if it was recent then
         unsigned mJediwindSwingCount{ 0 }; ///< swings released so far
-        /// The swing for the next attack: from the movement input (an NPC's is
-        /// drawn at random), flowing on from the last one if that was recent.
-        Jediwind::Combat::Swing nextJediwindSwing();
+        /// Winds up the next attack's swing: from the movement input (an NPC's is
+        /// drawn at random), flowing on from the last one if that was recent, and
+        /// finishing a left-right-left with the cut from overhead (comboSwing).
+        Jediwind::Combat::ChainStep windUpNextJediwindSwing();
         osg::Vec2f mJediwindMoveInput; ///< this frame's movement input (x right, y forward)
         float mJediwindInactiveTime{ 0.f }; ///< seconds the saber state has been inactive while still playing
         float mJediwindParryTime{ 0.f }; ///< seconds the guard pose has been held after a parry
@@ -337,6 +339,7 @@ namespace MWMechanics
         unsigned mJediwindAttackPresses{ 0 }; ///< attack presses since the lock last asked
         Jediwind::Combat::SpecialMove mJediwindSpecial{ Jediwind::Combat::SpecialMove::None }; ///< playing
         float mJediwindSpecialTime{ 0.f }; ///< seconds since the special move began
+        std::string mJediwindSpecialSequence; ///< what it plays; it is over once anything else does
         bool mJediwindSpecialAttack{ false }; ///< the current Morrowind attack was spent on a special move
         std::vector<std::pair<MWWorld::Ptr, float>> mJediwindSpecialHits; ///< actors hit, and when
         Jediwind::Combat::Direction mJediwindKickDirection{ Jediwind::Combat::Direction::Up };
@@ -716,6 +719,11 @@ namespace MWMechanics
 
         bool readyToPrepareAttack() const;
         bool readyToStartAttack() const;
+        /// Jediwind: nothing this actor is doing stands in the way of a Force jump, saber in hand.
+        bool isJediwindReadyToJump() const
+        {
+            return readyToStartAttack() && !isJediwindBusyForForce(true, Jediwind::Combat::ForcePower::Jump);
+        }
 
         float calculateWindUp() const;
 
