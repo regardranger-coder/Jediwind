@@ -37,6 +37,7 @@
 #include <components/misc/strings/conversion.hpp>
 
 #include <components/settings/values.hpp>
+#include <components/jediwind/combat/alignment.hpp>
 #include <components/jediwind/combat/bladeclash.hpp>
 #include <components/jediwind/combat/guard.hpp>
 #include <components/jediwind/combat/locomotion.hpp>
@@ -3226,7 +3227,8 @@ namespace MWMechanics
         if (mHitState != CharState_None && mHitState != CharState_Block)
             return false;
 
-        return mUpperBodyState == UpperBodyState::WeaponEquipped && !mJediwindLocked && !mJediwindBreaking;
+        return mUpperBodyState == UpperBodyState::WeaponEquipped && !mJediwindLocked && !mJediwindBreaking
+            && mJediwindForcePower == Jediwind::Combat::ForcePower::None;
     }
 
     float CharacterController::getAttackStrength() const
@@ -4715,15 +4717,38 @@ namespace MWMechanics
             return actor == getPlayer() && MWBase::Environment::get().getWorld()->getGodModeState();
         }
 
+        /// Nothing solid stands between two actors, chest to chest or head to head (over a low rock).
+        bool jediwindInSight(const MWWorld::Ptr& from, const MWWorld::Ptr& to)
+        {
+            MWBase::World* world = MWBase::Environment::get().getWorld();
+            const auto clear = [&](float height) {
+                const auto point = [&](const MWWorld::Ptr& actor) {
+                    return actor.getRefData().getPosition().asVec3()
+                        + osg::Vec3f(0.f, 0.f, height * 2.f * world->getHalfExtents(actor).z());
+                };
+                return !world->getRayCasting()
+                            ->castRay(point(from), point(to), { from, to }, {},
+                                MWPhysics::CollisionType_World | MWPhysics::CollisionType_Door)
+                            .mHit;
+            };
+            return clear(0.5f) || clear(0.9f);
+        }
+
+        /// The player's powers take whoever is in the way; an NPC's only those it is fighting.
+        bool jediwindForceMayTake(const MWWorld::Ptr& caster, const MWWorld::Ptr& victim)
+        {
+            return caster == getPlayer()
+                || caster.getClass().getCreatureStats(caster).getAiSequence().isInCombat(victim)
+                || victim.getClass().getCreatureStats(victim).getAiSequence().isInCombat(caster);
+        }
+
         /// Living actors within `reach` and `coneCos` of the caster's facing, in sight, nearest first.
         std::vector<JediwindForceVictim> jediwindForceVictims(const MWWorld::Ptr& caster, float reach, float coneCos)
         {
             std::vector<JediwindForceVictim> victims;
-            MWBase::World* world = MWBase::Environment::get().getWorld();
             const osg::Vec3f position = caster.getRefData().getPosition().asVec3();
             const float yaw = caster.getRefData().getPosition().rot[2];
             const osg::Vec3f forward(std::sin(yaw), std::cos(yaw), 0.f);
-            const osg::Vec3f chest = jediwindChest(caster);
             std::vector<MWWorld::Ptr> nearby;
             MWBase::Environment::get().getMechanicsManager()->getActorsInRange(position, reach + 50.f, nearby);
             for (const MWWorld::Ptr& actor : nearby)
@@ -4738,15 +4763,20 @@ namespace MWMechanics
                 const float distance = to.normalize();
                 if (distance > reach || forward * to < coneCos)
                     continue;
-                if (world->getRayCasting()
-                        ->castRay(chest, jediwindChest(actor), { caster, actor }, {},
-                            MWPhysics::CollisionType_World | MWPhysics::CollisionType_Door)
-                        .mHit)
+                if (!jediwindForceMayTake(caster, actor) || !jediwindInSight(caster, actor))
                     continue;
                 victims.push_back({ actor, distance, to });
             }
+            // Nearest first; an NPC's own target before anyone else.
+            MWWorld::Ptr target;
+            if (caster != getPlayer())
+                caster.getClass().getCreatureStats(caster).getAiSequence().getCombatTarget(target);
             std::sort(victims.begin(), victims.end(),
-                [](const JediwindForceVictim& a, const JediwindForceVictim& b) { return a.mDistance < b.mDistance; });
+                [&](const JediwindForceVictim& a, const JediwindForceVictim& b) {
+                    const bool aTarget = !target.isEmpty() && a.mActor == target;
+                    const bool bTarget = !target.isEmpty() && b.mActor == target;
+                    return aTarget != bTarget ? aTarget : a.mDistance < b.mDistance;
+                });
             return victims;
         }
 
@@ -4932,8 +4962,17 @@ namespace MWMechanics
         if (combat.mGripTime > 0.f && !isDead() && !isKnockedDown() && !isKnockedOut())
         {
             combat.mGripTime = std::max(0.f, combat.mGripTime - duration);
-            if (!mJediwindGripped)
+            if (mJediwindGripped && tryJediwindGripBreak())
             {
+                combat.mGripTime = 0.f;
+                combat.mGripBroken = true;
+            }
+            else if (!mJediwindGripped)
+            {
+                mJediwindGripBreakTime = 0.f;
+                combat.mForceRequest = 0; // asked for before the grip took hold
+                if (mPtr == getPlayer() && !std::exchange(mJediwindGripHinted, true))
+                    MWBase::Environment::get().getWindowManager()->messageBox("#{Jediwind:gripHint}");
                 // Held: Jedi Academy's choke, whole body, until the grip lets go.
                 mJediwindGripped = true;
                 mJediwindResisting = false;
@@ -4941,7 +4980,9 @@ namespace MWMechanics
                     mAnimation->setJediAcademyUpperBodyOnly(false);
                 Log(Debug::Verbose) << "Jediwind: " << jediwindName(mPtr) << " is gripped";
             }
-            return true;
+            mJediwindGripBreakTime += duration;
+            if (!combat.mGripBroken)
+                return true;
         }
         combat.mGripTime = 0.f;
         if (mJediwindGripped)
@@ -4977,6 +5018,148 @@ namespace MWMechanics
                 playJediwindStep(mJediwindChain->ready());
         }
         return false;
+    }
+
+    bool CharacterController::jediwindNpcUsesForce(Jediwind::Combat::SaberStyle style) const
+    {
+        using namespace Jediwind::Combat;
+        const MWWorld::Class& cls = mPtr.getClass();
+        const bool melee = style != SaberStyle::None;
+        if (Settings::jediwind().mNpcForcePowers <= 0.f || (!melee && (!cls.isNpc() || cls.getNpcStats(mPtr).isWerewolf())))
+            return false;
+        return aiUsesForce(cls.getSkill(mPtr, ESM::Skill::Mysticism),
+            cls.getCreatureStats(mPtr).getJediwindCombat().mAligned, hasJediwindLitBlade(mPtr), melee);
+    }
+
+    bool CharacterController::tryJediwindGripBreak()
+    {
+        // A gripped Force user throws the grip off with a push: the player by the push
+        // key, an NPC by itself now and then.
+        using namespace Jediwind::Combat;
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        JediwindCombatState& combat = stats.getJediwindCombat();
+        const bool isPlayer = mPtr == getPlayer();
+        Misc::Rng::Generator& prng = MWBase::Environment::get().getWorld()->getPrng();
+        const float mysticism = mPtr.getClass().getSkill(mPtr, ESM::Skill::Mysticism);
+        bool wanted = static_cast<ForcePower>(std::exchange(combat.mForceRequest, 0)) == ForcePower::Push;
+        if (!isPlayer && !wanted && mJediwindGripBreakTime >= sAiGripBreakInterval)
+        {
+            mJediwindGripBreakTime = 0.f;
+            wanted = jediwindNpcUsesForce(Settings::jediwind().mMeleeAsSabers ? jediwindStyle() : SaberStyle::None)
+                && Misc::Rng::rollProbability(prng) < aiGripBreakChance(mysticism);
+        }
+        if (!wanted)
+            return false;
+        const int level = combat.forcePowerLevel(ForcePower::Push, mysticism);
+        const float cost = combat.forceCost(ForcePower::Push);
+        if (level <= 0 || combat.mForce < cost)
+        {
+            if (isPlayer)
+                playJediwindForceSound(sNoForceSound);
+            return false;
+        }
+        combat.mForce -= cost;
+        combat.mForceRegenDelay = sForceRegenDelay;
+        const bool free = Misc::Rng::rollProbability(prng) < gripBreakChance(level, combat.mGripLevel);
+        playJediwindForceSound(free ? forcePowerSound(ForcePower::Push) : std::string(sNoForceSound));
+        Log(Debug::Verbose) << "Jediwind: " << jediwindName(mPtr) << (free ? " breaks free of" : " strains against")
+                            << " a level " << combat.mGripLevel << " grip, " << combat.mForce << " Force left";
+        return free;
+    }
+
+    Jediwind::Combat::ForcePower CharacterController::considerJediwindForce(
+        float duration, Jediwind::Combat::SaberStyle style)
+    {
+        // NPCs who use the Force consider a power about once a second in a fight, and at
+        // once when their target turns one on them.
+        using namespace Jediwind::Combat;
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        const JediwindCombatState& combat = stats.getJediwindCombat();
+        MWWorld::Ptr target;
+        if (!stats.getAiSequence().isInCombat() || stats.isParalyzed() || !jediwindNpcUsesForce(style)
+            || !stats.getAiSequence().getCombatTarget(target) || target.isEmpty())
+            return ForcePower::None;
+        const CreatureStats& targetStats = target.getClass().getCreatureStats(target);
+        const JediwindCombatState& targetCombat = targetStats.getJediwindCombat();
+
+        osg::Vec3f toTarget = target.getRefData().getPosition().asVec3() - mPtr.getRefData().getPosition().asVec3();
+        toTarget.z() = 0.f;
+        AiForceInput input;
+        input.mDistance = toTarget.normalize();
+        const auto facing = [](const MWWorld::Ptr& actor, const osg::Vec3f& way) {
+            const float yaw = actor.getRefData().getPosition().rot[2];
+            return osg::Vec3f(std::sin(yaw), std::cos(yaw), 0.f) * way >= sForceConeCos;
+        };
+        const ForcePower theirs = static_cast<ForcePower>(targetCombat.mForceInUse);
+        input.mTargetCasting = isHostileForcePower(theirs) && facing(target, -toTarget)
+            && input.mDistance <= forceReach(target.getClass().getSkill(target, ESM::Skill::Mysticism));
+        mJediwindAiForceTime += duration;
+        const bool answer = input.mTargetCasting && !mJediwindAiForceAnswered;
+        mJediwindAiForceAnswered = input.mTargetCasting;
+        if (!answer && mJediwindAiForceTime < sAiForceInterval)
+            return ForcePower::None;
+        // Mid-swing or in a roll there is nothing to choose: the moment waits until it is free.
+        if (isJediwindBusyForForce(style != SaberStyle::None && mJediwindChain, ForcePower::Push))
+            return ForcePower::None;
+        mJediwindAiForceTime = 0.f;
+
+        input.mFacing = facing(mPtr, toTarget) && jediwindInSight(mPtr, target);
+        input.mMysticism = mPtr.getClass().getSkill(mPtr, ESM::Skill::Mysticism);
+        const ForceSide leaning = combat.mAligned
+            ? ForceSide::Neutral // their rating already decides what they know
+            : npcForceLeaning(stats.getAiSetting(AiSetting::Fight).getBase(), stats.getAiSetting(AiSetting::Alarm).getBase());
+        for (const ForcePower power : allForcePowers())
+        {
+            const auto i = static_cast<std::size_t>(power);
+            input.mLevels[i] = leaningAllows(leaning, power) ? combat.forcePowerLevel(power, input.mMysticism) : 0;
+            input.mCosts[i] = combat.forceCost(power);
+            if (isForceBuff(power)
+                && stats.getActiveSpells().isSpellActive(
+                    ESM::RefId::stringRefId("jediwind_force_" + std::string(forcePowerName(power)))))
+                input.mActive |= forcePowerBit(power);
+        }
+        const DynamicStat<float>& health = stats.getHealth();
+        input.mHealthFraction = health.getModified() > 0.f ? health.getCurrent() / health.getModified() : 1.f;
+        input.mForce = combat.mForce;
+        input.mSaberDrawn = style != SaberStyle::None;
+        std::vector<MWWorld::Ptr> nearby;
+        MWBase::Environment::get().getMechanicsManager()->getActorsInRange(
+            mPtr.getRefData().getPosition().asVec3(), forceReach(input.mMysticism), nearby);
+        input.mEnemies = static_cast<int>(std::count_if(nearby.begin(), nearby.end(), [&](const MWWorld::Ptr& actor) {
+            return actor != mPtr && actor.getClass().isActor()
+                && !actor.getClass().getCreatureStats(actor).isDead() && jediwindForceMayTake(mPtr, actor);
+        }));
+        input.mTargetPlayer = target == getPlayer();
+        input.mTargetSaber = jediwindHoldsSaber(target);
+        if (targetStats.getDrawState() == DrawState::Spell)
+            input.mTargetRanged = true;
+        else if (targetStats.getDrawState() == DrawState::Weapon && target.getClass().hasInventoryStore(target))
+        {
+            int type = ESM::Weapon::None;
+            getActiveWeapon(target, &type);
+            input.mTargetRanged = type >= 0 && getWeaponType(type)->mWeaponClass != ESM::WeaponType::Melee;
+        }
+        input.mTargetSwinging = targetCombat.mSwingFrom >= 0;
+        input.mTargetDown = targetStats.getKnockedDown();
+        input.mTargetAbsorb = jediwindAbsorbLevel(target);
+        input.mTargetSinceHostile = targetCombat.mSinceHostileForce;
+        const char* override = std::getenv("JEDIWIND_AI_FORCE_ROLL");
+        input.mRoll = override != nullptr ? static_cast<float>(std::atof(override))
+                                          : Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng());
+        if (const char* only = std::getenv("JEDIWIND_AI_FORCE_POWER"))
+        {
+            // Diagnostics: this power, each time it is one the NPC might use.
+            for (const AiForceOption& option : aiForceOptions(input, Settings::jediwind().mNpcForcePowers))
+                if (option.mPower == forcePowerFromName(only))
+                    return option.mPower;
+            return ForcePower::None;
+        }
+        const ForcePower chosen = chooseAiForcePower(input, Settings::jediwind().mNpcForcePowers);
+        if (chosen != ForcePower::None)
+            Log(Debug::Verbose) << "Jediwind: " << jediwindName(mPtr) << " chooses Force " << forcePowerName(chosen)
+                                << (answer ? " in answer" : "") << " (" << input.mDistance << " units, health "
+                                << input.mHealthFraction << ", " << input.mEnemies << " enemies near)";
+        return chosen;
     }
 
     bool CharacterController::updateJediwindForce(float duration, Jediwind::Combat::SaberStyle style, bool standing)
@@ -5046,53 +5229,31 @@ namespace MWMechanics
         }
 
         ForcePower wanted = requested;
-        const bool isPlayer = mPtr == getPlayer();
-        if (wanted == ForcePower::None && !isPlayer && style != SaberStyle::None && !interrupted
-            && stats.getAiSequence().isInCombat())
-        {
-            // NPCs with a saber drawn consider a power about once a second.
-            mJediwindAiForceTime += duration;
-            if (mJediwindAiForceTime >= sAiForceInterval)
-            {
-                mJediwindAiForceTime = 0.f;
-                MWWorld::Ptr target;
-                if (stats.getAiSequence().getCombatTarget(target) && !target.isEmpty())
-                {
-                    osg::Vec3f toTarget = target.getRefData().getPosition().asVec3()
-                        - mPtr.getRefData().getPosition().asVec3();
-                    toTarget.z() = 0.f;
-                    AiForceInput input;
-                    input.mDistance = toTarget.normalize();
-                    const float yaw = mPtr.getRefData().getPosition().rot[2];
-                    input.mFacing = osg::Vec3f(std::sin(yaw), std::cos(yaw), 0.f) * toTarget >= sForceConeCos;
-                    const DynamicStat<float>& health = stats.getHealth();
-                    input.mHealthFraction
-                        = health.getModified() > 0.f ? health.getCurrent() / health.getModified() : 1.f;
-                    input.mMysticism = mPtr.getClass().getSkill(mPtr, ESM::Skill::Mysticism);
-                    input.mForce = combat.mForce;
-                    input.mSaberDrawn = true;
-                    for (const ForcePower buff : { ForcePower::Protect, ForcePower::Rage })
-                        input.mBuffed = input.mBuffed
-                            || stats.getActiveSpells().isSpellActive(
-                                ESM::RefId::stringRefId("jediwind_force_" + std::string(forcePowerName(buff))));
-                    const char* override = std::getenv("JEDIWIND_AI_FORCE_ROLL");
-                    input.mRoll = override != nullptr
-                        ? static_cast<float>(std::atof(override))
-                        : Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng());
-                    if (const char* only = std::getenv("JEDIWIND_AI_FORCE_POWER"))
-                    {
-                        // Diagnostics: this power whenever the roll allows any.
-                        const ForcePower forced = forcePowerFromName(only);
-                        wanted = chooseAiForcePower(input) != ForcePower::None ? forced : ForcePower::None;
-                    }
-                    else
-                        wanted = chooseAiForcePower(input);
-                }
-            }
-        }
+        if (wanted == ForcePower::None && !interrupted && mPtr != getPlayer())
+            wanted = considerJediwindForce(duration, style);
         if (wanted == ForcePower::None)
             return false;
         return startJediwindForcePower(wanted, style, standing);
+    }
+
+    bool CharacterController::isJediwindBusyForForce(bool saber, Jediwind::Combat::ForcePower power) const
+    {
+        // In a swing, special move, roll, wall move, lock or the air; with no saber, also anything drawn.
+        using namespace Jediwind::Combat;
+        const bool midJump = power == ForcePower::Jump && mJumpState == JumpState_InAir
+            && mJediwindWall == WallMove::None && mJediwindForcePower == ForcePower::None;
+        if (mJediwindLocked || mJediwindBreaking || mJediwindSpecial != SpecialMove::None || mJediwindSpecialAttack
+            || mJediwindRoll != Direction::Up || mJediwindWall != WallMove::None
+            || (!midJump && (mJumpState != JumpState_None || mJediwindJumpPhase != JediwindJumpPhase::None))
+            || mJediwindGripped || mJediwindResisting)
+            return true;
+        if (saber)
+            return mJediwindUnsupported || mUpperBodyState != UpperBodyState::WeaponEquipped;
+        if (!mPtr.getClass().isNpc())
+            return true;
+        // An NPC frees its hands: fists, a bow, a blaster or a spell ready, but not in use.
+        return mUpperBodyState != UpperBodyState::None
+            && (mPtr == getPlayer() || mUpperBodyState != UpperBodyState::WeaponEquipped);
     }
 
     bool CharacterController::startJediwindForcePower(
@@ -5120,22 +5281,14 @@ namespace MWMechanics
                                 << " without a drawn saber";
             return false;
         }
-        // Busy: knocked down, hit, in a swing, special move, roll, wall move,
-        // lock or the air; with no saber, also anything drawn.
         const bool down = isDead() || isKnockedDown() || isKnockedOut() || mHitState != CharState_None;
         // Jedi Academy: holding jump turns the jump into a Force jump (scripts/jediwind/controls.lua).
         const bool midJump = power == ForcePower::Jump && mJumpState == JumpState_InAir
             && mJediwindWall == WallMove::None && mJediwindForcePower == ForcePower::None;
-        const bool occupied = mJediwindLocked || mJediwindBreaking || mJediwindSpecial != SpecialMove::None
-            || mJediwindSpecialAttack || mJediwindRoll != Direction::Up || mJediwindWall != WallMove::None
-            || (!midJump && (mJumpState != JumpState_None || mJediwindJumpPhase != JediwindJumpPhase::None))
-            || mJediwindGripped || mJediwindResisting;
-        const bool handsBusy = saber ? (mJediwindUnsupported || mUpperBodyState != UpperBodyState::WeaponEquipped)
-                                     : (mUpperBodyState != UpperBodyState::None || !mPtr.getClass().isNpc());
         const std::string sequence = forcePowerSequence(power, Direction::Up, level);
         // Speed and sense need no gesture: only being down stops them.
         const bool gesture = !sequence.empty();
-        if (down || (gesture && (occupied || handsBusy)))
+        if (down || (gesture && isJediwindBusyForForce(saber, power)))
         {
             Log(Debug::Verbose) << "Jediwind: " << who << " is too busy for Force " << forcePowerName(power);
             return false;
@@ -5487,6 +5640,7 @@ namespace MWMechanics
                         return mJediwindForcePower != ForcePower::None;
                     }
                     mJediwindForceTarget = victim;
+                    victim.getClass().getCreatureStats(victim).getJediwindCombat().mGripBroken = false;
                     jediwindProvoke(victim, mPtr, 2.f);
                     Log(Debug::Verbose) << "Jediwind: Force " << forcePowerName(power) << " of " << who << " takes "
                                         << jediwindName(victim) << " at " << victims.front().mDistance << " units";
@@ -5605,8 +5759,18 @@ namespace MWMechanics
                 CreatureStats& victimStats = victim.getClass().getCreatureStats(victim);
                 if (power == ForcePower::Grip)
                 {
+                    if (std::exchange(victimStats.getJediwindCombat().mGripBroken, false))
+                    {
+                        // Thrown off: the gripper reels.
+                        release("the victim broke free");
+                        stats.setHitRecovery(true);
+                        return mJediwindForcePower != ForcePower::None;
+                    }
                     if (!jediwindGodMode(victim))
+                    {
                         victimStats.getJediwindCombat().mGripTime = 0.25f;
+                        victimStats.getJediwindCombat().mGripLevel = level;
+                    }
                     jediwindTakeHealth(victim, forceGripDamage(level) * duration);
                 }
                 else
@@ -5691,7 +5855,7 @@ namespace MWMechanics
         for (const MWWorld::Ptr& actor : nearby)
         {
             if (caught || actor == mPtr || !actor.getClass().isActor()
-                || actor.getClass().getCreatureStats(actor).isDead()
+                || actor.getClass().getCreatureStats(actor).isDead() || !jediwindForceMayTake(mPtr, actor)
                 || std::find(saber.mHit.begin(), saber.mHit.end(), actor) != saber.mHit.end())
                 continue;
             const osg::Vec3f feet = actor.getRefData().getPosition().asVec3();
@@ -5872,6 +6036,10 @@ namespace MWMechanics
             return;
         MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
         combat.mShoveTime = std::max(0.f, combat.mShoveTime - duration);
+        combat.mForceInUse = static_cast<int>(mJediwindForcePower);
+        combat.mSinceHostileForce = isHostileForcePower(mJediwindForcePower)
+            ? 0.f
+            : std::min(1000.f, combat.mSinceHostileForce + duration);
         {
             // The Force pool refills, after a pause once a power is used.
             const CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);

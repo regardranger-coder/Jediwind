@@ -42,6 +42,14 @@ namespace Jediwind::Combat
     /// neutral rating leaves every power as it is.
     int sideOnlyForcePowerLevel(int level, ForcePower power, float rating);
 
+    /// The side an ordinary NPC (one with no rating) leans to, from Morrowind's
+    /// own settings: those who attack on sight (Fight 80 or more) to the dark,
+    /// those who report crimes (Alarm 50 or more) to the light, the rest to
+    /// neither. In a fight nobody chooses the other side's advanced powers
+    /// (`leaningAllows`); heal and the other basic powers are open to all.
+    ForceSide npcForceLeaning(int fight, int alarm);
+    bool leaningAllows(ForceSide leaning, ForcePower power);
+
     /// How far the dark side has marked the body, 0 to 1: nothing above a
     /// rating of -50, full at -150.
     float darkSideCorruption(float rating);

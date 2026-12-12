@@ -423,6 +423,14 @@ namespace MWMechanics
         std::string mJediwindForceSequence; ///< the gesture being made, to see when something else cuts it off
         Jediwind::Combat::WallVelocity mJediwindForceJumpVelocity; ///< a Force jump's flight
         float mJediwindAiForceTime{ 0.f }; ///< since an NPC last considered a power
+        bool mJediwindAiForceAnswered{ false }; ///< it has considered the power its target is using now
+        float mJediwindGripBreakTime{ 0.f }; ///< since a gripped NPC was taken or last tried to break free
+        bool mJediwindGripHinted{ false }; ///< the player was told how to break free
+        Jediwind::Combat::ForcePower considerJediwindForce(float duration, Jediwind::Combat::SaberStyle style);
+        bool jediwindNpcUsesForce(Jediwind::Combat::SaberStyle style) const;
+        bool tryJediwindGripBreak();
+        /// Whether this actor's body is taken up by something else, so that no gesture can start.
+        bool isJediwindBusyForForce(bool saber, Jediwind::Combat::ForcePower power) const;
         int mJediwindForceLevel{ 0 }; ///< level of the power in progress
         bool mJediwindForceNoSaber{ false }; ///< the gesture is made with nothing drawn (stopped at its end)
         // A held power (grip, lightning, drain).

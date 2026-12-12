@@ -64,6 +64,20 @@ namespace Jediwind::Combat
         return 0;
     }
 
+    ForceSide npcForceLeaning(int fight, int alarm)
+    {
+        if (fight >= 80)
+            return ForceSide::Dark;
+        return alarm >= 50 ? ForceSide::Light : ForceSide::Neutral;
+    }
+
+    bool leaningAllows(ForceSide leaning, ForcePower power)
+    {
+        const ForceSide side = forcePowerSide(power);
+        return isBasicForcePower(power) || leaning == ForceSide::Neutral || side == ForceSide::Neutral
+            || side == leaning;
+    }
+
     float darkSideCorruption(float rating)
     {
         return std::clamp((-rating - 50.f) / 100.f, 0.f, 1.f);

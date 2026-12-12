@@ -39,6 +39,9 @@ WHAT TO TRY (not yet judged by a person playing)
     blaster rifle from a new game's pack and watch the bolt come back.
     In an older save: console, luag, then
         I.JediwindBlasters.giveBlaster(world.players[1], 'rifle', 60)
+  - Force powers against you: fight Sith or Jedi (test menu) or strong mages.
+    Held in a grip? Use Force push to break free. Too many or too few powers:
+    "npc force powers" in settings.cfg under [Jediwind] (0 = none, 1, 2).
   - Use a holocron from the inventory (two Jedi, two Sith in a new game).
 Too bright? Turn down "clash flare strength" in settings.cfg under [Jediwind]
 (0 = off).

@@ -78,6 +78,11 @@ namespace MWMechanics
         float mShoveTime = 0.f;
         // Held by a Force grip for mGripTime more seconds (the gripper keeps it topped up).
         float mGripTime = 0.f;
+        int mGripLevel = 0; ///< the level of that grip
+        bool mGripBroken = false; ///< the victim broke free: the gripper has to let go
+        // What others see of this actor's own powers (NPCs answer them).
+        int mForceInUse = 0; ///< Jediwind::Combat::ForcePower in progress, 0 none
+        float mSinceHostileForce = 1000.f; ///< seconds since it last used a power on someone
         bool mResistPush = false; ///< hold against a push or pull: play Jedi Academy's resist gesture
         /// The player or one of their followers hurt this actor: its death is
         /// the player's kill (experience, scripts/jediwind/experience.lua).

@@ -1,4 +1,5 @@
 forcePowers: "Jediwind: Force powers"
+gripHint: "You are held in a Force grip. Use Force push to break free."
 
 # Power names (HUD) and level marks.
 power_push: "Push"

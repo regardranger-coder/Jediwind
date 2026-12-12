@@ -30,6 +30,8 @@ namespace Settings
         /// they circle, step back out of a combo, back off to recover and roll clear
         /// of swings and thrown sabers (components/jediwind/combat/duel.hpp).
         SettingValue<bool> mJediAcademyDuelAi{ mIndex, "Jediwind", "jedi academy duel ai" };
+        /// How often NPCs use Force powers in a fight: 0 never, 1 as designed, 2 twice as often.
+        SettingValue<float> mNpcForcePowers{ mIndex, "Jediwind", "npc force powers", makeClampSanitizerFloat(0, 2) };
         /// Fade time between native and Jedi Academy animation, in seconds.
         SettingValue<float> mBlendTime{ mIndex, "Jediwind", "blend time", makeClampSanitizerFloat(0.f, 2.f) };
         /// Time one Jedi Academy layer takes to cross into another (a gait into the

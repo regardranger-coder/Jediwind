@@ -1,5 +1,7 @@
 #include "force.hpp"
 
+#include "specialmove.hpp"
+
 #include <algorithm>
 #include <array>
 #include <utility>
@@ -297,10 +299,11 @@ namespace Jediwind::Combat
             case ForcePower::Push:
             case ForcePower::Pull:
                 return 0.25f;
+            case ForcePower::Absorb:
+                return 0.1f; // quick enough to meet a power already on its way
             case ForcePower::Heal:
             case ForcePower::MindTrick:
             case ForcePower::Protect:
-            case ForcePower::Absorb:
             case ForcePower::Rage:
             case ForcePower::Grip:
             case ForcePower::Drain:
@@ -494,44 +497,107 @@ namespace Jediwind::Combat
         return std::max(weaponDamage, 0.f) * (0.5f + 0.25f * level);
     }
 
-    ForcePower chooseAiForcePower(const AiForceInput& in)
+    float gripBreakChance(int pushLevel, int gripLevel)
     {
-        const auto usable = [&](ForcePower power) {
-            return forcePowerLevel(power, in.mMysticism) > 0 && in.mForce >= forcePowerCost(power);
-        };
-        const auto reach = [&](ForcePower power) {
-            return forcePowerReach(power, in.mMysticism, forcePowerLevel(power, in.mMysticism));
-        };
-        if (in.mHealthFraction < 0.35f)
+        if (pushLevel <= 0)
+            return 0.f;
+        const int below = gripLevel - pushLevel;
+        return below <= 0 ? 1.f : below == 1 ? 0.5f : 0.25f;
+    }
+
+    bool aiUsesForce(float mysticism, bool ofASide, bool lightsaber, bool meleeDrawn)
+    {
+        if (ofASide || lightsaber)
+            return true;
+        return mysticism >= (meleeDrawn ? sAiForceSensitive : sAiForceAdept);
+    }
+
+    void setAiForcePowers(AiForceInput& input)
+    {
+        for (const ForcePower power : allForcePowers())
         {
-            if (usable(ForcePower::Heal) && in.mRoll < 0.5f)
-                return ForcePower::Heal;
-            if (usable(ForcePower::Drain) && in.mFacing && in.mDistance <= reach(ForcePower::Drain) && in.mRoll < 0.7f)
-                return ForcePower::Drain;
+            const auto i = static_cast<std::size_t>(power);
+            input.mLevels[i] = forcePowerLevel(power, input.mMysticism);
+            input.mCosts[i] = forcePowerCost(power);
         }
-        if (!in.mBuffed)
+    }
+
+    std::vector<AiForceOption> aiForceOptions(const AiForceInput& in, float frequency)
+    {
+        std::vector<AiForceOption> options;
+        const float scale = std::max(frequency, 0.f) * aiSkillFactor(in.mMysticism);
+        const auto level = [&](ForcePower power) { return in.mLevels[static_cast<std::size_t>(power)]; };
+        const auto inReach = [&](ForcePower power) {
+            return in.mDistance <= forcePowerReach(power, in.mMysticism, level(power));
+        };
+        const auto consider = [&](ForcePower power, float chance) {
+            if (chance <= 0.f || scale <= 0.f || level(power) <= 0
+                || in.mForce < in.mCosts[static_cast<std::size_t>(power)])
+                return;
+            if (isForceBuff(power) && (in.mActive & forcePowerBit(power)) != 0)
+                return;
+            // A target seen under absorb drinks the power in: not worth it.
+            if (isHostileForcePower(power) && absorbs(in.mTargetAbsorb, level(power)))
+                return;
+            options.push_back({ power, chance * scale });
+        };
+        const bool crowded = in.mEnemies >= 2;
+        const bool badlyHurt = in.mHealthFraction < 0.35f;
+        const bool hurt = in.mHealthFraction < 0.6f;
+
+        // Answer the target's own powers, then stay alive.
+        consider(ForcePower::Absorb,
+            in.mTargetCasting ? 0.5f : in.mTargetSinceHostile < sAiForceWary ? 0.15f : 0.f);
+        consider(ForcePower::Heal, badlyHurt ? 0.4f : hurt ? 0.12f : 0.f);
+        const bool drainable = in.mFacing && inReach(ForcePower::Drain);
+        consider(ForcePower::Drain, drainable ? (badlyHurt ? 0.3f : hurt ? 0.12f : 0.04f) : 0.f);
+        consider(ForcePower::Protect, (hurt ? 0.12f : 0.f) + (in.mTargetRanged ? 0.06f : 0.f));
+        consider(ForcePower::Rage, hurt ? 0.1f : 0.04f);
+        consider(ForcePower::Speed, in.mDistance > 400.f ? 0.1f : 0.02f);
+        if (in.mFacing)
         {
-            if (usable(ForcePower::Protect) && in.mHealthFraction < 0.6f && in.mRoll < 0.1f)
-                return ForcePower::Protect;
-            if (usable(ForcePower::Rage) && in.mRoll < 0.04f)
-                return ForcePower::Rage;
+            const float pushReach = forcePowerReach(ForcePower::Push, in.mMysticism, level(ForcePower::Push));
+            const bool close = in.mDistance <= 0.6f * pushReach;
+            if (close && !in.mTargetDown)
+                consider(ForcePower::Push,
+                    0.1f + (in.mTargetSwinging ? 0.06f : 0.f)
+                        + (crowded && forcePowerTakesAll(ForcePower::Push, level(ForcePower::Push)) ? 0.06f : 0.f));
+            if (!close && inReach(ForcePower::Pull) && !in.mTargetDown)
+                consider(ForcePower::Pull, in.mTargetRanged ? 0.2f : 0.1f);
+            if (inReach(ForcePower::Grip) && !in.mTargetDown) // no grip on one who cannot even try to break it
+                consider(ForcePower::Grip, 0.07f);
+            if (inReach(ForcePower::Lightning))
+                consider(ForcePower::Lightning, crowded ? 0.14f : 0.08f);
+            if (!in.mTargetPlayer && !in.mTargetSaber && inReach(ForcePower::MindTrick))
+                consider(ForcePower::MindTrick, (hurt ? 0.12f : 0.f) + (crowded ? 0.08f : 0.f));
+            if (in.mSaberDrawn && in.mDistance >= 250.f && inReach(ForcePower::SaberThrow))
+                consider(ForcePower::SaberThrow, in.mTargetRanged ? 0.14f : 0.08f);
         }
-        if (!in.mFacing)
-            return ForcePower::None;
-        const float pushReach = reach(ForcePower::Push);
-        if (usable(ForcePower::Push) && in.mDistance <= 0.6f * pushReach && in.mRoll < 0.15f)
-            return ForcePower::Push;
-        if (usable(ForcePower::Grip) && in.mDistance <= reach(ForcePower::Grip) && in.mRoll < 0.22f)
-            return ForcePower::Grip;
-        if (usable(ForcePower::Lightning) && in.mDistance <= reach(ForcePower::Lightning) && in.mRoll < 0.3f)
-            return ForcePower::Lightning;
-        if (usable(ForcePower::Pull) && in.mDistance > 0.6f * pushReach && in.mDistance <= reach(ForcePower::Pull)
-            && in.mRoll < 0.1f)
-            return ForcePower::Pull;
-        if (in.mSaberDrawn && usable(ForcePower::SaberThrow) && in.mDistance >= 250.f
-            && in.mDistance <= reach(ForcePower::SaberThrow) && in.mRoll < 0.08f)
-            return ForcePower::SaberThrow;
+
+        float total = 0.f;
+        for (const AiForceOption& option : options)
+            total += option.mChance;
+        if (total > sAiForceMaxChance)
+            for (AiForceOption& option : options)
+                option.mChance *= sAiForceMaxChance / total;
+        return options;
+    }
+
+    ForcePower chooseAiForcePower(const AiForceInput& input, float frequency)
+    {
+        float roll = input.mRoll;
+        for (const AiForceOption& option : aiForceOptions(input, frequency))
+        {
+            if (roll < option.mChance)
+                return option.mPower;
+            roll -= option.mChance;
+        }
         return ForcePower::None;
+    }
+
+    float aiGripBreakChance(float mysticism)
+    {
+        return 0.5f * aiSkillFactor(mysticism);
     }
 
     std::string forcePowerSound(ForcePower power)

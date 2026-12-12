@@ -3,6 +3,8 @@
 
 #include "acrobatics.hpp"
 
+#include <array>
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -268,7 +270,24 @@ namespace Jediwind::Combat
     /// Weapon damage (the saber's best slash) × (0.5 + 0.25 × level).
     float saberThrowDamage(float weaponDamage, int level);
 
+    // --- Breaking a grip ---
+
+    /// A gripped Force user who knows push may spend a push's Force to break
+    /// free. The chance: certain with push at the grip's level or better, a
+    /// half one level below it, a quarter two below; none without push.
+    float gripBreakChance(int pushLevel, int gripLevel);
+
     // --- NPCs ---
+
+    inline constexpr std::size_t sForcePowerCount = static_cast<std::size_t>(ForcePower::SaberThrow) + 1;
+
+    /// Below this Mysticism (and of neither side, with no lightsaber) an NPC
+    /// has no feel for the Force and never uses it.
+    inline constexpr float sAiForceSensitive = 5.f;
+    /// From this Mysticism, or with a side or a lightsaber, an NPC uses the
+    /// Force whatever it fights with; others only with a melee weapon drawn.
+    inline constexpr float sAiForceAdept = 25.f;
+    bool aiUsesForce(float mysticism, bool ofASide, bool lightsaber, bool meleeDrawn);
 
     /// What an NPC in a fight sees when it considers a power.
     struct AiForceInput
@@ -276,25 +295,52 @@ namespace Jediwind::Combat
         float mDistance = 0.f; ///< to its combat target
         bool mFacing = false; ///< the target is within `sForceConeCos` ahead
         float mMysticism = 0.f;
+        std::array<int, sForcePowerCount> mLevels{}; ///< by ForcePower: 0 for one it does not know or will not use
+        std::array<float, sForcePowerCount> mCosts{}; ///< what each costs this NPC to start
+        unsigned mActive = 0; ///< its own timed effects still running (`forcePowerBit` each)
         float mHealthFraction = 1.f;
         float mForce = 0.f;
-        bool mBuffed = false; ///< already under one of its own Force effects
-        bool mSaberDrawn = false;
+        bool mSaberDrawn = false; ///< a saber (or a melee weapon swung as one) in hand
+        int mEnemies = 1; ///< enemies near it, its target among them
+        bool mTargetPlayer = false; ///< nobody tricks the player's mind
+        bool mTargetSaber = false; ///< the target has a saber drawn
+        bool mTargetRanged = false; ///< the target has a bow, a blaster or a spell ready
+        bool mTargetSwinging = false;
+        bool mTargetDown = false; ///< knocked down or out
+        int mTargetAbsorb = 0; ///< level of the target's Force absorb, 0 without one
+        bool mTargetCasting = false; ///< the target is using a hostile power now
+        float mTargetSinceHostile = 1000.f; ///< seconds since it last did
         float mRoll = 0.f; ///< a uniform 0..1 draw
     };
 
-    /// What an NPC uses, decided about once a second (Jediwind design), from
-    /// the powers it knows (`forcePowerLevel` > 0) and can afford, first
-    /// match wins:
-    /// - below 35% health: heal (roll < 0.5), or drain on a target it faces
-    ///   within drain reach (roll < 0.7);
-    /// - not yet buffed: protect below 60% health (roll < 0.1), rage (roll < 0.04);
-    /// - facing the target: push within 60% of its reach (roll < 0.15), grip
-    ///   within grip reach (roll < 0.22), lightning within lightning reach
-    ///   (roll < 0.3), pull further out but in reach (roll < 0.1), a saber
-    ///   throw from 250 units to its range (roll < 0.08, saber drawn).
-    /// Otherwise None.
-    ForcePower chooseAiForcePower(const AiForceInput& input);
+    /// Sets the levels and costs of every power as `forcePowerLevel` and
+    /// `forcePowerCost` list them for the input's Mysticism.
+    void setAiForcePowers(AiForceInput& input);
+
+    /// How likely an NPC is to use each power at one consideration, out of
+    /// those it knows and can afford (Jediwind design; docs, "NPCs and the
+    /// Force"). In the order they are tried; together never over
+    /// `sAiForceMaxChance`. `frequency` is the setting "npc force powers".
+    struct AiForceOption
+    {
+        ForcePower mPower = ForcePower::None;
+        float mChance = 0.f;
+    };
+    std::vector<AiForceOption> aiForceOptions(const AiForceInput& input, float frequency = 1.f);
+    inline constexpr float sAiForceMaxChance = 0.8f;
+
+    /// The power an NPC uses, decided about once a second, and at once when
+    /// its target starts a hostile power: `aiForceOptions` picked by the roll,
+    /// None most of the time.
+    ForcePower chooseAiForcePower(const AiForceInput& input, float frequency = 1.f);
+
+    /// Chance, at each consideration, that a gripped NPC who can tries to
+    /// break free, from its Mysticism: 25% at 0, 50% at 50, 75% at 100.
+    float aiGripBreakChance(float mysticism);
+    /// Seconds a gripped NPC is held before it first tries, and between tries.
+    inline constexpr float sAiGripBreakInterval = 0.6f;
+    /// A hostile power this many seconds ago still makes an NPC wary (absorb).
+    inline constexpr float sAiForceWary = 10.f;
     inline constexpr float sAiForceInterval = 1.f;
 }
 

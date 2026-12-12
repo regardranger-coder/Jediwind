@@ -267,7 +267,8 @@ end
 -- Jediwind: a lightsaber burns a wound shut as it makes it, so it draws no blood
 -- (the engine shows the plasma and the burn instead). Nor does a blaster's bolt.
 local function isLightsaber(weapon)
-    if not weapon or not types.Weapon.objectIsInstance(weapon) then return false end
+    -- A bolt turned back at its shooter comes without a weapon that still exists.
+    if not weapon or not weapon:isValid() or not types.Weapon.objectIsInstance(weapon) then return false end
     local model = types.Weapon.record(weapon).model
     if model == nil then return false end
     model = model:lower()

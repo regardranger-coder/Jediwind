@@ -1,3 +1,4 @@
+#include <components/jediwind/combat/alignment.hpp>
 #include <components/jediwind/combat/force.hpp>
 
 #include <gtest/gtest.h>
@@ -332,53 +333,202 @@ namespace
         EXPECT_FLOAT_EQ(forceJumpVelocity(Direction::Right, 50.f).mRight, 250.f);
     }
 
-    AiForceInput aiInput(float distance, float health, float force, float roll)
+    AiForceInput aiInput(float distance, float health = 1.f, float force = 100.f)
     {
         AiForceInput in;
         in.mDistance = distance;
         in.mFacing = true;
-        in.mMysticism = 50.f; // push reach 450, grip and drain 225, lightning 270, throw 800
+        in.mMysticism = 50.f; // push reach 450, grip and drain 225, lightning 270, throw 800; chances as listed
         in.mHealthFraction = health;
         in.mForce = force;
-        in.mBuffed = true;
-        in.mRoll = roll;
+        setAiForcePowers(in);
         return in;
     }
 
-    TEST(JediwindForce, aiChoice)
+    float chanceOf(const AiForceInput& in, ForcePower power, float frequency = 1.f)
     {
-        // Hurt: heal half the time, if affordable; else drain a close enemy.
-        EXPECT_EQ(chooseAiForcePower(aiInput(200.f, 0.2f, 100.f, 0.4f)), ForcePower::Heal);
-        EXPECT_EQ(chooseAiForcePower(aiInput(200.f, 0.2f, 100.f, 0.6f)), ForcePower::Drain);
-        EXPECT_EQ(chooseAiForcePower(aiInput(200.f, 0.2f, 30.f, 0.1f)), ForcePower::Drain);
-        // Close: push, else grip or lightning; further: pull; far: a saber throw.
-        EXPECT_EQ(chooseAiForcePower(aiInput(200.f, 1.f, 100.f, 0.1f)), ForcePower::Push);
-        EXPECT_EQ(chooseAiForcePower(aiInput(200.f, 1.f, 100.f, 0.2f)), ForcePower::Grip);
-        EXPECT_EQ(chooseAiForcePower(aiInput(260.f, 1.f, 100.f, 0.25f)), ForcePower::Lightning);
-        EXPECT_EQ(chooseAiForcePower(aiInput(400.f, 1.f, 100.f, 0.05f)), ForcePower::Pull);
-        AiForceInput far = aiInput(600.f, 1.f, 100.f, 0.05f);
-        EXPECT_EQ(chooseAiForcePower(far), ForcePower::None);
+        for (const AiForceOption& option : aiForceOptions(in, frequency))
+            if (option.mPower == power)
+                return option.mChance;
+        return 0.f;
+    }
+
+    TEST(JediwindForce, aiPicksByRange)
+    {
+        const AiForceInput close = aiInput(200.f);
+        for (ForcePower power : { ForcePower::Push, ForcePower::Grip, ForcePower::Lightning, ForcePower::Drain })
+            EXPECT_GT(chanceOf(close, power), 0.f) << forcePowerName(power);
+        EXPECT_EQ(chanceOf(close, ForcePower::Pull), 0.f);
+        const AiForceInput further = aiInput(400.f);
+        EXPECT_GT(chanceOf(further, ForcePower::Pull), 0.f);
+        for (ForcePower power : { ForcePower::Push, ForcePower::Grip, ForcePower::Lightning, ForcePower::Drain })
+            EXPECT_EQ(chanceOf(further, power), 0.f) << forcePowerName(power);
+        AiForceInput far = aiInput(600.f);
+        EXPECT_EQ(chanceOf(far, ForcePower::SaberThrow), 0.f); // nothing to throw
         far.mSaberDrawn = true;
-        EXPECT_EQ(chooseAiForcePower(far), ForcePower::SaberThrow);
+        EXPECT_GT(chanceOf(far, ForcePower::SaberThrow), 0.f);
+        EXPECT_GT(chanceOf(far, ForcePower::Speed), chanceOf(close, ForcePower::Speed)); // to close in
         far.mDistance = 900.f;
-        EXPECT_EQ(chooseAiForcePower(far), ForcePower::None);
+        EXPECT_EQ(chanceOf(far, ForcePower::SaberThrow), 0.f);
         // Not facing the enemy: no aimed power.
-        AiForceInput away = aiInput(200.f, 1.f, 100.f, 0.1f);
+        AiForceInput away = aiInput(200.f, 0.2f);
         away.mFacing = false;
-        EXPECT_EQ(chooseAiForcePower(away), ForcePower::None);
-        // Not yet buffed: protect when hurt, rage now and then.
-        AiForceInput fresh = aiInput(200.f, 0.5f, 100.f, 0.03f);
-        fresh.mBuffed = false;
-        EXPECT_EQ(chooseAiForcePower(fresh), ForcePower::Protect);
-        fresh.mHealthFraction = 1.f;
-        EXPECT_EQ(chooseAiForcePower(fresh), ForcePower::Rage);
-        // Low Mysticism: only the basic powers.
-        AiForceInput novice = aiInput(200.f, 1.f, 100.f, 0.2f);
+        for (const AiForceOption& option : aiForceOptions(away))
+            EXPECT_FALSE(isHostileForcePower(option.mPower)) << forcePowerName(option.mPower);
+    }
+
+    TEST(JediwindForce, aiLooksAfterItself)
+    {
+        EXPECT_EQ(chanceOf(aiInput(200.f), ForcePower::Heal), 0.f);
+        EXPECT_GT(chanceOf(aiInput(200.f, 0.5f), ForcePower::Heal), 0.f);
+        EXPECT_GT(chanceOf(aiInput(200.f, 0.2f), ForcePower::Heal), chanceOf(aiInput(200.f, 0.5f), ForcePower::Heal));
+        EXPECT_GT(chanceOf(aiInput(200.f, 0.2f), ForcePower::Drain), chanceOf(aiInput(200.f), ForcePower::Drain));
+        EXPECT_EQ(chanceOf(aiInput(200.f), ForcePower::Protect), 0.f);
+        AiForceInput hurt = aiInput(200.f, 0.5f);
+        EXPECT_GT(chanceOf(hurt, ForcePower::Protect), 0.f);
+        EXPECT_GT(chanceOf(hurt, ForcePower::Rage), 0.f);
+        // An effect still running is not renewed; another may be added.
+        hurt.mActive = forcePowerBit(ForcePower::Protect);
+        EXPECT_EQ(chanceOf(hurt, ForcePower::Protect), 0.f);
+        EXPECT_GT(chanceOf(hurt, ForcePower::Rage), 0.f);
+    }
+
+    TEST(JediwindForce, aiAnswersItsTarget)
+    {
+        // Absorb, against one who uses the Force on others.
+        AiForceInput in = aiInput(200.f);
+        EXPECT_EQ(chanceOf(in, ForcePower::Absorb), 0.f);
+        in.mTargetSinceHostile = 5.f;
+        const float wary = chanceOf(in, ForcePower::Absorb);
+        EXPECT_GT(wary, 0.f);
+        in.mTargetCasting = true;
+        EXPECT_GT(chanceOf(in, ForcePower::Absorb), wary);
+        // A target under absorb is left to the blade, unless the power is the stronger.
+        in = aiInput(200.f);
+        in.mTargetAbsorb = 2;
+        for (const AiForceOption& option : aiForceOptions(in))
+            EXPECT_FALSE(isHostileForcePower(option.mPower)) << forcePowerName(option.mPower);
+        in.mTargetAbsorb = 1;
+        EXPECT_GT(chanceOf(in, ForcePower::Push), 0.f);
+        // Nobody on the ground is pushed, a swing is, and a crowd more so.
+        in = aiInput(200.f);
+        const float push = chanceOf(in, ForcePower::Push);
+        const float lightning = chanceOf(in, ForcePower::Lightning);
+        in.mTargetSwinging = true;
+        EXPECT_GT(chanceOf(in, ForcePower::Push), push);
+        in.mTargetSwinging = false;
+        in.mEnemies = 3;
+        EXPECT_GT(chanceOf(in, ForcePower::Push), push);
+        EXPECT_GT(chanceOf(in, ForcePower::Lightning), lightning);
+        in.mTargetDown = true;
+        EXPECT_EQ(chanceOf(in, ForcePower::Push), 0.f);
+        EXPECT_EQ(chanceOf(in, ForcePower::Grip), 0.f);
+        // An archer is pulled in.
+        in = aiInput(400.f);
+        const float pull = chanceOf(in, ForcePower::Pull);
+        in.mTargetRanged = true;
+        EXPECT_GT(chanceOf(in, ForcePower::Pull), pull);
+        // Mind trick: never on the player or a saber fighter.
+        in = aiInput(200.f, 0.5f);
+        EXPECT_GT(chanceOf(in, ForcePower::MindTrick), 0.f);
+        in.mTargetPlayer = true;
+        EXPECT_EQ(chanceOf(in, ForcePower::MindTrick), 0.f);
+        in.mTargetPlayer = false;
+        in.mTargetSaber = true;
+        EXPECT_EQ(chanceOf(in, ForcePower::MindTrick), 0.f);
+    }
+
+    TEST(JediwindForce, aiUsesOnlyWhatItKnowsAndCanAfford)
+    {
+        AiForceInput novice = aiInput(150.f);
         novice.mMysticism = 10.f;
-        EXPECT_EQ(chooseAiForcePower(novice), ForcePower::None); // no grip yet
-        // Most of the time, nothing.
-        EXPECT_EQ(chooseAiForcePower(aiInput(200.f, 1.f, 100.f, 0.5f)), ForcePower::None);
-        // Too little Force.
-        EXPECT_EQ(chooseAiForcePower(aiInput(200.f, 1.f, 4.f, 0.0f)), ForcePower::None);
+        setAiForcePowers(novice);
+        EXPECT_GT(chanceOf(novice, ForcePower::Push), 0.f);
+        EXPECT_EQ(chanceOf(novice, ForcePower::Grip), 0.f);
+        EXPECT_EQ(chanceOf(novice, ForcePower::Lightning), 0.f);
+        EXPECT_TRUE(aiForceOptions(aiInput(200.f, 0.2f, 1.f)).empty()); // too little Force for anything
+        AiForceInput cheap = aiInput(200.f, 0.2f, forcePowerCost(ForcePower::Drain));
+        for (const AiForceOption& option : aiForceOptions(cheap))
+            EXPECT_LE(forcePowerCost(option.mPower), cheap.mForce);
+        // A power taken from it (the other side's) is not chosen.
+        AiForceInput sided = aiInput(200.f);
+        sided.mLevels[static_cast<std::size_t>(ForcePower::Grip)] = 0;
+        EXPECT_EQ(chanceOf(sided, ForcePower::Grip), 0.f);
+    }
+
+    TEST(JediwindForce, aiRollAndFrequency)
+    {
+        // The roll walks the options in order; past them, nothing.
+        const AiForceInput in = aiInput(200.f, 0.2f);
+        const auto options = aiForceOptions(in);
+        ASSERT_FALSE(options.empty());
+        float start = 0.f;
+        for (const AiForceOption& option : options)
+        {
+            AiForceInput rolled = in;
+            rolled.mRoll = start + 0.5f * option.mChance;
+            EXPECT_EQ(chooseAiForcePower(rolled), option.mPower);
+            start += option.mChance;
+        }
+        EXPECT_LE(start, sAiForceMaxChance + 1e-4f);
+        AiForceInput idle = in;
+        idle.mRoll = 0.999f;
+        EXPECT_EQ(chooseAiForcePower(idle), ForcePower::None);
+        // A healthy fighter mostly fights with the blade.
+        float total = 0.f;
+        for (const AiForceOption& option : aiForceOptions(aiInput(200.f)))
+            total += option.mChance;
+        EXPECT_LT(total, 0.4f);
+        // The setting scales it, to nothing at 0; skill too.
+        EXPECT_TRUE(aiForceOptions(in, 0.f).empty());
+        EXPECT_FLOAT_EQ(chanceOf(aiInput(200.f), ForcePower::Push, 2.f), 2.f * chanceOf(aiInput(200.f), ForcePower::Push));
+        AiForceInput master = aiInput(200.f);
+        master.mMysticism = 100.f;
+        EXPECT_GT(chanceOf(master, ForcePower::Push), chanceOf(aiInput(200.f), ForcePower::Push));
+        AiForceInput everything = aiInput(200.f, 0.2f, 500.f);
+        everything.mMysticism = 100.f;
+        everything.mTargetCasting = true;
+        everything.mEnemies = 4;
+        total = 0.f;
+        for (const AiForceOption& option : aiForceOptions(everything, 2.f))
+            total += option.mChance;
+        EXPECT_NEAR(total, sAiForceMaxChance, 1e-4f);
+    }
+
+    TEST(JediwindForce, whoUsesTheForce)
+    {
+        EXPECT_FALSE(aiUsesForce(0.f, false, false, true)); // a Mandalorian
+        EXPECT_TRUE(aiUsesForce(10.f, false, false, true));
+        EXPECT_FALSE(aiUsesForce(10.f, false, false, false)); // an archer or a brawler with no gift
+        EXPECT_TRUE(aiUsesForce(30.f, false, false, false));
+        EXPECT_TRUE(aiUsesForce(0.f, true, false, false));
+        EXPECT_TRUE(aiUsesForce(0.f, false, true, true));
+
+        EXPECT_EQ(npcForceLeaning(90, 0), ForceSide::Dark); // a bandit
+        EXPECT_EQ(npcForceLeaning(30, 100), ForceSide::Light); // a guard
+        EXPECT_EQ(npcForceLeaning(30, 0), ForceSide::Neutral);
+        EXPECT_FALSE(leaningAllows(ForceSide::Light, ForcePower::Lightning));
+        EXPECT_FALSE(leaningAllows(ForceSide::Dark, ForcePower::Absorb));
+        EXPECT_TRUE(leaningAllows(ForceSide::Dark, ForcePower::Grip));
+        for (ForcePower power : allForcePowers())
+        {
+            EXPECT_TRUE(leaningAllows(ForceSide::Neutral, power));
+            if (isBasicForcePower(power))
+                EXPECT_TRUE(leaningAllows(ForceSide::Dark, power) && leaningAllows(ForceSide::Light, power));
+        }
+    }
+
+    TEST(JediwindForce, breakingAGrip)
+    {
+        EXPECT_FLOAT_EQ(gripBreakChance(0, 1), 0.f);
+        EXPECT_FLOAT_EQ(gripBreakChance(1, 1), 1.f);
+        EXPECT_FLOAT_EQ(gripBreakChance(3, 2), 1.f);
+        EXPECT_FLOAT_EQ(gripBreakChance(2, 3), 0.5f);
+        EXPECT_FLOAT_EQ(gripBreakChance(1, 3), 0.25f);
+        EXPECT_FLOAT_EQ(aiGripBreakChance(50.f), 0.5f);
+        EXPECT_GT(aiGripBreakChance(100.f), aiGripBreakChance(0.f));
+        // Absorb is up before a push or a grip lands.
+        EXPECT_LT(forcePowerReleaseTime(ForcePower::Absorb), forcePowerReleaseTime(ForcePower::Push));
+        EXPECT_LT(forcePowerReleaseTime(ForcePower::Absorb), forcePowerReleaseTime(ForcePower::Lightning));
     }
 }
