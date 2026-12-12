@@ -88,12 +88,19 @@ config=profile\cfg
 args=--skip-menu --start "Balmora"
 
 [button4]
+title=New character
+subtitle=Vvardenfell from the start: character creation, with the test menu
+config=profile\cfg
+args=--skip-menu --new-game
+
+[button5]
 title=Full game
 subtitle=Main menu: start from the beginning or load a save
 config=profile\cfg
 '@
-if ($StarwindProfile) {
-    $ini += "`r`n`r`n[button5]`r`ntitle=Starwind`r`nsubtitle=The Starwind total conversion, main menu`r`nconfig=profile-starwind\cfg`r`n"
+# (A Starwind profile made by an earlier run keeps its plate.)
+if ($StarwindProfile -or (Test-Path -LiteralPath (Join-Path $Out 'profile-starwind\cfg\openmw.cfg'))) {
+    $ini += "`r`n`r`n[button6]`r`ntitle=Starwind`r`nsubtitle=The Starwind total conversion, main menu`r`nconfig=profile-starwind\cfg`r`n"
 }
 [IO.File]::WriteAllText((Join-Path $Out 'launcher.ini'), ($ini -replace "`r?`n", "`r`n"), $utf8)
 & (Join-Path $jediwind 'launcher\build-launcher.ps1') -Out $Out -Name 'Jediwind Playtest' | Out-Null

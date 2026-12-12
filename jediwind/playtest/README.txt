@@ -6,11 +6,17 @@ Start "Jediwind Playtest.exe" and pick a plate:
                      and the test menu open to choose an opponent
   2  Saber locks     the same, but blades that meet always lock when they can
   3  Open world      outside Balmora at once, no character creation
-  4  Full game       the main menu: a new game from the start, or load a save
-  5  Starwind        the Starwind profile's main menu
+  4  New character   Vvardenfell from the start, at once: character creation
+                     with every Jediwind feature and the test menu
+  5  Full game       the main menu: a new game from the start, or load a save
+  6  Starwind        the Starwind profile's main menu
 
 THE TEST MENU: Shift+F10, any time in the game. Click to bring in opponents,
 go to the dark or light side, set your skills, refill, or travel.
+
+During character creation the game keeps weapons and powers locked until you
+have your papers. "Unlock fighting now" in the test menu (under YOU) lifts that
+at once; character creation goes on as usual.
 
 Older keys still work (hold Shift): F1 Sith ambush, F2 light side patrol,
 F3 battle, F4 lone Sith, F5 Sith lair, F6 light side lair, F7 back outdoors,

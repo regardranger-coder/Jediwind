@@ -117,6 +117,19 @@ local function levels(n)
     ui.showMessage('Level ' .. level.current .. ': opponents grow with you.')
 end
 
+--- Character creation keeps weapons, magic and more locked until it is over. This lifts
+--- the locks at once and leaves character creation itself to go on as it would.
+local function unlock()
+    local switches = types.Player.CONTROL_SWITCH
+    for _, name in ipairs({ 'Controls', 'Fighting', 'Jumping', 'Looking', 'Magic', 'ViewMode', 'VanityMode' }) do
+        if switches[name] then
+            types.Player.setControlSwitch(self, switches[name], true)
+        end
+    end
+    ui.showMessage('Weapons, powers and the view are unlocked.')
+    print('jwplay: controls unlocked')
+end
+
 local function hour(h)
     core.sendGlobalEvent('jwplayHour', { player = self.object, hour = h })
 end
@@ -149,6 +162,7 @@ local columns = {
         { 'RPG Mode / Duel Mode', function()
             I.JediwindDuelMode.setDuel(not I.JediwindDuelMode.isDuel())
         end },
+        { 'Unlock fighting now', unlock },
     },
     {
         title = 'PLACES',
@@ -167,7 +181,7 @@ local columns = {
 
 local sPad, sGap, sButton, sRow = 20, 14, util.vector2(210, 30), 36
 local sTop = 78
-local sSize = util.vector2(2 * sPad + #columns * sButton.x + (#columns - 1) * sGap, sTop + 9 * sRow + 48)
+local sSize = util.vector2(2 * sPad + #columns * sButton.x + (#columns - 1) * sGap, sTop + 10 * sRow + 48)
 local window, modeSeen = nil, false
 
 local function image(position, size, tint, alpha)
