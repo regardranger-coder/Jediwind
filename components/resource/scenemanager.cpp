@@ -816,7 +816,13 @@ namespace Resource
         // Jediwind integration: lightsaber items name a Jedi Academy saber
         // definition; the hilt is built from the user's install at load time.
         else if (ext == Jediwind::Saber::sSaberModelExtension)
-            return Jediwind::Saber::loadSaberModel(normalizedFilename.value(), *vfs, *imageManager);
+            return Jediwind::Saber::loadSaberModel(normalizedFilename.value(), *vfs, *imageManager,
+                [&](std::string_view mesh) -> osg::ref_ptr<osg::Node> {
+                    // A sword hilt saber's handle: a Morrowind sword, loaded apart from the cache
+                    // (its steel blade is taken off).
+                    return NifOsg::Loader::load(
+                        *nifFileManager->get(VFS::Path::Normalized(mesh)), imageManager, materialMgr);
+                });
         else
             return loadNonNif(normalizedFilename, *vfs->get(normalizedFilename), imageManager);
     }

@@ -76,8 +76,10 @@ local function recordFor(side, rank)
         return nil
     end
     local key = side .. '.' .. rank .. '.' .. race .. '.' .. (male and 'm' or 'f')
-    if recordIds[key] and types.NPC.record(recordIds[key]) then
-        return recordIds[key]
+    -- Made again if the side's ranks have been renamed since the save.
+    local cached = recordIds[key] and types.NPC.record(recordIds[key])
+    if cached and cached.name == rules.name(side, rank) then
+        return cached.id
     end
     local draft = {
         name = rules.name(side, rank),

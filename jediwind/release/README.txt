@@ -107,14 +107,20 @@ What Jediwind changes:
   weapons, as silver and enchanted weapons do.
 - NPCs with sabers duel: they circle you, step back out of combos and roll
   clear of your swings.
-- Dangerous roads: travelling the wilderness you meet the dark side's Ash
+- Dangerous roads: travelling the wilderness you meet the dark side's Sith
   lying in wait, patrols of the light side's Wind (hostile only if you walk
-  the Dark Side), the two orders at war, and lone Ash duellists. Set how often
+  the Dark Side), the two orders at war, and lone Sith duellists. Set how often
   on the Jediwind page of the Options menu (off, rare, normal, dangerous).
 - Lairs: 26 side dungeons (tombs, caves, Dwemer ruins; none that a quest
-  uses) hold 5 to 10 of the Ash or the Wind, led by one who may carry a
-  Prismsaber, or among the Ash an unstable saber, a red blade crackling
+  uses) hold 5 to 10 of the Sith or the Wind, led by one who may carry a
+  Prismsaber, or among the Sith an unstable saber, a red blade crackling
   with lightning that sharpens its wielder's long blade skill.
+- Daedric Hatesabers (Morrowind): Dremora Lords, and some lesser Dremora,
+  carry a flat blood-red blade with a black heart and crimson lightning on
+  a Daedric longsword's handle. The first of them, Bathax's Hateblade, is
+  locked in a chest in the Hall of Fyr in Tel Fyr; a datapad on its lid (a
+  Starwind datapad when Starwind is loaded, else a paper note) tells
+  how it got there.
 
 Third-person camera: Options > Jediwind > Camera moves the camera to your
 left or right shoulder (and up or down), so enemies in front are not hidden

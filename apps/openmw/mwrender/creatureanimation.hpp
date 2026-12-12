@@ -3,6 +3,7 @@
 
 #include "../mwworld/inventorystore.hpp"
 #include "actoranimation.hpp"
+#include "jediwindsaber.hpp"
 #include "weaponanimation.hpp"
 
 namespace MWWorld
@@ -65,11 +66,16 @@ namespace MWRender
         /// to indicate the facing orientation of the character.
         void setPitchFactor(float factor) override { mPitchFactor = factor; }
 
+        /// Jediwind: a weapon-carrying creature (a Dremora with a Hatesaber) lights the saber in its hand.
+        std::vector<Jediwind::Saber::LitBlade> getJediwindLitBlades() const override;
+        bool hasJediwindSaber() const override { return mShowWeapons && mJediwindSaber.isActive(); }
+
     protected:
         bool isArrowAttached() const override;
 
     private:
         PartHolderPtr mWeapon;
+        JediwindSaber mJediwindSaber;
         PartHolderPtr mShield;
         bool mShowWeapons;
         bool mShowCarriedLeft;

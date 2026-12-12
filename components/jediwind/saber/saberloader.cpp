@@ -111,8 +111,29 @@ namespace Jediwind::Saber
             findJediAcademyFile(vfs, definition.soundOff(), audio) };
     }
 
+    const SwordHiltSaber* findSwordHiltSaber(std::string_view name)
+    {
+        // Jediwind's own. The Daedric Hatesaber: a blood-red gladius on the Daedric
+        // longsword's handle; the hateblade is its one longer, broader original.
+        static constexpr SwordHiltSaber sabers[] = {
+            { "hatesaber", "meshes/w/w_longsword_daedric.nif", 30.f, 1.75f, "c00808" },
+            { "hateblade", "meshes/w/w_longsword_daedric.nif", 34.f, 2.05f, "a00012" },
+        };
+        for (const SwordHiltSaber& saber : sabers)
+            if (Misc::StringUtils::ciEqual(saber.mName, name))
+                return &saber;
+        return nullptr;
+    }
+
     std::optional<SaberDefinition> findSaberDefinition(const VFS::Manager& vfs, std::string_view name)
     {
+        if (const SwordHiltSaber* sword = findSwordHiltSaber(name))
+        {
+            std::optional<SaberDefinition> definition = findSaberDefinition(vfs, "single_1");
+            if (definition)
+                definition->mName = std::string(sword->mName);
+            return definition;
+        }
         const std::string wanted = Misc::StringUtils::lowerCase(name);
         for (const auto& path : vfs.getRecursiveDirectoryIterator(sDefinitionDirectory))
         {
@@ -126,12 +147,27 @@ namespace Jediwind::Saber
         return std::nullopt;
     }
 
-    osg::ref_ptr<osg::Node> loadSaberModel(
-        std::string_view normalizedPath, const VFS::Manager& vfs, Resource::ImageManager& imageManager)
+    osg::ref_ptr<osg::Node> loadSaberModel(std::string_view normalizedPath, const VFS::Manager& vfs,
+        Resource::ImageManager& imageManager, const MeshLoader& loadMesh)
     {
         const auto name = parseSaberModelPath(normalizedPath);
         if (!name)
             throw std::runtime_error("not a saber model path: " + std::string(normalizedPath));
+        if (const SwordHiltSaber* sword = findSwordHiltSaber(name->mSaber))
+        {
+            if (!loadMesh)
+                throw std::runtime_error("saber '" + name->mSaber + "' needs a Morrowind mesh loader");
+            BladeLook look = bladeLook(
+                name->mColor.empty() ? sword->mDefaultColor : std::string_view(name->mColor), name->mUnstable,
+                name->mArcColor);
+            look.mVoidCore = false;
+            look.mShape = BladeShape::Gladius;
+            look.mHalfWidth = sword->mBladeHalfWidth;
+            osg::ref_ptr<osg::Group> model
+                = buildSwordHiltSaberModel(loadMesh(sword->mSwordMesh), sword->mBladeLength, look);
+            model->setName(std::string(normalizedPath));
+            return model;
+        }
         const auto definition = findSaberDefinition(vfs, name->mSaber);
         if (!definition)
             throw std::runtime_error("no Jedi Academy saber definition named '" + name->mSaber + "'");

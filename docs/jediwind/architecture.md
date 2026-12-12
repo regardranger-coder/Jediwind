@@ -452,15 +452,15 @@ rolls for testing; each move is logged at verbose level ("Jediwind: <id> circles
 
 ## Road encounters
 
-Travellers in the wilderness meet two orders of Jediwind's own: the dark side's Ash (Ash Acolyte, Ash
-Reaver, Ash Lord; red sabers) and the light side's Wind (Wind Initiate, Wind Warden, Wind Master; blue,
+Travellers in the wilderness meet two orders: the dark side's Sith (Sith Acolyte, Sith
+Reaver, Sith Lord; red sabers) and the light side's Wind (Wind Initiate, Wind Warden, Wind Master; blue,
 green, yellow or purple sabers). All of it is Lua; the rules are a pure module that components-tests runs
 (`JediwindEncounters.*`).
 
 | Script | Kind | Does |
 |---|---|---|
 | `scripts/jediwind/encounterrules.lua` | module | when, which kind, who, their numbers and sabers, hostility |
-| `scripts/jediwind/encounters.lua` | PLAYER | checks every 30 s, finds the place, the setting, light side points for slaying the Ash, `I.JediwindEncounters.start(kind)` |
+| `scripts/jediwind/encounters.lua` | PLAYER | checks every 30 s, finds the place, the setting, light side points for slaying the Sith, `I.JediwindEncounters.start(kind)` |
 | `scripts/jediwind/encounterworld.lua` | GLOBAL | makes the records and the people, gives sabers and robes, removes people left 9000 units behind |
 | `scripts/jediwind/encounteractor.lua` | CUSTOM, on each person | numbers, equipment, side, picking whom to fight once a second |
 
@@ -468,8 +468,8 @@ green, yellow or purple sabers). All of it is Lua; the rules are a pure module t
   travelled at least 400 units since the last check (a jump of over 6000 is a teleport and does not count)
   and no encounter began in the last 90 s, a roll against the frequency setting (Jediwind page, Road
   encounters: off 0, rare 8%, normal 15%, dangerous 25%, the default) starts one.
-- **Which.** Ambush 45 (the Ash, who charge the player), patrol 25 (the Wind), battle 20 (both, already
-  fighting each other), lone Ash duellist 10 (from level 6). A group has 1-2 people below level 5, 2-3 below
+- **Which.** Ambush 45 (the Sith, who charge the player), patrol 25 (the Wind), battle 20 (both, already
+  fighting each other), lone Sith duellist 10 (from level 6). A group has 1-2 people below level 5, 2-3 below
   12, 2-4 from 12, led by rank 1, 2 or 3 at those levels; from level 12 half the others are rank 2. A battle
   has one fewer a side. A duellist is rank 2, or 3 from level 12.
 - **Numbers.** By rank: weapon skills 35/55/75, Acrobatics 30/55/75 (the duel AI's dodge), Mysticism
@@ -480,25 +480,26 @@ green, yellow or purple sabers). All of it is Lua; the rules are a pure module t
   saber and the Force.
 - **Sides.** Each person's alignment rating is set (`types.Actor.setJediwindAlignment`, local scripts,
   not the player's): +/-80, 115 and 150 by rank. It shapes their Force as it does the player's, marks the
-  Ash's bodies (the dark side's corruption from -50, full at -150), and `mSideOnly` keeps the other side's
+  Sith's bodies (the dark side's corruption from -50, full at -150), and `mSideOnly` keeps the other side's
   powers from them (`Jediwind::Combat::sideOnlyForcePowerLevel`): the Wind never grip or throw lightning,
-  the Ash never heal or protect.
+  the Sith never heal or protect.
 - **Where.** 2200 units along the player's way (the travel since the last check, or the facing), then 30°
   and 50° to either side, a random navigation mesh point within 600 that the player has a path to; one the
   player cannot see (a ray from the eyes is blocked) is taken first. Each person stands within 180 of the
   centre; in a battle the Wind stand 350 off to the side.
 - **Fighting.** Once a second each person not already fighting a live target takes the nearest live foe
   of the other side within 3000; else the player, if their side fights the player and the encounter is an
-  ambush or a duel or the player is within 1500; else wanders. The Ash always fight the player; the Wind
-  only a player at -75 or below. Slaying one of the Ash gives 3 light side points; slaying a peaceful
+  ambush or a duel or the player is within 1500; else wanders. The Sith always fight the player; the Wind
+  only a player at -75 or below. Slaying one of the Sith gives 3 light side points; slaying a peaceful
   Wind is murder (10 dark side points).
-- **Records and saves.** One record per side, rank, race and sex, made when first needed with the head
+- **Records and saves.** One record per side, rank, race and sex, made when first needed (and again when
+  the rank's name has changed: the Sith were called the Ash before) with the head
   and hair of one of that race's own people (not vampires), kept in the save. People more than 9000 units
   away, or in another world space, are removed with their gear (checked every 5 s).
 
 ### Lairs
 
-26 of Morrowind's side dungeons are lairs: 18 of the Ash (ten ancestral tombs and eight bandit caves) and
+26 of Morrowind's side dungeons are lairs: 18 of the Sith (ten ancestral tombs and eight bandit caves) and
 8 of the Wind (Aleft, Bthanchend, Massama Cave and five quiet ancestral tombs). The list is
 `encounterrules.lairs`, hand-picked from the dungeons of Morrowind.esm that no dialogue, script or book
 names and whose objects carry only common scripts (sounds, beds, lava, shrines); Tribunal and Bloodmoon
@@ -514,7 +515,7 @@ dungeons are left alone. A dungeon's parts ("Name, Part") count as the dungeon.
 - **Where.** Up to three places: the people and containers of the cell furthest from the player (at least
   800 units away) that the player has a path to, else random navigation mesh points within 4000. The
   leader stands at the furthest; the others are dealt round the places, each within 250 of one.
-- **Behaviour.** The Ash fight the player, the Wind only a player at -75 or below, as on the roads; they
+- **Behaviour.** The Sith fight the player, the Wind only a player at -75 or below, as on the roads; they
   wander within 250 of where they stand. Lair people are never removed when the player leaves.
 
 ## Prismsaber
@@ -597,6 +598,48 @@ named Unstable Lightsaber, harder hitting than a plain saber (chop and slash 18-
 constant Fortify Long Blade 20 enchantment; one record, kept in the save. A dark lair's leader without a
 
 Prismsaber may carry it: the Prismsaber roll, from 0.25 to 0.40 (`encounterrules.lua`, `unstableChance`).
+
+## Daedric Hatesaber
+
+Jediwind's own saber for Morrowind: a flat, blood-red gladius blade with a black heart, crackling with
+crimson lightning, on the handle of the Daedric longsword. Nothing of it is shipped: the handle is the
+user's own Morrowind mesh and the blade is geometry made in code.
+
+- **Sword hilt sabers** (`components/jediwind/saber/saberloader`, `findSwordHiltSaber`). A saber model path
+  may name one of Jediwind's own sabers in place of a Jedi Academy definition:
+  `jediwind/sabers/hatesaber.<rrggbb>.unstable-<rrggbb>.jwsaber` (30 units long, 1.75 to each side at its
+  widest) and `hateblade...` (Bathax's: 34 and 2.05). `loadSaberModel` then asks the scene manager for the
+  sword's mesh (`MeshLoader`; `meshes/w/w_longsword_daedric.nif`, loaded apart from the cache), and
+  `buildSwordHiltSaberModel` takes off its steel, the drawable reaching furthest along +Y, and sets one
+  hidden blade where the steel began (inside the guard's collar), along +Y and flat across X as the steel
+  was. `findSaberDefinition` gives these names `single_1`'s definition for the sounds.
+- **The gladius blade** (`BladeShape::Gladius`, `buildBlade`). The edges: a diamond section 28 stations
+  long with a gladius profile (shoulders, a waist, a leaf belly, a long straight point), emissive in the
+  blade's colour at full strength, a little whitened. The heart: a six-sided slab 0.6 of the width, black,
+  slightly thicker so it stands proud of the diamond's faces, in render bin 11 like a void core. The glow's
+  quad in the blade's plane is wider (the half-width plus 2.4). Arcs as an [unstable saber](#unstable-saber)'s.
+- **Creatures.** `CreatureWeaponAnimation` now has a `JediwindSaber` like `NpcAnimation`: a saber in a
+  weapon-carrying creature's hand ignites, hums, leaves trails and marks, and goes out when put away.
+  Creatures still fight with Morrowind's own animations and hit rolls.
+- **Items** (`scripts/jediwind/sabers.lua`). `I.Jediwind.hatesaberRecord(unique)` and
+  `giveHatesaber(actor, unique)`: the Daedric Hatesaber (one-handed long blade, 20-50 chop and slash, 16-42
+  thrust, weight 12, the Daedric longsword's icon) and Bathax's Hateblade (28-62 and 22-52, reach 1.2;
+  constant Fortify Long Blade 25, Fortify Strength 20, Drain Personality 30). One record each, kept in the
+  save and made again when the model name has changed.
+- **Who carries it** (`scripts/jediwind/hatesaber.lua`, global). When a Dremora first comes into play
+  (`onActorActive`) it is decided once, by actor id, kept in the save: every Dremora Lord, Divayth Fyr's
+  Dremora and Gothren's two guards, and 35% of plain Dremora, give up their forged melee weapons for a
+  hatesaber; their own script (`hatesaberwielder.lua`, CUSTOM) takes it in hand. Summoned Dremora and the
+  dead are left alone.
+- **Tel Fyr.** On `onPlayerAdded`, once per game (older saves too) and only if Morrowind's cell and records
+  are there, the script puts a Scorched Chest in the Tower of Tel Fyr, Hall of Fyr, before the bookshelf
+  across from the chest that holds Divayth Fyr's Scourge: lock 100, the key `key_divayth_fyr` (the last of
+  his chain), a shock trap, and inside Bathax's Hateblade and three Daedra's Hearts. On its lid lies the
+  hunter's log, a scroll record: where Starwind's data is loaded (`meshes/ig/activators/datapad.nif` in the
+  VFS) it is the Bounty Hunter's Scorched Datapad with Starwind's datapad mesh and icon, else a paper
+  Bounty Hunter's Scorched Note. It tells of a hunter of the Sith stranded on a red world of horned warriors,
+  the blade he took from their warlord Bathax, and a postscript in Divayth Fyr's hand.
+
 ## Blasters
 
 With `[Jediwind] ranged weapons as blasters = true` (off by default: Morrowind's bows and crossbows look wrong held this way), a drawn bow or crossbow is animated as a Jedi Academy blaster, for games where ranged weapons are blasters, such as Starwind (`CharacterController::updateJediwindBlaster`, rules in `components/jediwind/combat/blaster`).

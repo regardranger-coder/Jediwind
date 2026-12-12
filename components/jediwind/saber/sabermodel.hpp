@@ -46,6 +46,14 @@ namespace Jediwind::Saber
     /// with a whiter core.
     Effects::BoltColours crackleColours(std::string_view arcColor);
 
+    /// A blade's form: Jedi Academy's round beam, or Jediwind's own flat,
+    /// waisted and long-pointed sword blade (a black heart in a burning edge).
+    enum class BladeShape
+    {
+        Beam,
+        Gladius,
+    };
+
     /// How a blade looks.
     struct BladeLook
     {
@@ -53,6 +61,8 @@ namespace Jediwind::Saber
         bool mVoidCore = false; ///< a black core, drawn over its glow
         bool mUnstable = false; ///< crackling arcs
         Effects::BoltColours mArc = crackleColours({});
+        BladeShape mShape = BladeShape::Beam;
+        float mHalfWidth = 1.8f; ///< of a gladius at its widest, Jedi Academy units (local X; it is thin along Y)
     };
 
     /// The look of a blade of that colour name, unstable or not, with arcs of `arcColor`.
@@ -76,6 +86,15 @@ namespace Jediwind::Saber
     osg::ref_ptr<osg::Group> buildSaberModel(const SaberDefinition& definition, const Ghoul2::GlmFile& hilt,
         const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable = false,
         std::string_view arcColor = {});
+
+    /// A saber on a Morrowind sword's handle (Jediwind's own: the Daedric
+    /// Hatesaber). `sword` is that sword's loaded mesh, in Morrowind weapon
+    /// convention (grip at the origin, blade along +Y); its steel blade, the
+    /// drawable reaching furthest along +Y, is taken off and one hidden blade
+    /// of `bladeLength` (Jedi Academy units) and `look` is set where it began.
+    /// Throws if the mesh has no drawables.
+    osg::ref_ptr<osg::Group> buildSwordHiltSaberModel(
+        osg::ref_ptr<osg::Node> sword, float bladeLength, const BladeLook& look);
 
     /// The blade nodes of a saber model (or any subgraph), in blade order.
     std::vector<osg::MatrixTransform*> findBlades(osg::Node& root);

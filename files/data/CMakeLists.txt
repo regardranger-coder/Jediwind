@@ -142,6 +142,8 @@ set(BUILTIN_DATA_FILES
     scripts/omw/camera/first_person_auto_switch.lua
     scripts/omw/console/global.lua
     scripts/jediwind/sabers.lua
+    scripts/jediwind/hatesaber.lua
+    scripts/jediwind/hatesaberwielder.lua
     scripts/jediwind/force.lua
     scripts/jediwind/controls.lua
     scripts/jediwind/hotbar.lua

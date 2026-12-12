@@ -12,6 +12,8 @@
 --     I.Jediwind.givePrism(world.players[1], 'ff8000')          -- a Prismsaber, any colour
 --     I.Jediwind.giveUnstableSaber(world.players[1])
 --     I.Jediwind.givePrism(world.players[1], 'void', 'ffffff')  -- Unstable Prismsaber: void blade, white lightning
+--     I.Jediwind.giveHatesaber(world.players[1])                -- Daedric Hatesaber
+--     I.Jediwind.giveHatesaber(world.players[1], true)          -- Bathax's Hateblade
 --
 -- Every game's player is given one Unstable Prismsaber (once, new games and
 -- saves made before it alike); K tunes its blade and its lightning.
@@ -43,6 +45,28 @@ local kinds = {
         name = 'Unstable Lightsaber',
         chop = { 18, 46 }, slash = { 18, 46 }, thrust = { 14, 38 },
         speed = 1.5, reach = 1.1, weight = 3, health = 4000, value = 12000,
+    },
+    -- The Daedric Hatesaber (Jediwind's own): a blood-red gladius blade on a
+    -- Daedric longsword's handle, crackling with crimson lightning. The
+    -- engine builds it from the user's own Morrowind mesh (saberloader:
+    -- findSwordHiltSaber). Heavier than a saber: it is mostly a sword's hilt.
+    hatesaber = {
+        template = 'daedric longsword',
+        type = Weapon.TYPE.LongBladeOneHand,
+        name = 'Daedric Hatesaber',
+        model = 'meshes/jediwind/sabers/hatesaber.c00808.unstable-dc143c.jwsaber',
+        chop = { 20, 50 }, slash = { 20, 50 }, thrust = { 16, 42 },
+        speed = 1.4, reach = 1.1, weight = 12, health = 4000, value = 18000,
+    },
+    -- Bathax's Hateblade: the one the others were copied from. Longer,
+    -- broader, and it hates harder.
+    hateblade = {
+        template = 'daedric longsword',
+        type = Weapon.TYPE.LongBladeOneHand,
+        name = "Bathax's Hateblade",
+        model = 'meshes/jediwind/sabers/hateblade.a00012.unstable-ff2038.jwsaber',
+        chop = { 28, 62 }, slash = { 28, 62 }, thrust = { 22, 52 },
+        speed = 1.45, reach = 1.2, weight = 12, health = 6000, value = 60000,
     },
     staff = {
         template = 'iron spear',
@@ -152,6 +176,46 @@ local function unstableSaberRecord()
     return recordIds.unstable
 end
 
+--- Bathax's Hateblade's enchantment, constant: its hate strengthens the arm
+--- and sours the bearer (one record).
+local function hatebladeEnchant()
+    if recordIds.hatebladeEnchant and core.magic.enchantments.records[recordIds.hatebladeEnchant] then
+        return recordIds.hatebladeEnchant
+    end
+    local enchant = world.createRecord(core.magic.enchantments.createRecordDraft({
+        type = core.magic.ENCHANTMENT_TYPE.ConstantEffect,
+        effects = {
+            { id = 'FortifySkill', affectedSkill = 'LongBlade', magnitudeMin = 25, magnitudeMax = 25 },
+            { id = 'FortifyAttribute', affectedAttribute = 'Strength', magnitudeMin = 20, magnitudeMax = 20 },
+            { id = 'DrainAttribute', affectedAttribute = 'Personality', magnitudeMin = 30, magnitudeMax = 30 },
+        },
+    }))
+    recordIds.hatebladeEnchant = enchant.id
+    return enchant.id
+end
+
+--- Record id of the Daedric Hatesaber, or with `unique` of Bathax's
+--- Hateblade (one record each, made on first use; the icon is the Daedric
+--- longsword's, from the user's own data).
+local function hatesaberRecord(unique)
+    local key = unique and 'hateblade' or 'hatesaber'
+    local kind = kinds[key]
+    local cached = recordIds[key] and Weapon.record(recordIds[key])
+    -- Made again if the model has changed since the save (the file name says how it looks).
+    local file = kind.model:match('[^/]+$')
+    if cached and cached.model:lower():sub(-#file) == file then
+        return cached.id
+    end
+    recordIds[key] = makeRecord(kind, kind.name, kind.model, unique and hatebladeEnchant() or nil)
+    return recordIds[key]
+end
+
+local function giveHatesaber(actor, unique)
+    local item = world.createObject(hatesaberRecord(unique), 1)
+    item:moveInto(types.Actor.inventory(actor))
+    return item
+end
+
 local function giveUnstableSaber(actor)
     local item = world.createObject(unstableSaberRecord(), 1)
     item:moveInto(types.Actor.inventory(actor))
@@ -205,6 +269,10 @@ return {
         unstableSaberRecord = unstableSaberRecord,
         --- Creates an unstable, enchanted single-bladed saber in the actor's inventory.
         giveUnstableSaber = giveUnstableSaber,
+        --- Record id of the Daedric Hatesaber; of Bathax's Hateblade with `unique`.
+        hatesaberRecord = hatesaberRecord,
+        --- Creates a Daedric Hatesaber (or Bathax's Hateblade) in the actor's inventory.
+        giveHatesaber = giveHatesaber,
     },
     eventHandlers = {
         JediwindGiveSaber = function(e)

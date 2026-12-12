@@ -82,6 +82,8 @@ namespace MWRender
     void CreatureWeaponAnimation::updateParts()
     {
         mAmmunition.reset();
+        // Jediwind: a saber attached again below stays lit; one that is not goes out next frame.
+        mJediwindSaber.detach();
         mWeapon.reset();
         mShield.reset();
 
@@ -144,6 +146,11 @@ namespace MWRender
                 = attach(itemModel, bonename, bonename, item.getType() == ESM::Light::sRecordId);
 
             scene = std::make_unique<PartHolder>(attached);
+
+            // Jediwind: a lightsaber in a creature's hand shows its blades too.
+            if (slot == MWWorld::InventoryStore::Slot_CarriedRight)
+                mJediwindSaber.attach(*attached, itemModel.value(), mPtr, *mResourceSystem->getSceneManager(),
+                    *mResourceSystem->getVFS(), true);
 
             if (!item.getClass().getEnchantment(item).empty())
                 mGlowUpdater
@@ -268,8 +275,16 @@ namespace MWRender
         osg::Vec3f ret = Animation::runAnimation(duration);
 
         WeaponAnimation::configureControllers(mPtr.getRefData().getPosition().rot[0] + getBodyPitchRadians());
+        mJediwindSaber.update(duration);
 
         return ret;
+    }
+
+    std::vector<Jediwind::Saber::LitBlade> CreatureWeaponAnimation::getJediwindLitBlades() const
+    {
+        if (!mShowWeapons)
+            return {};
+        return mJediwindSaber.getLitBlades();
     }
 
 }

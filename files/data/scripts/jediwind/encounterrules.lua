@@ -4,8 +4,8 @@
 -- scripts/jediwind/encounterworld.lua (global) creates the people;
 -- scripts/jediwind/encounteractor.lua (on each of them) makes them fight.
 --
--- Jediwind's own design. The two orders are Jediwind's own: the dark side's
--- Ash (Acolyte, Reaver, Lord) and the light side's Wind (Initiate, Warden,
+-- Jediwind's own design. The two orders: the dark side's Sith
+-- (Acolyte, Reaver, Lord) and the light side's own Wind (Initiate, Warden,
 -- Master). Every function that rolls takes `random`, a function returning a
 -- uniform number in [0, 1).
 
@@ -13,7 +13,7 @@ local M = {}
 
 M.sides = {
     dark = {
-        ranks = { 'Ash Acolyte', 'Ash Reaver', 'Ash Lord' },
+        ranks = { 'Sith Acolyte', 'Sith Reaver', 'Sith Lord' },
         colours = { 'red' },
         classes = { 'Nightblade', 'Battlemage', 'Spellsword' },
         robes = { 'common_robe_05', 'expensive_robe_02' },
@@ -205,11 +205,13 @@ function M.name(side, rank)
     return M.sides[side].ranks[rank]
 end
 
---- The side an encounter person's name belongs to, nil for anyone else.
+--- The side an encounter person's name belongs to, nil for anyone else. People
+--- in saves from before the Sith had that name are still called the Ash.
 function M.sideOfName(name)
     if type(name) ~= 'string' then
         return nil
     end
+    name = name:gsub('^Ash ', 'Sith ')
     for side, s in pairs(M.sides) do
         for _, rankName in ipairs(s.ranks) do
             if name == rankName then
@@ -229,14 +231,14 @@ function M.hostileToPlayer(side, rating)
 end
 
 -------------------------------------------------------------------------------
--- Lairs: dungeons where 5 to 10 of the Ash or the Wind have settled. A
+-- Lairs: dungeons where 5 to 10 of the Sith or the Wind have settled. A
 -- hand-picked list of Morrowind's side dungeons that no quest, book or
 -- dialogue names and that hold no quest scripts (ancestral tombs, caves,
--- Dwemer ruins). The Ash took bandit caves and the tombs they desecrate; the
+-- Dwemer ruins). The Sith took bandit caves and the tombs they desecrate; the
 -- Wind keep to quiet, empty places. Filled the first time the player goes in.
 
 M.lairs = {
-    -- the Ash
+    -- the Sith
     ['andalen ancestral tomb'] = 'dark',
     ['andavel ancestral tomb'] = 'dark',
     ['aran ancestral tomb'] = 'dark',

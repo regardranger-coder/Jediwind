@@ -12,6 +12,9 @@ GLOBAL: scripts/omw/usehandlers.lua
 GLOBAL: scripts/omw/worldeventhandlers.lua
 GLOBAL: scripts/omw/crimes.lua
 GLOBAL: scripts/jediwind/sabers.lua
+# Jediwind: the Daedric Hatesaber: Dremora that carry it, and Bathax's Hateblade in Tel Fyr
+GLOBAL: scripts/jediwind/hatesaber.lua
+CUSTOM: scripts/jediwind/hatesaberwielder.lua
 CREATURE, NPC, PLAYER: scripts/omw/mechanics/animationcontroller.lua
 PLAYER: scripts/omw/skillhandlers.lua
 PLAYER: scripts/omw/mechanics/playercontroller.lua

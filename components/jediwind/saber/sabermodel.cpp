@@ -11,6 +11,7 @@
 #include <osg/Image>
 #include <osg/NodeCallback>
 #include <osg/Switch>
+#include <osg/Transform>
 #include <osg/Texture2D>
 #include <osg/Material>
 #include <osg/NodeVisitor>
@@ -18,7 +19,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <iterator>
 #include <random>
+#include <stdexcept>
 #include <tuple>
 #include <string>
 
@@ -65,7 +68,7 @@ namespace Jediwind::Saber
         /// Three quads crossed at 60 degrees along +Z, `halfWidth` wide on each
         /// side of the axis: soft from every side but straight along the blade.
         /// U runs across a quad, V from the base (0) to the far end (1).
-        osg::ref_ptr<osg::Geometry> makeGlowQuads(float halfWidth, float length)
+        osg::ref_ptr<osg::Geometry> makeGlowQuads(float halfWidth, float length, float planeHalfWidth = 0.f)
         {
             osg::ref_ptr<osg::Vec3Array> vertices = new osg::Vec3Array;
             osg::ref_ptr<osg::Vec3Array> normals = new osg::Vec3Array;
@@ -73,7 +76,9 @@ namespace Jediwind::Saber
             for (int k = 0; k < 3; ++k)
             {
                 const float a = osg::PIf * static_cast<float>(k) / 3.f;
-                const osg::Vec3f side(std::cos(a) * halfWidth, std::sin(a) * halfWidth, 0.f);
+                // The first quad lies in a flat blade's plane (local XZ) and may be wider.
+                const float reach = k == 0 && planeHalfWidth > 0.f ? planeHalfWidth : halfWidth;
+                const osg::Vec3f side(std::cos(a) * reach, std::sin(a) * reach, 0.f);
                 const osg::Vec3f normal(-std::sin(a), std::cos(a), 0.f);
                 const osg::Vec3f top(0, 0, length);
                 for (const auto& [position, uv] : { std::pair{ -side, osg::Vec2f(0, 0) }, std::pair{ side, osg::Vec2f(1, 0) },
@@ -174,6 +179,77 @@ namespace Jediwind::Saber
             geometry->setNormalArray(normals, osg::Array::BIND_PER_VERTEX);
             geometry->setTexCoordArray(0, texCoords, osg::Array::BIND_PER_VERTEX);
             geometry->addPrimitiveSet(new osg::DrawArrays(GL_QUADS, 0, static_cast<GLsizei>(vertices->size())));
+            return geometry;
+        }
+
+        /// Half-width of a gladius blade at `t` (0 at the emitter, 1 at the point) as a part of its
+        /// widest: shoulders, a waist, a leaf-shaped belly, then a long straight taper to the point.
+        float gladiusProfile(float t)
+        {
+            constexpr std::pair<float, float> keys[] = { { 0.f, 0.6f }, { 0.05f, 1.f }, { 0.32f, 0.78f },
+                { 0.62f, 1.f }, { 0.78f, 0.8f }, { 1.f, 0.f } };
+            constexpr std::size_t count = std::size(keys);
+            for (std::size_t i = 1; i < count; ++i)
+            {
+                if (t > keys[i].first)
+                    continue;
+                float f = (t - keys[i - 1].first) / (keys[i].first - keys[i - 1].first);
+                if (i + 1 < count)
+                    f = f * f * (3.f - 2.f * f); // curved everywhere but the point's straight edges
+                return keys[i - 1].second + (keys[i].second - keys[i - 1].second) * f;
+            }
+            return 0.f;
+        }
+
+        /// A flat blade along +Z, wide along X and thin along Y, with the gladius profile. Its cross
+        /// section is a diamond (`slab` false: the cutting edges) or a six-sided slab `inset` of the
+        /// width (the heart, standing a little proud of the diamond's faces).
+        osg::ref_ptr<osg::Geometry> makeGladius(float length, float halfWidth, float halfThickness, bool slab, float inset)
+        {
+            constexpr int stations = 28;
+            const int ring = slab ? 6 : 4;
+            osg::ref_ptr<osg::Vec3Array> vertices = new osg::Vec3Array;
+            osg::ref_ptr<osg::Vec3Array> normals = new osg::Vec3Array;
+            for (int i = 0; i <= stations; ++i)
+            {
+                const float t = static_cast<float>(i) / stations;
+                const float w = halfWidth * gladiusProfile(t) * inset;
+                const float h = halfThickness * std::min(1.f, (1.f - t) / 0.12f);
+                const float z = length * t;
+                if (slab)
+                    for (const auto& [x, y] : { std::pair{ w, 0.f }, std::pair{ w * 0.8f, h }, std::pair{ -w * 0.8f, h },
+                             std::pair{ -w, 0.f }, std::pair{ -w * 0.8f, -h }, std::pair{ w * 0.8f, -h } })
+                        vertices->push_back(osg::Vec3f(x, y, z));
+                else
+                    for (const auto& [x, y] :
+                        { std::pair{ w, 0.f }, std::pair{ 0.f, h }, std::pair{ -w, 0.f }, std::pair{ 0.f, -h } })
+                        vertices->push_back(osg::Vec3f(x, y, z));
+                for (int k = 0; k < ring; ++k)
+                {
+                    osg::Vec3f n = (*vertices)[vertices->size() - ring + k];
+                    n.z() = 0.f;
+                    if (n.normalize() < 1e-6f)
+                        n = osg::Vec3f(0, 0, 1);
+                    normals->push_back(n);
+                }
+            }
+            osg::ref_ptr<osg::DrawElementsUInt> triangles = new osg::DrawElementsUInt(GL_TRIANGLES);
+            const unsigned side = static_cast<unsigned>(ring);
+            for (unsigned i = 0; i < static_cast<unsigned>(stations); ++i)
+                for (unsigned k = 0; k < side; ++k)
+                {
+                    const unsigned a = i * side + k, b = i * side + (k + 1) % side;
+                    for (unsigned index : { a, b, b + side, a, b + side, a + side })
+                        triangles->push_back(index);
+                }
+            for (unsigned k = 1; k + 1 < side; ++k) // the end at the emitter
+                for (unsigned index : { 0u, k + 1, k })
+                    triangles->push_back(index);
+            osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry;
+            geometry->setVertexArray(vertices);
+            geometry->setNormalArray(normals, osg::Array::BIND_PER_VERTEX);
+            geometry->addPrimitiveSet(triangles);
+            geometry->getOrCreateStateSet()->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
             return geometry;
         }
 
@@ -335,16 +411,37 @@ namespace Jediwind::Saber
         const osg::Vec4f& color = look.mColor;
         osg::ref_ptr<osg::Group> blade = new osg::Group;
 
-        osg::ref_ptr<osg::Geometry> core = makeTube(0.45f, length, 0.6f);
+        const bool gladius = look.mShape == BladeShape::Gladius;
+        osg::ref_ptr<osg::Geometry> core
+            = gladius ? makeGladius(length, look.mHalfWidth, 0.3f, false, 1.f) : makeTube(0.45f, length, 0.6f);
         core->setName("Jediwind Blade Core");
         osg::StateSet* coreState = core->getOrCreateStateSet();
-        coreState->setAttributeAndModes(emissive(look.mVoidCore ? osg::Vec4f(0.f, 0.f, 0.f, 1.f) : osg::Vec4f(1.f, 1.f, 1.f, 1.f)));
+        if (gladius)
+        {
+            // The cutting edges burn in the blade's colour at full strength, a little whitened.
+            const float most = std::max({ color.r(), color.g(), color.b(), 0.01f });
+            const osg::Vec3f hot
+                = osg::Vec3f(color.r(), color.g(), color.b()) / most * 0.86f + osg::Vec3f(0.14f, 0.14f, 0.14f);
+            coreState->setAttributeAndModes(emissive(osg::Vec4f(hot, 1.f)));
+        }
+        else
+            coreState->setAttributeAndModes(emissive(look.mVoidCore ? osg::Vec4f(0.f, 0.f, 0.f, 1.f) : osg::Vec4f(1.f, 1.f, 1.f, 1.f)));
         // A black core goes after its additive glow (which writes no depth), so the glow cannot wash it grey.
-        if (look.mVoidCore)
+        if (look.mVoidCore && !gladius)
             coreState->setRenderBinDetails(11, "RenderBin");
         blade->addChild(core);
+        if (gladius)
+        {
+            // The heart: black, between the edges, after the glow like a void core.
+            osg::ref_ptr<osg::Geometry> heart = makeGladius(length * 0.97f, look.mHalfWidth, 0.36f, true, 0.6f);
+            heart->setName("Jediwind Blade Heart");
+            heart->getOrCreateStateSet()->setAttributeAndModes(emissive(osg::Vec4f(0.f, 0.f, 0.f, 1.f)));
+            heart->getOrCreateStateSet()->setRenderBinDetails(11, "RenderBin");
+            blade->addChild(heart);
+        }
 
-        osg::ref_ptr<osg::Geometry> glow = makeGlowQuads(sGlowHalfWidth, length + sGlowBeyondTip);
+        osg::ref_ptr<osg::Geometry> glow = makeGlowQuads(
+            sGlowHalfWidth, length + sGlowBeyondTip, gladius ? look.mHalfWidth + sGlowHalfWidth * 0.8f : 0.f);
         glow->setName("Jediwind Blade Glow");
         osg::StateSet* glowState = glow->getOrCreateStateSet();
         glowState->setAttributeAndModes(emissive(osg::Vec4f(color.r(), color.g(), color.b(), 1.f)));
@@ -397,6 +494,96 @@ namespace Jediwind::Saber
         return frame;
     }
 
+    namespace
+    {
+        /// A hidden blade in `frame` (local +Z along the blade from the emitter) with its
+        /// extent node, emitter flare and tip spark.
+        osg::ref_ptr<osg::MatrixTransform> makeBladeNode(float length, const BladeLook& look, const osg::Matrixf& frame)
+        {
+            osg::ref_ptr<osg::MatrixTransform> extent = new osg::MatrixTransform;
+            extent->setName(std::string(sBladeExtentNodeName));
+            extent->setDataVariance(osg::Object::DYNAMIC); // keep it out of the scene optimizer
+            extent->addChild(buildBlade(length, look));
+
+            osg::ref_ptr<osg::MatrixTransform> blade = new osg::MatrixTransform;
+            blade->setName(std::string(sBladeNodeName));
+            blade->setDataVariance(osg::Object::DYNAMIC);
+            blade->setMatrix(frame);
+            blade->setNodeMask(0);
+            blade->addChild(extent);
+            // Ignition and retraction: a flare at the emitter and a spark at the moving tip.
+            for (const auto& [name, radius] :
+                { std::pair{ sBladeFlareNodeName, sGlowHalfWidth * 3.f }, std::pair{ sBladeSparkNodeName, sGlowHalfWidth * 1.6f } })
+            {
+                osg::ref_ptr<osg::MatrixTransform> effect = new osg::MatrixTransform;
+                effect->setName(std::string(name));
+                effect->setDataVariance(osg::Object::DYNAMIC);
+                effect->setNodeMask(0);
+                effect->addChild(buildFlare(radius, look.mVoidCore ? osg::Vec4f(1, 1, 1, 1) : look.mColor));
+                blade->addChild(effect);
+            }
+            return blade;
+        }
+
+        /// Every drawable under a node with its bounds in that node's frame.
+        class DrawableBounds : public osg::NodeVisitor
+        {
+        public:
+            DrawableBounds()
+                : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN)
+            {
+            }
+
+            void apply(osg::Drawable& drawable) override
+            {
+                const osg::BoundingBox& own = drawable.getBoundingBox();
+                if (!own.valid())
+                    return;
+                const osg::Matrix toRoot = osg::computeLocalToWorld(getNodePath());
+                osg::BoundingBox box;
+                for (unsigned int corner = 0; corner < 8; ++corner)
+                    box.expandBy(own.corner(corner) * toRoot);
+                mFound.emplace_back(&drawable, box);
+            }
+
+            std::vector<std::pair<osg::Drawable*, osg::BoundingBox>> mFound;
+        };
+    }
+
+    osg::ref_ptr<osg::Group> buildSwordHiltSaberModel(
+        osg::ref_ptr<osg::Node> sword, float bladeLength, const BladeLook& look)
+    {
+        if (sword == nullptr)
+            throw std::runtime_error("sword hilt saber: no sword mesh");
+        DrawableBounds bounds;
+        sword->accept(bounds);
+        if (bounds.mFound.empty())
+            throw std::runtime_error("sword hilt saber: the sword mesh has no drawables");
+        // The steel blade reaches furthest from the grip; the new blade begins where it did.
+        const auto steel = std::max_element(bounds.mFound.begin(), bounds.mFound.end(),
+            [](const auto& a, const auto& b) { return a.second.yMax() < b.second.yMax(); });
+        osg::Vec3f emitter(0.f, steel->second.yMax() * 0.25f, 0.f);
+        if (bounds.mFound.size() > 1)
+        {
+            emitter = osg::Vec3f(steel->second.center().x(), steel->second.yMin(), steel->second.center().z());
+            osg::ref_ptr<osg::Drawable> removed = steel->first;
+            while (removed->getNumParents() > 0)
+                removed->getParent(0)->removeChild(removed);
+        }
+
+        osg::ref_ptr<osg::MatrixTransform> root = new osg::MatrixTransform;
+        root->setName(std::string(sSaberNodeName));
+        root->addChild(sword);
+        // The mesh is in Morrowind's weapon frame already; the blade is built in Jedi Academy
+        // units along +Z, flat across X, as a Morrowind sword's is.
+        root->addChild(makeBladeNode(bladeLength, look,
+            osg::Matrixf::scale(osg::Vec3f(1, 1, 1) * sJediAcademyToMorrowind)
+                * osg::Matrixf::rotate(-osg::PI_2f, osg::Vec3f(1, 0, 0)) * osg::Matrixf::translate(emitter)));
+        osg::ref_ptr<osg::Group> group = new osg::Group;
+        group->addChild(root);
+        return group;
+    }
+
     osg::ref_ptr<osg::Group> buildSaberModel(const SaberDefinition& definition, const Ghoul2::GlmFile& hilt,
         const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable,
         std::string_view arcColor)
@@ -419,30 +606,8 @@ namespace Jediwind::Saber
                 break;
             const std::string colorName = colorOverride.empty() ? definition.bladeColor(i) : std::string(colorOverride);
 
-            osg::ref_ptr<osg::MatrixTransform> extent = new osg::MatrixTransform;
-            extent->setName(std::string(sBladeExtentNodeName));
-            extent->setDataVariance(osg::Object::DYNAMIC); // keep it out of the scene optimizer
-            extent->addChild(buildBlade(definition.bladeLength(i), bladeLook(colorName, unstable, arcColor)));
-
-            osg::ref_ptr<osg::MatrixTransform> blade = new osg::MatrixTransform;
-            blade->setName(std::string(sBladeNodeName));
-            blade->setDataVariance(osg::Object::DYNAMIC);
-            blade->setMatrix(bladeFrame(hilt.getTag(tag)));
-            blade->setNodeMask(0);
-            blade->addChild(extent);
-            // Ignition and retraction: a flare at the emitter and a spark at the moving tip.
-            const osg::Vec4f glowColor = bladeColor(colorName);
-            for (const auto& [name, radius] :
-                { std::pair{ sBladeFlareNodeName, sGlowHalfWidth * 3.f }, std::pair{ sBladeSparkNodeName, sGlowHalfWidth * 1.6f } })
-            {
-                osg::ref_ptr<osg::MatrixTransform> effect = new osg::MatrixTransform;
-                effect->setName(std::string(name));
-                effect->setDataVariance(osg::Object::DYNAMIC);
-                effect->setNodeMask(0);
-                effect->addChild(buildFlare(radius, isVoidBladeColor(colorName) ? osg::Vec4f(1, 1, 1, 1) : glowColor));
-                blade->addChild(effect);
-            }
-            root->addChild(blade);
+            root->addChild(makeBladeNode(
+                definition.bladeLength(i), bladeLook(colorName, unstable, arcColor), bladeFrame(hilt.getTag(tag))));
         }
         osg::ref_ptr<osg::Group> group = new osg::Group;
         group->addChild(root);

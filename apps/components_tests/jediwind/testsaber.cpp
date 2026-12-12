@@ -9,10 +9,13 @@
 #include <osg/ComputeBoundsVisitor>
 #include <osg/Geometry>
 #include <osg/Material>
+#include <osg/MatrixTransform>
 #include <osg/Switch>
 #include <osgUtil/UpdateVisitor>
 
 #include <gtest/gtest.h>
+
+#include <stdexcept>
 
 namespace
 {
@@ -332,5 +335,82 @@ Dual_1 {
         const osg::Matrixf frame = bladeFrame({ osg::Vec3f(1, 2, 3), osg::Vec3f(0, 0, -1) });
         const osg::Vec3f tip = osg::Vec3f(0, 0, 10) * frame;
         EXPECT_NEAR((tip - osg::Vec3f(1, 2, -7)).length(), 0.f, 1e-4f);
+    }
+
+    // A box from `low` to `high` as a drawable.
+    osg::ref_ptr<osg::Geometry> boxGeometry(const osg::Vec3f& low, const osg::Vec3f& high)
+    {
+        osg::ref_ptr<osg::Vec3Array> vertices = new osg::Vec3Array;
+        for (int i = 0; i < 8; ++i)
+            vertices->push_back(osg::Vec3f(i & 1 ? high.x() : low.x(), i & 2 ? high.y() : low.y(), i & 4 ? high.z() : low.z()));
+        osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry;
+        geometry->setVertexArray(vertices);
+        geometry->addPrimitiveSet(new osg::DrawArrays(GL_POINTS, 0, 8));
+        return geometry;
+    }
+
+    TEST(JediwindSaberModel, swordHiltSaberReplacesTheSteelBlade)
+    {
+        // The Daedric Hatesaber and Bathax's Hateblade are sword hilt sabers; Jedi Academy's are not.
+        ASSERT_NE(findSwordHiltSaber("HateSaber"), nullptr);
+        ASSERT_NE(findSwordHiltSaber("hateblade"), nullptr);
+        EXPECT_GT(findSwordHiltSaber("hateblade")->mBladeLength, findSwordHiltSaber("hatesaber")->mBladeLength);
+        EXPECT_EQ(findSwordHiltSaber("single_1"), nullptr);
+        const auto name = parseSaberModelPath("meshes/jediwind/sabers/hatesaber.c00808.unstable-dc143c.jwsaber");
+        ASSERT_TRUE(name.has_value());
+        EXPECT_EQ(name->mSaber, "hatesaber");
+        EXPECT_EQ(name->mColor, "c00808");
+        EXPECT_TRUE(name->mUnstable);
+        EXPECT_EQ(name->mArcColor, "dc143c");
+
+        // A sword as Morrowind's are: grip at the origin, blade along +Y, its parts moved by a node.
+        osg::ref_ptr<osg::MatrixTransform> sword = new osg::MatrixTransform;
+        sword->setMatrix(osg::Matrixf::translate(0.f, 2.f, 0.f));
+        sword->addChild(boxGeometry(osg::Vec3f(-1, -12, -1), osg::Vec3f(1, 4, 1))); // grip
+        sword->addChild(boxGeometry(osg::Vec3f(-6, -1, -1), osg::Vec3f(6, 17, 1))); // guard, round the blade's root
+        sword->addChild(boxGeometry(osg::Vec3f(-2, 13, -0.5f), osg::Vec3f(2, 63, 0.5f))); // steel
+        BladeLook look = bladeLook("c00808", true, "dc143c");
+        look.mShape = BladeShape::Gladius;
+        look.mHalfWidth = 2.f;
+        const auto model = buildSwordHiltSaberModel(sword, 30.f, look);
+
+        // The steel is gone; the handle is all that shows (and all that collides).
+        EXPECT_EQ(sword->getNumChildren(), 2u);
+        const auto blades = findBlades(*model);
+        ASSERT_EQ(blades.size(), 1u);
+        EXPECT_EQ(blades[0]->getNodeMask(), 0u);
+        osg::ComputeBoundsVisitor hidden;
+        model->accept(hidden);
+        EXPECT_NEAR(hidden.getBoundingBox().yMax(), 19.f, 1e-3f);
+        EXPECT_NEAR(hidden.getBoundingBox().yMin(), -10.f, 1e-3f);
+
+        // The new blade starts where the steel did (y = 15) and runs 30 JA units along +Y.
+        const osg::Matrixf frame = blades[0]->getMatrix();
+        EXPECT_NEAR((osg::Vec3f(0, 0, 0) * frame - osg::Vec3f(0, 15, 0)).length(), 0.f, 1e-3f);
+        EXPECT_NEAR((osg::Vec3f(0, 0, 30) * frame - osg::Vec3f(0, 15.f + 30.f * sJediAcademyToMorrowind, 0)).length(), 0.f, 1e-3f);
+        // Flat across the sword's X, as its steel was.
+        EXPECT_NEAR((osg::Vec3f(1, 0, 0) * frame - osg::Vec3f(sJediAcademyToMorrowind, 15, 0)).length(), 0.f, 1e-3f);
+        EXPECT_NEAR(findBladeLength(*blades[0]), 30.f, 1e-3f);
+        EXPECT_EQ(findBladeColor(*blades[0]), bladeColor("c00808"));
+
+        // A gladius: broad and thin, a black heart drawn after the glow, and the crackle.
+        const auto blade = buildBlade(30.f, look);
+        ASSERT_EQ(blade->asGroup()->getNumChildren(), 4u);
+        osg::Geometry* core = blade->asGroup()->getChild(0)->asGeometry();
+        osg::Geometry* heart = blade->asGroup()->getChild(1)->asGeometry();
+        ASSERT_NE(core, nullptr);
+        ASSERT_NE(heart, nullptr);
+        EXPECT_NEAR(core->getBoundingBox().xMax(), 2.f, 0.05f);
+        EXPECT_LT(core->getBoundingBox().yMax(), 0.5f);
+        EXPECT_EQ(heart->getName(), "Jediwind Blade Heart");
+        EXPECT_LT(heart->getBoundingBox().xMax(), core->getBoundingBox().xMax());
+        EXPECT_EQ(heart->getStateSet()->getRenderBinMode(), osg::StateSet::USE_RENDERBIN_DETAILS);
+        const auto* heartMaterial
+            = dynamic_cast<const osg::Material*>(heart->getStateSet()->getAttribute(osg::StateAttribute::MATERIAL));
+        ASSERT_NE(heartMaterial, nullptr);
+        EXPECT_EQ(heartMaterial->getEmission(osg::Material::FRONT), osg::Vec4f(0, 0, 0, 1));
+        EXPECT_NE(dynamic_cast<osg::Switch*>(blade->asGroup()->getChild(3)), nullptr);
+
+        EXPECT_THROW(buildSwordHiltSaberModel(new osg::Group, 30.f, look), std::runtime_error);
     }
 }

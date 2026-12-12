@@ -133,10 +133,11 @@ namespace
 
     TEST_F(JediwindEncounters, namesAndHostility)
     {
-        EXPECT_EQ(eval<std::string>("rules.name('dark', 3)"), "Ash Lord");
+        EXPECT_EQ(eval<std::string>("rules.name('dark', 3)"), "Sith Lord");
         EXPECT_EQ(eval<std::string>("rules.name('light', 1)"), "Wind Initiate");
         EXPECT_EQ(eval<std::string>("rules.sideOfName('Wind Warden')"), "light");
-        EXPECT_EQ(eval<std::string>("rules.sideOfName('Ash Acolyte')"), "dark");
+        EXPECT_EQ(eval<std::string>("rules.sideOfName('Sith Acolyte')"), "dark");
+        EXPECT_EQ(eval<std::string>("rules.sideOfName('Ash Lord')"), "dark"); // the Sith's name in older saves
         EXPECT_TRUE(eval<bool>("rules.sideOfName('Fargoth') == nil"));
         EXPECT_TRUE(eval<bool>("rules.hostileToPlayer('dark', 500)"));
         EXPECT_FALSE(eval<bool>("rules.hostileToPlayer('light', 0)"));

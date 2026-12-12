@@ -5,6 +5,7 @@
 
 #include <osg/Node>
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -65,14 +66,36 @@ namespace Jediwind::Saber
     };
     SaberSounds findSaberSounds(const VFS::Manager& vfs, const SaberDefinition& definition);
 
-    /// The definition named `name` from jediacademy/ext_data/sabers/*.sab.
+    /// The definition named `name` from jediacademy/ext_data/sabers/*.sab. A
+    /// sword hilt saber (findSwordHiltSaber) has none of its own: it gets
+    /// `single_1`'s under its own name, for the sounds.
     std::optional<SaberDefinition> findSaberDefinition(const VFS::Manager& vfs, std::string_view name);
 
+    /// A saber of Jediwind's own on a Morrowind sword's handle, named like a
+    /// Jedi Academy definition in a saber model path
+    /// (`jediwind/sabers/hatesaber.<rrggbb>.unstable-<rrggbb>.jwsaber`): the
+    /// sword's mesh comes from the user's Morrowind data, its steel blade is
+    /// taken off and a flat gladius blade of the path's colours is put there.
+    struct SwordHiltSaber
+    {
+        std::string_view mName; ///< lower case
+        std::string_view mSwordMesh; ///< VFS path of the Morrowind sword
+        float mBladeLength; ///< Jedi Academy units
+        float mBladeHalfWidth; ///< at its widest, Jedi Academy units
+        std::string_view mDefaultColor; ///< the blade's when the path names none
+    };
+
+    /// The sword hilt saber of that definition name (any case), or null.
+    const SwordHiltSaber* findSwordHiltSaber(std::string_view name);
+
+    /// Loads a Morrowind mesh by VFS path (a new, unshared scene each call).
+    using MeshLoader = std::function<osg::ref_ptr<osg::Node>(std::string_view)>;
+
     /// Builds the scene of a `.jwsaber` model path (hilt from the user's Jedi
-    /// Academy install, hidden blades). Throws if the definition or hilt is
-    /// missing or malformed.
-    osg::ref_ptr<osg::Node> loadSaberModel(
-        std::string_view normalizedPath, const VFS::Manager& vfs, Resource::ImageManager& imageManager);
+    /// Academy install, or for a sword hilt saber from `loadMesh`; hidden
+    /// blades). Throws if the definition or hilt is missing or malformed.
+    osg::ref_ptr<osg::Node> loadSaberModel(std::string_view normalizedPath, const VFS::Manager& vfs,
+        Resource::ImageManager& imageManager, const MeshLoader& loadMesh = {});
 }
 
 #endif

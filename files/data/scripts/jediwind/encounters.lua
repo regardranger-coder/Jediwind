@@ -1,19 +1,19 @@
 -- Jediwind: dangerous roads. The player's part of the road encounters: every
 -- 30 seconds of travel in the wilderness (an exterior cell outside any
--- settlement) it may meet the dark side's Ash lying in wait, a patrol of the
--- light side's Wind, the two orders already fighting, or a lone Ash duellist
+-- settlement) it may meet the dark side's Sith lying in wait, a patrol of the
+-- light side's Wind, the two orders already fighting, or a lone Sith duellist
 -- (scripts/jediwind/encounterrules.lua has the rules and the numbers). It
 -- finds a place ahead on the player's way that the player can walk to and,
 -- if it can, cannot see, and asks scripts/jediwind/encounterworld.lua to
 -- put the people there.
 --
 -- It also fills the lairs: the first time the player goes into one of the
--- dungeons on encounterrules' list, 5 to 10 of the Ash or the Wind are put
+-- dungeons on encounterrules' list, 5 to 10 of the Sith or the Wind are put
 -- deep inside (by the people and containers furthest from the way in that
 -- the player can walk to). The lairs are filled whatever the frequency.
 --
 -- Settings: Jediwind page, Encounters (off, rare, normal, dangerous).
--- Slaying one of the Ash gives light side points (I.JediwindAlignment).
+-- Slaying one of the Sith gives light side points (I.JediwindAlignment).
 -- Other scripts and the console start one with
 -- I.JediwindEncounters.start(kind) ('ambush', 'patrol', 'battle',
 -- 'duelist', or nil for a rolled kind); I.JediwindEncounters.fillLair(side)
