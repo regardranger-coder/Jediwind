@@ -663,6 +663,9 @@ namespace MWRender
         mWater->update(dt, paused);
         if (!paused)
         {
+            const osg::Matrixd eye = osg::Matrixd::inverse(mViewer->getCamera()->getViewMatrix());
+            mEffectManager->setJediwindView(osg::Vec3f(eye(0, 0), eye(0, 1), eye(0, 2)),
+                osg::Vec3f(eye(1, 0), eye(1, 1), eye(1, 2)));
             mEffectManager->update(dt);
             mSky->update(dt);
 
@@ -1023,6 +1026,17 @@ namespace MWRender
         mEffectManager->addJediwindEffect(effect, worldPosition, axis);
     }
 
+    void RenderingManager::spawnJediwindForceEffect(
+        const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos, const osg::Vec3f& axis)
+    {
+        mEffectManager->addJediwindForceEffect(effect, worldPos, axis);
+    }
+
+    void RenderingManager::spawnJediwindAfterimage(osg::ref_ptr<osg::Group> body, float life)
+    {
+        mEffectManager->addJediwindAfterimage(std::move(body), life);
+    }
+
     void RenderingManager::spawnJediwindFlash(
         const osg::Vec3f& worldPosition, const osg::Vec4f& colour, float radius, float life)
     {
@@ -1053,9 +1067,10 @@ namespace MWRender
     }
 
     void RenderingManager::spawnJediwindLightning(
-        const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life)
+        const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life,
+        const Jediwind::Effects::BoltColours& colours)
     {
-        mEffectManager->addJediwindLightning(from, to, shape, life);
+        mEffectManager->addJediwindLightning(from, to, shape, life, colours);
     }
 
     void RenderingManager::removeEffect(std::string_view effectId)

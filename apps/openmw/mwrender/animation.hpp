@@ -59,6 +59,7 @@ namespace Jediwind::Retarget
 
 namespace Jediwind::Effects
 {
+    class ForceShell;
     enum class CutSurface;
     enum class GoreLimb;
 }
@@ -287,6 +288,9 @@ namespace MWRender
         };
         std::deque<JediwindWound> mJediwindWounds;
         unsigned mJediwindBodyMarkSeed = 0;
+        /// The Force shells over the body (a cull callback of mJediwindShellRoot while any shows).
+        osg::ref_ptr<::Jediwind::Effects::ForceShell> mJediwindShell;
+        osg::observer_ptr<osg::Group> mJediwindShellRoot;
         std::unique_ptr<JediwindReference> mJediwindReference;
         bool mJediwindReferenceTried = false;
         bool mJediwindUpperBodyOnly = false;
@@ -577,6 +581,19 @@ namespace MWRender
         /// Jediwind: a staff is held, so it is gripped at its middle in every Jedi
         /// Academy pose (the stance, the gaits, rolls and kicks), not only the staff's own swings.
         void setJediwindStaffGrip(bool staff) { mJediwindStaffGrip = staff; }
+        /// Jediwind: the Force shells a body wears, as Jedi Academy draws them.
+        struct JediwindForceShells
+        {
+            bool mProtect = false; ///< green
+            bool mAbsorb = false; ///< blue
+            bool mRage = false; ///< red
+            std::optional<osg::Vec3f> mSensed; ///< seen by the player's Force sense, in this colour
+            bool mSensedThroughWalls = false;
+        };
+        /// Jediwind: shows these shells (each fades in and out); call every frame.
+        void updateJediwindForceShells(const JediwindForceShells& shells, float duration);
+        /// Jediwind: a still copy of the body as last drawn, in the world frame; null for first-person arms.
+        osg::ref_ptr<osg::Group> copyJediwindBody();
         /// Jediwind: where a blade met the body as it is drawn.
         struct JediwindCut
         {

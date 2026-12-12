@@ -474,6 +474,18 @@ namespace MWMechanics
         /// Force lightning: bolts from the casting hand(s) to `targets`, or into the air ahead.
         void spawnJediwindLightningBolts(
             const std::vector<osg::Vec3f>& targets, int level, float reach, float coneCos);
+        /// Force drain: red bolts from the victim to the casting hand.
+        void spawnJediwindDrainBolts(const osg::Vec3f& victim, int level);
+        /// What Jedi Academy shows of the Force powers at work on this actor (shells, rage,
+        /// a tricked mind, speed's afterimages, a heal's mist, the hand of a push).
+        void updateJediwindForceLooks(float duration);
+        /// The world position of the casting hand.
+        osg::Vec3f jediwindForceHand(bool right = false) const;
+        float mJediwindHealMist{ 0.f }; ///< seconds a heal goes on giving off mist
+        float mJediwindPushBlur{ 0.f }; ///< seconds the pushing hand goes on blurring the air
+        float mJediwindLooksTime{ 0.f }; ///< clock of the repeated effects
+        float mJediwindAfterimageTime{ 0.f }; ///< since the last afterimage
+        osg::Vec3f mJediwindAfterimageAt; ///< where it was left
         /// The thrown saber, each frame; false once it is back.
         bool updateJediwindSaberThrow(float duration, bool interrupted);
         void endJediwindSaberThrow();

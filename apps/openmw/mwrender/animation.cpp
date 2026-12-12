@@ -15,8 +15,11 @@
 #include <osgParticle/ParticleSystem>
 
 
+#include <components/jediwind/effects/afterimage.hpp>
 #include <components/jediwind/effects/bodymarks.hpp>
 #include <components/jediwind/effects/bodysurface.hpp>
+#include <components/jediwind/effects/effectloader.hpp>
+#include <components/jediwind/effects/forceshell.hpp>
 #include <components/jediwind/effects/gore.hpp>
 #include <components/misc/strings/lower.hpp>
 
@@ -39,6 +42,8 @@
 #include <components/misc/constants.hpp>
 #include <components/misc/pathhelpers.hpp>
 #include <components/misc/resourcehelpers.hpp>
+
+#include <components/shader/shadermanager.hpp>
 
 #include <components/vfs/manager.hpp>
 #include <components/vfs/pathutil.hpp>
@@ -1566,6 +1571,57 @@ namespace MWRender
             take(wound.mAnchor);
         }
         return taken;
+    }
+
+    void Animation::updateJediwindForceShells(const JediwindForceShells& shells, float duration)
+    {
+        using ::Jediwind::Effects::ForceShellKind;
+        if (mJediwindShell == nullptr)
+        {
+            if (mObjectRoot == nullptr || !(shells.mProtect || shells.mAbsorb || shells.mRage || shells.mSensed))
+                return;
+            Resource::SceneManager& scene = *mResourceSystem->getSceneManager();
+            const ::Jediwind::Effects::EffectTextureLoader load = ::Jediwind::Effects::makeEffectTextureLoader(
+                *mResourceSystem->getVFS(), *mResourceSystem->getImageManager());
+            // Lights would be gathered twice, and particles and effects are not the body.
+            mJediwindShell = new ::Jediwind::Effects::ForceShell(
+                scene.getShaderManager().getProgram("jediwind_forceshell"),
+                load(::Jediwind::Effects::sForceShellImage), load(::Jediwind::Effects::sSightShellImage),
+                Mask_Effect | Mask_ParticleSystem | Mask_Lighting,
+                [&](osg::StateSet& state) { scene.setUpNormalsRTForStateSet(&state, false); });
+        }
+        mJediwindShell->set(ForceShellKind::Protect, shells.mProtect);
+        mJediwindShell->set(ForceShellKind::Absorb, shells.mAbsorb);
+        mJediwindShell->set(ForceShellKind::Rage, shells.mRage);
+        mJediwindShell->set(ForceShellKind::Sense, shells.mSensed.has_value());
+        if (shells.mSensed)
+            mJediwindShell->setSense(*shells.mSensed, shells.mSensedThroughWalls);
+        const bool any = mJediwindShell->update(duration);
+
+        osg::ref_ptr<osg::Group> worn;
+        mJediwindShellRoot.lock(worn);
+        // The body may have been built anew since.
+        if (worn != nullptr && (!any || worn != mObjectRoot))
+        {
+            worn->removeCullCallback(mJediwindShell);
+            worn = nullptr;
+            mJediwindShellRoot = nullptr;
+        }
+        if (!any)
+            mJediwindShell = nullptr;
+        else if (worn == nullptr && mObjectRoot != nullptr)
+        {
+            mObjectRoot->addCullCallback(mJediwindShell);
+            mJediwindShellRoot = mObjectRoot;
+        }
+    }
+
+    osg::ref_ptr<osg::Group> Animation::copyJediwindBody()
+    {
+        if (mInsert == nullptr || mObjectRoot == nullptr || mInsert->getNumParents() == 0 || isJediwindFirstPerson())
+            return nullptr;
+        return ::Jediwind::Effects::copyPosedBody(*mInsert, worldMatrix(*mInsert->getParent(0)),
+            Mask_Effect | Mask_ParticleSystem | Mask_Lighting);
     }
 
     ::Jediwind::Effects::GoreLimb Animation::pickJediwindGoreLimb(const osg::Vec3f& contact) const

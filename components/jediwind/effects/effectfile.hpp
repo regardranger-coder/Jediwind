@@ -53,13 +53,17 @@ namespace Jediwind::Effects
         T mStart;
         T mEnd;
         Interpolation mInterpolation = Interpolation::Constant;
-        float mParm = 0.f; ///< percent of the life (NonLinear)
+        float mParm = 0.f; ///< percent of the life (NonLinear), or waves in it
+        bool mWave = false; ///< swells from start to end and back (drawn with EffectDetail::Full)
     };
     using ScalarCurve = Curve<Range>;
     using ColorCurve = Curve<VecRange>;
 
     /// 0 at the start value, 1 at the end value, for `age` = 0..1 of the life.
     float interpolationFactor(Interpolation interpolation, float parm, float age);
+
+    /// 0 at both ends of the life, 1 in the middle of each of `waves` waves (one at least).
+    float waveFactor(float waves, float age);
 
     enum class PrimitiveType
     {
@@ -89,6 +93,11 @@ namespace Jediwind::Effects
         Range mGravity; ///< along the effect's x axis, units/s²
         VecRange mOrigin;
         VecRange mVelocity; ///< x is the effect's axis, units/s
+        // Drawn only with EffectDetail::Full, as mOrigin is:
+        VecRange mAcceleration; ///< units/s^2, same axes
+        Range mRotation; ///< degrees a sprite is turned
+        Range mRotationDelta; ///< degrees/s it turns
+        bool mUseAlpha = false; ///< covers what is behind it instead of adding light
 
         ScalarCurve mAlpha{ { 1.f, 1.f }, { 1.f, 1.f } };
         ScalarCurve mSize{ { 1.f, 1.f }, { 1.f, 1.f } };

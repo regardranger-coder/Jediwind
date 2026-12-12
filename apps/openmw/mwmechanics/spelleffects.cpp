@@ -1343,7 +1343,9 @@ namespace MWMechanics
                 bool isTemporary = spellParams.hasFlag(ESM::ActiveSpells::Flag_Temporary);
                 bool isEquipment = spellParams.hasFlag(ESM::ActiveSpells::Flag_Equipment);
 
-                if (!spellParams.hasFlag(ESM::ActiveSpells::Flag_Lua))
+                // Jediwind: a Force power has Jedi Academy's looks and sound (updateJediwindForceLooks), not the spell's.
+                if (!spellParams.hasFlag(ESM::ActiveSpells::Flag_Lua)
+                    && !spellParams.getSourceSpellId().startsWith("jediwind_force_"))
                     playEffects(target, *magicEffect, (isTemporary || (isEquipment && playNonLooping)));
 
                 if (effect.mEffectId == ESM::MagicEffect::Soultrap && !target.getClass().isNpc()

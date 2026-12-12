@@ -3,6 +3,8 @@
 #include <components/misc/strings/algorithm.hpp>
 
 #include <algorithm>
+#include <osg/Math>
+#include <cmath>
 #include <charconv>
 #include <optional>
 
@@ -231,6 +233,11 @@ namespace Jediwind::Effects
                                 flags = Interpolation::NonLinear;
                             else if (Misc::StringUtils::ciEqual(line.mTokens[i], "linear"))
                                 flags = Interpolation::Linear;
+                            else if (Misc::StringUtils::ciEqual(line.mTokens[i], "wave"))
+                            {
+                                flags = Interpolation::Linear;
+                                result.mWave = true;
+                            }
                             else
                             {
                                 issue(line, "curve flag '" + line.mTokens[i] + "' is drawn as linear");
@@ -334,8 +341,24 @@ namespace Jediwind::Effects
                         result.mGravity = range(line);
                     else if (is("origin"))
                         result.mOrigin = vecRange(line);
-                    else if (is("velocity"))
+                    else if (is("velocity") || is("vel"))
                         result.mVelocity = vecRange(line);
+                    else if (is("acceleration") || is("accel"))
+                        result.mAcceleration = vecRange(line);
+                    else if (is("rotation"))
+                        result.mRotation = range(line);
+                    else if (is("rotationDelta"))
+                        result.mRotationDelta = range(line);
+                    else if (is("flags"))
+                    {
+                        for (std::size_t i = 1; i < line.mTokens.size(); ++i)
+                        {
+                            if (Misc::StringUtils::ciEqual(line.mTokens[i], "useAlpha"))
+                                result.mUseAlpha = true;
+                            else
+                                issue(line, "flag '" + line.mTokens[i] + "' is ignored");
+                        }
+                    }
                     else
                         issue(line, "key '" + key + "' is ignored");
                     ++mPos;
@@ -368,6 +391,12 @@ namespace Jediwind::Effects
             }
         }
         return age;
+    }
+
+    float waveFactor(float waves, float age)
+    {
+        const float s = std::sin(osg::PIf * std::max(1.f, std::round(waves)) * std::clamp(age, 0.f, 1.f));
+        return s * s;
     }
 
     EffectFile parseEffectFile(std::string_view text, std::vector<EffectParseIssue>* issues)

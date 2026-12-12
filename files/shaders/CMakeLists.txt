@@ -57,6 +57,8 @@ set(SHADER_FILES
     compatibility/gui.frag
     compatibility/debug.vert
     compatibility/debug.frag
+    compatibility/jediwind_forceshell.vert
+    compatibility/jediwind_forceshell.frag
     compatibility/sky.vert
     compatibility/sky.frag
     compatibility/fullscreen_tri.vert

@@ -1,7 +1,11 @@
 #include <components/jediwind/effects/effectfile.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
+#include <components/jediwind/effects/afterimage.hpp>
+#include <components/jediwind/effects/forceeffects.hpp>
+#include <components/jediwind/effects/forceshell.hpp>
 
 #include <osg/Geometry>
+#include <osg/MatrixTransform>
 
 #include <gtest/gtest.h>
 
@@ -107,7 +111,7 @@ namespace
                                           "  }\n"
                                           "}\n"
                                           "Particle {\n"
-                                          "  rotation 0 360 // spin\n"
+                                          "  bounce 0 360 // spin\n"
                                           "  wobble\n"
                                           "  {\n"
                                           "    start 3\n"
@@ -121,7 +125,7 @@ namespace
         EXPECT_EQ(file.mPrimitives[0].mTypeName, "Light");
         EXPECT_EQ(file.mPrimitives[1].mType, PrimitiveType::Particle);
         EXPECT_EQ(file.mPrimitives[1].mLife, (Range{ 20.f, 20.f })); // read after the skipped block
-        EXPECT_EQ(issues.size(), 3u); // Light, rotation, wobble
+        EXPECT_EQ(issues.size(), 3u); // Light, bounce, wobble
         EXPECT_EQ(issues[1].mLine, 8u);
     }
 
@@ -233,5 +237,120 @@ namespace
         for (int i = 0; i < 4; ++i)
             effect.update(0.1f);
         EXPECT_FALSE(effect.update(0.1f));
+    }
+
+    TEST(JediwindForceEffects, readsWhatForceEffectsAddAndDrawsItOnlyInFull)
+    {
+        const EffectFile file = parseEffectFile("Particle\n{\nflags useAlpha\nlife 1000\norigin 10 0 0\n"
+                                                "rotation 90\nrotationDelta -30 30\nacceleration 1 2 3\n"
+                                                "alpha\n{\nstart 0\nend 1\nparm 1\nflags linear wave\n}\n"
+                                                "size\n{\nstart 4\n}\n}\n");
+        ASSERT_EQ(file.mPrimitives.size(), 1u);
+        const Primitive& puff = file.mPrimitives[0];
+        EXPECT_TRUE(puff.mUseAlpha);
+        EXPECT_TRUE(puff.mAlpha.mWave);
+        EXPECT_EQ(puff.mRotation, (Range{ 90.f, 90.f }));
+        EXPECT_EQ(puff.mRotationDelta, (Range{ -30.f, 30.f }));
+        EXPECT_EQ(puff.mAcceleration.mMin, osg::Vec3f(1, 2, 3));
+
+        const auto loader = [](std::string_view) { return osg::ref_ptr<osg::Texture2D>(); };
+        const auto halfway = [&](EffectDetail detail) {
+            EffectInstance effect(file, loader, osg::Vec3f(0, 0, 1), 1.f, 3, detail);
+            effect.setView(osg::Vec3f(0, 1, 0), osg::Vec3f(0, 0, 1));
+            effect.update(0.5f);
+            return osg::ref_ptr<osg::Geometry>(effect.getNode()->getChild(0)->asGeometry());
+        };
+        // In full: one sprite across the view, at its origin; plain: three, about the node.
+        const auto full = halfway(EffectDetail::Full);
+        EXPECT_EQ(full->getVertexArray()->getNumElements(), 6u);
+        EXPECT_NEAR(full->getBoundingBox().center().z(), 10.3f, 0.2f); // the origin, and half a second's push
+        EXPECT_NEAR(full->getBoundingBox().xMax(), full->getBoundingBox().xMin(), 0.01f);
+        const auto plain = halfway(EffectDetail::Plain);
+        EXPECT_EQ(plain->getVertexArray()->getNumElements(), 18u);
+        EXPECT_NEAR(plain->getBoundingBox().center().z(), 0.f, 0.01f);
+    }
+
+    TEST(JediwindForceEffects, wavesSwellAndFade)
+    {
+        EXPECT_NEAR(waveFactor(1.f, 0.f), 0.f, 1e-5f);
+        EXPECT_NEAR(waveFactor(1.f, 0.5f), 1.f, 1e-5f);
+        EXPECT_NEAR(waveFactor(1.f, 1.f), 0.f, 1e-5f);
+        EXPECT_NEAR(waveFactor(2.f, 0.5f), 0.f, 1e-5f);
+        EXPECT_NEAR(waveFactor(0.f, 0.5f), 1.f, 1e-5f);
+    }
+
+    TEST(JediwindForceEffects, healMistIsSoftAndBlue)
+    {
+        const EffectFile mist = forceHealMistEffect();
+        ASSERT_FALSE(mist.mPrimitives.empty());
+        for (const Primitive& puff : mist.mPrimitives)
+        {
+            for (const VecRange* colour : { &puff.mRgb.mStart, &puff.mRgb.mEnd })
+                for (const osg::Vec3f& rgb : { colour->mMin, colour->mMax })
+                {
+                    EXPECT_GT(rgb.z(), rgb.y());
+                    EXPECT_GT(rgb.y(), rgb.x());
+                }
+            EXPECT_LE(puff.mAlpha.mEnd.mMax, 0.45f); // faint: many overlap
+            EXPECT_TRUE(puff.mAlpha.mWave); // comes and goes without a pop
+        }
+    }
+
+    TEST(JediwindForceEffects, shadersGiveTheirImages)
+    {
+        EffectFile file;
+        file.mPrimitives.resize(1);
+        file.mPrimitives[0].mShaders = { "gfx/effects/puffdark", "gfx/effects/forcepush", "gfx/effects/snowpuff2" };
+        resolveForceShaders(file);
+        EXPECT_EQ(file.mPrimitives[0].mShaders,
+            (std::vector<std::string>{ "gfx/effects/darkpuff", "gfx/effects/snowpuff2", "gfx/effects/snowpuff2" }));
+    }
+
+    TEST(JediwindForceShell, coloursAndFades)
+    {
+        const osg::Vec3f protect = forceShellColour(ForceShellKind::Protect);
+        EXPECT_GT(protect.y(), protect.x() + protect.z());
+        const osg::Vec3f absorb = forceShellColour(ForceShellKind::Absorb);
+        EXPECT_GT(absorb.z(), absorb.x() + absorb.y());
+        const osg::Vec3f rage = forceShellColour(ForceShellKind::Rage);
+        EXPECT_GT(rage.x(), rage.y() + rage.z());
+        EXPECT_GT(advanceForceShell(0.f, true, 0.1f), 0.f);
+        EXPECT_EQ(advanceForceShell(0.9f, true, 1.f), 1.f);
+        EXPECT_GT(advanceForceShell(1.f, false, 0.1f), 0.f);
+        EXPECT_EQ(advanceForceShell(1.f, false, 1.f), 0.f);
+
+        osg::ref_ptr<ForceShell> shell = new ForceShell(new osg::Program, nullptr, nullptr, 0, {});
+        EXPECT_FALSE(shell->update(0.1f));
+        shell->set(ForceShellKind::Rage, true);
+        EXPECT_TRUE(shell->update(0.3f));
+        shell->set(ForceShellKind::Rage, false);
+        EXPECT_TRUE(shell->update(0.3f)); // still fading
+        EXPECT_FALSE(shell->update(0.3f));
+    }
+
+    TEST(JediwindAfterimage, copiesTheBodyWhereItIsAndFades)
+    {
+        osg::ref_ptr<osg::Geometry> skin = new osg::Geometry;
+        skin->setVertexArray(new osg::Vec3Array(3));
+        osg::ref_ptr<osg::MatrixTransform> body = new osg::MatrixTransform(osg::Matrix::translate(5, 0, 0));
+        body->addChild(skin);
+        osg::ref_ptr<osg::Group> blade = new osg::Group;
+        blade->setName("Jediwind Blade");
+        blade->addChild(new osg::Geometry(*skin));
+        body->addChild(blade);
+        osg::ref_ptr<osg::Geometry> effect = new osg::Geometry(*skin);
+        effect->setNodeMask(2);
+        body->addChild(effect);
+
+        const osg::ref_ptr<osg::Group> copy = copyPosedBody(*body, osg::Matrixf::translate(0, 7, 0), 2);
+        ASSERT_EQ(copy->getNumChildren(), 1u); // neither the blade nor the effect
+        const osg::MatrixTransform* place = copy->getChild(0)->asTransform()->asMatrixTransform();
+        EXPECT_EQ(place->getMatrix().getTrans(), osg::Vec3d(5, 7, 0));
+
+        Afterimage image(copy, 0.4f);
+        EXPECT_TRUE(image.update(0.2f));
+        EXPECT_LT(afterimageAlpha(0.5f), afterimageAlpha(0.f));
+        EXPECT_EQ(afterimageAlpha(1.f), 0.f);
+        EXPECT_FALSE(image.update(0.3f));
     }
 }

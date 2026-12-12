@@ -612,6 +612,11 @@ namespace MWWorld
 
         void removeEffect(std::string_view effectId) override;
 
+        /// Jediwind: plays a Force power's effect with sprites that face the camera (EffectDetail::Full).
+        void spawnJediwindForceEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
+            const osg::Vec3f& axis) override;
+        /// Jediwind: a still copy of a body (world frame) that fades out over `life` seconds (Force speed).
+        void spawnJediwindAfterimage(osg::ref_ptr<osg::Group> body, float life) override;
         void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
             const osg::Vec3f& axis) override;
         void spawnJediwindFlash(
@@ -624,7 +629,8 @@ namespace MWWorld
         void addJediwindSaberMark(
             const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size) override;
         void spawnJediwindLightning(const osg::Vec3f& from, const osg::Vec3f& to,
-            const Jediwind::Effects::BoltShape& shape, float life) override;
+            const Jediwind::Effects::BoltShape& shape, float life,
+            const Jediwind::Effects::BoltColours& colours) override;
 
         /// @see MWWorld::WeatherManager::isInStorm
         bool isInStorm() const override;

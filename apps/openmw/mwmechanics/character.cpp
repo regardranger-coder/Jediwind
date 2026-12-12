@@ -25,11 +25,13 @@
 #include <cstdlib>
 #include <map>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <unordered_set>
 #include <utility>
 
 #include <components/esm/records.hpp>
+#include <components/misc/constants.hpp>
 #include <components/misc/mathutil.hpp>
 #include <components/misc/resourcehelpers.hpp>
 #include <components/misc/rng.hpp>
@@ -44,6 +46,9 @@
 #include <components/jediwind/combat/reaction.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
+#include <components/jediwind/effects/effectloader.hpp>
+#include <components/jediwind/effects/forceeffects.hpp>
+#include <components/jediwind/effects/forceshell.hpp>
 #include <components/jediwind/effects/lightningbolt.hpp>
 
 #include <osg/Transform>
@@ -71,6 +76,7 @@
 
 #include "actorutil.hpp"
 #include "aicombataction.hpp"
+#include "aipackage.hpp"
 #include "creaturestats.hpp"
 #include "jediwindblaster.hpp"
 #include "jediwindsaberfx.hpp"
@@ -3637,6 +3643,7 @@ namespace MWMechanics
 
     void CharacterController::updateJediwindCombat(float duration)
     {
+        updateJediwindForceLooks(duration);
         updateJediwindCombatSteps(duration);
         if (std::getenv("JEDIWIND_DEBUG_BLADE") != nullptr && mPtr == getPlayer())
         {
@@ -4920,10 +4927,56 @@ namespace MWMechanics
             return effect;
         }
 
-        const Jediwind::Effects::EffectFile& jediwindDrainEffect()
+        /// A Force effect from the user's Jedi Academy; nothing if it is not there.
+        const Jediwind::Effects::EffectFile* jediwindForceEffectFile(std::string_view path)
         {
-            static const Jediwind::Effects::EffectFile effect = Jediwind::Effects::builtinDrainEffect();
-            return effect;
+            static std::map<std::string, std::optional<Jediwind::Effects::EffectFile>, std::less<>> effects;
+            auto found = effects.find(path);
+            if (found == effects.end())
+            {
+                std::optional<Jediwind::Effects::EffectFile> effect = Jediwind::Effects::loadEffectFile(
+                    *MWBase::Environment::get().getResourceSystem()->getVFS(), path);
+                if (effect)
+                    Jediwind::Effects::resolveForceShaders(*effect);
+                else
+                    Log(Debug::Info) << "Jediwind: effect " << path << " not found, left out";
+                found = effects.emplace(std::string(path), std::move(effect)).first;
+            }
+            return found->second ? &*found->second : nullptr;
+        }
+
+        void playJediwindForceEffect(
+            std::string_view path, const osg::Vec3f& where, const osg::Vec3f& axis = osg::Vec3f(0.f, 0.f, 1.f))
+        {
+            if (const Jediwind::Effects::EffectFile* effect = jediwindForceEffectFile(path))
+                MWBase::Environment::get().getWorld()->spawnJediwindForceEffect(*effect, where, axis);
+        }
+
+        /// Whether a clock that just moved on by `duration` to `time` passed a multiple of `interval`.
+        bool jediwindBeat(float time, float duration, float interval)
+        {
+            return static_cast<int>(time / interval) != static_cast<int>((time - duration) / interval);
+        }
+
+        /// The Force powers whose timed effect is on the actor (forcePowerBit each).
+        unsigned jediwindForceEffectsOn(const MWWorld::Ptr& actor)
+        {
+            using Jediwind::Combat::ForcePower;
+            static const std::vector<std::pair<ESM::RefId, unsigned>> ids = [] {
+                std::vector<std::pair<ESM::RefId, unsigned>> result;
+                for (const ForcePower power : { ForcePower::Speed, ForcePower::Sense, ForcePower::MindTrick,
+                         ForcePower::Protect, ForcePower::Absorb, ForcePower::Rage })
+                    result.emplace_back(ESM::RefId::stringRefId(
+                                            "jediwind_force_" + std::string(Jediwind::Combat::forcePowerName(power))),
+                        Jediwind::Combat::forcePowerBit(power));
+                return result;
+            }();
+            unsigned on = 0;
+            for (const auto& spell : actor.getClass().getCreatureStats(actor).getActiveSpells())
+                for (const auto& [id, bit] : ids)
+                    if (spell.getSourceSpellId() == id)
+                        on |= bit;
+            return on;
         }
     }
 
@@ -5372,6 +5425,7 @@ namespace MWMechanics
             const float before = health.getCurrent();
             health.setCurrent(std::min(health.getModified(), before + forceHealAmount(mysticism)));
             stats.setHealth(health);
+            mJediwindHealMist = Jediwind::Effects::sForceHealMistTime;
             Log(Debug::Verbose) << "Jediwind: " << who << " heals " << (health.getCurrent() - before);
             return;
         }
@@ -5434,6 +5488,15 @@ namespace MWMechanics
             Log(Debug::Verbose) << "Jediwind: " << who << " throws the saber, " << mJediwindThrow.mRange
                                 << " units out, " << mJediwindThrow.mDamage << " damage";
             return;
+        }
+
+        if (power == ForcePower::Push || power == ForcePower::Pull)
+            mJediwindPushBlur = 0.35f;
+        else if (power == ForcePower::MindTrick)
+        {
+            const float facing = mPtr.getRefData().getPosition().rot[2];
+            playJediwindForceEffect(Jediwind::Effects::sForceTouchEffect, jediwindForceHand(),
+                osg::Vec3f(std::sin(facing), std::cos(facing), 0.f));
         }
 
         const float reach = forcePowerReach(power, mysticism, level);
@@ -5527,6 +5590,121 @@ namespace MWMechanics
             Log(Debug::Verbose) << "Jediwind: Force " << forcePowerName(power) << " of " << who << " takes no one";
     }
 
+    osg::Vec3f CharacterController::jediwindForceHand(bool right) const
+    {
+        const std::optional<osg::Vec3f> wrist = jediwindBoneWorld(mAnimation, right ? "Bip01 R Hand" : "Bip01 L Hand");
+        if (!wrist)
+        {
+            const float yaw = mPtr.getRefData().getPosition().rot[2];
+            return jediwindChest(mPtr) + osg::Vec3f(std::sin(yaw), std::cos(yaw), 0.f) * 20.f;
+        }
+        // Just past the palm, or the hand would hide what is drawn there.
+        osg::Vec3f along = *wrist
+            - jediwindBoneWorld(mAnimation, right ? "Bip01 R Forearm" : "Bip01 L Forearm").value_or(*wrist);
+        along.normalize();
+        return *wrist + along * 12.f;
+    }
+
+    void CharacterController::spawnJediwindDrainBolts(const osg::Vec3f& victim, int level)
+    {
+        Jediwind::Effects::BoltShape shape;
+        shape.mWidth = 1.6f + 0.4f * static_cast<float>(level);
+        shape.mBranches = level;
+        MWBase::Environment::get().getWorld()->spawnJediwindLightning(
+            victim, jediwindForceHand(), shape, 0.09f, Jediwind::Effects::forceDrainColours());
+    }
+
+    void CharacterController::updateJediwindForceLooks(float duration)
+    {
+        using namespace Jediwind::Combat;
+        using namespace Jediwind::Effects;
+        if (duration <= 0.f || !mPtr.getClass().isActor())
+            return;
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        const MWWorld::Ptr player = getPlayer();
+        const osg::Vec3f feet = mPtr.getRefData().getPosition().asVec3();
+        const bool firstPerson = mAnimation->isJediwindFirstPerson();
+        const unsigned on = isDead() ? 0u : jediwindForceEffectsOn(mPtr);
+        const auto has = [on](ForcePower power) { return (on & forcePowerBit(power)) != 0; };
+        mJediwindLooksTime += duration;
+
+        MWRender::Animation::JediwindForceShells shells;
+        shells.mProtect = has(ForcePower::Protect);
+        shells.mAbsorb = has(ForcePower::Absorb);
+        shells.mRage = has(ForcePower::Rage);
+        if (mPtr != player && !isDead() && (jediwindForceEffectsOn(player) & forcePowerBit(ForcePower::Sense)) != 0)
+        {
+            // The player's sense shows the living, through walls from level 2: red for who fights the
+            // player, green for who goes along, blue for the rest.
+            const CreatureStats& senser = player.getClass().getCreatureStats(player);
+            const int level = senser.getJediwindCombat().forcePowerLevel(
+                ForcePower::Sense, player.getClass().getSkill(player, ESM::Skill::Mysticism));
+            const float reach = (100.f + 100.f * static_cast<float>(level)) * Constants::UnitsPerFoot;
+            if ((feet - player.getRefData().getPosition().asVec3()).length2() < reach * reach)
+            {
+                const AiSequence& ai = mPtr.getClass().getCreatureStats(mPtr).getAiSequence();
+                shells.mSensed = ai.isInCombat(player) ? osg::Vec3f(1.f, 0.15f, 0.1f) : forceShellColour(ForceShellKind::Sense);
+                const bool follows = std::any_of(ai.begin(), ai.end(), [&](const auto& package) {
+                    return package->getTypeId() == AiPackageTypeId::Follow && package->getTarget() == player;
+                });
+                if (!ai.isInCombat(player) && follows)
+                    shells.mSensed = osg::Vec3f(0.15f, 1.f, 0.2f);
+                shells.mSensedThroughWalls = level >= 2;
+            }
+        }
+        mAnimation->updateJediwindForceShells(shells, duration);
+
+        // Rage: red and dark smoke off the body (it would fill a first-person view).
+        if (shells.mRage && !firstPerson && jediwindBeat(mJediwindLooksTime, duration, 0.1f))
+        {
+            // From one part of the body after another: at its middle the body would hide the smoke.
+            constexpr std::array<std::string_view, 6> parts{ "Bip01 L Hand", "Bip01 R Foot", "Bip01 Head",
+                "Bip01 R Hand", "Bip01 L Foot", "Bip01 Spine1" };
+            const std::string_view part = parts[static_cast<std::size_t>(mJediwindLooksTime / 0.1f) % parts.size()];
+            playJediwindForceEffect(
+                sForceRageEffect, jediwindBoneWorld(mAnimation, part).value_or(jediwindChest(mPtr)));
+        }
+        // A tricked mind: lights about the head.
+        if (has(ForcePower::MindTrick) && jediwindBeat(mJediwindLooksTime, duration, 0.4f))
+            playJediwindForceEffect(sForceConfusionEffect,
+                jediwindBoneWorld(mAnimation, "Bip01 Head").value_or(jediwindChest(mPtr) + osg::Vec3f(0.f, 0.f, 50.f))
+                    + osg::Vec3f(0.f, 0.f, 24.f)); // over a helmet too
+
+        if (mJediwindHealMist > 0.f)
+        {
+            static const EffectFile mist = forceHealMistEffect();
+            mJediwindHealMist -= duration;
+            if (!isDead() && jediwindBeat(mJediwindLooksTime, duration, sForceHealMistInterval))
+                world->spawnJediwindForceEffect(mist, jediwindChest(mPtr), osg::Vec3f(0.f, 0.f, 1.f));
+        }
+        if (mJediwindPushBlur > 0.f)
+        {
+            mJediwindPushBlur -= duration;
+            if (jediwindBeat(mJediwindLooksTime, duration, 0.05f))
+            {
+                // Out from the palm the way the actor faces.
+                const float yaw = mPtr.getRefData().getPosition().rot[2];
+                const float out = 45.f * std::clamp(1.f - mJediwindPushBlur / 0.35f, 0.f, 1.f);
+                playJediwindForceEffect(sForcePushBlurEffect,
+                    jediwindForceHand() + osg::Vec3f(std::sin(yaw), std::cos(yaw), 0.f) * out);
+            }
+        }
+
+        // Speed: the runner leaves fading copies behind.
+        mJediwindAfterimageTime += duration;
+        constexpr float interval = 0.07f;
+        constexpr float life = 0.4f;
+        constexpr float stride = 12.f;
+        if (has(ForcePower::Speed) && !firstPerson && mJediwindAfterimageTime >= interval
+            && (feet - mJediwindAfterimageAt).length2() > stride * stride)
+        {
+            mJediwindAfterimageTime = 0.f;
+            mJediwindAfterimageAt = feet;
+            if (osg::ref_ptr<osg::Group> body = mAnimation->copyJediwindBody())
+                world->spawnJediwindAfterimage(std::move(body), life);
+        }
+    }
+
     void CharacterController::spawnJediwindLightningBolts(
         const std::vector<osg::Vec3f>& targets, int level, float reach, float coneCos)
     {
@@ -5556,10 +5734,11 @@ namespace MWMechanics
         };
         for (const osg::Vec3f& hand : hands)
         {
+            playJediwindForceEffect(Jediwind::Effects::sForceLightningEffect, hand); // its flash
             if (!targets.empty())
             {
                 for (const osg::Vec3f& target : targets)
-                    world->spawnJediwindLightning(hand, target + jitter(), shape, life);
+                    world->spawnJediwindLightning(hand, target + jitter(), shape, life, {});
                 continue;
             }
             // Nobody in reach: two bolts into the cone ahead, stopped by walls and the ground.
@@ -5577,7 +5756,7 @@ namespace MWMechanics
                         | MWPhysics::CollisionType_Door);
                 if (blocked.mHit)
                     end = blocked.mHitPos;
-                world->spawnJediwindLightning(hand, end, shape, life);
+                world->spawnJediwindLightning(hand, end, shape, life, {});
             }
         }
     }
@@ -5785,9 +5964,19 @@ namespace MWMechanics
                     if (tick)
                         playJediwindForceSoundOn(victim, sDrainedSound);
                 }
-                if (static_cast<int>(mJediwindChannelTime / 0.3f)
-                    != static_cast<int>((mJediwindChannelTime - duration) / 0.3f))
-                    world->spawnJediwindEffect(jediwindDrainEffect(), jediwindChest(victim), osg::Vec3f(0, 0, 1));
+                if (power == ForcePower::Drain)
+                {
+                    const osg::Vec3f from = jediwindChest(victim);
+                    if (jediwindBeat(mJediwindChannelTime, duration, 0.05f))
+                        spawnJediwindDrainBolts(from, level);
+                    if (jediwindBeat(mJediwindChannelTime, duration, 0.2f))
+                        playJediwindForceEffect(Jediwind::Effects::sForceDrainHitEffect, from);
+                    if (jediwindBeat(mJediwindChannelTime, duration, 0.3f))
+                        playJediwindForceEffect(Jediwind::Effects::sForceDrainHandEffect, jediwindForceHand());
+                }
+                else if (jediwindBeat(mJediwindChannelTime, duration, 0.05f))
+                    // A grip: the air shivers about the hand that makes it.
+                    playJediwindForceEffect(Jediwind::Effects::sForcePushBlurEffect, jediwindForceHand());
                 if (tick)
                     Log(Debug::Verbose) << "Jediwind: Force " << forcePowerName(power) << " of " << who << " holds "
                                         << jediwindName(victim) << ", health "

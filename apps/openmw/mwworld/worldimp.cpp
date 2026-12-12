@@ -3631,6 +3631,17 @@ namespace MWWorld
         mRendering->spawnJediwindEffect(effect, worldPos, axis);
     }
 
+    void World::spawnJediwindForceEffect(
+        const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos, const osg::Vec3f& axis)
+    {
+        mRendering->spawnJediwindForceEffect(effect, worldPos, axis);
+    }
+
+    void World::spawnJediwindAfterimage(osg::ref_ptr<osg::Group> body, float life)
+    {
+        mRendering->spawnJediwindAfterimage(std::move(body), life);
+    }
+
     void World::spawnJediwindFlash(const osg::Vec3f& worldPos, const osg::Vec4f& colour, float radius, float life)
     {
         mRendering->spawnJediwindFlash(worldPos, colour, radius, life);
@@ -3659,9 +3670,10 @@ namespace MWWorld
     }
 
     void World::spawnJediwindLightning(
-        const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life)
+        const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life,
+        const Jediwind::Effects::BoltColours& colours)
     {
-        mRendering->spawnJediwindLightning(from, to, shape, life);
+        mRendering->spawnJediwindLightning(from, to, shape, life, colours);
     }
 
     struct ResetActorsVisitor

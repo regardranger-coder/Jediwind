@@ -166,14 +166,19 @@ Plain text, as in the user's retail `effects/**/*.efx` and the TFU effects pack.
 | `count` | particles spawned, picked in the range (default 1) |
 | `life`, `delay` | milliseconds |
 | `spawnFlags` | `orgOnSphere`: start on a sphere of `radius`; `axisFromSphere`: velocity x points out of that sphere; `rgbComponentInterpolation`: pick each colour component on its own |
-| `origin` | read but not applied (particles start at the effect's position) |
+| `origin` | where a particle starts, from the effect's position along its axes; full detail only |
+| `rotation`, `rotationDelta` | degrees, and degrees per second, a sprite is turned; full detail only |
+| `acceleration` | units per second squared, along the effect's axes; full detail only |
+| `flags useAlpha` | on the primitive: drawn over what is behind instead of added to it; full detail only |
 | `velocity`, `gravity` | units per second (squared); x is the effect's axis, and gravity pulls along it |
 | `intensity` | brightness multiplier |
 | `alpha`, `size`, `length`, `rgb` | curves: `start`, `end`, `flags linear` / `nonlinear`, `parm` |
 | `shaders`, `sounds` | lists of texture and sound names; one is picked |
 | `name` | free text |
 
-Curves: without `end` the start value holds. With `end` and no `flags` the value runs linearly over the life. `nonlinear` holds the start value until `parm` percent of the life, then runs linearly to the end. This is Jediwind's interpretation and has not been compared with the original game. Other flags are drawn as linear. `size` is a sprite's full width; a Tail's `length` is how far it stretches behind its head. Shader names are resolved as image files, and the shader scripts are not read. Every one of them seen so far blends additively.
+Curves: without `end` the start value holds. With `end` and no `flags` the value runs linearly over the life. `nonlinear` holds the start value until `parm` percent of the life, then runs linearly to the end. This is Jediwind's interpretation and has not been compared with the original game. `wave` (full detail only) makes the value go from start to end and back, `parm` times (at least once) over the life. Other flags are drawn as linear. `size` is a sprite's full width; a Tail's `length` is how far it stretches behind its head. Shader names are resolved as image files, and the shader scripts are not read. Every one of them seen so far blends additively, apart from primitives with `useAlpha`. A few Force effects name shaders whose image has another name; `resolveForceShaders` holds those.
+
+"Full detail" is `EffectDetail::Full`, used for the Force powers' effects: sprites always face the camera and the keys marked so apply. The saber effects keep `EffectDetail::Plain`, as they were tuned without them.
 
 The retail and TFU `saber_clash.efx` both have two Tails, sparks flying outwards from a sphere and slower embers that fall under gravity, plus one Particle flare and a Sound primitive. The TFU copy adds more sparks, red embers (`gfx/effects/spark_red`) and a larger flare texture (`gfx/effects/saber_clash`), and its sound list names `saberhitwall1-3`.
 

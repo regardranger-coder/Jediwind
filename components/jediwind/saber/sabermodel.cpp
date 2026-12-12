@@ -1,5 +1,6 @@
 #include "sabermodel.hpp"
 
+#include <components/jediwind/effects/forceshell.hpp>
 #include <components/jediwind/effects/lightningbolt.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/misc/strings/lower.hpp>
@@ -571,6 +572,7 @@ namespace Jediwind::Saber
             blade->setDataVariance(osg::Object::DYNAMIC);
             blade->setMatrix(frame);
             blade->setNodeMask(0);
+            blade->addCullCallback(new Effects::NotInForceShell);
             blade->addChild(extent);
             // Ignition and retraction: a flare at the emitter and a spark at the moving tip.
             for (const auto& [name, radius] :

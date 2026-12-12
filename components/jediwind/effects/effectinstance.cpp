@@ -74,8 +74,9 @@ namespace Jediwind::Effects
     }
 
     EffectInstance::EffectInstance(const EffectFile& file, const EffectTextureLoader& loadTexture,
-        const osg::Vec3f& axis, float unitScale, unsigned seed)
+        const osg::Vec3f& axis, float unitScale, unsigned seed, EffectDetail detail)
         : mFile(file)
+        , mDetail(detail)
         , mRandom(seed)
         , mNode(new osg::Group)
     {
@@ -126,12 +127,26 @@ namespace Jediwind::Effects
             emitter.mGeometry->addPrimitiveSet(new osg::DrawArrays(GL_TRIANGLES, 0, 0));
             emitter.mGeometry->getOrCreateStateSet()->setTextureAttributeAndModes(
                 0, texture != nullptr ? texture : glowTexture());
+            if (mDetail == EffectDetail::Full && primitive.mUseAlpha)
+            {
+                osg::StateSet* covering = emitter.mGeometry->getOrCreateStateSet();
+                osg::ref_ptr<osg::Material> lit = new osg::Material(*material);
+                lit->setColorMode(osg::Material::AMBIENT_AND_DIFFUSE);
+                covering->setAttributeAndModes(lit);
+                covering->setAttributeAndModes(new osg::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
+            }
             mNode->addChild(emitter.mGeometry);
             mEmitters.push_back(std::move(emitter));
         }
 
         for (Emitter& emitter : mEmitters)
             rebuild(emitter);
+    }
+
+    void EffectInstance::setView(const osg::Vec3f& right, const osg::Vec3f& up)
+    {
+        mRight = right;
+        mUp = up;
     }
 
     osg::Vec3f EffectInstance::randomDirection()
@@ -169,6 +184,16 @@ namespace Jediwind::Effects
             const osg::Vec3f velocity = primitive.mVelocity.pick(randomVec()) * unitScale;
             particle.mVelocity = axes[0] * velocity.x() + axes[1] * velocity.y() + axes[2] * velocity.z();
             particle.mGravity = mAxes[0] * (primitive.mGravity.pick(random()) * unitScale);
+
+            if (mDetail == EffectDetail::Full)
+            {
+                const osg::Vec3f origin = primitive.mOrigin.pick(randomVec()) * unitScale;
+                particle.mPosition += mAxes[0] * origin.x() + mAxes[1] * origin.y() + mAxes[2] * origin.z();
+                const osg::Vec3f push = primitive.mAcceleration.pick(randomVec()) * unitScale;
+                particle.mGravity += axes[0] * push.x() + axes[1] * push.y() + axes[2] * push.z();
+                particle.mTurn = osg::DegreesToRadians(primitive.mRotation.pick(random()));
+                particle.mTurnSpeed = osg::DegreesToRadians(primitive.mRotationDelta.pick(random()));
+            }
 
             particle.mAlpha[0] = primitive.mAlpha.mStart.pick(random());
             particle.mAlpha[1] = primitive.mAlpha.mEnd.pick(random());
@@ -240,7 +265,9 @@ namespace Jediwind::Effects
             if (particle.mDelay > 0.f)
                 continue;
             const float age = particle.mAge / particle.mLife;
-            const auto factor = [age](const auto& curve) {
+            const auto factor = [age, this](const auto& curve) {
+                if (mDetail == EffectDetail::Full && curve.mWave)
+                    return waveFactor(curve.mParm, age);
                 return interpolationFactor(curve.mInterpolation, curve.mParm, age);
             };
             const float alpha = std::clamp(lerp(particle.mAlpha, factor(primitive.mAlpha)), 0.f, 1.f);
@@ -248,11 +275,22 @@ namespace Jediwind::Effects
             const float rgbFactor = factor(primitive.mRgb);
             const osg::Vec3f rgb = particle.mRgb[0] + (particle.mRgb[1] - particle.mRgb[0]) * rgbFactor;
             const float brightness = alpha * particle.mIntensity;
-            const osg::Vec4f color(rgb.x() * brightness, rgb.y() * brightness, rgb.z() * brightness, 1.f);
+            const bool covers = mDetail == EffectDetail::Full && primitive.mUseAlpha;
+            const osg::Vec4f color = covers
+                ? osg::Vec4f(rgb * particle.mIntensity, alpha)
+                : osg::Vec4f(rgb.x() * brightness, rgb.y() * brightness, rgb.z() * brightness, 1.f);
             if (brightness <= 0.f || size <= 0.f)
                 continue;
 
             const float half = size * 0.5f;
+            if (primitive.mType == PrimitiveType::Particle && mDetail == EffectDetail::Full)
+            {
+                const float turn = particle.mTurn + particle.mTurnSpeed * particle.mAge;
+                const osg::Vec3f u = (mRight * std::cos(turn) + mUp * std::sin(turn)) * half;
+                const osg::Vec3f v = (mUp * std::cos(turn) - mRight * std::sin(turn)) * half;
+                addQuad(*vertices, *texCoords, *colors, particle.mPosition, u, v, color);
+                continue;
+            }
             if (primitive.mType == PrimitiveType::Particle)
             {
                 // Three crossed sprites read as a round flare from any side.
@@ -583,37 +621,6 @@ namespace Jediwind::Effects
         crackle.mLength = { { 18.f, 30.f }, { 8.f, 12.f }, Interpolation::Linear };
         crackle.mRgb.mStart = crackle.mRgb.mEnd = { blue, white };
         file.mPrimitives.push_back(crackle);
-        return file;
-    }
-
-    EffectFile builtinDrainEffect()
-    {
-        EffectFile file;
-        const osg::Vec3f red(0.9f, 0.15f, 0.1f);
-        const osg::Vec3f dark(0.5f, 0.05f, 0.05f);
-
-        Primitive glow;
-        glow.mType = PrimitiveType::Particle;
-        glow.mTypeName = "Particle";
-        glow.mLife = { 300.f, 400.f };
-        glow.mAlpha = { { 0.6f, 0.7f }, { 0.f, 0.f }, Interpolation::Linear };
-        glow.mSize = { { 20.f, 26.f }, { 30.f, 34.f }, Interpolation::Linear };
-        glow.mRgb.mStart = glow.mRgb.mEnd = { red, dark };
-        file.mPrimitives.push_back(glow);
-
-        Primitive motes;
-        motes.mType = PrimitiveType::Particle;
-        motes.mTypeName = "Particle";
-        motes.mOrgOnSphere = true;
-        motes.mAxisFromSphere = true;
-        motes.mCount = { 5.f, 8.f };
-        motes.mLife = { 300.f, 500.f };
-        motes.mRadius = { 10.f, 16.f };
-        motes.mVelocity = { osg::Vec3f(30.f, 0.f, 0.f), osg::Vec3f(60.f, 0.f, 0.f) };
-        motes.mAlpha = { { 1.f, 1.f }, { 0.f, 0.f }, Interpolation::Linear };
-        motes.mSize = { { 2.f, 3.f }, { 1.f, 1.f }, Interpolation::Linear };
-        motes.mRgb.mStart = motes.mRgb.mEnd = { red, red };
-        file.mPrimitives.push_back(motes);
         return file;
     }
 }

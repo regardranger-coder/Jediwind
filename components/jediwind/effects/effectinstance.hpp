@@ -26,6 +26,17 @@ namespace Jediwind::Effects
     /// glow generated in code instead.
     using EffectTextureLoader = std::function<osg::ref_ptr<osg::Texture2D>(std::string_view shader)>;
 
+    /// How much of an effect's description is followed.
+    enum class EffectDetail
+    {
+        /// Crossed sprites, additive, every particle from the node's origin: what
+        /// the saber and blaster effects were tuned with.
+        Plain,
+        /// Sprites that face the camera (setView), with their spawn origin,
+        /// rotation, acceleration, waves and alpha blending.
+        Full,
+    };
+
     /// One playing copy of an effect file's Particle and Tail primitives,
     /// simulated on the CPU and drawn additively around the origin of its
     /// node (place the node with a transform). Sound primitives are left to
@@ -39,11 +50,14 @@ namespace Jediwind::Effects
     {
     public:
         EffectInstance(const EffectFile& file, const EffectTextureLoader& loadTexture, const osg::Vec3f& axis,
-            float unitScale, unsigned seed);
+            float unitScale, unsigned seed, EffectDetail detail = EffectDetail::Plain);
         EffectInstance(const EffectInstance&) = delete;
         EffectInstance& operator=(const EffectInstance&) = delete;
 
         osg::Group* getNode() const { return mNode.get(); }
+
+        /// The camera's right and up (world frame), for sprites drawn in full.
+        void setView(const osg::Vec3f& right, const osg::Vec3f& up);
 
         /// Advances by `dt` seconds and rebuilds the geometry. False once
         /// every particle has died (the node is then empty).
@@ -60,7 +74,9 @@ namespace Jediwind::Effects
             float mLife = 0.f; ///< seconds
             osg::Vec3f mPosition;
             osg::Vec3f mVelocity;
-            osg::Vec3f mGravity;
+            osg::Vec3f mGravity; ///< and the acceleration
+            float mTurn = 0.f; ///< radians
+            float mTurnSpeed = 0.f;
             float mAlpha[2] = { 1.f, 1.f };
             float mSize[2] = { 1.f, 1.f };
             float mLength[2] = { 1.f, 1.f };
@@ -83,6 +99,9 @@ namespace Jediwind::Effects
 
         EffectFile mFile; ///< owned copy; emitters point into it
         osg::Vec3f mAxes[3]; ///< effect x, y and z in the node's frame
+        EffectDetail mDetail;
+        osg::Vec3f mRight{ 1.f, 0.f, 0.f };
+        osg::Vec3f mUp{ 0.f, 0.f, 1.f };
         std::mt19937 mRandom;
         std::vector<Emitter> mEmitters;
         osg::ref_ptr<osg::Group> mNode;
@@ -128,9 +147,6 @@ namespace Jediwind::Effects
     /// streaks. Jediwind's own (Jedi Academy draws its bolts with an
     /// `Electricity` primitive, which Jediwind does not draw yet).
     EffectFile builtinLightningEffect();
-
-    /// A Force drain or grip on its victim: a slow red glow and motes.
-    EffectFile builtinDrainEffect();
 }
 
 #endif

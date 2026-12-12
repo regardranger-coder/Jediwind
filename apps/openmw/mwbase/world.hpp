@@ -9,6 +9,9 @@
 #include <string_view>
 #include <vector>
 
+#include <osg/Group>
+#include <osg/ref_ptr>
+
 #include <components/misc/rng.hpp>
 #include <components/vfs/pathutil.hpp>
 
@@ -33,6 +36,7 @@ namespace Jediwind::Effects
 {
     struct EffectFile;
     struct BoltShape;
+    struct BoltColours;
     class GoreSystem;
     enum class FlareKind;
 }
@@ -545,6 +549,12 @@ namespace MWBase
 
         virtual void removeEffect(std::string_view effectId) = 0;
 
+        /// Jediwind: plays a Force power's effect with sprites that face the camera (EffectDetail::Full).
+        virtual void spawnJediwindForceEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
+            const osg::Vec3f& axis)
+            = 0;
+        /// Jediwind: a still copy of a body (world frame) that fades out over `life` seconds (Force speed).
+        virtual void spawnJediwindAfterimage(osg::ref_ptr<osg::Group> body, float life) = 0;
         /// Jediwind: plays the Particle and Tail primitives of a Jedi Academy effect at `worldPos`, its
         /// axis along `axis` (world up, or a surface's normal for an impact on it).
         virtual void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
@@ -575,7 +585,8 @@ namespace MWBase
 
         /// Jediwind: a lightning bolt from `from` to `to` (world positions), fading out over `life` seconds.
         virtual void spawnJediwindLightning(
-            const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life)
+            const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life,
+            const Jediwind::Effects::BoltColours& colours)
             = 0;
 
         /// @see MWWorld::WeatherManager::isInStorm

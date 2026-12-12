@@ -9,6 +9,7 @@
 #include <components/sceneutil/lightmanager.hpp>
 #include <components/sceneutil/lightutil.hpp>
 #include <components/sceneutil/nodecallback.hpp>
+#include <components/jediwind/effects/afterimage.hpp>
 #include <components/jediwind/effects/clashflare.hpp>
 #include <components/jediwind/effects/effectinstance.hpp>
 #include <components/jediwind/effects/effectloader.hpp>
@@ -161,6 +162,47 @@ namespace MWRender
         mJediwindEffects.push_back(std::move(playing));
     }
 
+    void EffectManager::addJediwindForceEffect(
+        const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis)
+    {
+        const Jediwind::Effects::EffectTextureLoader load = Jediwind::Effects::makeEffectTextureLoader(
+            *mResourceSystem->getVFS(), *mResourceSystem->getImageManager());
+        const Jediwind::Effects::EffectTextureLoader loadOnce = [&](std::string_view shader) {
+            const auto found = mJediwindForceTextures.find(shader);
+            if (found != mJediwindForceTextures.end())
+                return found->second;
+            return mJediwindForceTextures.emplace(std::string(shader), load(shader)).first->second;
+        };
+        JediwindEffect playing;
+        playing.mInstance = std::make_unique<Jediwind::Effects::EffectInstance>(effect, loadOnce, axis,
+            Jediwind::Saber::sJediAcademyToMorrowind, ++mJediwindEffectSeed, Jediwind::Effects::EffectDetail::Full);
+        playing.mInstance->setView(mJediwindViewRight, mJediwindViewUp);
+        playing.mTransform = new osg::PositionAttitudeTransform;
+        playing.mTransform->setNodeMask(Mask_Effect);
+        playing.mTransform->setPosition(worldPosition);
+        playing.mTransform->addChild(playing.mInstance->getNode());
+        // Built in code, so it has not been through the scene manager's shader pass.
+        mResourceSystem->getSceneManager()->recreateShaders(playing.mInstance->getNode());
+        mParentNode->addChild(playing.mTransform);
+        mJediwindEffects.push_back(std::move(playing));
+    }
+
+    void EffectManager::setJediwindView(const osg::Vec3f& right, const osg::Vec3f& up)
+    {
+        mJediwindViewRight = right;
+        mJediwindViewUp = up;
+    }
+
+    void EffectManager::addJediwindAfterimage(osg::ref_ptr<osg::Group> body, float life)
+    {
+        auto image = std::make_unique<Jediwind::Effects::Afterimage>(std::move(body), life);
+        image->getNode()->setNodeMask(Mask_Effect);
+        image->getNode()->addCullCallback(new SceneUtil::LightListCallback);
+        mResourceSystem->getSceneManager()->setUpNormalsRTForStateSet(image->getNode()->getOrCreateStateSet(), false);
+        mParentNode->addChild(image->getNode());
+        mJediwindAfterimages.push_back(std::move(image));
+    }
+
     namespace
     {
         /// Sets a clash flash's light each frame (the light is double-buffered by frame).
@@ -229,10 +271,11 @@ namespace MWRender
     }
 
     void EffectManager::addJediwindLightning(
-        const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life)
+        const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life,
+        const Jediwind::Effects::BoltColours& colours)
     {
         auto bolt = std::make_unique<Jediwind::Effects::LightningBolt>(
-            Jediwind::Effects::makeLightningBolt(from, to, shape, ++mJediwindEffectSeed), life);
+            Jediwind::Effects::makeLightningBolt(from, to, shape, ++mJediwindEffectSeed), life, colours);
         bolt->getNode()->setNodeMask(Mask_Effect);
         // Built in code, so it has not been through the scene manager's shader pass.
         mResourceSystem->getSceneManager()->recreateShaders(bolt->getNode());
@@ -281,6 +324,7 @@ namespace MWRender
 
         mJediwindEffects.erase(std::remove_if(mJediwindEffects.begin(), mJediwindEffects.end(),
                                    [dt, this](JediwindEffect& effect) {
+                                       effect.mInstance->setView(mJediwindViewRight, mJediwindViewUp);
                                        if (effect.mInstance->update(dt))
                                            return false;
                                        mParentNode->removeChild(effect.mTransform);
@@ -320,6 +364,13 @@ namespace MWRender
                                  }),
             mJediwindBolts.end());
 
+        std::erase_if(mJediwindAfterimages, [dt, this](const std::unique_ptr<Jediwind::Effects::Afterimage>& image) {
+            if (image->update(dt))
+                return false;
+            mParentNode->removeChild(image->getNode());
+            return true;
+        });
+
         mJediwindGore->update(dt);
 
         mJediwindTime += dt;
@@ -356,6 +407,9 @@ namespace MWRender
         for (const auto& flare : mJediwindFlares)
             mParentNode->removeChild(flare.mTransform);
         mJediwindFlares.clear();
+        for (const auto& image : mJediwindAfterimages)
+            mParentNode->removeChild(image->getNode());
+        mJediwindAfterimages.clear();
         if (mJediwindGore != nullptr)
             mJediwindGore->clear();
         for (const auto& [key, trail] : mJediwindTrails)

@@ -159,6 +159,7 @@ add_component_dir (jediwind/props
 
 add_component_dir (jediwind/effects
     clashflare effectfile effectinstance effectloader lightningbolt sabertrail sabermarks bodymarks bodysurface gore corruption
+    forceshell forceeffects afterimage
     )
 
 add_component_dir (jediwind/ui

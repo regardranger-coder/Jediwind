@@ -3,9 +3,11 @@
 
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
+#include <osg/Vec3f>
 #include <osg/ref_ptr>
 
 #include <components/vfs/pathutil.hpp>
@@ -13,7 +15,7 @@
 namespace osg
 {
     class Group;
-    class Vec3f;
+    class Texture2D;
     class Vec4f;
     class Callback;
     class PositionAttitudeTransform;
@@ -31,6 +33,8 @@ namespace Jediwind::Effects
     class EffectInstance;
     struct BoltShape;
     class LightningBolt;
+    struct BoltColours;
+    class Afterimage;
     class GoreSystem;
     enum class FlareKind;
     class SaberTrail;
@@ -68,6 +72,17 @@ namespace MWRender
         void addJediwindEffect(
             const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis);
 
+        /// Jediwind: plays a Force power's effect in full (EffectDetail::Full): sprites that
+        /// face the camera, with their spawn places, turning and covering.
+        void addJediwindForceEffect(
+            const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis);
+
+        /// Jediwind: the camera's right and up (world frame), which those sprites face.
+        void setJediwindView(const osg::Vec3f& right, const osg::Vec3f& up);
+
+        /// Jediwind: a still copy of a body (world frame) that fades out over `life` seconds.
+        void addJediwindAfterimage(osg::ref_ptr<osg::Group> body, float life);
+
         /// Jediwind: where blade `index` of `owner` is this frame; its trail follows it and fades
         /// out once it stops being sampled.
         void sampleJediwindSaberTrail(const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade);
@@ -89,7 +104,8 @@ namespace MWRender
 
         /// Jediwind: a lightning bolt between two world positions, removed once it has faded (`life` seconds).
         void addJediwindLightning(
-            const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life);
+            const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life,
+            const Jediwind::Effects::BoltColours& colours);
 
         void removeEffect(std::string_view effectId);
 
@@ -131,6 +147,11 @@ namespace MWRender
         };
         std::vector<JediwindFlare> mJediwindFlares;
         std::vector<std::unique_ptr<Jediwind::Effects::LightningBolt>> mJediwindBolts;
+        std::vector<std::unique_ptr<Jediwind::Effects::Afterimage>> mJediwindAfterimages;
+        /// The Force effects' images, kept: the effects are short and come often.
+        std::map<std::string, osg::ref_ptr<osg::Texture2D>, std::less<>> mJediwindForceTextures;
+        osg::Vec3f mJediwindViewRight{ 1.f, 0.f, 0.f };
+        osg::Vec3f mJediwindViewUp{ 0.f, 0.f, 1.f };
         std::unique_ptr<Jediwind::Effects::GoreSystem> mJediwindGore;
         unsigned mJediwindEffectSeed = 0;
         std::map<std::pair<const void*, std::size_t>, std::unique_ptr<Jediwind::Effects::SaberTrail>> mJediwindTrails;

@@ -22,6 +22,7 @@ namespace Jediwind::Effects
 {
     struct EffectFile;
     struct BoltShape;
+    struct BoltColours;
     class GoreSystem;
     enum class FlareKind;
 }
@@ -213,6 +214,11 @@ namespace MWRender
             bool loop = false);
 
         void removeEffect(std::string_view effectId);
+        /// Jediwind: plays a Force power's effect with sprites that face the camera (EffectDetail::Full).
+        void spawnJediwindForceEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
+            const osg::Vec3f& axis);
+        /// Jediwind: a still copy of a body (world frame) that fades out over `life` seconds (Force speed).
+        void spawnJediwindAfterimage(osg::ref_ptr<osg::Group> body, float life);
         void spawnJediwindEffect(
             const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis);
         void spawnJediwindFlash(const osg::Vec3f& worldPosition, const osg::Vec4f& colour, float radius, float life);
@@ -223,7 +229,8 @@ namespace MWRender
         void addJediwindSaberMark(
             const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size);
         void spawnJediwindLightning(
-            const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life);
+            const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life,
+            const Jediwind::Effects::BoltColours& colours);
 
         /// Clear all savegame-specific data
         void clear();
