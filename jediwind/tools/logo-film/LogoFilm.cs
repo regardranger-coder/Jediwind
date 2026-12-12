@@ -476,13 +476,29 @@ static class LogoFilm
     }
 
     // The hilt, seen close: turned sections along its length, from the emitter back.
-    // Each is { where it starts, its radius, its metal (0 steel, 1 dark steel, 2 black, 3 brass, 4 grip) }.
+    // Each is { where it starts, its radius, what it is made of (0 polished chrome, 1 matt black, 2 black with fins along it) }.
+    // The first is a black shroud round the emitter whose mouth is cut on a slant.
     static readonly float[][] sHilt =
     {
-        new float[] { 0, 74, 1 }, new float[] { 30, 104, 0 }, new float[] { 72, 84, 2 }, new float[] { 86, 96, 0 },
-        new float[] { 212, 106, 3 }, new float[] { 252, 96, 0 }, new float[] { 332, 86, 2 }, new float[] { 348, 100, 4 },
+        new float[] { -70, 112, 1 }, new float[] { 150, 100, 0 }, new float[] { 166, 92, 0 },
+        new float[] { 330, 104, 1 }, new float[] { 402, 84, 0 }, new float[] { 440, 100, 2 },
     };
-    const float LampAlong = 292, LampAcross = -34;
+    const float ShroudSlant = 150;
+    const float LampAlong = 215, LampAcross = -44;
+
+    static float Band(float x, float centre, float width)
+    {
+        float d = (x - centre) / width;
+        return (float)Math.Exp(-d * d);
+    }
+
+    /// What polished metal mirrors, across a cylinder (-1 its upper edge, 1 its lower): a broad light
+    /// above, a hard highlight, a dark belt, a bounce from below and bright rims.
+    static float Mirror(float n)
+    {
+        return 0.05f + 0.95f * Band(n, -0.62f, 0.20f) + 1.7f * Band(n, -0.20f, 0.035f) + 0.32f * Band(n, 0.60f, 0.17f)
+            + 0.45f * Band(Math.Abs(n), 0.985f, 0.03f);
+    }
 
     /// The hilt's colour at `along` pixels behind the emitter's mouth and `across` from its axis;
     /// false where the hilt is not.
@@ -493,44 +509,89 @@ static class LogoFilm
         int section = sHilt.Length - 1;
         while (section > 0 && along < sHilt[section][0]) section--;
         float radius = sHilt[section][1];
-        int metal = (int)sHilt[section][2];
+        int made = (int)sHilt[section][2];
         float into = along - sHilt[section][0];
-        float red = 0.60f, green = 0.63f, blue = 0.68f, gloss = 1;
-        if (metal == 0 && section == 3 && (into % 42) < 5) { red = green = blue = 0.10f; }
-        else if (metal == 1) { red = 0.20f; green = 0.21f; blue = 0.23f; }
-        else if (metal == 2) { red = green = blue = 0.02f; gloss = 0.2f; }
-        else if (metal == 3) { red = 0.78f; green = 0.60f; blue = 0.30f; }
-        else if (metal == 4)
+        float edge = 1;
+        bool lip = false;
+        if (section == 0)
         {
-            if ((into % 26) < 17) { red = green = blue = 0.03f; gloss = 0.25f; }
-            else radius = 94;
+            // The shroud's slanted mouth: it reaches further forward along its upper side, and the
+            // blade comes out from behind the cut.
+            float front = sHilt[0][0] + ShroudSlant * (across / radius + 1) / 2;
+            if (along < front) return false;
+            edge = Clamp01(along - front + 1);
+            lip = along - front < 6;
+            into = 10;
         }
         if (Math.Abs(across) >= radius) return false;
-        cover = Clamp01(radius - Math.Abs(across)) * Clamp01(along + 1);
+        cover = Clamp01(radius - Math.Abs(across)) * edge;
         float n = across / radius, z = (float)Math.Sqrt(1 - n * n);
-        // The control plate on the body, with the lamp in it: flat, so it takes the light evenly.
-        bool plate = section == 5 && along > 262 && along < 322 && across > -62 && across < -6;
-        if (plate) { red = green = blue = 0.05f; gloss = 0.1f; n = -0.25f; z = 0.97f; }
-        // A step between two sections is in shadow.
-        float shadow = into < 4 && section > 0 ? 0.45f + 0.55f * into / 4f : 1;
+        float bladeNear = (1.5f * (float)Math.Exp(-Math.Max(0, along) / 300f) + 0.18f) * blade;
+        // A step between two sections is in shadow; just past it the new section's shoulder catches the light.
+        float step = section > 0 && into < 4 ? 0.4f + 0.6f * into / 4f : 1;
+        bool shoulder = section > 0 && into >= 4 && into < 8;
 
-        // A faint cold light from above; the blade's light from the emitter's end; the wall lamps; the hot letters.
-        float rimDiffuse = Math.Max(0, -n * 0.75f + z * 0.45f);
-        float rimShine = (float)Math.Pow(Math.Max(0, -n * 0.55f + z * 0.83f), 40) * 3f * gloss;
-        float bladeNear = (1.5f * (float)Math.Exp(-along / 300f) + 0.18f) * blade;
-        float bladeDiffuse = 0.35f + 0.65f * z;
-        float bladeShine = (float)Math.Pow(Math.Max(0, -n * 0.4f + z * 0.9f), 30) * 2f * gloss;
-        float soft = 0.3f + 0.7f * z;
-        float lr = rim * (rimDiffuse + rimShine) * 0.80f + bladeNear * (bladeDiffuse + bladeShine) * 0.35f + ambient * soft * 0.80f + warm * soft;
-        float lg = rim * (rimDiffuse + rimShine) * 0.90f + bladeNear * (bladeDiffuse + bladeShine) * 0.60f + ambient * soft * 0.88f + warm * soft * 0.45f;
-        float lb = rim * (rimDiffuse + rimShine) + bladeNear * (bladeDiffuse + bladeShine) + ambient * soft + warm * soft * 0.15f;
-        r = red * lr * shadow; g = green * lg * shadow; b = blue * lb * shadow;
-        if (plate)
+        // The control box on the body: matt black, standing out from the chrome, with a lamp and two studs.
+        bool box = section == 2 && along > 186 && along < 304 && across > -74 && across < -16;
+        if (box)
         {
-            float dx = along - LampAlong, dy = across - LampAcross;
-            float d2 = dx * dx + dy * dy;
-            if (d2 < 100) { if (lamp) { r += 3.2f; g += 0.16f; b += 0.08f; } else { r += 0.05f; } }
+            float flat = 0.5f;
+            float boxEdge = Math.Min(Math.Min(along - 186, 304 - along), Math.Min(across + 74, -16 - across));
+            float albedo = boxEdge < 3 ? 0.10f : 0.035f;
+            float light = rim * 1.2f + ambient * flat;
+            r = albedo * (light * 0.8f + bladeNear * flat + warm * flat);
+            g = albedo * (light * 0.9f + bladeNear * flat * 0.09f + warm * flat * 0.45f);
+            b = albedo * (light + bladeNear * flat * 0.06f + warm * flat * 0.15f);
+            float lx = along - LampAlong, ly = across - LampAcross;
+            if (lx * lx + ly * ly < 64) { if (lamp) { r += 3.2f; g += 0.16f; b += 0.08f; } else { r += 0.04f; } }
+            foreach (float stud in new float[] { 250, 279 })
+            {
+                float sx = along - stud, sy = across - LampAcross;
+                float d2 = sx * sx + sy * sy;
+                if (d2 < 49)
+                {
+                    float shine = 0.25f + 1.2f * Band(sy / 7f, -0.4f, 0.3f);
+                    r += shine * (rim * 2.4f + bladeNear * 0.8f + ambient); g += shine * (rim * 2.7f + bladeNear * 0.07f + ambient); b += shine * (rim * 3f + bladeNear * 0.05f + ambient);
+                }
+            }
+            return true;
         }
+
+        if (made == 0)
+        {
+            // Polished chrome: it has no colour of its own, only what it mirrors.
+            float mirror = Mirror(n + 0.02f * (float)Math.Sin(along * 0.045f));
+            if (shoulder) mirror = mirror * 1.5f + 0.25f;
+            float cold = rim * 3.2f * mirror;
+            float red = bladeNear * (0.22f + 1.35f * mirror);
+            float room = ambient * (0.2f + 1.2f * mirror);
+            float hot = warm * (0.2f + mirror);
+            r = (cold * 0.80f + red + room * 0.80f + hot) * 0.94f * step;
+            g = (cold * 0.90f + red * 0.09f + room * 0.88f + hot * 0.45f) * 0.95f * step;
+            b = (cold + red * 0.06f + room + hot * 0.15f) * 0.97f * step;
+            return true;
+        }
+
+        // Matt black: a little of the light, and a broad soft sheen. The grip has fins along its length.
+        float albedoBlack = 0.028f, sheenGain = 0.20f;
+        if (made == 2)
+        {
+            float fin = 0.5f + 0.5f * (float)Math.Cos(Math.Asin(n) * 22f);
+            albedoBlack = 0.012f + 0.05f * fin;
+            sheenGain = 0.45f * fin * fin;
+        }
+        if (lip) { albedoBlack = 0.09f; sheenGain = 0.6f; }
+        float diffuse = Math.Max(0, -n * 0.75f + z * 0.45f);
+        float sheen = (float)Math.Pow(Math.Max(0, -n * 0.55f + z * 0.83f), 7) * sheenGain;
+        float bladeSheen = (float)Math.Pow(Math.Max(0, -n * 0.4f + z * 0.9f), 9) * sheenGain;
+        float soft = 0.3f + 0.7f * z;
+        float coldLight = rim * (diffuse * albedoBlack * 4f + sheen);
+        float redLight = bladeNear * ((0.35f + 0.65f * z) * albedoBlack + bladeSheen * 0.6f);
+        float roomLight = ambient * (soft * albedoBlack + sheen * 0.5f);
+        float hotLight = warm * soft * albedoBlack;
+        r = (coldLight * 0.80f + redLight + roomLight * 0.80f + hotLight) * step;
+        g = (coldLight * 0.90f + redLight * 0.09f + roomLight * 0.88f + hotLight * 0.45f) * step;
+        b = (coldLight + redLight * 0.06f + roomLight + hotLight * 0.15f) * step;
         return true;
     }
 
@@ -550,7 +611,7 @@ static class LogoFilm
         // The hilt draws back out of the picture once the blade is out.
         float withdraw = 1250 * Smooth((t - Off - 0.05f) / 0.75f);
         float tipX = EmitterX - DirX * withdraw, tipY = EmitterY - DirY * withdraw;
-        float rim = 0.20f * Smooth((t - 0.1f) / 0.7f);
+        float rim = 0.16f * Smooth((t - 0.1f) / 0.7f);
         float lamps = Lamps(t);
         bool lampBlink = t >= LampOn && t < Ignite && ((int)((t - LampOn) / 0.16f) % 2 == 0);
         float lampX = tipX - DirX * LampAlong + -DirY * LampAcross, lampY = tipY - DirY * LampAlong + DirX * LampAcross;
@@ -583,12 +644,12 @@ static class LogoFilm
                 float distance = 1e6f;
                 if (reach > 0)
                 {
-                    float nearest = along < 0 ? 0 : along > reach ? reach : along;
+                    float nearest = along < -70 ? -70 : along > reach ? reach : along;
                     float dx = relX - DirX * nearest, dy = relY - DirY * nearest;
                     distance = (float)Math.Sqrt(dx * dx + dy * dy);
                     float fall = 1 + (distance / 380f) * (distance / 380f);
                     float lit = 3.0f * bladeLight / fall;
-                    lightR += lit * 0.30f; lightG += lit * 0.55f; lightB += lit;
+                    lightR += lit; lightG += lit * 0.06f; lightB += lit * 0.04f;
                 }
 
                 float glow = sGlow[i];
@@ -618,8 +679,19 @@ static class LogoFilm
 
                 float r = albR * lightR + addR, g = albG * lightG + addG, b = albB * lightB + addB;
 
+                // The blade: a thick white core in a red glow that floods the picture as it ignites. It is
+                // drawn before the hilt, and starts inside it, so that it comes out of the emitter's mouth.
+                if (reach > 0)
+                {
+                    float core = Clamp01((64f - distance) / 10f);
+                    float wide = 1 + 2.5f * flood;
+                    float near = (float)Math.Exp(-Math.Max(0, distance - 54f) / (46f * wide)) * 1.6f + (float)Math.Exp(-distance / (230f * wide)) * 0.55f;
+                    r += (core * 3f + near) * bladeLight;
+                    g += (core * 3f + near * 0.05f) * bladeLight;
+                    b += (core * 3f + near * 0.03f) * bladeLight;
+                }
                 // The hilt, in front of the wall.
-                if (along < 1 && across > -110 && across < 110)
+                if (along < 71 && across > -114 && across < 114)
                 {
                     float hr, hg, hb, cover;
                     if (Hilt(-along, across, rim, bladeLight, sAmbient[i] * lamps * 0.6f, areaHeat * 0.22f, lampBlink, out hr, out hg, out hb, out cover))
@@ -635,17 +707,7 @@ static class LogoFilm
                     if (d2 < 40000) r += 0.5f * (float)Math.Exp(-d2 / 1500f) + 0.06f * (float)Math.Exp(-d2 / 9000f);
                 }
 
-                // The blade: a white core in a blue glow that floods the picture as it ignites.
-                if (reach > 0)
-                {
-                    float core = Clamp01((38f - distance) / 8f);
-                    float wide = 1 + 2.5f * flood;
-                    float near = (float)Math.Exp(-distance / (42f * wide)) * 1.4f + (float)Math.Exp(-distance / (190f * wide)) * 0.5f;
-                    r += (core * 3f + near * 0.24f) * bladeLight;
-                    g += (core * 3f + near * 0.52f) * bladeLight;
-                    b += (core * 3f + near) * bladeLight;
-                }
-                if (flood > 0.001f) { r += flood * 1.9f; g += flood * 2.3f; b += flood * 3.0f; }
+                if (flood > 0.001f) { r += flood * 3.0f; g += flood * 0.42f; b += flood * 0.30f; }
 
                 float spark = sSparkLight[i];
                 if (spark > 0) { r += spark; g += spark * 0.72f; b += spark * 0.32f; }
