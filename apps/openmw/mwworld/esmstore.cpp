@@ -11,6 +11,7 @@
 #include <components/esm3/esmwriter.hpp>
 #include <components/esm3/readerscache.hpp>
 #include <components/esm4/common.hpp>
+#include <components/jediwind/rpg/chargen.hpp>
 #include <components/esm4/reader.hpp>
 #include <components/esm4/readerutils.hpp>
 #include <components/esmloader/load.hpp>
@@ -520,6 +521,22 @@ namespace MWWorld
         if (mIsSetUpDone)
             throw std::logic_error("ESMStore::setUp() is called twice");
         mIsSetUpDone = true;
+
+        // Jediwind: its own classes and birthsign (components/jediwind/rpg/chargen.hpp), for any
+        // game that has people to give them to and does not define them itself.
+        if (get<ESM::GameSetting>().search("fJumpAcrobaticsBase") != nullptr)
+        {
+            Store<ESM::Class>& classes = getWritable<ESM::Class>();
+            for (const ESM::Class& record : Jediwind::Rpg::classes())
+                if (classes.search(record.mId) == nullptr)
+                    classes.insertStatic(record);
+            const ESM::Spell ability = Jediwind::Rpg::balanceAbility();
+            if (get<ESM::Spell>().search(ability.mId) == nullptr)
+                getWritable<ESM::Spell>().insertStatic(ability);
+            const ESM::BirthSign sign = Jediwind::Rpg::balanceSign();
+            if (get<ESM::BirthSign>().search(sign.mId) == nullptr)
+                getWritable<ESM::BirthSign>().insertStatic(sign);
+        }
 
         for (const auto& [_, store] : mStoreImp->mRecNameToStore)
             store->setUp();

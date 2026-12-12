@@ -1062,3 +1062,24 @@ in view), `ProjectileManager` (the bolt in flight), `scripts/jediwind/gun.lua` (
   and flash (`ProjectileManager::jediwindPlainShot`).
 - **Not saved:** a bolt in flight is loaded as its gun's plain shot.
 - **Lua:** `types.Actor.setJediwindAltFire(self, held)`, `types.Actor.getJediwindGun(actor)`.
+
+## Jediwind's classes and birthsign
+
+Three records of Jediwind's own are added to any game as it loads (`MWWorld::ESMStore::setUp`, from
+`components/jediwind/rpg/chargen`), unless the game already has records of those ids. They are not in any
+content file, so a save needs nothing extra.
+
+- **Force User** (`jediwind_force_user`): the Force first. Magic; Willpower and Agility. Major: Mysticism,
+  Long Blade, Acrobatics, Unarmored, Restoration. Minor: Athletics, Spear, Marksman, Alteration,
+  Hand-to-hand. Mysticism sets the Force powers' levels and, with Willpower, the Force pool.
+- **Duelist** (`jediwind_duelist`): the blade first. Combat; Agility and Strength. Major: Long Blade, Spear
+  (a saber staff), Acrobatics, Athletics, Hand-to-hand (kicks). Minor: Mysticism, Short Blade, Block, Light
+  Armor, Marksman. Weapon skill, Agility and Strength set swing speed, parries and saber locks.
+- **The Balance** (`jediwind_balance`), a birthsign: the ability Poise of the Balance (Fortify Willpower 15,
+  Agility 10, Mysticism 10), and every deed counts half as much again for the light or the dark side
+  (`scripts/jediwind/alignment.lua`: `add` multiplies by `boost()`, 1.5 under this sign, and rounds; so
+  1 point becomes 2, 2 become 3, 10 become 15). The birthsign window says so in a line under the ability
+  (`MWGui::BirthDialog`), since it shows nothing else of a sign.
+- Pictures (drawn with ImageMagick from shapes, nothing taken from a game):
+  `textures/jediwind/birthsign_balance.png`, `textures/levelup/jediwind_force_user.dds`,
+  `textures/levelup/jediwind_duelist.dds`.

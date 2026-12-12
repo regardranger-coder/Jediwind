@@ -157,6 +157,10 @@ add_component_dir (jediwind/weapons
     gun weapondata md3file viewweapon
     )
 
+add_component_dir (jediwind/rpg
+    chargen
+    )
+
 add_component_dir (jediwind/props
     propmodel
     )

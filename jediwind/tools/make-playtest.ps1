@@ -82,6 +82,7 @@ feature=Saber modification: crystals, lenses, colours (Saber tab)
 feature=Blasters: eleven Jedi Academy guns, bolts turned by sabers
 feature=Sith and light side Wind knights: road encounters and lairs
 feature=Force powers, light and dark side, holocrons, training
+feature=New classes Force User and Duelist; birthsign The Balance
 feature=Acrobatics, kicks, kill cams, RPG Mode or Duel Mode
 feature=Test menu: Shift+F10
 config=profile\cfg

@@ -9,6 +9,7 @@
 --     sends JediwindCrime for each crime, seen or not);
 --     a dark power used (grip, lightning, drain, rage) 1 (JediwindForceUsed);
 --     finishing a quest of the Morag Tong or the Thieves Guild 5.
+--   One born under The Balance (a birthsign of Jediwind's) earns half as much again of both.
 --   Light side:
 --     slaying a daedra or an undead creature 1 (JediwindKill);
 --     answering for crimes (paying a bounty or serving time) 1 per 100 gold
@@ -95,8 +96,18 @@ local function push()
     end
 end
 
+--- One born under The Balance (components/jediwind/rpg/chargen.hpp, sBalanceSign): every deed
+--- weighs half as much again, on either side.
+local sBalanceSign = 'jediwind_balance'
+local sBalanceBoost = 1.5
+
+local function boost()
+    local ok, sign = pcall(types.Player.getBirthSign, self)
+    return (ok and sign == sBalanceSign) and sBalanceBoost or 1
+end
+
 local function add(side, amount, reason, deed)
-    amount = math.floor(amount + 0.5)
+    amount = math.floor(amount * boost() + 0.5)
     if amount <= 0 then return end
     if side == 'light' then
         light = light + amount
@@ -142,7 +153,9 @@ return {
             local side, rating = alignment(light, dark)
             return light, dark, rating, side
         end,
-        --- Give points: `side` 'light' or 'dark'; `reason` an l10n key of the Jediwind context or nil;
+        --- How much the player's deeds count: 1, or 1.5 for one born under The Balance.
+        boost = boost,
+        --- Give points (times `boost()`): `side` 'light' or 'dark'; `reason` an l10n key of the Jediwind context or nil;
         --- `deed` what dark side points came by: 'blood', 'power', 'guile' or nil (counts as power).
         add = add,
         --- Dark side points by kind of deed { blood, power, guile }, and the innocents killed.

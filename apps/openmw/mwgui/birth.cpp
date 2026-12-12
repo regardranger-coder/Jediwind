@@ -7,6 +7,7 @@
 #include <MyGUI_UString.h>
 
 #include <components/esm3/loadbsgn.hpp>
+#include <components/jediwind/rpg/chargen.hpp>
 #include <components/esm3/loadspel.hpp>
 #include <components/misc/resourcehelpers.hpp>
 #include <components/resource/resourcesystem.hpp>
@@ -276,6 +277,17 @@ namespace MWGui
                     ++i;
                 }
             }
+        }
+
+        // Jediwind: The Balance also changes what deeds count for, which no spell shows.
+        if (mCurrentBirthId == ESM::RefId::stringRefId(Jediwind::Rpg::sBalanceSign))
+        {
+            coord.top += 4;
+            MyGUI::TextBox* line
+                = mSpellArea->createWidget<MyGUI::TextBox>("SandText", coord, MyGUI::Align::Default, "JediwindDeeds");
+            line->setCaption(MyGUI::UString(std::string(Jediwind::Rpg::sBalanceDeedLine)));
+            mSpellItems.push_back(line);
+            coord.top += lineHeight;
         }
 
         // Canvas size must be expressed with VScroll disabled, otherwise MyGUI would expand the scroll area when the

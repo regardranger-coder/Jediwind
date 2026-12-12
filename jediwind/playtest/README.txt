@@ -42,6 +42,9 @@ FULL DARK SIDE BY HAND. Open the console (~), and type:
     exit()
 
 WHAT TO TRY (not yet judged by a person playing)
+  - A new character: the classes Force User and Duelist, and the birthsign
+    The Balance (stronger will, surer hands, and every deed counts half as
+    much again for the light or the dark side).
   - Hold attack with a movement key: the swings should flow, never the same
     twice. Attack alone: one swing, then it waits for a direction.
   - Repeat one direction: it should get parried, and then knocked aside.
