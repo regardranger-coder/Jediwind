@@ -137,6 +137,8 @@ local function spawn(e)
                     I.Jediwind.givePrism(actor, prism.randomColour(random))
                 elseif member.unstable then
                     I.Jediwind.giveUnstableSaber(actor)
+                elseif member.saber then -- a chosen one (other scripts may ask)
+                    I.Jediwind.giveSaber(actor, member.saber, member.colour)
                 else
                     local saber, colour = rules.saber(member.side, member.rank, random)
                     I.Jediwind.giveSaber(actor, saber, colour)

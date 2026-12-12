@@ -35,6 +35,7 @@ namespace Jediwind
         public string Subtitle = "";
         public string Config = "";   // the profile's config folder (holds openmw.cfg)
         public string Args = "";     // extra arguments for openmw.exe
+        public List<KeyValuePair<string, string>> Env = new List<KeyValuePair<string, string>>(); // set for the game only
         public string Problem;       // why it cannot start, or null
         public RectangleF Bounds;
     }
@@ -97,6 +98,11 @@ namespace Jediwind
                     else if (key == "subtitle") e.Subtitle = value;
                     else if (key == "config") e.Config = value;
                     else if (key == "args") e.Args = value;
+                    else if (key == "env")
+                    {
+                        int at = value.IndexOf('=');
+                        if (at > 0) e.Env.Add(new KeyValuePair<string, string>(value.Substring(0, at).Trim(), value.Substring(at + 1).Trim()));
+                    }
                 }
             }
             s.Entries.AddRange(buttons.Values);
@@ -557,6 +563,7 @@ namespace Jediwind
                     info.Arguments = "--replace=config --config=\"" + mSettings.Resolve(e.Config).TrimEnd('\\') + "\"";
                     if (e.Args.Length > 0) info.Arguments += " " + e.Args;
                     info.UseShellExecute = false;
+                    foreach (KeyValuePair<string, string> v in e.Env) info.EnvironmentVariables[v.Key] = v.Value;
                     Process.Start(info);
                     if (mSettings.CloseOnLaunch) { Close(); return; }
                 }

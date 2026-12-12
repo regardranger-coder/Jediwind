@@ -310,7 +310,8 @@ return {
     interface = {
         version = 1,
         --- Starts an encounter ahead now: 'ambush', 'patrol', 'battle', 'duelist' or nil (rolled).
-        start = function(kind) return start(kind, nil) end,
+        -- `direction` (a vector, optional) is the way to look for a place, else the way the player faces.
+        start = function(kind, direction) return start(kind, direction) end,
         --- Fills the cell the player is in as a lair of 'dark' or 'light' now.
         fillLair = function(side) return fillLair(side or 'dark') end,
     },

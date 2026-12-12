@@ -1,0 +1,94 @@
+-- Jediwind playtest: a new game gets the starter kit, and what the player
+-- script's test menu and keys ask for that only a global script can do.
+local types = require('openmw.types')
+local util = require('openmw.util')
+local world = require('openmw.world')
+local I = require('openmw.interfaces')
+
+local given = false
+local home = nil -- { cell = '', position }: the last place outdoors
+
+local starters = {
+    { 'single_1', 'green' },
+    { 'single_1', 'blue' },
+    { 'single_1', 'red' },
+    { 'dual_1', 'red' }, -- double-bladed staff
+}
+
+--- A place inside an interior: by one of its doors, a step towards the middle.
+local function insideOf(cell)
+    local doors = cell:getAll(types.Door)
+    if #doors == 0 then return nil end
+    local door = doors[1].position
+    local sum, n = util.vector3(0, 0, 0), 0
+    for _, kind in ipairs({ types.Creature, types.NPC, types.Container }) do
+        for _, o in ipairs(cell:getAll(kind)) do
+            sum, n = sum + o.position, n + 1
+        end
+    end
+    if n == 0 then return door end
+    local towards = sum / n - door
+    towards = util.vector3(towards.x, towards.y, 0)
+    if towards:length() < 1 then return door end
+    return door + towards:normalize() * 120
+end
+
+return {
+    eventHandlers = {
+        jwplayTravel = function(e)
+            local player = e.player
+            if e.cell == 'home' then
+                if home then
+                    player:teleport(home.cell, home.position)
+                    return
+                end
+                e.cell = 'Balmora' -- never been outdoors: the arena starts inside
+            end
+            local ok, cell = pcall(world.getCellByName, e.cell)
+            local place = ok and cell and insideOf(cell)
+            if not place then
+                print('jwplay: cannot go to ' .. e.cell)
+                return
+            end
+            player:teleport(cell, place, { onGround = true })
+            print('jwplay: went to ' .. e.cell)
+        end,
+        --- Takes away everyone the encounters, lairs and this menu have made.
+        jwplayClear = function()
+            local n = 0
+            for _, actor in ipairs(world.activeActors) do
+                if actor:hasScript('scripts/jediwind/encounteractor.lua') then
+                    actor:remove()
+                    n = n + 1
+                end
+            end
+            print('jwplay: removed ' .. n)
+        end,
+        jwplayHour = function(e)
+            world.mwscript.getGlobalVariables(e.player).gamehour = e.hour
+        end,
+    },
+    engineHandlers = {
+        onPlayerAdded = function(player)
+            if given then return end
+            given = true
+            for _, s in ipairs(starters) do
+                I.Jediwind.giveSaber(player, s[1], s[2])
+            end
+            I.Jediwind.givePrism(player, '40e0d0')
+            print('jwplay: starter kit given')
+        end,
+        onUpdate = function()
+            -- Remember the last place outdoors ("Back outdoors" goes there).
+            local player = world.players[1]
+            if player and player.cell and player.cell.isExterior then
+                home = { cell = '', position = player.position }
+            end
+        end,
+        onSave = function() return { given = given, home = home } end,
+        onLoad = function(data)
+            given = data and data.given or false
+            home = data and data.home or nil
+        end,
+    },
+}

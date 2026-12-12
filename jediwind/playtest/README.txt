@@ -1,0 +1,37 @@
+Jediwind playtest
+
+Start "Jediwind Playtest.exe" and pick a plate:
+
+  1  Saber arena     a fight at once in Vivec's arena: trained, saber in hand,
+                     and the test menu open to choose an opponent
+  2  Saber locks     the same, but blades that meet always lock when they can
+  3  Open world      outside Balmora at once, no character creation
+  4  Full game       the main menu: a new game from the start, or load a save
+  5  Starwind        the Starwind profile's main menu
+
+THE TEST MENU: Shift+F10, any time in the game. Click to bring in opponents,
+go to the dark or light side, set your skills, refill, or travel.
+
+Older keys still work (hold Shift): F1 Sith ambush, F2 light side patrol,
+F3 battle, F4 lone Sith, F5 Sith lair, F6 light side lair, F7 back outdoors,
+F8 full dark side, F9 five levels up, F12 help.
+
+FULL DARK SIDE BY HAND. Open the console (~), and type:
+    player->setmysticism 100
+    luap
+    I.JediwindAlignment.add('dark', 400)
+    exit()
+
+WHAT TO TRY (not yet judged by a person playing)
+  - Hold attack with a movement key: the swings should flow, never the same
+    twice. Attack alone: one swing, then it waits for a direction.
+  - Repeat one direction: it should get parried, and then knocked aside.
+  - Win a saber lock (plate 2): tap attack as fast as you can.
+  - Two or three opponents at once; a staff opponent.
+  - Indoors, and at midnight (test menu): flare, saber light and trails.
+  - First person.
+Too bright? Turn down "clash flare strength" in settings.cfg under [Jediwind]
+(0 = off).
+
+This is a frozen copy: later builds do not change it. Its settings, saves and
+logs are in the profile folders here; your other profiles are not used.

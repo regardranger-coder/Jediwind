@@ -10,7 +10,10 @@
 .EXAMPLE
   .\build-launcher.ps1 -Out C:\Games\Jediwind
 #>
-param([Parameter(Mandatory = $true)][string]$Out)
+param(
+    [Parameter(Mandatory = $true)][string]$Out,
+    [string]$Name = 'Jediwind Launcher' # the program's name, e.g. 'Jediwind Playtest'
+)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
@@ -70,7 +73,7 @@ foreach ($img in $images) { $w.Write([byte[]]$img) }
 $w.Close()
 
 # --- compile ----------------------------------------------------------------
-$exe = Join-Path $Out 'Jediwind Launcher.exe'
+$exe = Join-Path $Out "$Name.exe"
 & $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$ico" "/out:$exe" `
     /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll (Join-Path $PSScriptRoot 'JediwindLauncher.cs')
 if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
