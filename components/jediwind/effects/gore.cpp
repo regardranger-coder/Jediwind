@@ -371,7 +371,8 @@ namespace Jediwind::Effects
         }
         if (touched && normal.normalize() > 0.f)
         {
-            body.mPosition = hit + normal * body.mRadius;
+            // Straight out of the surface, if it is in it: to where it was met would be downhill.
+            body.mPosition = to + normal * std::max(0.f, (hit - to) * normal + body.mRadius);
             const float into = body.mVelocity * normal;
             if (into < 0.f)
             {

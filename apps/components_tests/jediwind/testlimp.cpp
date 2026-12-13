@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <random>
 
 namespace
 {
@@ -50,6 +52,93 @@ namespace
             EXPECT_GT(point.z(), 0.5f);
             EXPECT_LT(point.z(), 12.f);
         }
+    }
+
+    /// An upper body: trunk, head, and two arms of three parts each, its balls of different sizes.
+    LimpBody upperBody(std::mt19937& random)
+    {
+        std::vector<osg::Vec3f> points = { { 0, 0, 100 }, { 0, 0, 122 }, { -8, 0, 120 }, { 8, 0, 120 }, { 1, 2, 110 },
+            { 0, 1, 130 }, { -20, 0, 119 }, { -32, 2, 118 }, { -14, 1, 121 }, { -26, 2, 119 }, { -36, 2, 118 },
+            { 20, 0, 119 }, { 32, -2, 118 }, { 14, 1, 121 }, { 26, -2, 119 }, { 36, -2, 118 } };
+        const std::vector<float> radii = { 6, 5, 4, 4, 6, 5, 3, 2, 3, 2.5f, 1.5f, 3, 2, 3, 2.5f, 1.5f };
+        std::uniform_real_distribution<float> any(-1.f, 1.f);
+        const osg::Quat turn(any(random) * 3.f, osg::Vec3f(any(random), any(random), 0.2f));
+        for (osg::Vec3f& point : points)
+            point = turn * (point - osg::Vec3f(0, 0, 110)) + osg::Vec3f(0, 0, 70);
+        LimpBody body(points, radii,
+            { LimpPart{ { 0, 1, 2, 3, 4 } }, LimpPart{ { 1, 5 } }, LimpPart{ { 2, 6, 8 } }, LimpPart{ { 6, 7, 9 } },
+                LimpPart{ { 7, 10 } }, LimpPart{ { 3, 11, 13 } }, LimpPart{ { 11, 12, 14 } }, LimpPart{ { 12, 15 } } });
+        body.give(osg::Vec3f(any(random) * 120.f, any(random) * 120.f, 60.f),
+            osg::Vec3f(any(random), any(random), any(random)) * 4.f);
+        return body;
+    }
+
+    TEST(JediwindLimp, aLandedPieceNeitherCreepsNorQuivers)
+    {
+        // A floor, and a hillside of 25 degrees.
+        for (const float slope : { 0.f, 0.436f })
+        {
+            const osg::Vec3f up(std::sin(slope), 0.f, std::cos(slope));
+            const auto ground = [&](const osg::Vec3f& from, const osg::Vec3f& to, osg::Vec3f& hit, osg::Vec3f& normal) {
+                const float a = from * up;
+                const float b = to * up;
+                if (a < 0.f || b >= 0.f)
+                    return false;
+                hit = from + (to - from) * (a / (a - b));
+                normal = up;
+                return true;
+            };
+            std::mt19937 random(3);
+            float furthest = 0.f;
+            float longest = 0.f;
+            float quiver = 0.f;
+            for (int n = 0; n < 40; ++n)
+            {
+                LimpBody body = upperBody(random);
+                float time = 0.f;
+                for (; time < 3.f; time += 1.f / 60.f)
+                    body.step(1.f / 60.f, LimpPhysics(), ground);
+                const std::vector<osg::Vec3f> landed = body.getPoints();
+                std::vector<osg::Vec3f> before = landed;
+                for (; time < 14.f && !body.isAsleep(); time += 1.f / 60.f)
+                {
+                    body.step(1.f / 60.f, LimpPhysics(), ground);
+                    float moved = 0.f;
+                    for (std::size_t i = 0; i < before.size(); ++i)
+                        moved = std::max(moved, (body.getPoints()[i] - before[i]).length());
+                    quiver = std::max(quiver, moved);
+                    before = body.getPoints();
+                }
+                longest = std::max(longest, time);
+                for (std::size_t i = 0; i < landed.size(); ++i)
+                {
+                    furthest = std::max(furthest, (body.getPoints()[i] - landed[i]).length());
+                    EXPECT_GT(body.getPoints()[i] * up, 0.f);
+                }
+            }
+            EXPECT_LT(furthest, 3.f) << slope;
+            EXPECT_LT(longest, 5.f) << slope;
+            EXPECT_LT(quiver, 0.4f) << slope;
+        }
+    }
+
+    TEST(JediwindLimp, itSlidesOffWhatIsTooSteep)
+    {
+        const osg::Vec3f up(std::sin(1.2f), 0.f, std::cos(1.2f));
+        const auto cliff = [&](const osg::Vec3f& from, const osg::Vec3f& to, osg::Vec3f& hit, osg::Vec3f& normal) {
+            const float a = from * up;
+            const float b = to * up;
+            if (a < 0.f || b >= 0.f)
+                return false;
+            hit = from + (to - from) * (a / (a - b));
+            normal = up;
+            return true;
+        };
+        std::mt19937 random(4);
+        LimpBody body = upperBody(random);
+        for (float time = 0.f; time < 3.f; time += 1.f / 60.f)
+            body.step(1.f / 60.f, LimpPhysics(), cliff);
+        EXPECT_LT(body.getMiddle().z(), -200.f);
     }
 
     TEST(JediwindLimp, itsPartsKeepTheirSizeAndStayJoined)

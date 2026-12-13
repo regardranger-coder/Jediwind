@@ -131,6 +131,8 @@ namespace Jediwind::Effects
         mPrevious = before;
 
         bool touching = false;
+        std::vector<osg::Vec3f> surfaces(mPosition.size()); // what each rests on, facing this way
+        std::vector<float> landing(mPosition.size(), 0.f); // how fast it came to it
         for (int pass = 0; pass < 2; ++pass)
         {
             for (int iteration = 0; iteration < 6; ++iteration)
@@ -153,33 +155,82 @@ namespace Jediwind::Effects
                 const float radius = mRadius[i];
                 osg::Vec3f path = mPosition[i] - before[i];
                 const float length = path.normalize();
-                osg::Vec3f hit;
+                // A surface counts from a hair before the ball is on it, or what lies on a slope would be
+                // in the air every other step.
+                constexpr float hair = 0.05f;
                 osg::Vec3f normal;
-                bool touched = length > 1e-4f && sweep(before[i], mPosition[i] + path * radius, hit, normal);
-                if (!touched)
-                    touched = sweep(mPosition[i] + sUp * radius, mPosition[i] - sUp * radius, hit, normal);
-                if (!touched || normal.normalize() <= 0.f)
+                float out = 0.f;
+                const auto meets = [&](const osg::Vec3f& from, const osg::Vec3f& to) {
+                    osg::Vec3f hit;
+                    if (!sweep(from, to, hit, normal) || normal.normalize() <= 0.f)
+                        return false;
+                    // Straight out of the surface: to where it was met would be downhill, a little each step.
+                    out = (hit - mPosition[i]) * normal + radius;
+                    return out > -hair;
+                };
+                if (!(length > 1e-4f && meets(before[i], mPosition[i] + path * radius))
+                    && !meets(mPosition[i] + sUp * radius, mPosition[i] - sUp * (radius * 2.f)))
                     continue;
-                const osg::Vec3f out = hit + normal * radius;
-                if ((out - mPosition[i]) * normal > 0.f)
-                    mPosition[i] = out;
+                if (out > 0.f)
+                    mPosition[i] += normal * out;
                 touching = true;
-                if (pass != 0)
-                    continue;
-                const osg::Vec3f motion = mPosition[i] - before[i];
-                const float into = motion * normal;
-                const osg::Vec3f across = motion - normal * into;
-                mPrevious[i] = mPosition[i]
-                    - (across * (1.f - physics.mFriction) - normal * (std::min(into, 0.f) * physics.mBounce));
+                if (surfaces[i].length2() == 0.f)
+                    landing[i] = std::min((path * length) * normal, 0.f);
+                surfaces[i] = normal;
             }
         }
 
+        // Being pushed out of a surface or pulled straight is not a speed to go on with, or it would quiver
+        // for ever; and the piece as a whole holds to what it lies on, so that its parts pulling each other
+        // do not walk it along. They still fold and spread against each other, if not freely.
+        if (touching)
+        {
+            const float step = physics.mGravity * h * h;
+            osg::Vec3f drift;
+            osg::Vec3f ground;
+            std::size_t resting = 0;
+            for (std::size_t i = 0; i < mPosition.size(); ++i)
+                if (surfaces[i].length2() > 0.f)
+                {
+                    drift += mPosition[i] - before[i];
+                    ground += surfaces[i];
+                    ++resting;
+                }
+            drift /= static_cast<float>(resting);
+            ground.normalize();
+            osg::Vec3f along = drift - ground * (drift * ground);
+            const float going = along.normalize();
+            const osg::Vec3f held = along * std::min(going, physics.mGrip * step * std::max(0.f, ground.z()));
+            for (std::size_t i = 0; i < mPosition.size(); ++i)
+            {
+                mPosition[i] -= held;
+                const osg::Vec3f motion = mPosition[i] - before[i];
+                const osg::Vec3f& normal = surfaces[i];
+                if (normal.length2() == 0.f)
+                {
+                    const osg::Vec3f with = drift - held;
+                    mPrevious[i] = mPosition[i] - with - (motion - with) * (1.f - physics.mSlack);
+                    continue;
+                }
+                osg::Vec3f across = motion - normal * (motion * normal);
+                const float length = across.normalize();
+                const float lost = std::min(length, std::max(physics.mDragging * step, length * physics.mFriction));
+                mPosition[i] -= across * lost;
+                mPrevious[i] = mPosition[i] - across * (length - lost) + normal * (landing[i] * physics.mBounce);
+            }
+        }
+
+        // It lies still once it has hardly gone anywhere for a while, whatever it does from step to step.
         mAge += h;
-        float fastest = 0.f;
-        for (std::size_t i = 0; i < mPosition.size(); ++i)
-            fastest = std::max(fastest, (mPosition[i] - mPrevious[i]).length2());
-        const float rest = physics.mRestSpeed * h;
-        mStill = touching && fastest < rest * rest ? mStill + h : 0.f;
+        mStill = touching ? mStill + h : 0.f;
+        bool moved = mSettled.size() != mPosition.size();
+        for (std::size_t i = 0; !moved && i < mPosition.size(); ++i)
+            moved = (mPosition[i] - mSettled[i]).length2() > physics.mRestDistance * physics.mRestDistance;
+        if (moved || !touching)
+        {
+            mSettled = mPosition;
+            mStill = 0.f;
+        }
         if (mStill >= physics.mRestTime || mAge >= physics.mLongest)
         {
             mAsleep = true;

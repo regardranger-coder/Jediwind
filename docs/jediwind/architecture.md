@@ -933,7 +933,10 @@ game's art or code, and not Ghoul 2's gore system, whose source is kept out as t
   world as above and probed down; the points of one part keep their distances (the part is stiff), and parts
   that share a joint turn freely about it, so an arm folds at the elbow and an upper body's arms trail. No
   joint limits and no part-to-part contact. Steps of 1/120 s; bounce 0.1, 12% of the speed along a surface
-  lost per step touched; it lies still after 0.5 s under 14 units/s on something, or after 12 s. A part is
+  lost per step touched. A point in a surface is pushed straight out of it, what that or the parts' pull moves
+  it is not taken for speed, and the piece as a whole grips what it lies on (`mGrip` 1.2: it stays on slopes
+  up to 50 degrees), so a landed piece neither creeps nor quivers. It lies still once no point has gone
+  further than 1 unit in 0.5 s on something, or after 12 s. A part is
   drawn by the rigid motion of its points since the piece was made (`getPartMatrix`: by three points when one
   is off its axis, else along its axis with the least roll).
 - **Cutting pieces** (`JediwindSaberContact::slicePieces`, `MWRender::sliceJediwindPiece`). A piece that has

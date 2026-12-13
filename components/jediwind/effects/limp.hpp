@@ -24,7 +24,10 @@ namespace Jediwind::Effects
         float mBounce = 0.1f; ///< the share of speed into a surface kept after a touch
         float mFriction = 0.12f; ///< the share of speed along a surface lost each step it is touched
         float mDrag = 0.15f; ///< the share of speed lost per second in the air
-        float mRestSpeed = 14.f; ///< slower than this, on something, it is coming to rest
+        float mGrip = 1.2f; ///< how hard the piece holds to what it lies on, to its weight: 1.2 holds at 50 degrees
+        float mDragging = 0.3f; ///< the same for each point that touches, against the others
+        float mSlack = 0.06f; ///< the share of a joint's swinging lost each step the piece touches something
+        float mRestDistance = 1.f; ///< it is coming to rest while, on something, no point goes further than this
         float mRestTime = 0.5f; ///< seconds of that until it lies still
         float mLongest = 12.f; ///< seconds after which it lies still whatever it does
     };
@@ -86,6 +89,7 @@ namespace Jediwind::Effects
         std::vector<Link> mLinks;
         std::vector<Frame> mFrames;
         float mAccumulator = 0.f;
+        std::vector<osg::Vec3f> mSettled; ///< where it was when last it moved
         float mStill = 0.f;
         float mAge = 0.f;
         bool mAsleep = false;
