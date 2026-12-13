@@ -186,6 +186,9 @@ set(BUILTIN_DATA_FILES
     scripts/jediwind/hatesaber.lua
     scripts/jediwind/hatesaberwielder.lua
     scripts/jediwind/relicsabers.lua
+    scripts/jediwind/vanillasabers.lua
+    scripts/jediwind/saberforge.lua
+    scripts/jediwind/questarms.lua
     scripts/jediwind/dualwielder.lua
     scripts/jediwind/blasterrules.lua
     scripts/jediwind/blasters.lua

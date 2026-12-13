@@ -157,4 +157,13 @@
 -- @usage
 -- content.sounds.records.MySound = { template = content.sounds.records['MournDayAmb'], fileName = 'sound/fx/funny.wav' }
 
+--- @{#WeaponContent}: Weapon manipulation.
+-- @field [parent=#content] #WeaponContent weapons
+
+---
+-- A mutable list of all @{openmw.types#WeaponRecord}s.
+-- @field [parent=#WeaponContent] #list<openmw.types#WeaponRecord> records
+-- @usage
+-- content.weapons.records.MyWeapon = { template = content.weapons.records['iron dagger'], name = 'Letter Opener', chopMaxDamage = 1 }
+
 return nil

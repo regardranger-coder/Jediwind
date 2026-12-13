@@ -1,15 +1,12 @@
 #include "types.hpp"
 
-#include "modelproperty.hpp"
+#include "usertypeutil.hpp"
 
 #include <components/esm3/loadweap.hpp>
 #include <components/lua/luastate.hpp>
 #include <components/lua/util.hpp>
 #include <components/misc/finitevalues.hpp>
 #include <components/misc/resourcehelpers.hpp>
-#include <components/resource/resourcesystem.hpp>
-
-#include "apps/openmw/mwbase/environment.hpp"
 
 namespace sol
 {
@@ -19,16 +16,94 @@ namespace sol
     };
 }
 
-namespace
+namespace MWLua
 {
+    namespace
+    {
+        template <class T>
+        void addFlag(sol::usertype<T>& type, std::string_view key, int flag)
+        {
+            const auto getter = [=](const T& rec) -> bool {
+                return (Types::RecordType<T>::asRecord(rec).mData.mFlags & flag) != 0;
+            };
+            if constexpr (Types::RecordType<T>::isMutable)
+                type[key] = sol::property(getter, [=](T& rec, bool value) {
+                    ESM::Weapon& weapon = rec.find();
+                    if (value)
+                        weapon.mData.mFlags |= flag;
+                    else
+                        weapon.mData.mFlags &= ~flag;
+                });
+            else
+                type[key] = sol::readonly_property(getter);
+        }
+
+        template <class T>
+        void addDamage(sol::usertype<T>& type, std::string_view key,
+            std::array<unsigned char, 2> ESM::Weapon::WPDTstruct::*range, std::size_t end)
+        {
+            const auto getter = [=](const T& rec) -> int {
+                return (Types::RecordType<T>::asRecord(rec).mData.*range)[end];
+            };
+            if constexpr (Types::RecordType<T>::isMutable)
+                type[key] = sol::property(
+                    getter, [=](T& rec, unsigned char value) { (rec.find().mData.*range)[end] = value; });
+            else
+                type[key] = sol::readonly_property(getter);
+        }
+
+        template <class T>
+        void addUserType(sol::state_view& lua, std::string_view name)
+        {
+            sol::usertype<T> record = lua.new_usertype<T>(name);
+
+            record[sol::meta_function::to_string]
+                = [](const T& rec) -> std::string { return "ESM3_Weapon[" + rec.mId.toDebugString() + "]"; };
+            record["id"] = sol::readonly_property([](const T& rec) -> ESM::RefId { return rec.mId; });
+
+            Types::addProperty(record, "name", &ESM::Weapon::mName);
+            Types::addModelProperty(record);
+            Types::addIconProperty(record);
+            Types::addProperty(record, "enchant", &ESM::Weapon::mEnchant);
+            Types::addProperty(record, "mwscript", &ESM::Weapon::mScript);
+            addFlag(record, "isMagical", ESM::Weapon::Magical);
+            addFlag(record, "isSilver", ESM::Weapon::Silver);
+            Types::addProperty(record, "weight", &ESM::Weapon::mData, &ESM::Weapon::WPDTstruct::mWeight);
+            Types::addProperty(record, "value", &ESM::Weapon::mData, &ESM::Weapon::WPDTstruct::mValue);
+            if constexpr (Types::RecordType<T>::isMutable)
+                record["type"] = sol::property([](const T& rec) -> int { return rec.find().mData.mType; },
+                    [](T& rec, int value) {
+                        if (value < 0 || value > ESM::Weapon::Last)
+                            throw std::runtime_error("Invalid Weapon Type provided: " + std::to_string(value));
+                        rec.find().mData.mType = static_cast<int16_t>(value);
+                    });
+            else
+                record["type"] = sol::readonly_property([](const T& rec) -> int { return rec.mData.mType; });
+            Types::addProperty(record, "health", &ESM::Weapon::mData, &ESM::Weapon::WPDTstruct::mHealth);
+            Types::addProperty(record, "speed", &ESM::Weapon::mData, &ESM::Weapon::WPDTstruct::mSpeed);
+            Types::addProperty(record, "reach", &ESM::Weapon::mData, &ESM::Weapon::WPDTstruct::mReach);
+            const auto capacity = [](const T& rec) -> float {
+                return Types::RecordType<T>::asRecord(rec).mData.mEnchant * 0.1f;
+            };
+            if constexpr (Types::RecordType<T>::isMutable)
+                record["enchantCapacity"] = sol::property(capacity, [](T& rec, Misc::FiniteFloat value) {
+                    rec.find().mData.mEnchant = static_cast<uint16_t>(std::round(static_cast<float>(value) * 10));
+                });
+            else
+                record["enchantCapacity"] = sol::readonly_property(capacity);
+            addDamage(record, "chopMinDamage", &ESM::Weapon::WPDTstruct::mChop, 0);
+            addDamage(record, "chopMaxDamage", &ESM::Weapon::WPDTstruct::mChop, 1);
+            addDamage(record, "slashMinDamage", &ESM::Weapon::WPDTstruct::mSlash, 0);
+            addDamage(record, "slashMaxDamage", &ESM::Weapon::WPDTstruct::mSlash, 1);
+            addDamage(record, "thrustMinDamage", &ESM::Weapon::WPDTstruct::mThrust, 0);
+            addDamage(record, "thrustMaxDamage", &ESM::Weapon::WPDTstruct::mThrust, 1);
+        }
+    }
+
     // Populates a weapon struct from a Lua table.
     ESM::Weapon tableToWeapon(const sol::table& rec)
     {
-        ESM::Weapon weapon;
-        if (rec["template"] != sol::nil)
-            weapon = LuaUtil::cast<ESM::Weapon>(rec["template"]);
-        else
-            weapon.blank();
+        auto weapon = Types::initFromTemplate<ESM::Weapon>(rec);
 
         if (rec["name"] != sol::nil)
             weapon.mName = rec["name"];
@@ -96,10 +171,12 @@ namespace
 
         return weapon;
     }
-}
 
-namespace MWLua
-{
+    void addMutableWeaponType(sol::state_view& lua)
+    {
+        addUserType<MutableRecord<ESM::Weapon>>(lua, "ESM3_MutableWeapon");
+    }
+
     void addWeaponBindings(sol::table weapon, const Context& context)
     {
         sol::state_view lua = context.sol();
@@ -121,47 +198,9 @@ namespace MWLua
                 { "Bolt", ESM::Weapon::Bolt },
             }));
 
-        auto vfs = MWBase::Environment::get().getResourceSystem()->getVFS();
-
         addRecordFunctionBinding<ESM::Weapon>(weapon, context);
         weapon["createRecordDraft"] = tableToWeapon;
 
-        sol::usertype<ESM::Weapon> record = lua.new_usertype<ESM::Weapon>("ESM3_Weapon");
-        record[sol::meta_function::to_string]
-            = [](const ESM::Weapon& rec) -> std::string { return "ESM3_Weapon[" + rec.mId.toDebugString() + "]"; };
-        record["id"]
-            = sol::readonly_property([](const ESM::Weapon& rec) -> std::string { return rec.mId.serializeText(); });
-        record["name"] = sol::readonly_property([](const ESM::Weapon& rec) -> std::string { return rec.mName; });
-        addModelProperty(record);
-        record["icon"] = sol::readonly_property([vfs](const ESM::Weapon& rec) -> std::string {
-            return Misc::ResourceHelpers::correctIconPath(VFS::Path::toNormalized(rec.mIcon), *vfs);
-        });
-        record["enchant"] = sol::readonly_property([](const ESM::Weapon& rec) -> ESM::RefId { return rec.mEnchant; });
-        record["mwscript"] = sol::readonly_property([](const ESM::Weapon& rec) -> ESM::RefId { return rec.mScript; });
-        record["isMagical"] = sol::readonly_property(
-            [](const ESM::Weapon& rec) -> bool { return rec.mData.mFlags & ESM::Weapon::Magical; });
-        record["isSilver"] = sol::readonly_property(
-            [](const ESM::Weapon& rec) -> bool { return rec.mData.mFlags & ESM::Weapon::Silver; });
-        record["weight"] = sol::readonly_property([](const ESM::Weapon& rec) -> float { return rec.mData.mWeight; });
-        record["value"] = sol::readonly_property([](const ESM::Weapon& rec) -> int { return rec.mData.mValue; });
-        record["type"] = sol::readonly_property([](const ESM::Weapon& rec) -> int { return rec.mData.mType; });
-        record["health"] = sol::readonly_property([](const ESM::Weapon& rec) -> int { return rec.mData.mHealth; });
-        record["speed"] = sol::readonly_property([](const ESM::Weapon& rec) -> float { return rec.mData.mSpeed; });
-        record["reach"] = sol::readonly_property([](const ESM::Weapon& rec) -> float { return rec.mData.mReach; });
-        record["enchantCapacity"]
-            = sol::readonly_property([](const ESM::Weapon& rec) -> float { return rec.mData.mEnchant * 0.1f; });
-        record["chopMinDamage"]
-            = sol::readonly_property([](const ESM::Weapon& rec) -> int { return rec.mData.mChop[0]; });
-        record["chopMaxDamage"]
-            = sol::readonly_property([](const ESM::Weapon& rec) -> int { return rec.mData.mChop[1]; });
-        record["slashMinDamage"]
-            = sol::readonly_property([](const ESM::Weapon& rec) -> int { return rec.mData.mSlash[0]; });
-        record["slashMaxDamage"]
-            = sol::readonly_property([](const ESM::Weapon& rec) -> int { return rec.mData.mSlash[1]; });
-        record["thrustMinDamage"]
-            = sol::readonly_property([](const ESM::Weapon& rec) -> int { return rec.mData.mThrust[0]; });
-        record["thrustMaxDamage"]
-            = sol::readonly_property([](const ESM::Weapon& rec) -> int { return rec.mData.mThrust[1]; });
+        addUserType<ESM::Weapon>(lua, "ESM3_Weapon");
     }
-
 }

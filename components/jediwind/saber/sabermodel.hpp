@@ -8,6 +8,7 @@
 
 #include <osg/Group>
 #include <osg/MatrixTransform>
+#include <osg/Texture2D>
 #include <osg/Vec4f>
 
 #include <optional>
@@ -62,16 +63,23 @@ namespace Jediwind::Saber
     };
 
     /// A beam blade's proportions (the focusing lens of a saber, Jediwind's own):
-    /// the standard blade, a long thin needle, a thick heavy blade or a short one.
+    /// the standard blade, a long thin needle, a thick heavy blade or a short one;
+    /// and the three blade classes of the sabers that stand in for Morrowind's own
+    /// weapons. Heavy: a thick white-hot core in a dense, wide glow. Light: a thin
+    /// core in the blade's own colour, nearly no white. Mixed: a white filament
+    /// inside a sheath of coloured light.
     enum class BladeForm
     {
         Standard,
         Rapier,
         Broad,
         Shoto,
+        Heavy,
+        Light,
+        Mixed,
     };
 
-    /// The form named "rapier", "broad" or "shoto" (any case); nullopt for any other name.
+    /// The form named "rapier", "broad", "shoto", "heavy", "light" or "mixed" (any case); nullopt for any other name.
     std::optional<BladeForm> bladeFormFromName(std::string_view name);
     std::string_view bladeFormName(BladeForm form);
     /// A form's blade length and thickness as multiples of the standard blade's.
@@ -88,6 +96,9 @@ namespace Jediwind::Saber
         BladeShape mShape = BladeShape::Beam;
         float mHalfWidth = 1.8f; ///< of a gladius at its widest, Jedi Academy units (local X; it is thin along Y)
         BladeForm mForm = BladeForm::Standard; ///< a beam's proportions (a gladius has its own)
+        /// Frames of a ragged edge burning round an unstable beam (white on black, the blade's
+        /// point at the image's top), from a Jedi Academy saber mod the user mounted; empty: none.
+        std::vector<osg::ref_ptr<osg::Texture2D>> mFray;
     };
 
     /// The look of a blade of that colour name, unstable or not, with arcs of `arcColor`.
@@ -110,7 +121,8 @@ namespace Jediwind::Saber
     /// of `arcColor` (empty: red-orange).
     osg::ref_ptr<osg::Group> buildSaberModel(const SaberDefinition& definition, const Ghoul2::GlmFile& hilt,
         const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable = false,
-        std::string_view arcColor = {}, BladeForm form = BladeForm::Standard);
+        std::string_view arcColor = {}, BladeForm form = BladeForm::Standard,
+        const std::vector<osg::ref_ptr<osg::Texture2D>>& fray = {});
 
     /// A saber on a Morrowind sword's handle (Jediwind's own: the Daedric
     /// Hatesaber). `sword` is that sword's loaded mesh, in Morrowind weapon

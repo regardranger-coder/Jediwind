@@ -123,6 +123,7 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testprism.cpp
     jediwind/testprops.cpp
     jediwind/testcrystals.cpp
+    jediwind/testvanillasabers.cpp
     jediwind/testholocrons.cpp
     jediwind/testkillcam.cpp
     jediwind/testforcetraining.cpp

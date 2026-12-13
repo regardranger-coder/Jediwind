@@ -12,6 +12,7 @@
 #include <components/esm3/loadsoun.hpp>
 #include <components/esm3/loadspel.hpp>
 #include <components/esm3/loadstat.hpp>
+#include <components/esm3/loadweap.hpp>
 #include <components/fallback/fallback.hpp>
 #include <components/lua/util.hpp>
 
@@ -402,6 +403,15 @@ namespace MWLua
             api["records"] = MutableStore<ESM::Sound>{ store };
             return LuaUtil::makeReadOnly(api);
         }
+
+        sol::table initWeaponBindings(sol::state_view& lua, MWWorld::Store<ESM::Weapon>& store)
+        {
+            addRecordStoreBindings<ESM::Weapon>(lua, &MWLua::tableToWeapon);
+            addMutableWeaponType(lua);
+            sol::table api(lua, sol::create);
+            api["records"] = MutableStore<ESM::Weapon>{ store };
+            return LuaUtil::makeReadOnly(api);
+        }
     }
 
     sol::table initContentPackage(const Context& context)
@@ -424,6 +434,7 @@ namespace MWLua
         api["spells"] = initSpellBindings(lua, esmStore.getWritable<ESM::Spell>());
         api["statics"] = initStaticBindings(lua, esmStore.getWritable<ESM::Static>());
         api["sounds"] = initSoundBindings(lua, esmStore.getWritable<ESM::Sound>());
+        api["weapons"] = initWeaponBindings(lua, esmStore.getWritable<ESM::Weapon>());
         api["RANGE"] = LuaUtil::makeStrictReadOnly(LuaUtil::tableFromPairs<std::string_view, ESM::RangeType>(lua,
             {
                 { "Self", ESM::RT_Self },

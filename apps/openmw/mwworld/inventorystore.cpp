@@ -10,6 +10,7 @@
 
 #include "../mwmechanics/actorutil.hpp"
 #include "../mwmechanics/npcstats.hpp"
+#include "../mwmechanics/weaponpriority.hpp"
 #include "../mwmechanics/weapontype.hpp"
 
 #include "class.hpp"
@@ -312,6 +313,9 @@ void MWWorld::InventoryStore::autoEquipWeapon(TSlots& slots)
             const ESM::Weapon* esmWeapon = iter->get<ESM::Weapon>()->mBase;
 
             if (MWMechanics::getWeaponType(esmWeapon->mData.mType)->mWeaponClass == ESM::WeaponType::Ammo)
+                continue;
+
+            if (MWMechanics::isLeftForJediwindSaber(*iter, actor))
                 continue;
 
             if (iter->getClass().getEquipmentSkill(*iter) == weaponSkills[maxWeaponSkill])

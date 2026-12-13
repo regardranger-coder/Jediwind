@@ -21,6 +21,8 @@ local vfs = require('openmw.vfs')
 local world = require('openmw.world')
 local I = require('openmw.interfaces')
 
+local sKept = require('scripts.jediwind.vanillasabers').kept
+
 --- Creature record id -> the chance that it carries a hatesaber.
 local sWielders = {
     ['dremora_lord'] = 1,
@@ -84,9 +86,10 @@ local sRanged = {
 }
 
 --- A hatesaber for the forged melee weapons the daedra came with.
+--- A quest weapon or artifact (the Daedric Crescent of Lord Dregas Volar) stays in the pack.
 local function arm(actor)
     for _, item in ipairs(types.Actor.inventory(actor):getAll(types.Weapon)) do
-        if not sRanged[types.Weapon.record(item).type] then
+        if not sRanged[types.Weapon.record(item).type] and not sKept[item.recordId] then
             item:remove()
         end
     end

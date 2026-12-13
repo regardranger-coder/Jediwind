@@ -28,6 +28,27 @@ namespace Jediwind::Saber
             const Files::IStreamPtr stream = vfs.get(VFS::Path::Normalized(path));
             return std::vector<char>(std::istreambuf_iterator<char>(*stream), std::istreambuf_iterator<char>());
         }
+
+        /// The frames of an unstable blade's ragged edge, from a mounted unstable blade mod
+        /// (UnstableRedBlade's images); empty when the user has none.
+        std::vector<osg::ref_ptr<osg::Texture2D>> findFrayTextures(
+            const VFS::Manager& vfs, Resource::ImageManager& imageManager)
+        {
+            std::vector<osg::ref_ptr<osg::Texture2D>> result;
+            for (int i = 1; i <= 8; ++i)
+            {
+                const std::string file = findJediAcademyFile(
+                    vfs, "gfx/effects/sabers/unstable/unstable_line" + std::to_string(i) + ".jpg", { ".tga", ".png" });
+                if (file.empty())
+                    break;
+                osg::ref_ptr<osg::Texture2D> texture
+                    = new osg::Texture2D(imageManager.getImage(VFS::Path::Normalized(file)));
+                texture->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);
+                texture->setWrap(osg::Texture::WRAP_T, osg::Texture::CLAMP_TO_EDGE);
+                result.push_back(std::move(texture));
+            }
+            return result;
+        }
     }
 
     bool isSaberModel(std::string_view model)
@@ -81,6 +102,17 @@ namespace Jediwind::Saber
         if (result.mSaber.empty())
             return std::nullopt;
         return result;
+    }
+
+    bool isEverydaySaberModel(std::string_view model)
+    {
+        if (!isSaberModel(model))
+            return false;
+        if (const std::size_t slash = model.find_last_of("/\\"); slash != std::string_view::npos)
+            model.remove_prefix(slash + 1);
+        const auto name = parseSaberModelPath(std::string(sModelDirectory) + std::string(model));
+        return name
+            && (name->mForm == BladeForm::Heavy || name->mForm == BladeForm::Light || name->mForm == BladeForm::Mixed);
     }
 
     std::vector<std::string> jediAcademyCandidates(std::string_view path, const std::vector<std::string_view>& extensions)
@@ -214,8 +246,11 @@ namespace Jediwind::Saber
             texture->setWrap(osg::Texture::WRAP_T, osg::Texture::REPEAT);
             return texture;
         };
+        std::vector<osg::ref_ptr<osg::Texture2D>> fray;
+        if (name->mUnstable)
+            fray = findFrayTextures(vfs, imageManager);
         osg::ref_ptr<osg::Group> model = buildSaberModel(
-            *definition, hilt, loadTexture, name->mColor, name->mUnstable, name->mArcColor, name->mForm);
+            *definition, hilt, loadTexture, name->mColor, name->mUnstable, name->mArcColor, name->mForm, fray);
         model->setName(std::string(normalizedPath));
         return model;
     }

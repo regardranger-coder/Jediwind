@@ -22,6 +22,8 @@ local util = require('openmw.util')
 local world = require('openmw.world')
 local I = require('openmw.interfaces')
 
+local sKept = require('scripts.jediwind.vanillasabers').kept
+
 --- NPC record id -> the saber its House's guards may carry.
 local sGuards = {
     ['hlaalu guard'] = 'hlaalusaber',
@@ -91,12 +93,13 @@ local sRanged = {
 }
 
 --- The House's lightsaber for the melee weapons the guard came with (a bow is kept).
+--- A quest weapon or artifact (the Daedric Crescent of Lord Dregas Volar) stays in the pack.
 local function arm(actor, saber)
     if not I.Jediwind.swordSaberRecord(saber) then
         return false -- its sword is not in this game
     end
     for _, item in ipairs(types.Actor.inventory(actor):getAll(types.Weapon)) do
-        if not sRanged[types.Weapon.record(item).type] then
+        if not sRanged[types.Weapon.record(item).type] and not sKept[item.recordId] then
             item:remove()
         end
     end

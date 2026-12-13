@@ -5972,8 +5972,11 @@ namespace MWMechanics
         const bool melee = style != SaberStyle::None;
         if (Settings::jediwind().mNpcForcePowers <= 0.f || (!melee && (!cls.isNpc() || cls.getNpcStats(mPtr).isWerewolf())))
             return false;
+        // An everyday saber (one that stands in for a Morrowind weapon) makes nobody a Jedi.
+        const bool everyday = !mWeapon.isEmpty() && mWeapon.getType() == ESM::Weapon::sRecordId
+            && Jediwind::Saber::isEverydaySaberModel(mWeapon.get<ESM::Weapon>()->mBase->mModel);
         return aiUsesForce(cls.getSkill(mPtr, ESM::Skill::Mysticism),
-            cls.getCreatureStats(mPtr).getJediwindCombat().mAligned, hasJediwindLitBlade(mPtr), melee);
+            cls.getCreatureStats(mPtr).getJediwindCombat().mAligned, !everyday && hasJediwindLitBlade(mPtr), melee);
     }
 
     bool CharacterController::tryJediwindGripBreak()

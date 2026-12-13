@@ -3,6 +3,8 @@
 #include <components/esm3/loadcrea.hpp>
 #include <components/esm3/loadench.hpp>
 #include <components/esm3/loadgmst.hpp>
+#include <components/esm3/loadweap.hpp>
+#include <components/jediwind/saber/saberloader.hpp>
 
 #include "../mwbase/environment.hpp"
 #include "../mwbase/world.hpp"
@@ -11,6 +13,7 @@
 #include "../mwworld/esmstore.hpp"
 #include "../mwworld/inventorystore.hpp"
 
+#include "actorutil.hpp"
 #include "aicombataction.hpp"
 #include "combat.hpp"
 #include "spellpriority.hpp"
@@ -19,6 +22,34 @@
 
 namespace MWMechanics
 {
+    namespace
+    {
+        /// What is left of a weapon's rating when its owner would rather use a lightsaber: enough
+        /// to fall back on it against an enemy the saber cannot hurt.
+        constexpr float sLeftForSaberMult = 0.02f;
+
+        bool isMeleeWeapon(const MWWorld::Ptr& item)
+        {
+            return item.getType() == ESM::Weapon::sRecordId
+                && getWeaponType(item.get<ESM::Weapon>()->mBase->mData.mType)->mWeaponClass == ESM::WeaponType::Melee;
+        }
+    }
+
+    bool isLeftForJediwindSaber(const MWWorld::Ptr& item, const MWWorld::Ptr& actor)
+    {
+        if (!isMeleeWeapon(item) || Jediwind::Saber::isSaberModel(item.get<ESM::Weapon>()->mBase->mModel))
+            return false;
+        if (!actor.getClass().isNpc() || actor == getPlayer() || !actor.getClass().hasInventoryStore(actor))
+            return false;
+        MWWorld::InventoryStore& store = actor.getClass().getInventoryStore(actor);
+        for (MWWorld::ContainerStoreIterator it = store.begin(MWWorld::ContainerStore::Type_Weapon); it != store.end();
+             ++it)
+            if (isMeleeWeapon(*it) && Jediwind::Saber::isSaberModel(it->get<ESM::Weapon>()->mBase->mModel)
+                && (!it->getClass().hasItemHealth(*it) || it->getClass().getItemHealth(*it) > 0))
+                return true;
+        return false;
+    }
+
     float rateWeapon(const MWWorld::Ptr& item, const MWWorld::Ptr& actor, const MWWorld::Ptr& enemy, int type,
         float arrowRating, float boltRating)
     {
@@ -139,6 +170,9 @@ namespace MWMechanics
 
         if (weapclass != ESM::WeaponType::Ammo)
             rating *= weapon->mData.mSpeed;
+
+        if (isLeftForJediwindSaber(item, actor))
+            rating *= sLeftForSaberMult;
 
         return rating * ratingMult;
     }

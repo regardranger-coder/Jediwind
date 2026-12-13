@@ -30,7 +30,8 @@ namespace Jediwind::Saber
     ///
     /// for example `jediwind/sabers/single_1.green.jwsaber` in a weapon record.
     /// The colour may be "void" (a black core in a white glow); the form is
-    /// "rapier", "broad" or "shoto" (bladeFormFromName; so named with no colour
+    /// "rapier", "broad", "shoto", or one of the blade classes "heavy", "light"
+    /// and "mixed" (bladeFormFromName; so named with no colour
     /// before it, the saber keeps its definition's colour); an unstable blade's
     /// arcs take the colour after "unstable-", else red-orange.
     inline constexpr std::string_view sSaberModelExtension = "jwsaber";
@@ -50,6 +51,11 @@ namespace Jediwind::Saber
     /// Whether a weapon record's model (as stored, any case, with or without
     /// "meshes/", either slash) is a saber definition: a lightsaber.
     bool isSaberModel(std::string_view model);
+
+    /// Whether such a model is an everyday saber: one of the blade classes (heavy,
+    /// light, mixed) that stand in for Morrowind's own weapons. Anyone may carry
+    /// one; unlike a Jedi's or Sith's it does not mark its bearer as a Force user.
+    bool isEverydaySaberModel(std::string_view model);
 
     /// `path` (a Jedi Academy engine path such as "sound/weapons/saber/saberon.wav")
     /// under `jediacademy/`, as given and then with each of `extensions` in

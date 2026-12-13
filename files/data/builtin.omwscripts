@@ -17,6 +17,9 @@ GLOBAL: scripts/jediwind/hatesaber.lua
 # Jediwind: the Great Houses' lightsabers on some of their guards; the Ayleid Moonsaber and the Dwarven Phaseblade where they were left
 GLOBAL: scripts/jediwind/relicsabers.lua
 CUSTOM: scripts/jediwind/hatesaberwielder.lua
+# Jediwind: Morrowind's melee weapons as lightsabers (with the Plasma saber pack), and sabers for the bearers of quest weapons
+LOAD: scripts/jediwind/saberforge.lua
+GLOBAL: scripts/jediwind/questarms.lua
 # Jediwind: holocrons, saber crystals and focusing lenses in the containers of dungeons; using a holocron
 GLOBAL: scripts/jediwind/loot.lua
 CREATURE, NPC, PLAYER: scripts/omw/mechanics/animationcontroller.lua

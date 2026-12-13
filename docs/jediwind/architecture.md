@@ -774,6 +774,32 @@ Seven more sabers of Jediwind's own on Morrowind swords' handles, made as the
   the Dres Factor's Strongbox (lock 50) stands by the drawers in the bedroom over the Suran Slave Market
   with the Dres Lightsaber.
 
+## Sabers for Morrowind's weapons
+
+With the Plasma saber pack mounted (`jedi-academy-archive=...saber_plasma.pk3`), every melee weapon of Morrowind,
+Tribunal and Bloodmoon is a lightsaber. Without it nothing changes: the switch is the file
+`jediacademy/ext_data/sabers/saber_plasma.sab` in the VFS.
+
+- **The list** (`scripts/jediwind/vanillasabers.lua`, no game API, tests `JediwindVanillaSabers.*`): 383 weapon ids
+  with the saber's name, hilt (177 of the pack's), blade and class; 92 quest weapons, artifacts and tools that
+  are left alone (`kept`); and 25 sabers for the people who carry one of those (`standIns`). The retail test reads
+  the three content files and checks that each melee weapon is in exactly one of the first two.
+- **The exchange** (`scripts/jediwind/saberforge.lua`, a LOAD script): replaces each record under its own id. Type,
+  enchantment, script, value, condition and reach stay; name, model, icon, damage, speed and weight are the
+  saber's. So NPCs, creatures, shops, levelled lists, the world and old saves all have the sabers, and quests that
+  ask for a `silver staff of peace` still find one. This needs `content.weapons`, which Jediwind adds to
+  `openmw.content` (`mwlua/types/weapon.cpp`, `contentbindings.cpp`) in the pattern of the other record types.
+- **Blade classes** (`BladeForm::Heavy`, `Light`, `Mixed`; `.heavy`, `.light`, `.mixed` in a model path). Heavy: a
+  thick white-hot core in a dense glow; damage x1.15, speed x0.92. Light: a thin core in the blade's colour;
+  x0.92, x1.12. Mixed: a white filament in a sheath of coloured light; x1, x1.05. An unstable blade also gets the
+  ragged burning edge of the Unstable Red Blade mod when that is mounted (`unstable_line1..8`, 18 frames a second).
+- **Quest weapons** (`scripts/jediwind/questarms.lua`, global): the first time an NPC with a kept weapon comes into
+  play it is given the stand-in saber (`jw_saber_<id>`) and takes it in hand; the quest weapon stays in its pack.
+  `MWMechanics::isLeftForJediwindSaber` keeps it there: auto-equip skips it, and the combat AI rates it at 2%, so it
+  is only used against an enemy the saber cannot hurt. Creatures (Almalexia, Dagoth Vemyn) are unchanged.
+- **Force**: carrying a true lightsaber makes an NPC a Force user. A saber of these classes
+  (`isEverydaySaberModel`) does not, or every bandit would push and choke. They are `'sealed'` to the saber bench.
+
 ## Blasters
 
 With `[Jediwind] ranged weapons as blasters = true` (off by default: Morrowind's bows and crossbows look wrong held this way), a drawn bow or crossbow is animated as a Jedi Academy blaster, for games where ranged weapons are blasters, such as Starwind (`CharacterController::updateJediwindBlaster`, rules in `components/jediwind/combat/blaster`).

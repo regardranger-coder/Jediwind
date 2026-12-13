@@ -41,6 +41,8 @@ namespace MWLua
     void addItemBindings(sol::table item, const Context& context);
     void addActorBindings(sol::table actor, const Context& context);
     void addWeaponBindings(sol::table weapon, const Context& context);
+    ESM::Weapon tableToWeapon(const sol::table& rec);
+    void addMutableWeaponType(sol::state_view& lua);
     void addNpcBindings(sol::table npc, const Context& context);
     void addPlayerBindings(sol::table player, const Context& context);
     void addCreatureBindings(sol::table creature, const Context& context);

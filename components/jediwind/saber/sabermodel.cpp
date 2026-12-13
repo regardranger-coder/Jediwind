@@ -351,6 +351,68 @@ namespace Jediwind::Saber
             return frames;
         }
 
+        /// Steps a ragged edge's frames, about 18 a second.
+        class FrayClock : public osg::NodeCallback
+        {
+        public:
+            FrayClock() = default;
+
+            FrayClock(const FrayClock& other, const osg::CopyOp& copyop)
+                : osg::Object(other, copyop)
+                , osg::Callback(other, copyop)
+                , osg::NodeCallback(other, copyop)
+            {
+            }
+
+            META_Object(Jediwind, FrayClock)
+
+            void operator()(osg::Node* node, osg::NodeVisitor* visitor) override
+            {
+                auto* frames = static_cast<osg::Switch*>(node);
+                if (const osg::FrameStamp* stamp = visitor->getFrameStamp())
+                {
+                    const double tick = std::floor(std::max(0.0, stamp->getSimulationTime()) * 18.0);
+                    const auto frame = static_cast<unsigned int>(std::fmod(tick, frames->getNumChildren()));
+                    if (!frames->getValue(frame))
+                        frames->setSingleChildOn(frame);
+                }
+                traverse(node, visitor);
+            }
+        };
+
+        /// Unlit light added over what is behind it.
+        void makeAdditive(osg::StateSet& state, const osg::Vec4f& color)
+        {
+            state.setAttributeAndModes(emissive(color));
+            state.setAttributeAndModes(new osg::BlendFunc(GL_SRC_ALPHA, GL_ONE));
+            // AutoDepth follows the renderer's reversed-Z setting; a plain osg::Depth would fail every test there.
+            state.setAttributeAndModes(new SceneUtil::AutoDepth(osg::Depth::LEQUAL, 0.0, 1.0, false));
+            state.setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
+        }
+
+        /// An unstable beam's ragged burning edge: one frame of crossed quads per texture.
+        osg::ref_ptr<osg::Switch> makeFray(
+            float halfWidth, float length, const osg::Vec4f& color, const std::vector<osg::ref_ptr<osg::Texture2D>>& textures)
+        {
+            osg::ref_ptr<osg::Switch> frames = new osg::Switch;
+            frames->setName("Jediwind Blade Fray");
+            frames->setDataVariance(osg::Object::DYNAMIC);
+            frames->setUpdateCallback(new FrayClock);
+            for (const osg::ref_ptr<osg::Texture2D>& texture : textures)
+            {
+                osg::ref_ptr<osg::Geometry> quads = makeGlowQuads(halfWidth, length);
+                // The images have the blade's point in their first row: V runs from the point to the emitter.
+                for (osg::Vec2f& uv : *static_cast<osg::Vec2Array*>(quads->getTexCoordArray(0)))
+                    uv.y() = 1.f - uv.y();
+                osg::StateSet* state = quads->getOrCreateStateSet();
+                makeAdditive(*state, color);
+                state->setTextureAttributeAndModes(0, texture);
+                state->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
+                frames->addChild(quads, frames->getNumChildren() == 0);
+            }
+            return frames;
+        }
+
         class BladeFinder : public osg::NodeVisitor
         {
         public:
@@ -402,7 +464,8 @@ namespace Jediwind::Saber
 
     std::optional<BladeForm> bladeFormFromName(std::string_view name)
     {
-        for (BladeForm form : { BladeForm::Rapier, BladeForm::Broad, BladeForm::Shoto })
+        for (BladeForm form : { BladeForm::Rapier, BladeForm::Broad, BladeForm::Shoto, BladeForm::Heavy,
+                 BladeForm::Light, BladeForm::Mixed })
             if (Misc::StringUtils::ciEqual(name, bladeFormName(form)))
                 return form;
         return std::nullopt;
@@ -418,6 +481,12 @@ namespace Jediwind::Saber
                 return "broad";
             case BladeForm::Shoto:
                 return "shoto";
+            case BladeForm::Heavy:
+                return "heavy";
+            case BladeForm::Light:
+                return "light";
+            case BladeForm::Mixed:
+                return "mixed";
             case BladeForm::Standard:
                 break;
         }
@@ -434,6 +503,11 @@ namespace Jediwind::Saber
                 return 1.1f;
             case BladeForm::Shoto:
                 return 0.62f;
+            case BladeForm::Heavy:
+                return 1.05f;
+            case BladeForm::Light:
+            case BladeForm::Mixed:
+                return 1.f;
             case BladeForm::Standard:
                 break;
         }
@@ -450,6 +524,12 @@ namespace Jediwind::Saber
                 return 1.6f;
             case BladeForm::Shoto:
                 return 0.9f;
+            case BladeForm::Heavy:
+                return 1.7f;
+            case BladeForm::Light:
+                return 0.75f;
+            case BladeForm::Mixed:
+                return 0.5f; // of its filament; the sheath round it is wider
             case BladeForm::Standard:
                 break;
         }
@@ -495,7 +575,10 @@ namespace Jediwind::Saber
         const float width = flat ? 1.f : bladeFormWidth(look.mForm);
         if (!flat)
             length *= bladeFormLength(look.mForm);
-        const float glowHalfWidth = sGlowHalfWidth * (0.5f + 0.5f * width);
+        const bool heavy = !flat && look.mForm == BladeForm::Heavy;
+        const bool light = !flat && look.mForm == BladeForm::Light;
+        const bool mixed = !flat && look.mForm == BladeForm::Mixed;
+        const float glowHalfWidth = sGlowHalfWidth * (mixed ? 1.05f : 0.5f + 0.5f * width);
         osg::ref_ptr<osg::Geometry> core
             = flat ? makeFlatBlade(look.mShape, length, look.mHalfWidth, phase ? 0.42f : 0.3f, phase, 1.f)
                    : makeTube(0.45f * width, length, 0.6f);
@@ -521,7 +604,14 @@ namespace Jediwind::Saber
                 coreState->setAttributeAndModes(emissive(osg::Vec4f(hot, 1.f)));
         }
         else
-            coreState->setAttributeAndModes(emissive(look.mVoidCore ? osg::Vec4f(0.f, 0.f, 0.f, 1.f) : osg::Vec4f(1.f, 1.f, 1.f, 1.f)));
+        {
+            // White-hot; a light blade's burns in its own colour, bright enough to stand out of its glow.
+            const osg::Vec4f white(1.f, 1.f, 1.f, 1.f);
+            const float most = std::max({ color.r(), color.g(), color.b(), 0.01f });
+            const osg::Vec3f full = osg::Vec3f(color.r(), color.g(), color.b()) / most;
+            const osg::Vec4f hot = light ? osg::Vec4f(full, 1.f) * 0.5f + white * 0.5f : white;
+            coreState->setAttributeAndModes(emissive(look.mVoidCore ? osg::Vec4f(0.f, 0.f, 0.f, 1.f) : hot));
+        }
         // A black core goes after its additive glow (which writes no depth), so the glow cannot wash it grey.
         if (look.mVoidCore && !flat)
             coreState->setRenderBinDetails(11, "RenderBin");
@@ -556,6 +646,29 @@ namespace Jediwind::Saber
         glowState->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
         glowState->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
         blade->addChild(glow);
+        if (mixed)
+        {
+            // Coloured light you can see the filament through.
+            osg::ref_ptr<osg::Geometry> sheath = makeTube(0.62f, length, 0.9f);
+            sheath->setName("Jediwind Blade Sheath");
+            makeAdditive(*sheath->getOrCreateStateSet(), osg::Vec4f(color.r(), color.g(), color.b(), 0.6f));
+            blade->addChild(sheath);
+        }
+        const bool frayed = look.mUnstable && !flat && !look.mFray.empty();
+        if (heavy && !frayed) // it would drown a ragged edge
+        {
+            // A second, tighter glow: the light stands dense round the thick core.
+            osg::ref_ptr<osg::Geometry> dense = makeGlowQuads(glowHalfWidth * 0.5f, length + sGlowBeyondTip * 0.6f);
+            dense->setName("Jediwind Blade Sheath");
+            osg::StateSet* denseState = dense->getOrCreateStateSet();
+            makeAdditive(*denseState, osg::Vec4f(color.r(), color.g(), color.b(), 1.f));
+            denseState->setTextureAttributeAndModes(0, glowTexture());
+            denseState->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
+            blade->addChild(dense);
+        }
+        if (frayed)
+            blade->addChild(makeFray(1.5f + 1.1f * width, length * 1.03f, osg::Vec4f(color.r(), color.g(), color.b(), 1.f),
+                look.mFray));
         if (look.mUnstable)
             blade->addChild(makeCrackle(length, look.mArc));
         return blade;
@@ -714,7 +827,7 @@ namespace Jediwind::Saber
 
     osg::ref_ptr<osg::Group> buildSaberModel(const SaberDefinition& definition, const Ghoul2::GlmFile& hilt,
         const Ghoul2::GlmTextureLoader& loadTexture, std::string_view colorOverride, bool unstable,
-        std::string_view arcColor, BladeForm form)
+        std::string_view arcColor, BladeForm form, const std::vector<osg::ref_ptr<osg::Texture2D>>& fray)
     {
         osg::ref_ptr<osg::MatrixTransform> root = new osg::MatrixTransform;
         root->setName(std::string(sSaberNodeName));
@@ -736,6 +849,7 @@ namespace Jediwind::Saber
 
             BladeLook look = bladeLook(colorName, unstable, arcColor);
             look.mForm = form;
+            look.mFray = fray;
             root->addChild(makeBladeNode(definition.bladeLength(i), look, bladeFrame(hilt.getTag(tag))));
         }
         osg::ref_ptr<osg::Group> group = new osg::Group;

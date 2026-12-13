@@ -207,6 +207,11 @@ function M.parseModel(path)
         unstable = true
         last = last - 1
     end
+    -- An everyday saber (heavy, light or mixed: scripts/jediwind/vanillasabers.lua) is a weapon of
+    -- Morrowind's under another name, with that weapon's enchantment and script: nothing to rebuild.
+    if last > 1 and (parts[last] == 'heavy' or parts[last] == 'light' or parts[last] == 'mixed') then
+        return nil, 'sealed'
+    end
     local form = nil
     if last > 1 and (parts[last] == 'rapier' or parts[last] == 'broad' or parts[last] == 'shoto') then
         form = parts[last]
