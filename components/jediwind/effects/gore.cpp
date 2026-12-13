@@ -624,6 +624,86 @@ namespace Jediwind::Effects
         return cap;
     }
 
+    osg::ref_ptr<osg::Group> makeGoreCutFace(const std::vector<osg::Vec3f>& points,
+        const std::vector<unsigned>& triangles, const osg::Vec3f& normal, float cool, bool startCold, unsigned seed)
+    {
+        std::mt19937 random(seed);
+        osg::Vec3f facing = normal;
+        if (facing.normalize() == 0.f)
+            facing = sUp;
+
+        osg::ref_ptr<osg::Vec3Array> vertices = new osg::Vec3Array;
+        osg::ref_ptr<osg::Vec3Array> normals = new osg::Vec3Array;
+        osg::ref_ptr<osg::Vec4Array> colors = new osg::Vec4Array;
+        osg::ref_ptr<osg::Vec3Array> glowVertices = new osg::Vec3Array;
+        osg::ref_ptr<osg::Vec3Array> glowNormals = new osg::Vec3Array;
+        osg::ref_ptr<osg::Vec4Array> pattern = new osg::Vec4Array;
+        const osg::Vec3f lift = facing * 0.06f;
+        for (std::size_t i = 0; i + 2 < triangles.size(); i += 3)
+        {
+            if (std::max({ triangles[i], triangles[i + 1], triangles[i + 2] }) >= points.size())
+                continue;
+            const osg::Vec3f corners[3] = { points[triangles[i]], points[triangles[i + 1]], points[triangles[i + 2]] };
+            // Each triangle split about its middle: the rim is black char, the inside dark burned meat.
+            const osg::Vec3f middle = (corners[0] + corners[1] + corners[2]) / 3.f;
+            const float heat = uniform(random, 0.55f, 1.f);
+            for (int c = 0; c < 3; ++c)
+            {
+                const osg::Vec3f& a = corners[c];
+                const osg::Vec3f& b = corners[(c + 1) % 3];
+                const float pick = uniform(random, 0.f, 1.f);
+                const osg::Vec4f charred(osg::Vec3f(0.05f, 0.04f, 0.035f) * uniform(random, 0.7f, 1.4f), 1.f);
+                const osg::Vec4f inside = pick > 0.88f
+                    ? osg::Vec4f(osg::Vec3f(0.22f, 0.2f, 0.18f) * uniform(random, 0.8f, 1.2f), 1.f)
+                    : osg::Vec4f(osg::Vec3f(0.2f, 0.05f, 0.035f) * uniform(random, 0.6f, 1.3f), 1.f);
+                for (const auto& [corner, color] : { std::pair{ a, charred }, std::pair{ b, charred },
+                         std::pair{ middle, inside } })
+                {
+                    vertices->push_back(corner);
+                    normals->push_back(facing);
+                    colors->push_back(color);
+                }
+                // The glow: hottest along the rim, a duller red inside.
+                for (const auto& [corner, strength] : { std::pair{ a, heat }, std::pair{ b, heat },
+                         std::pair{ middle, 0.3f } })
+                {
+                    glowVertices->push_back(corner + lift);
+                    glowNormals->push_back(facing);
+                    pattern->push_back(osg::Vec4f(sHot * strength, 1.f));
+                }
+            }
+        }
+        if (vertices->empty())
+            return nullptr;
+
+        osg::ref_ptr<osg::Group> cap = new osg::Group;
+        cap->setName("Jediwind Gore Cap");
+        osg::ref_ptr<osg::Geometry> flesh = new osg::Geometry;
+        flesh->setUseVertexBufferObjects(true);
+        flesh->setVertexArray(vertices);
+        flesh->setNormalArray(normals, osg::Array::BIND_PER_VERTEX);
+        flesh->setColorArray(colors, osg::Array::BIND_PER_VERTEX);
+        flesh->addPrimitiveSet(new osg::DrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices->size())));
+        osg::StateSet* fleshState = flesh->getOrCreateStateSet();
+        fleshState->setAttributeAndModes(material(osg::Material::AMBIENT_AND_DIFFUSE, 0.15f));
+        fleshState->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
+        cap->addChild(flesh);
+
+        osg::ref_ptr<osg::Geometry> glow = dynamicGeometry();
+        glow->setVertexArray(glowVertices);
+        glow->setNormalArray(glowNormals, osg::Array::BIND_PER_VERTEX);
+        osg::ref_ptr<osg::Vec4Array> glowColors = new osg::Vec4Array(*pattern);
+        glow->setColorArray(glowColors, osg::Array::BIND_PER_VERTEX);
+        glow->addPrimitiveSet(new osg::DrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(glowVertices->size())));
+        makeHot(*glow->getOrCreateStateSet());
+        glow->getOrCreateStateSet()->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
+        if (startCold)
+            glow->setNodeMask(0);
+        cap->addChild(glow);
+        cap->addUpdateCallback(new CapClock(startCold ? nullptr : glow.get(), pattern, cool));
+        return cap;
+    }
+
     osg::Matrixf goreCapFrame(const osg::Vec3f& joint, const osg::Vec3f& normal)
     {
         osg::Vec3f n = normal;
@@ -828,7 +908,9 @@ namespace Jediwind::Effects
             }
         }
         debris.mNode->addCullCallback(new SceneUtil::LightListCallback);
-        debris.mNode->setMatrix(osg::Matrix::rotate(debris.mBody.mRotation) * osg::Matrix::translate(debris.mBody.mPosition));
+        if (debris.mLimp == nullptr)
+            debris.mNode->setMatrix(
+                osg::Matrix::rotate(debris.mBody.mRotation) * osg::Matrix::translate(debris.mBody.mPosition));
         mRoot->addChild(debris.mNode);
         mDebris.push_back(std::move(debris));
     }
@@ -922,6 +1004,112 @@ namespace Jediwind::Effects
         add(std::move(debris));
     }
 
+    void GoreSystem::addPiece(osg::ref_ptr<osg::Node> piece, const osg::Vec3f& cut, const osg::Vec3f& along,
+        float radius, const osg::Vec3f& velocity, const osg::Vec3f& spin)
+    {
+        if (piece == nullptr)
+            return;
+        const osg::BoundingSphere bound = piece->getBound();
+        const osg::Vec3f centre = bound.valid() ? osg::Vec3f(bound.center()) : cut;
+
+        osg::ref_ptr<osg::MatrixTransform> inner = new osg::MatrixTransform(osg::Matrix::translate(-centre));
+        inner->addChild(piece);
+
+        Debris debris;
+        debris.mLimb = true;
+        debris.mNode = new osg::MatrixTransform;
+        debris.mNode->setName("Jediwind Gore Limb");
+        debris.mNode->addChild(inner);
+        if (mPrepare)
+        {
+            // Only the mask: the piece has been through the shader pass already.
+            osg::ref_ptr<osg::Group> probe = new osg::Group;
+            mPrepare(*probe);
+            debris.mNode->setNodeMask(probe->getNodeMask());
+        }
+        debris.mBody.mPosition = centre;
+        debris.mBody.mVelocity = velocity;
+        debris.mBody.mSpin = spin;
+        debris.mBody.mRadius = std::max(radius, 1.f);
+        osg::Vec3f axis = along;
+        if (axis.normalize() > 0.f)
+            debris.mBody.mLongAxis = axis;
+        debris.mSmokeAt = cut - centre;
+        debris.mLife = sLimbLife;
+        debris.mCool = 6.f;
+        debris.mSmokeTime = 7.f;
+        debris.mSink = 0.f;
+        add(std::move(debris));
+    }
+
+    void GoreSystem::addLimpPiece(const std::vector<osg::ref_ptr<osg::Node>>& nodes, std::vector<LimpPart> parts,
+        std::vector<osg::Vec3f> points, std::vector<float> radii, const osg::Vec3f& velocity, const osg::Vec3f& spin)
+    {
+        if (nodes.empty() || nodes.size() != parts.size() || points.empty())
+            return;
+        Debris debris;
+        debris.mLimb = true;
+        debris.mNode = new osg::MatrixTransform;
+        debris.mNode->setName("Jediwind Gore Limb");
+        for (const osg::ref_ptr<osg::Node>& node : nodes)
+        {
+            osg::ref_ptr<osg::MatrixTransform> part = new osg::MatrixTransform;
+            part->setName("Severed Part");
+            if (node != nullptr)
+                part->addChild(node);
+            debris.mNode->addChild(part);
+            debris.mLimpParts.push_back(part);
+        }
+        if (mPrepare)
+        {
+            // Only the mask: the piece has been through the shader pass already.
+            osg::ref_ptr<osg::Group> probe = new osg::Group;
+            mPrepare(*probe);
+            debris.mNode->setNodeMask(probe->getNodeMask());
+        }
+        debris.mLimp = std::make_shared<LimpBody>(std::move(points), std::move(radii), std::move(parts));
+        debris.mLimp->give(velocity, spin);
+        debris.mBody.mPosition = debris.mLimp->getMiddle();
+        debris.mBody.mVelocity = velocity;
+        debris.mBody.mRadius = 4.f;
+        debris.mLife = sLimbLife;
+        debris.mCool = 6.f;
+        debris.mSmokeTime = 7.f;
+        debris.mSink = 0.f;
+        add(std::move(debris));
+    }
+
+    const LimpBody* GoreSystem::getPieceLimp(const osg::Node* piece) const
+    {
+        for (const Debris& debris : mDebris)
+            if (debris.mNode.get() == piece)
+                return debris.mLimp.get();
+        return nullptr;
+    }
+
+    std::vector<osg::ref_ptr<osg::MatrixTransform>> GoreSystem::getPieces(float leastAge) const
+    {
+        std::vector<osg::ref_ptr<osg::MatrixTransform>> pieces;
+        for (const Debris& debris : mDebris)
+            if (debris.mLimb && debris.mAge >= leastAge)
+                pieces.push_back(debris.mNode);
+        return pieces;
+    }
+
+    std::optional<osg::Vec3f> GoreSystem::removePiece(const osg::Node* piece)
+    {
+        const auto found = std::find_if(mDebris.begin(), mDebris.end(),
+            [piece](const Debris& debris) { return debris.mLimb && debris.mNode.get() == piece; });
+        if (found == mDebris.end())
+            return std::nullopt;
+        const osg::Vec3f velocity = found->mLimp != nullptr ? found->mLimp->getVelocity()
+            : found->mBody.mResting ? osg::Vec3f()
+                                    : found->mBody.mVelocity;
+        mRoot->removeChild(found->mNode);
+        mDebris.erase(found);
+        return velocity;
+    }
+
     void GoreSystem::addSmokingCap(osg::Node* cap)
     {
         if (cap == nullptr)
@@ -978,7 +1166,16 @@ namespace Jediwind::Effects
         for (Debris& debris : mDebris)
         {
             debris.mAge += dt;
-            stepGoreBody(debris.mBody, dt, mPhysics, mSweep);
+            if (debris.mLimp != nullptr)
+            {
+                debris.mLimp->step(dt, mLimpPhysics, mSweep);
+                for (std::size_t i = 0; i < debris.mLimpParts.size(); ++i)
+                    debris.mLimpParts[i]->setMatrix(debris.mLimp->getPartMatrix(i));
+                debris.mBody.mPosition = debris.mLimp->getMiddle();
+                debris.mBody.mResting = debris.mLimp->isAsleep();
+            }
+            else
+                stepGoreBody(debris.mBody, dt, mPhysics, mSweep);
             emitSmoke(debris, dt);
             if (debris.mGlow != nullptr)
             {
@@ -991,8 +1188,11 @@ namespace Jediwind::Effects
             constexpr float sinkTime = 3.f;
             const float sinking = std::clamp((debris.mAge - (debris.mLife - sinkTime)) / sinkTime, 0.f, 1.f);
             debris.mSink = sinking * (debris.mLimb ? 14.f : 4.f);
-            debris.mNode->setMatrix(osg::Matrix::rotate(debris.mBody.mRotation)
-                * osg::Matrix::translate(debris.mBody.mPosition - sUp * debris.mSink));
+            if (debris.mLimp != nullptr)
+                debris.mNode->setMatrix(osg::Matrix::translate(-sUp * debris.mSink));
+            else
+                debris.mNode->setMatrix(osg::Matrix::rotate(debris.mBody.mRotation)
+                    * osg::Matrix::translate(debris.mBody.mPosition - sUp * debris.mSink));
         }
         std::erase_if(mDebris, [this](const Debris& debris) {
             if (debris.mAge < debris.mLife)

@@ -5,6 +5,7 @@
 #include "animblendcontroller.hpp"
 #include "blendmask.hpp"
 #include "bonegroup.hpp"
+#include "jediwindbodycut.hpp"
 
 #include "../mwworld/movementdirection.hpp"
 #include "../mwworld/ptr.hpp"
@@ -288,6 +289,15 @@ namespace MWRender
         };
         std::deque<JediwindWound> mJediwindWounds;
         unsigned mJediwindBodyMarkSeed = 0;
+        /// The burned ends of the cuts made on the body (see sliceJediwindBody), under its bones.
+        std::vector<osg::ref_ptr<osg::Node>> mJediwindCutEnds;
+        /// How many of the actor's kept cuts are known to be on every mesh of the body as built now.
+        std::size_t mJediwindCutsMade = 0;
+        std::unique_ptr<JediwindBodyCutter> makeJediwindBodyCutter();
+        /// Makes the actor's kept cuts again on a body (or parts of it) built anew.
+        void restoreJediwindBodyCuts();
+        /// The cuts kept for this actor; null for what is not an actor's body in the world.
+        virtual const std::vector<Jediwind::Effects::BodyCut>* getJediwindBodyCuts() const;
         /// The Force shells over the body (a cull callback of mJediwindShellRoot while any shows).
         osg::ref_ptr<::Jediwind::Effects::ForceShell> mJediwindShell;
         osg::observer_ptr<osg::Group> mJediwindShellRoot;
@@ -654,6 +664,17 @@ namespace MWRender
         {
             return std::nullopt;
         }
+        /// Jediwind: where each bone of the body is now, by name (see sliceJediwindBody).
+        JediwindBodyCutter::Pose getJediwindBonePose();
+        /// Jediwind: cuts the body where a blade's swing (`cut`, world frame) went
+        /// clean through it, the body taken as it stood in `struck`: skin, clothes
+        /// and armour are split along the swing's plane, the open ends burned shut,
+        /// and what no bone joins to the body any more is returned as pieces to
+        /// throw. The caller keeps the cut with the actor (JediwindCombatState::mBodyCuts),
+        /// so it is made again when the body is rebuilt or loaded. Nothing if the
+        /// blade severed nothing (`why` says how far it got).
+        std::optional<JediwindSlicedBody> sliceJediwindBody(const Jediwind::Effects::SweptCut& cut,
+            const JediwindBodyCutter::Pose& struck, std::string* why = nullptr);
         /// Jediwind: the skeleton is the first-person one (only the arms are driven).
         virtual bool isJediwindFirstPerson() const { return false; }
         /// Jediwind: where the muzzle of the gun in this actor's hand is in the world, if it holds one that shows.

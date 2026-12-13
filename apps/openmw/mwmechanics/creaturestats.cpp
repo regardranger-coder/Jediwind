@@ -582,6 +582,15 @@ namespace MWMechanics
         state.mJediwindBody.clear();
         for (const osg::Vec3f& point : mJediwindCombat.mBodyAtRest)
             state.mJediwindBody.insert(state.mJediwindBody.end(), { point.x(), point.y(), point.z() });
+        state.mJediwindCuts.clear();
+        for (const Jediwind::Effects::BodyCut& cut : mJediwindCombat.mBodyCuts)
+        {
+            std::vector<ESM::CreatureStats::JediwindCutPart>& kept = state.mJediwindCuts.emplace_back();
+            for (const Jediwind::Effects::BodyCutPart& part : cut.mParts)
+                kept.push_back({ part.mBone, part.mReference,
+                    { part.mPlane.x(), part.mPlane.y(), part.mPlane.z(), part.mPlane.w() }, part.mKeepFront,
+                    part.mKeepBack });
+        }
     }
 
     void CreatureStats::readState(const ESM::CreatureStats& state)
@@ -625,6 +634,15 @@ namespace MWMechanics
         for (std::size_t i = 0; i + 2 < state.mJediwindBody.size(); i += 3)
             mJediwindCombat.mBodyAtRest.emplace_back(
                 state.mJediwindBody[i], state.mJediwindBody[i + 1], state.mJediwindBody[i + 2]);
+        mJediwindCombat.mBodyCuts.clear();
+        for (const std::vector<ESM::CreatureStats::JediwindCutPart>& kept : state.mJediwindCuts)
+        {
+            Jediwind::Effects::BodyCut& cut = mJediwindCombat.mBodyCuts.emplace_back();
+            for (const ESM::CreatureStats::JediwindCutPart& part : kept)
+                cut.mParts.push_back({ part.mBone, part.mReference,
+                    osg::Vec4f(part.mPlane[0], part.mPlane[1], part.mPlane[2], part.mPlane[3]), part.mKeepFront,
+                    part.mKeepBack });
+        }
         mTimeOfDeath = MWWorld::TimeStamp(state.mTimeOfDeath);
         // mHitAttemptActor = state.mHitAttemptActor;
 

@@ -72,6 +72,7 @@
 #include "../mwworld/esmstore.hpp"
 
 #include "../mwmechanics/character.hpp" // FIXME: for MWMechanics::Priority
+#include "../mwmechanics/creaturestats.hpp"
 #include "../mwmechanics/weapontype.hpp"
 
 #include "actorutil.hpp"
@@ -1585,6 +1586,119 @@ namespace MWRender
         return taken;
     }
 
+    std::unique_ptr<JediwindBodyCutter> Animation::makeJediwindBodyCutter()
+    {
+        if (mInsert == nullptr || mObjectRoot == nullptr || mInsert->getNumParents() == 0 || isJediwindFirstPerson())
+            return nullptr;
+        auto bones = std::make_shared<std::unordered_set<const osg::Node*>>();
+        for (const auto& [name, node] : getNodeMap())
+            bones->insert(node.get());
+        JediwindBodyCutter::Setup setup;
+        setup.mRoot = mInsert.get();
+        setup.mRootToWorld = worldMatrix(*mInsert->getParent(0));
+        setup.mIsBone = [bones](const osg::Node& node) { return bones->count(&node) != 0; };
+        setup.mSkipMask = Mask_Effect;
+        setup.mEndMask = Mask_Effect;
+        // Built in code, so it has not been through the scene manager's shader pass.
+        setup.mPrepare = [this](osg::Node& node) { mResourceSystem->getSceneManager()->recreateShaders(&node); };
+        setup.mSeed = (mJediwindBodyMarkSeed += 16);
+        return std::make_unique<JediwindBodyCutter>(std::move(setup));
+    }
+
+    const std::vector<::Jediwind::Effects::BodyCut>* Animation::getJediwindBodyCuts() const
+    {
+        if (mPtr.isEmpty() || !mPtr.getClass().isActor())
+            return nullptr;
+        return &mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat().mBodyCuts;
+    }
+
+    JediwindBodyCutter::Pose Animation::getJediwindBonePose()
+    {
+        const std::unique_ptr<JediwindBodyCutter> cutter = makeJediwindBodyCutter();
+        return cutter != nullptr ? cutter->getPose() : JediwindBodyCutter::Pose{};
+    }
+
+    void Animation::restoreJediwindBodyCuts()
+    {
+        const std::vector<::Jediwind::Effects::BodyCut>* cuts = getJediwindBodyCuts();
+        if (cuts == nullptr || cuts->size() <= mJediwindCutsMade)
+            return;
+        const std::unique_ptr<JediwindBodyCutter> cutter = makeJediwindBodyCutter();
+        if (cutter == nullptr)
+            return;
+        const unsigned made = cutter->getCutsMade();
+        if (made >= cuts->size())
+        {
+            mJediwindCutsMade = cuts->size();
+            return;
+        }
+        // A skinned mesh can only be cut as it was last drawn: wait until all have been.
+        if (!cutter->isReady())
+            return;
+        // The whole body is new: so are its burned ends.
+        if (made == 0)
+        {
+            for (const osg::ref_ptr<osg::Node>& end : mJediwindCutEnds)
+                detach(*end);
+            mJediwindCutEnds.clear();
+        }
+        for (std::size_t i = made; i < cuts->size(); ++i)
+            for (const osg::ref_ptr<osg::Node>& end : cutter->restore((*cuts)[i], static_cast<unsigned>(i)))
+            {
+                // Ends made from only some of the meshes would not close the cut.
+                if (made == 0)
+                    mJediwindCutEnds.push_back(end);
+                else
+                    detach(*end);
+            }
+        mJediwindCutsMade = cuts->size();
+    }
+
+    std::optional<JediwindSlicedBody> Animation::sliceJediwindBody(const ::Jediwind::Effects::SweptCut& cut,
+        const JediwindBodyCutter::Pose& struck, std::string* why)
+    {
+        const std::vector<::Jediwind::Effects::BodyCut>* cuts = getJediwindBodyCuts();
+        if (cuts == nullptr)
+            return std::nullopt;
+        // Every mesh must have the cuts made so far, or the new one could not be told from them later.
+        restoreJediwindBodyCuts();
+        const std::unique_ptr<JediwindBodyCutter> cutter = makeJediwindBodyCutter();
+        if (cutter == nullptr || (!cuts->empty() && cutter->getCutsMade() < cuts->size()))
+        {
+            if (why != nullptr)
+                *why = "its body is not drawn yet";
+            return std::nullopt;
+        }
+        std::optional<JediwindSlicedBody> sliced = cutter->slice(cut, struck, why);
+        if (!sliced)
+            return std::nullopt;
+        mJediwindCutsMade = cuts->size() + 1;
+        mJediwindCutEnds.insert(mJediwindCutEnds.end(), sliced->mEnds.begin(), sliced->mEnds.end());
+        // Wounds on what came off go with it.
+        for (JediwindSlicedPiece& piece : sliced->mPieces)
+        {
+            const std::unordered_set<const osg::Node*> bones(piece.mBones.begin(), piece.mBones.end());
+            for (const osg::ref_ptr<osg::Node>& wound :
+                takeJediwindWounds([&](const osg::Node& bone) { return bones.count(&bone) != 0; }))
+            {
+                // On the part of the piece it is nearest, so it moves with it.
+                osg::Group* onto = piece.mNode;
+                float nearest = std::numeric_limits<float>::max();
+                for (const JediwindSlicedPiece::Part& part : piece.mParts)
+                {
+                    const float away = (part.mNode->getBound().center() - wound->getBound().center()).length();
+                    if (away < nearest)
+                    {
+                        nearest = away;
+                        onto = part.mNode;
+                    }
+                }
+                onto->addChild(wound);
+            }
+        }
+        return sliced;
+    }
+
     void Animation::updateJediwindForceShells(const JediwindForceShells& shells, float duration)
     {
         using ::Jediwind::Effects::ForceShellKind;
@@ -1892,6 +2006,7 @@ namespace MWRender
     osg::Vec3f Animation::runAnimation(float duration)
     {
         updateJediwind(duration);
+        restoreJediwindBodyCuts();
         osg::Vec3f movement(0.f, 0.f, 0.f);
         AnimStateMap::iterator stateiter = mStates.begin();
         while (stateiter != mStates.end())
@@ -2119,6 +2234,8 @@ namespace MWRender
         mObjectRoot = nullptr;
         mSkeleton = nullptr;
         mJediwindWounds.clear(); // they went with the old bones
+        mJediwindCutEnds.clear();
+        mJediwindCutsMade = 0;
 
         mNodeMap.clear();
         mNodeMapCreated = false;

@@ -191,6 +191,24 @@ namespace ESM
             for (float& value : mJediwindBody)
                 esm.getT(value);
         }
+        mJediwindCuts.clear();
+        while (esm.isNextSub("JWCN"))
+        {
+            uint32_t count = 0;
+            esm.getHT(count);
+            std::vector<JediwindCutPart>& cut = mJediwindCuts.emplace_back();
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                JediwindCutPart part;
+                part.mBone = esm.getHNString("JWCB");
+                part.mReference = esm.getHNOString("JWCR");
+                uint8_t keeps = 0;
+                esm.getHNT("JWCP", part.mPlane[0], part.mPlane[1], part.mPlane[2], part.mPlane[3], keeps);
+                part.mKeepFront = (keeps & 1) != 0;
+                part.mKeepBack = (keeps & 2) != 0;
+                cut.push_back(std::move(part));
+            }
+        }
     }
 
     void CreatureStats::save(ESMWriter& esm) const
@@ -292,6 +310,21 @@ namespace ESM
                 esm.writeT(value);
             esm.endRecord("JWBP");
         }
+        for (const std::vector<JediwindCutPart>& cut : mJediwindCuts)
+        {
+            esm.writeHNT("JWCN", static_cast<uint32_t>(cut.size()));
+            for (const JediwindCutPart& part : cut)
+            {
+                esm.writeHNString("JWCB", part.mBone);
+                if (!part.mReference.empty())
+                    esm.writeHNString("JWCR", part.mReference);
+                esm.startSubRecord("JWCP");
+                for (const float value : part.mPlane)
+                    esm.writeT(value);
+                esm.writeT(static_cast<uint8_t>((part.mKeepFront ? 1 : 0) | (part.mKeepBack ? 2 : 0)));
+                esm.endRecord("JWCP");
+            }
+        }
     }
 
     void CreatureStats::blank()
@@ -324,6 +357,7 @@ namespace ESM
         mJediwindSevered = 0;
         mJediwindDeath.clear();
         mJediwindBody.clear();
+        mJediwindCuts.clear();
     }
 
 }

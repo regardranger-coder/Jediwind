@@ -404,6 +404,33 @@ namespace ESM
             EXPECT_EQ(record.mJediwindBody, result.mJediwindBody);
         }
 
+        TEST_P(Esm3SaveLoadRecordTest, jediwindCutsShouldNotChange)
+        {
+            CreatureStats record;
+            record.blank();
+            record.mJediwindCuts.push_back({
+                { "Bip01", "Bip01 Spine1", { 0.f, 0.6f, 0.8f, -12.5f }, false, true },
+                { "Bip01 Head", "", { 0.f, 0.f, 0.f, 0.f }, false, false },
+            });
+            record.mJediwindCuts.push_back({ { "Bip01 L Forearm", "Bip01 L Forearm", { 1.f, 0.f, 0.f, 3.f }, true, false } });
+            CreatureStats result;
+            saveAndLoadRecord(record, GetParam(), result);
+            ASSERT_EQ(result.mJediwindCuts.size(), 2u);
+            ASSERT_EQ(result.mJediwindCuts[0].size(), 2u);
+            ASSERT_EQ(result.mJediwindCuts[1].size(), 1u);
+            const CreatureStats::JediwindCutPart& trunk = result.mJediwindCuts[0][0];
+            EXPECT_EQ(trunk.mBone, "Bip01");
+            EXPECT_EQ(trunk.mReference, "Bip01 Spine1");
+            EXPECT_FLOAT_EQ(trunk.mPlane[1], 0.6f);
+            EXPECT_FLOAT_EQ(trunk.mPlane[3], -12.5f);
+            EXPECT_FALSE(trunk.mKeepFront);
+            EXPECT_TRUE(trunk.mKeepBack);
+            EXPECT_EQ(result.mJediwindCuts[0][1].mBone, "Bip01 Head");
+            EXPECT_TRUE(result.mJediwindCuts[0][1].mReference.empty());
+            EXPECT_TRUE(result.mJediwindCuts[1][0].mKeepFront);
+            EXPECT_FALSE(result.mJediwindCuts[1][0].mKeepBack);
+        }
+
         TEST_P(Esm3SaveLoadRecordTest, containerShouldNotChange)
         {
             Container record;

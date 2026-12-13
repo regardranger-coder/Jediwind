@@ -110,6 +110,8 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testbladeclash.cpp
     jediwind/testbodymarks.cpp
     jediwind/testgore.cpp
+    jediwind/testslice.cpp
+    jediwind/testlimp.cpp
     jediwind/testsaberlock.cpp
     jediwind/testspecialmove.cpp
     jediwind/testduel.cpp

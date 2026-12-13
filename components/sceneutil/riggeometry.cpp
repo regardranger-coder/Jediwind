@@ -4,6 +4,9 @@
 
 #include <osgUtil/CullVisitor>
 
+#include <limits>
+#include <map>
+
 #include <components/debug/debuglog.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/resource/scenemanager.hpp>
@@ -219,6 +222,13 @@ namespace SceneUtil
             }
         }
 
+        // Jediwind: the bounds follow where the mesh really is (see updateBounds).
+        osg::BoundingBox skinned;
+        for (const osg::Vec3f& position : *positionDst)
+            skinned.expandBy(position);
+        mJediwindSkinnedBox = skinned;
+        mJediwindSkinnedBoxNew = true;
+
         positionDst->dirty();
         if (normalDst)
             normalDst->dirty();
@@ -240,7 +250,7 @@ namespace SceneUtil
                 return;
         }
 
-        if (!mSkeleton->getActive() && !mBoundsFirstFrame)
+        if (!mSkeleton->getActive() && !mBoundsFirstFrame && !mJediwindSkinnedBoxNew)
             return;
         mBoundsFirstFrame = false;
 
@@ -266,6 +276,9 @@ namespace SceneUtil
             transformBoundingSphere(bone->mMatrixInSkeletonSpace * transform, bs);
             box.expandBy(bs);
         }
+        if (mJediwindSkinnedBox.valid())
+            box.expandBy(mJediwindSkinnedBox);
+        mJediwindSkinnedBoxNew = false;
 
         if (box != _boundingBox)
         {
@@ -419,6 +432,101 @@ namespace SceneUtil
                     result[vertex] = strongest;
         }
         return result;
+    }
+
+    bool RigGeometry::setJediwindCutGeometry(
+        osg::ref_ptr<osg::Geometry> source, const std::vector<JediwindBlend>& from)
+    {
+        if (mData == nullptr || mSourceGeometry == nullptr || source == nullptr
+            || source->getVertexArray() == nullptr || source->getVertexArray()->getNumElements() != from.size()
+            || from.size() > std::numeric_limits<VertexList::value_type>::max())
+            return false;
+        const std::size_t oldCount = mSourceGeometry->getVertexArray()->getNumElements();
+        std::vector<const BoneWeights*> weightsOf(oldCount, nullptr);
+        for (const auto& [influences, vertices] : mData->mInfluences)
+            for (const unsigned short vertex : vertices)
+                if (vertex < oldCount)
+                    weightsOf[vertex] = &influences;
+
+        std::vector<BoneWeights> influences(from.size());
+        for (std::size_t i = 0; i < from.size(); ++i)
+        {
+            const JediwindBlend& blend = from[i];
+            if (blend.mA >= oldCount || blend.mB >= oldCount)
+                return false;
+            const BoneWeights* a = weightsOf[blend.mA];
+            const BoneWeights* b = weightsOf[blend.mB];
+            if (a == b || blend.mT <= 0.f || b == nullptr)
+            {
+                if (a != nullptr)
+                    influences[i] = *a;
+                continue;
+            }
+            if (a == nullptr || blend.mT >= 1.f)
+            {
+                influences[i] = *b;
+                continue;
+            }
+            std::map<size_t, float> mixed;
+            for (const auto& [bone, weight] : *a)
+                mixed[bone] += weight * (1.f - blend.mT);
+            for (const auto& [bone, weight] : *b)
+                mixed[bone] += weight * blend.mT;
+            influences[i].assign(mixed.begin(), mixed.end());
+        }
+
+        // The shape it was last drawn in, for whoever reads it before it is drawn again.
+        osg::ref_ptr<osg::Geometry> posed = mLastFrameNumber != 0 ? getGeometry(mLastFrameNumber) : nullptr;
+        const auto* posedVertices
+            = posed != nullptr ? dynamic_cast<const osg::Vec3Array*>(posed->getVertexArray()) : nullptr;
+        const auto* posedNormals
+            = posed != nullptr ? dynamic_cast<const osg::Vec3Array*>(posed->getNormalArray()) : nullptr;
+
+        // The weights are shared by every copy of the mesh: this one gets its own.
+        osg::ref_ptr<InfluenceData> data = new InfluenceData;
+        data->mBones = mData->mBones;
+        data->mTransform = mData->mTransform;
+        data->mRootBone = mData->mRootBone;
+        mData = data;
+        setInfluences(influences);
+        setSourceGeometry(source);
+
+        // What is left of it is smaller: its bounds are found anew.
+        mJediwindSkinnedBox.init();
+        mJediwindSkinnedBoxNew = true;
+        for (unsigned int buffer = 0; buffer < 2; ++buffer)
+        {
+            auto* vertices = dynamic_cast<osg::Vec3Array*>(mGeometry[buffer]->getVertexArray());
+            auto* normals = dynamic_cast<osg::Vec3Array*>(mGeometry[buffer]->getNormalArray());
+            for (std::size_t i = 0; i < from.size(); ++i)
+            {
+                const JediwindBlend& blend = from[i];
+                if (vertices != nullptr && posedVertices != nullptr && posedVertices->size() == oldCount
+                    && i < vertices->size())
+                    (*vertices)[i]
+                        = (*posedVertices)[blend.mA] * (1.f - blend.mT) + (*posedVertices)[blend.mB] * blend.mT;
+                if (normals != nullptr && posedNormals != nullptr && posedNormals->size() == oldCount
+                    && i < normals->size())
+                    (*normals)[i] = (*posedNormals)[blend.mA] * (1.f - blend.mT) + (*posedNormals)[blend.mB] * blend.mT;
+            }
+            if (vertices != nullptr)
+            {
+                vertices->dirty();
+                if (buffer == 0 && posedVertices != nullptr && posedVertices->size() == oldCount)
+                    for (const osg::Vec3f& position : *vertices)
+                        mJediwindSkinnedBox.expandBy(position);
+            }
+            if (normals != nullptr)
+                normals->dirty();
+            // The bounds its two copies report are copied from this drawable's as they change.
+            static_cast<CopyBoundingBoxCallback*>(mGeometry[buffer]->getComputeBoundingBoxCallback())->boundingBox
+                = _boundingBox;
+            static_cast<CopyBoundingSphereCallback*>(mGeometry[buffer]->getComputeBoundingSphereCallback())
+                ->boundingSphere
+                = _boundingSphere;
+            mGeometry[buffer]->dirtyBound();
+        }
+        return true;
     }
 
     osg::ref_ptr<osg::Geometry> RigGeometry::copyPosedGeometry() const

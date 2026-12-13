@@ -803,8 +803,8 @@ party RPG's conversations: two black bars across the top and bottom of the view,
 ## Saber gore
 
 A lit blade burns what it cuts. Every cut sizzles; a killing cut throws burned chunks, smoke and embers,
-and on a person it may take off the limb nearest the cut, which flies, lands and keeps smoking, leaving a
-burned end on both the body and the piece. Jediwind's own (`Jediwind::Effects::gore`): drawn in code, no
+and cuts the body apart along the path the blade took through it: what the blade went clean through comes
+off, flies, lands and keeps smoking, with a burned face on both sides of the cut. Jediwind's own (`Jediwind::Effects::gore`): drawn in code, no
 game's art or code, and not Ghoul 2's gore system, whose source is kept out as the engine sources are.
 
 - **The cut** (`MWMechanics::jediwindBladeImpact`, a cut by a lit blade). The blade's hit is found on the
@@ -815,28 +815,76 @@ game's art or code, and not Ghoul 2's gore system, whose source is kept out as t
   `sound/player/fry.wav` at 0.6.
 - **The kill** (`MWMechanics::jediwindSaberKill`, from `Npc::onHit` and `Creature::onHit` when the hit
   kills; damage comes from Lua after the hit, so the kill is matched to the cut within 0.75 s of simulation
-  time). 6-10 chunks (times the chunks setting), a stronger sizzle and the sound at full volume. Then, for a
-  person who is not the player, by the dismemberment chance: the limb.
-- **Which limb** (`NpcAnimation::pickJediwindGoreLimb`, `nearestGoreLimb`). Each limb is a segment from its
-  root bone to its far bone (`goreLimbInfo`: head, upper arms, forearms, thighs, shins; the head's runs 20
-  units on from the neck), only limbs with a part showing; the nearest within 14 units of the cut.
-- **Taking it off** (`NpcAnimation::severJediwindLimb`). Each showing part the limb takes (skin, clothes,
-  armour, and what the hand holds for an arm or forearm; the head takes the neck too) is copied as drawn:
-  placed where its bone is, update callbacks stripped, blades, body marks and gore left out, a skinned mesh
-  replaced by its last posed vertices (`RigGeometry::copyPosedGeometry`) and a morphed one by its source.
-  The originals are hidden. The limb's bit goes into `mSeveredLimbs` (saved as `JWSV`), so a loaded or
-  rebuilt body hides the parts and gets cold ends again (`applyJediwindSevered`); the player is never cut.
-- **Burned ends** (`makeGoreCap`). A ragged domed disc, char and ash with a meat ring, and an additive glow
-  that cools over 6 s (simulation time). The body's end hangs under the limb's root bone at the joint,
-  facing along the limb (for the head: out from the neck); the head's is cut low on the neck, 0.3 of the
-  way from the neck bone to the head bone and carried by the neck bone (`mCutAlong`), as a head's mesh holds
-  the top of the neck. The piece gets the same at its end.
+  time). 6-10 chunks (times the chunks setting), a stronger sizzle and the sound at full volume. Then, for
+  anyone but the player (people and creatures), by the dismemberment chance: the body is sliced
+  (`jediwindRequestSlice`). A blade that cuts a body already dead (`jediwindCutBody`) asks for the same, up
+  to 6 cuts a body.
+- **The blade's path** (`JediwindSaberContact::sliceBodies`, `Jediwind::Effects::sweptStretches`,
+  `fitSweptCut`, `components/jediwind/effects/slice`). Every lit blade's base and tip (world) go into a
+  path kept for 1 s, a sample every 8 ms at most. The blade's hit is found on the collision cylinder, often
+  while the blade is still coming round out of its wind-up, so the path is followed from 0.3 s before the
+  hit to 0.5 s after it (simulation time) and divided into stretches in which the blade kept to one plane
+  and one way round (its sweep turning less than 30° from the stretch's own; a jump ends one). A stretch
+  is tried once it is over (the next has begun, the blade is no longer within 14 units of any of the
+  body's bones as they were when struck, or the time is up) if it ended after the hit and came that near
+  the body. Its plane is fitted to the surface it swept (the summed area normals of its strips, those
+  nearest the body counting most); `SweptCut::covers` tells whether the blade passed over a point of the
+  plane (the strips laid flat in it), so a blade that stopped half-way, or that only clipped the cylinder
+  in front of the body, cuts nothing off. The first stretch that cuts something through is the cut. A
+  thrust sweeps no surface and takes nothing off.
+- **What comes off** (`bodySegments`, `planSlice`). The skeleton is divided by bone names into the trunk
+  (root, pelvis, spine, neck, clavicles and whatever is not known), the head, and three lengths of each
+  limb. The body is put back in the pose it was struck in (the bones' matrices are kept at the cut; each
+  vertex goes back through its heaviest bone). A segment is cut where the plane crosses its surface and
+  the blade passed within 6 units of at least 65% of that crossing (crossings shorter than 5 units and
+  slivers do not count). The halves of cut segments and the whole segments are then joined through their joints, each
+  joint on the side of the plane it lies on: what is still joined to the trunk's larger half is the body,
+  every other group a piece. So a level swing through the waist takes the upper body off with its arms,
+  one through an arm and the chest takes both, a chop through the crown takes the top of the head, and a
+  cut that goes through an arm but ends in the chest takes only the arm.
+- **Cutting the meshes** (`sliceMesh`, `fillCut`, `MWRender::JediwindBodyCutter` in
+  `mwrender/jediwindbodycut`). Every mesh of the actor (skin, clothes, armour; not blades, marks or
+  effects) has each triangle given to its segment by its heaviest bone, and the triangles of cut segments
+  split along the plane, new vertices shared along edges and every vertex array blended. The body keeps its
+  half: a skinned mesh stays skinned (`RigGeometry::setJediwindCutGeometry`, weights blended too), a
+  morphed head becomes a still one, and a shared `osg::Geometry` is replaced in the actor's own group, never
+  changed. The open rims in the plane are joined into outlines, outlines inside others dropped (the arm
+  inside its sleeve), and the rest filled (ear clipping) as the burned face (`makeGoreCutFace`: char at the
+  rim, meat inside, an additive glow that cools over 6 s), hung under the bone nearest the face. Each piece
+  is built from its half as posed at the cut, with its own burned face, and takes what its hand holds.
+- **Kept** (`JediwindCombatState::mBodyCuts`, saved as `JWCN`/`JWCB`/`JWCR`/`JWCP`). A cut is kept per
+  segment as a plane in a bone's own frame and which sides stay, so `Animation::restoreJediwindBodyCuts`
+  makes it again, cold, on a rebuilt or loaded body in whatever pose (`NpcAnimation::updateParts` rebuilds
+  all parts of a cut body together). The player is never cut. The older whole-limb removal
+  (`severJediwindLimb`, `mSeveredLimbs`, `JWSV`, `makeGoreCap`) remains only so that saves made with it
+  load as they were.
 - **Flying** (`GoreSystem`, one in the effect manager under the scene root; `stepGoreBody`, Jediwind design
   values). Pieces and chunks fall (627 units/s²) with a little drag, swept against the world (world,
   terrain, doors: `PhysicsSystem::castRay`) and a short probe down so they never sink; they bounce (0.3) with
-  friction (0.45) and come to rest on ground flatter than about 53° when slower than 30 units/s, a limb then
-  turning to lie along the ground. A limb leaves out, along the swing and up (120-220); chunks scatter
+  friction (0.45) and come to rest on ground flatter than about 53° when slower than 30 units/s, a piece then
+  turning to lie along the ground. A piece leaves the way the blade was going, away from the cut and a
+  little up, heavier pieces slower (`GoreSystem::addPiece`); chunks scatter
   (out 60-170, along the swing 0-130, up 90-230) spinning. While hot they smoke and drop embers.
+- **Limp pieces** (`LimpBody` in `effects/limp.*`, `GoreSystem::addLimpPiece`; Jediwind design values). A
+  piece is not one stiff thing: the cutter builds it from parts, one per body segment in it (trunk, head, upper
+  arm, forearm, hand, thigh, calf, foot), each under its own node, and gives it points: the joints its parts
+  hang from and those of what hangs from them, as far as they lie on the piece's side of the cut, and the
+  middle of each part. Each point is a ball (1.5-6 units, by the part's size) that falls, is swept against the
+  world as above and probed down; the points of one part keep their distances (the part is stiff), and parts
+  that share a joint turn freely about it, so an arm folds at the elbow and an upper body's arms trail. No
+  joint limits and no part-to-part contact. Steps of 1/120 s; bounce 0.1, 12% of the speed along a surface
+  lost per step touched; it lies still after 0.5 s under 14 units/s on something, or after 12 s. A part is
+  drawn by the rigid motion of its points since the piece was made (`getPartMatrix`: by three points when one
+  is off its axis, else along its axis with the least roll).
+- **Cutting pieces** (`JediwindSaberContact::slicePieces`, `MWRender::sliceJediwindPiece`). A piece that has
+  lain 0.35 s and is at least 4 units in radius can be cut again by any lit blade: each stretch of the blade's
+  last 0.35 s that came within 60% of the piece's radius of its middle and has left it is fitted a plane, and
+  if the blade passed over 65% of where that plane meets the piece's meshes (within 6 units) the piece is
+  replaced by two, each part split along the plane and keeping the points on its side, the new faces burned
+  shut. Burned faces and held gear go whole to the side their middle is on.
+- **Bounds of skinned meshes** (`SceneUtil::RigGeometry`). The bones' bounding spheres do not always hold a
+  mesh posed from Jedi Academy's skeleton (a hand was found 38 units outside its box), so a mesh could be
+  culled while in view. The box now also takes in where the vertices were when last skinned.
 - **Chunks** (`makeGoreChunkMesh`). A lumpy 80-face stone, 2.4-5.6 units across, charred with orange cracks
   that glow and cool (an additive copy of about 30% of its faces), 45% of them showing raw meat.
 - **Smoke and embers** (`GoreParticles`). Sprites facing the scene's camera with a lumpy smoke image made in code, lit and
@@ -844,9 +892,11 @@ game's art or code, and not Ghoul 2's gore system, whose source is kept out as t
 - **Limits.** 80 chunks (40 s each, ±20%) and 16 limbs (240 s); the oldest give way, and each sinks out over
   its last 3 s. Pieces are not saved: a loaded game has the body's ends but not the pieces.
 - **Settings** (Jediwind page, Combat, sent with `types.Actor.setJediwindGore(self, enabled, chance,
-  chunks)`): gore on (default), dismemberment chance (50%), chunks (1×, 0-3).
-- **Verbose log**: `X dies of a saber cut at x y z, n chunks`, `X loses its <limb>`, `no limb near the cut
-  on X`, `X dies, not of a saber cut`.
+  chunks)`): gore on (default), dismemberment chance (100%), chunks (1×, 0-3).
+- **Verbose log**: `X dies of a saber cut at x y z, n chunks`, `X is cut through ... into n`, `X is not cut
+  apart: <why>`, `X dies, not of a saber cut`, `a severed piece is cut in two, plane x y z`. With
+  `JEDIWIND_DEBUG_SLICE=1` each mesh a cut left is checked (`... mesh "name" left sound`, or what is wrong
+  with its bounds or arrays).
 
 ## Third-person camera offset
 

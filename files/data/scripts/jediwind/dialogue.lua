@@ -150,6 +150,11 @@ local function place()
     local position = talk.from + (at - talk.from) * k
     local look = face - position
     local yaw, pitch = killcam.lookAngles(look.x, look.y, look.z)
+    -- Something else may have taken the camera since (a killing blow's shot ending as a guard
+    -- stops the player): the talk takes it back.
+    if camera.getMode() ~= camera.MODE.Static then
+        camera.setMode(camera.MODE.Static, true)
+    end
     camera.setStaticPosition(position)
     camera.setYaw(yaw)
     camera.setPitch(pitch)

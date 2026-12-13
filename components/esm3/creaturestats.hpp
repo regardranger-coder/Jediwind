@@ -94,6 +94,19 @@ namespace ESM
         /// points of its body rest (x, y, z each, world space), empty unknown.
         std::string mJediwindDeath;
         std::vector<float> mJediwindBody;
+        /// Jediwind: one segment's part in a cut a blade made through the body: the
+        /// segment's first bone, the bone the cut's plane is fixed to (empty: the
+        /// whole segment is gone), the plane in that bone's frame, and which sides stay.
+        struct JediwindCutPart
+        {
+            std::string mBone;
+            std::string mReference;
+            float mPlane[4] = { 0.f, 0.f, 0.f, 0.f };
+            bool mKeepFront = false;
+            bool mKeepBack = false;
+        };
+        /// Jediwind: the cuts made through the body, oldest first.
+        std::vector<std::vector<JediwindCutPart>> mJediwindCuts;
 
         std::map<ESM::RefId, CorprusStats> mCorprusSpells;
         SpellState mSpells;

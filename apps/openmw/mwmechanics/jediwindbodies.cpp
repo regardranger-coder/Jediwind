@@ -227,6 +227,8 @@ namespace MWMechanics
             combat.mNextBodyCut = now + sCutInterval;
             jediwindStrikeBody(body, *contact, jediwindBladeBlow(previous, current, *contact, duration));
             jediwindBodyCut(attacker, body, *contact, (points[a] + points[b]) * 0.5f);
+            // And comes apart where the swing goes clean through it.
+            jediwindRequestSlice(body, attacker, now);
             return true;
         }
         return false;

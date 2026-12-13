@@ -23,7 +23,7 @@ M.defaults = {
     easyAcrobatics = true, -- flips, aerials and rolls do not wait for the Acrobatics skill
     comboMessages = true, -- name the move a combo starts
     gore = true, -- saber cuts sizzle and throw burned chunks; kills take bodies apart
-    dismemberChance = 0.5, -- share of saber kills that take a limb off
+    dismemberChance = 1, -- share of saber kills that cut the body where the blade went through it
     goreChunks = 1, -- how many burned chunks fly, times the usual
 }
 

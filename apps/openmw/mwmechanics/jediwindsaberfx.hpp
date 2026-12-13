@@ -1,12 +1,14 @@
 #ifndef GAME_MWMECHANICS_JEDIWINDSABERFX_H
 #define GAME_MWMECHANICS_JEDIWINDSABERFX_H
 
+#include <components/jediwind/effects/slice.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
 
 #include "../mwworld/ptr.hpp"
 
 #include <osg/Vec3f>
 
+#include <deque>
 #include <map>
 #include <optional>
 #include <string_view>
@@ -50,15 +52,17 @@ namespace MWMechanics
     struct JediwindGoreOptions
     {
         bool mEnabled = true; ///< cuts sizzle and throw burned chunks; kills take bodies apart
-        float mDismemberChance = 0.5f; ///< share of saber kills that take a limb off (0 to 1)
+        /// Share of saber kills that cut the body where the blade went through it (0 to 1).
+        float mDismemberChance = 1.f;
         float mChunks = 1.f; ///< how many chunks fly, times the usual (0 none)
     };
     JediwindGoreOptions& jediwindGoreOptions();
 
     /// Saber gore when an actor dies: if a lit blade cut it just before, burned
-    /// chunks fly from the cut, smoke and embers rise and, by chance, the limb
-    /// nearest the cut comes off (NPCs other than the player). Call once, when
-    /// the actor has just died of a hit from `attacker`.
+    /// chunks fly from the cut, smoke and embers rise and, by the dismemberment
+    /// chance, the body is cut along the path of the blade that killed it (see
+    /// jediwindRequestSlice; anyone but the player). Call once, when the actor has
+    /// just died of a hit from `attacker`.
     void jediwindSaberKill(const MWWorld::Ptr& victim, const MWWorld::Ptr& attacker);
 
     /// The sound and effect of a lit blade landing on a body at `where`.
@@ -91,20 +95,35 @@ namespace MWMechanics
     /// The sound of a clash, from the clash effect's own list.
     void playJediwindClashSound(const MWWorld::Ptr& actor);
 
+    /// A lit blade of `attacker` went into `victim` at simulation time `struck` (a
+    /// kill, or a cut into a body already dead): the body is taken as it stands
+    /// now, the blade is followed on, and once its swing is through, the body is
+    /// cut wherever the blade's path went clean through it (JediwindSaberContact).
+    /// Never the player; nothing with gore off.
+    void jediwindRequestSlice(const MWWorld::Ptr& victim, const MWWorld::Ptr& attacker, double struck);
+
     /// Lit blades against the world, every frame: each blade's trail, and
     /// where a blade touches a wall, floor or other world geometry, sparks,
-    /// the wall-hit sound and a trail of burn marks.
+    /// the wall-hit sound and a trail of burn marks. It also keeps each blade's
+    /// path through the air for the last second, and cuts the bodies asked for
+    /// (jediwindRequestSlice) along it.
     class JediwindSaberContact
     {
     public:
         /// `blades` are `actor`'s lit blades this frame.
         void update(const MWWorld::Ptr& actor, const std::vector<Jediwind::Saber::LitBlade>& blades, float duration);
-        /// Forgets the blades not updated since the last call.
+        /// Forgets the blades not updated since the last call, and cuts the
+        /// bodies whose swing is through.
         void endFrame();
 
     private:
+        void sliceBodies();
+        /// Cuts the pieces already off bodies that a blade has since passed through.
+        void slicePieces();
+
         struct Blade
         {
+            std::deque<Jediwind::Effects::BladeSample> mPath;
             std::optional<osg::Vec3f> mLastMark;
             osg::Vec3f mLastNormal;
             float mSparkWait = 0.f;

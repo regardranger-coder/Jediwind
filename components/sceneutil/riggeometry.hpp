@@ -75,6 +75,22 @@ namespace SceneUtil
         /// bone moves); empty before the skeleton is known.
         std::vector<osg::MatrixTransform*> getVertexBones() const;
 
+        /// Jediwind: a vertex of a mesh cut from this one: one of this mesh's own
+        /// (mA == mB) or one on an edge, mT of the way from mA to mB.
+        struct JediwindBlend
+        {
+            unsigned mA = 0;
+            unsigned mB = 0;
+            float mT = 0.f;
+        };
+        /// Jediwind: replaces the mesh by `source`, a part of it cut out: vertex i of
+        /// `source` is moved by the bones of `from[i]` (a blend of the two ends'
+        /// weights for a vertex on an edge). Only this drawable changes; the mesh and
+        /// the weights it shared with others like it are left alone. Until it is next
+        /// drawn, its posed shape is that of the old mesh's last. False (and nothing
+        /// done) if it cannot be: no weights, or too many vertices.
+        bool setJediwindCutGeometry(osg::ref_ptr<osg::Geometry> source, const std::vector<JediwindBlend>& from);
+
         void accept(osg::NodeVisitor& nv) override;
         bool supports(const osg::PrimitiveFunctor&) const override { return true; }
         void accept(osg::PrimitiveFunctor&) const override;
@@ -119,6 +135,10 @@ namespace SceneUtil
 
         unsigned int mLastFrameNumber{ 0 };
         bool mBoundsFirstFrame{ true };
+        /// Jediwind: where the vertices were when last skinned, and whether the bounds have that yet.
+        /// The bones' own spheres do not always hold the mesh (a pose from another skeleton).
+        osg::BoundingBox mJediwindSkinnedBox;
+        bool mJediwindSkinnedBoxNew{ false };
 
         bool initFromParentSkeleton(osg::NodeVisitor* nv);
 

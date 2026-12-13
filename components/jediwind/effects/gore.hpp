@@ -1,6 +1,8 @@
 #ifndef OPENMW_COMPONENTS_JEDIWIND_EFFECTS_GORE_H
 #define OPENMW_COMPONENTS_JEDIWIND_EFFECTS_GORE_H
 
+#include <components/jediwind/effects/limp.hpp>
+
 #include <osg/Group>
 #include <osg/MatrixTransform>
 #include <osg/Quat>
@@ -151,6 +153,13 @@ namespace Jediwind::Effects
     /// (its own clock, from its first update; `startCold` skips the glow).
     osg::ref_ptr<osg::Group> makeGoreCap(float radius, float cool, bool startCold, unsigned seed);
 
+    /// The burned face of a cut of any outline (see fillCut, slice.hpp), in the
+    /// frame its points are in, facing `normal`: black char at the rim, burned
+    /// meat inside, and a glow, hottest at the rim, that cools over `cool`
+    /// seconds (`startCold` skips it). Null for no triangles.
+    osg::ref_ptr<osg::Group> makeGoreCutFace(const std::vector<osg::Vec3f>& points,
+        const std::vector<unsigned>& triangles, const osg::Vec3f& normal, float cool, bool startCold, unsigned seed);
+
     /// The frame of a cap at `joint` facing `normal`.
     osg::Matrixf goreCapFrame(const osg::Vec3f& joint, const osg::Vec3f& normal);
 
@@ -223,11 +232,38 @@ namespace Jediwind::Effects
         /// axis. It is given a burned cap at the cut and thrown with `velocity`.
         void addLimb(osg::ref_ptr<osg::Node> piece, const osg::Vec3f& joint, const osg::Vec3f& normal,
             const osg::Vec3f& along, float capRadius, const osg::Vec3f& velocity, const osg::Vec3f& spin);
+        /// A piece sliced off a body (see slice.hpp), thrown: `piece` is drawn where
+        /// it was (world frame, still, its burned faces already on it and ready to
+        /// draw); it smokes from `cut`, lies down along `along`, and meets the
+        /// world as a ball of `radius` round its middle.
+        void addPiece(osg::ref_ptr<osg::Node> piece, const osg::Vec3f& cut, const osg::Vec3f& along, float radius,
+            const osg::Vec3f& velocity, const osg::Vec3f& spin);
         /// Smoke off `cap` (a burned end on a body) for a few seconds, wherever it moves.
         void addSmokingCap(osg::Node* cap);
         /// Smoke and spitting embers off a wound at `anchor` (its Z out of the body),
         /// thinning out over `seconds`, wherever it moves.
         void addSmokingWound(osg::Node* anchor, float seconds);
+
+        /// A piece sliced off a body that falls limp: `nodes` are its stiff parts, each drawn
+        /// where it was (world frame, still, ready to draw), `parts` the points each holds,
+        /// `points` and `radii` those points (see LimpBody). It smokes from its middle.
+        void addLimpPiece(const std::vector<osg::ref_ptr<osg::Node>>& nodes, std::vector<LimpPart> parts,
+            std::vector<osg::Vec3f> points, std::vector<float> radii, const osg::Vec3f& velocity,
+            const osg::Vec3f& spin);
+        /// The body of a piece that fell limp (its parts in the order of the piece's
+        /// "Severed Part" nodes); null for a stiff one.
+        const LimpBody* getPieceLimp(const osg::Node* piece) const;
+        /// The pieces of bodies that lie in the world (see addPiece and addLimb) and
+        /// have done so for `leastAge` seconds: each node places a still scene.
+        std::vector<osg::ref_ptr<osg::MatrixTransform>> getPieces(float leastAge) const;
+        /// Takes one of them out of the world; how fast it was going, if it was there.
+        std::optional<osg::Vec3f> removePiece(const osg::Node* piece);
+        /// What is built in code and put under a piece goes through this first.
+        void prepare(osg::Node& node) const
+        {
+            if (mPrepare)
+                mPrepare(node);
+        }
 
         void update(float dt);
         void clear();
@@ -256,6 +292,8 @@ namespace Jediwind::Effects
             std::optional<osg::Vec3f> mLastSmoke; ///< where it last smoked, to fill in the path since
             float mSink = 0.f; ///< how far below its rest it has sunk at the end
             bool mLimb = false;
+            std::shared_ptr<LimpBody> mLimp; ///< a piece that falls limp: its parts are placed by this
+            std::vector<osg::ref_ptr<osg::MatrixTransform>> mLimpParts;
         };
         struct SmokingCap
         {
@@ -275,6 +313,7 @@ namespace Jediwind::Effects
         std::function<void(osg::Node&)> mPrepare;
         GoreSweep mSweep;
         GorePhysics mPhysics;
+        LimpPhysics mLimpPhysics;
         GoreParticles mParticles;
         std::vector<Debris> mDebris;
         std::vector<SmokingCap> mCaps;

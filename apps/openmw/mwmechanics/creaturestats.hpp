@@ -18,6 +18,7 @@
 #include <components/esm/refid.hpp>
 #include <components/esm3/magiceffects.hpp>
 #include <components/jediwind/effects/corruption.hpp>
+#include <components/jediwind/effects/slice.hpp>
 
 namespace Jediwind::Combat
 {
@@ -130,6 +131,13 @@ namespace MWMechanics
         double mNextBodyCut = -1.0; ///< dead: when a blade may cut the body (again)
         /// Limbs a saber took off this actor (Jediwind::Effects::goreLimbBit each). In the save.
         unsigned mSeveredLimbs = 0;
+        /// The cuts blades' swings made clean through this actor's body, oldest first
+        /// (mwrender/jediwindbodycut): each fixed to the bones, so the body is cut the
+        /// same whenever it is built again. In the save.
+        std::vector<Jediwind::Effects::BodyCut> mBodyCuts;
+        /// A blade is going through this actor: once its swing is through, the body is
+        /// cut along it (MWMechanics::JediwindSaberContact). Not in the save.
+        bool mSlicePending = false;
         /// Dead: the Jedi Academy death this actor died with, and where the points of its body
         /// came to rest (world space; empty while it moves), so that it lies the same when it
         /// is seen again. In the save.

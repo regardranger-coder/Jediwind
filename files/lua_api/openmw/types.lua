@@ -124,7 +124,7 @@
 -- @function [parent=#Actor] setJediwindGore
 -- @param openmw.core#GameObject actor
 -- @param #boolean enabled
--- @param #number dismemberChance share of saber kills that take a limb off, 0 to 1
+-- @param #number dismemberChance share of saber kills that cut the body where the blade went through it, 0 to 1
 -- @param #number chunks how many chunks fly, times the usual, 0 to 3
 
 ---

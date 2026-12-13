@@ -621,6 +621,16 @@ namespace MWRender
         bool wasArrowAttached = isArrowAttached();
         mAmmunition.reset();
 
+        // A body a blade has cut is built anew whole, so that its cuts are made again on all of it
+        // together (their burned ends are filled in from every mesh they pass through).
+        if (const std::vector<::Jediwind::Effects::BodyCut>* cuts = getJediwindBodyCuts();
+            cuts != nullptr && !cuts->empty() && mViewMode == VM_Normal)
+        {
+            for (int part = 0; part < ESM::PRT_Count; ++part)
+                removeIndividualPart(static_cast<ESM::PartReferenceType>(part));
+            mJediwindCutsMade = 0;
+        }
+
         const MWWorld::InventoryStore& inv = mPtr.getClass().getInventoryStore(mPtr);
         for (size_t i = 0; i < slotlistsize && mViewMode != VM_HeadOnly; i++)
         {
@@ -2394,66 +2404,6 @@ namespace MWRender
             return matrices.empty() ? osg::Matrixf() : osg::Matrixf(matrices.front());
         }
 
-        /// Makes a copied part still: skinned meshes become their posed shape,
-        /// controllers stop, and a saber's blades are left out. Only the copy's
-        /// own nodes are changed; the drawables it shares with the body are not.
-        class JediwindFreezeVisitor : public osg::NodeVisitor
-        {
-        public:
-            JediwindFreezeVisitor()
-                : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN)
-            {
-            }
-
-            void apply(osg::Node& node) override
-            {
-                if (node.asDrawable() == nullptr)
-                    node.setUpdateCallback(nullptr);
-                traverse(node);
-            }
-
-            void apply(osg::Group& group) override
-            {
-                group.setUpdateCallback(nullptr);
-                for (unsigned int i = 0; i < group.getNumChildren();)
-                {
-                    osg::Node* child = group.getChild(i);
-                    const std::string& name = child->getName();
-                    if (Misc::StringUtils::ciStartsWith(name, "Jediwind Blade")
-                        || Misc::StringUtils::ciStartsWith(name, "Jediwind Body Mark")
-                        || Misc::StringUtils::ciStartsWith(name, "Jediwind Gore"))
-                    {
-                        group.removeChild(i);
-                        continue;
-                    }
-                    if (auto* rig = dynamic_cast<SceneUtil::RigGeometry*>(child))
-                    {
-                        osg::ref_ptr<osg::Geometry> posed = rig->copyPosedGeometry();
-                        if (posed == nullptr)
-                        {
-                            group.removeChild(i);
-                            continue;
-                        }
-                        group.setChild(i, posed);
-                    }
-                    else if (auto* morph = dynamic_cast<SceneUtil::MorphGeometry*>(child))
-                    {
-                        osg::ref_ptr<osg::Geometry> source = morph->getSourceGeometry();
-                        if (source == nullptr)
-                        {
-                            group.removeChild(i);
-                            continue;
-                        }
-                        osg::ref_ptr<osg::Geometry> still = new osg::Geometry(*source, osg::CopyOp::SHALLOW_COPY);
-                        if (still->getStateSet() == nullptr && morph->getStateSet() != nullptr)
-                            still->setStateSet(morph->getStateSet());
-                        group.setChild(i, still);
-                    }
-                    ++i;
-                }
-                traverse(group);
-            }
-        };
     }
 
     unsigned NpcAnimation::jediwindSeveredLimbs() const
@@ -2646,8 +2596,7 @@ namespace MWRender
                 path.pop_back();
             osg::ref_ptr<osg::MatrixTransform> place = new osg::MatrixTransform(osg::computeLocalToWorld(path));
             place->addChild(static_cast<osg::Node*>(node->clone(osg::CopyOp::DEEP_COPY_NODES)));
-            JediwindFreezeVisitor freeze;
-            place->accept(freeze);
+            freezeJediwindCopy(*place);
             piece->addChild(place);
             taken.push_back(node);
         }

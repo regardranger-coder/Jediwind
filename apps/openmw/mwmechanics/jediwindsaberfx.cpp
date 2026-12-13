@@ -16,6 +16,8 @@
 #include <components/settings/values.hpp>
 #include <components/vfs/pathutil.hpp>
 
+#include <map>
+
 #include "../mwbase/environment.hpp"
 #include "../mwbase/soundmanager.hpp"
 #include "../mwbase/world.hpp"
@@ -477,42 +479,353 @@ namespace MWMechanics
         gore.addSizzle(where, out, 2.5f);
         playSizzle(victim, 1.f);
 
-        // By chance, the limb nearest the cut comes off, burned shut.
         Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << " dies of a saber cut at " << where.x() << " " << where.y() << " " << where.z()
                             << ", " << chunks << " chunks";
+        // By chance, the body is cut where the blade's swing goes through it.
         // JEDIWIND_DISMEMBER_CHANCE overrides the setting for testing.
         static const char* const chanceOverride = std::getenv("JEDIWIND_DISMEMBER_CHANCE");
         const float chance = chanceOverride != nullptr ? std::strtof(chanceOverride, nullptr) : options.mDismemberChance;
-        if (victim == getPlayer() || !victim.getClass().isNpc() || roll(0.f, 1.f) >= chance)
+        if (attacker.isEmpty() || roll(0.f, 1.f) >= chance)
             return;
-        MWRender::Animation* body = world->getAnimation(victim);
+        jediwindRequestSlice(victim, attacker, cutTime);
+    }
+
+    namespace
+    {
+        /// How long after a blade went into a body its swing is taken to be through it (simulation
+        /// seconds), how long before the strike the swing may have begun, and how near the body's
+        /// middle the blade must pass for its plane there to count.
+        constexpr double sSwingThrough = 0.1;
+        /// A swing is followed no longer than this after the blade went in.
+        constexpr double sSwingLongest = 0.5;
+        /// A blade this near one of the body's bones is at the body.
+        constexpr float sAtBody = 14.f;
+        /// A blade's path is sampled no closer together than this (seconds).
+        constexpr double sPathStep = 0.008;
+        constexpr double sSwingBefore = 0.3;
+        constexpr float sBodyReach = 75.f;
+        /// A blade's path is kept this long.
+        constexpr double sPathKept = 1.0;
+        /// A body keeps at most this many cuts.
+        constexpr std::size_t sMostBodyCuts = 6;
+
+        struct PendingSlice
+        {
+            MWWorld::SafePtr mVictim;
+            const void* mAttacker = nullptr;
+            double mStruck = 0.0;
+            double mDue = 0.0;
+            MWRender::JediwindBodyCutter::Pose mPose;
+            osg::Vec3f mMiddle;
+            /// Where its bones were when struck.
+            std::vector<osg::Vec3f> mBones;
+            /// Up to when each of the attacker's blades' paths has been tried.
+            std::map<std::size_t, double> mTried;
+            std::string mWhy;
+        };
+        std::vector<PendingSlice>& pendingSlices()
+        {
+            static std::vector<PendingSlice> pending;
+            return pending;
+        }
+
+        /// A piece goes into the world: limp if it has parts, as one stiff thing otherwise.
+        void throwPiece(Jediwind::Effects::GoreSystem& gore, const MWRender::JediwindSlicedPiece& piece,
+            const osg::Vec3f& centre, float size, const osg::Vec3f& velocity, const osg::Vec3f& spin)
+        {
+            MWRender::JediwindLimpPiece limp = MWRender::makeJediwindLimpPiece(piece);
+            if (!limp.mNodes.empty())
+                gore.addLimpPiece(limp.mNodes, std::move(limp.mParts), std::move(limp.mPoints), std::move(limp.mRadii),
+                    velocity, spin);
+            else
+                gore.addPiece(piece.mNode, piece.mCut, centre - piece.mCut, std::clamp(size * 0.3f, 3.f, 14.f), velocity,
+                    spin);
+        }
+
+        /// The pieces fly: the way the blade went, away from the cut and up; large ones barely.
+        void throwPieces(const MWWorld::Ptr& victim, MWRender::JediwindSlicedBody& sliced,
+            const Jediwind::Effects::SweptCut& cut)
+        {
+            MWBase::World* world = MWBase::Environment::get().getWorld();
+            Jediwind::Effects::GoreSystem& gore = world->getJediwindGore();
+            for (MWRender::JediwindSlicedPiece& piece : sliced.mPieces)
+            {
+                const osg::BoundingSphere bound = piece.mNode->getBound();
+                if (!bound.valid())
+                    continue;
+                const osg::Vec3f centre(bound.center());
+                if (piece.mCutRadius <= 0.f)
+                {
+                    piece.mCut = centre;
+                    piece.mOut = sUp;
+                }
+                const float size = bound.radius();
+                const float large = std::clamp((size - 15.f) / 35.f, 0.f, 1.f);
+                const float lively = 1.f - 0.65f * large;
+                const osg::Vec3f velocity = cut.mDirection * (roll(70.f, 150.f) * lively)
+                    + piece.mOut * roll(15.f, 45.f) + sUp * (roll(60.f, 150.f) * lively);
+                const osg::Vec3f spin = osg::Vec3f(roll(-1.f, 1.f), roll(-1.f, 1.f), roll(-1.f, 1.f))
+                    * (roll(2.f, 7.f) * (1.f - 0.8f * large));
+                throwPiece(gore, piece, centre, size, velocity, spin);
+                gore.addSizzle(piece.mCut, -piece.mOut, 1.5f);
+            }
+            for (const osg::ref_ptr<osg::Node>& end : sliced.mEnds)
+                gore.addSmokingCap(end.get());
+            gore.addSizzle(sliced.mAt, cut.mDirection, 2.5f);
+            playSizzle(victim, 1.f);
+            playSizzle(victim, 0.6f, 0.6f);
+        }
+    }
+
+    void jediwindRequestSlice(const MWWorld::Ptr& victim, const MWWorld::Ptr& attacker, double struck)
+    {
+        if (!jediwindGoreOptions().mEnabled || victim.isEmpty() || attacker.isEmpty() || victim == getPlayer()
+            || !victim.getClass().isActor())
+            return;
+        JediwindCombatState& combat = victim.getClass().getCreatureStats(victim).getJediwindCombat();
+        if (combat.mSlicePending || combat.mBodyCuts.size() >= sMostBodyCuts)
+            return;
+        MWRender::Animation* body = MWBase::Environment::get().getWorld()->getAnimation(victim);
         if (body == nullptr)
             return;
-        const Jediwind::Effects::GoreLimb limb = body->pickJediwindGoreLimb(where);
-        if (limb == Jediwind::Effects::GoreLimb::None)
+        PendingSlice pending;
+        pending.mPose = body->getJediwindBonePose();
+        if (pending.mPose.empty())
+            return;
+        for (const auto& [name, bone] : pending.mPose)
         {
-            Log(Debug::Verbose) << "Jediwind: no limb near the cut on " << victim.getCellRef().getRefId();
+            pending.mBones.push_back(osg::Vec3f(bone.getTrans()));
+            pending.mMiddle += pending.mBones.back();
+        }
+        pending.mMiddle /= static_cast<float>(pending.mPose.size());
+        pending.mVictim = MWWorld::SafePtr(victim);
+        pending.mAttacker = attacker.mRef;
+        pending.mStruck = struck;
+        pending.mDue = std::max(struck + sSwingThrough, simulationTime() + 0.05);
+        combat.mSlicePending = true;
+        pendingSlices().push_back(std::move(pending));
+    }
+
+    void JediwindSaberContact::slicePieces()
+    {
+        // What has been cut off a body can be cut again: a lit blade that passes clean through a
+        // piece lying in the world leaves two.
+        constexpr float sLeastAge = 0.35f; // a new piece is not cut again by the swing that made it
+        constexpr float sLeastSize = 4.f;
+        constexpr double sLooksBack = 0.35;
+        if (!jediwindGoreOptions().mEnabled || mBlades.empty())
+            return;
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        Jediwind::Effects::GoreSystem& gore = world->getJediwindGore();
+        const std::vector<osg::ref_ptr<osg::MatrixTransform>> pieces = gore.getPieces(sLeastAge);
+        // Up to when each piece's blades have been tried, so a stretch is tried once.
+        static std::map<std::pair<const osg::Node*, std::pair<const void*, std::size_t>>, double> tried;
+        if (pieces.empty())
+        {
+            tried.clear();
             return;
         }
-        std::optional<MWRender::Animation::JediwindSeveredLimb> severed = body->severJediwindLimb(limb);
-        if (!severed)
+        std::erase_if(tried, [&](const auto& entry) {
+            return std::none_of(pieces.begin(), pieces.end(),
+                [&](const osg::ref_ptr<osg::MatrixTransform>& piece) { return piece.get() == entry.first.first; });
+        });
+        const double now = simulationTime();
+        static unsigned seed = 7000;
+        for (const osg::ref_ptr<osg::MatrixTransform>& piece : pieces)
         {
-            Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << "'s "
-                                << Jediwind::Effects::goreLimbInfo(limb).mName << " did not come off";
-            return;
+            const osg::BoundingSphere bound = piece->getBound();
+            if (!bound.valid() || bound.radius() < sLeastSize)
+                continue;
+            const osg::Vec3f centre(bound.center());
+            const float near = std::max(bound.radius() * 0.6f, 4.f);
+            bool cutThrough = false;
+            for (const auto& [key, blade] : mBlades)
+            {
+                if (cutThrough)
+                    break;
+                std::vector<Jediwind::Effects::BladeSample> path;
+                for (const Jediwind::Effects::BladeSample& sample : blade.mPath)
+                    if (sample.mTime >= now - sLooksBack)
+                        path.push_back(sample);
+                if (path.size() < 3)
+                    continue;
+                // Still in it: the stretch is not over.
+                if (Jediwind::Effects::bladeDistance(path.back(), centre) < bound.radius())
+                    continue;
+                double& upTo = tried[{ piece.get(), key }];
+                for (const Jediwind::Effects::SweptStretch& stretch : Jediwind::Effects::sweptStretches(path))
+                {
+                    if (path[stretch.mLast].mTime <= upTo)
+                        continue;
+                    upTo = path[stretch.mLast].mTime;
+                    const std::vector<Jediwind::Effects::BladeSample> part(
+                        path.begin() + static_cast<std::ptrdiff_t>(stretch.mFirst),
+                        path.begin() + static_cast<std::ptrdiff_t>(stretch.mLast) + 1);
+                    if (std::none_of(part.begin(), part.end(), [&](const Jediwind::Effects::BladeSample& sample) {
+                            return Jediwind::Effects::bladeDistance(sample, centre) < near;
+                        }))
+                        continue;
+                    const std::optional<Jediwind::Effects::SweptCut> cut
+                        = Jediwind::Effects::fitSweptCut(part, centre, bound.radius() + 10.f);
+                    if (!cut || std::abs(cut->distance(centre)) > bound.radius() * 0.85f)
+                        continue;
+                    std::vector<MWRender::JediwindSlicedPiece> halves = MWRender::sliceJediwindPiece(
+                        *piece, *cut, gore.getPieceLimp(piece.get()), [&](osg::Node& node) { gore.prepare(node); }, seed += 64);
+                    if (halves.empty())
+                        continue;
+                    const osg::Vec3f was = gore.removePiece(piece.get()).value_or(osg::Vec3f());
+                    for (MWRender::JediwindSlicedPiece& half : halves)
+                    {
+                        const osg::BoundingSphere halfBound = half.mNode->getBound();
+                        if (!halfBound.valid())
+                            continue;
+                        const osg::Vec3f middle(halfBound.center());
+                        if (half.mCutRadius <= 0.f)
+                            half.mCut = middle;
+                        const osg::Vec3f velocity = was + half.mOut * roll(20.f, 45.f)
+                            + cut->mDirection * roll(25.f, 60.f) + sUp * roll(30.f, 70.f);
+                        const osg::Vec3f spin
+                            = osg::Vec3f(roll(-1.f, 1.f), roll(-1.f, 1.f), roll(-1.f, 1.f)) * roll(1.f, 4.f);
+                        throwPiece(gore, half, middle, halfBound.radius(), velocity, spin);
+                        gore.addSizzle(half.mCut, -half.mOut, 1.2f);
+                    }
+                    const std::string sound = Jediwind::Effects::findEffectSound(
+                        *MWBase::Environment::get().getResourceSystem()->getVFS(), sSizzleSound);
+                    if (!sound.empty())
+                        MWBase::Environment::get().getSoundManager()->playSound3D(
+                            centre, VFS::Path::Normalized(sound), 0.8f, 1.f);
+                    Log(Debug::Verbose) << "Jediwind: a severed piece is cut in two, plane " << cut->mNormal.x() << " "
+                                        << cut->mNormal.y() << " " << cut->mNormal.z();
+                    cutThrough = true;
+                    break;
+                }
+            }
         }
-        combat.mSeveredLimbs |= Jediwind::Effects::goreLimbBit(limb);
-        // Off the way the blade went, out of the body and up.
-        osg::Vec3f away = severed->mOut;
-        away.z() = std::max(away.z(), 0.f);
-        const osg::Vec3f velocity = out * roll(70.f, 140.f) + away * roll(20.f, 60.f) + swing * roll(40.f, 120.f)
-            + osg::Vec3f(0.f, 0.f, roll(120.f, 220.f));
-        const osg::Vec3f spin = osg::Vec3f(roll(-1.f, 1.f), roll(-1.f, 1.f), roll(-1.f, 1.f)) * roll(3.f, 9.f);
-        gore.addLimb(severed->mPiece, severed->mJoint, -severed->mOut, severed->mOut, severed->mCapRadius, velocity,
-            spin);
-        gore.addSmokingCap(severed->mStump.get());
-        Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << " loses its "
-                            << Jediwind::Effects::goreLimbInfo(limb).mName;
+    }
+
+    void JediwindSaberContact::sliceBodies()
+    {
+        std::vector<PendingSlice>& pending = pendingSlices();
+        if (pending.empty())
+            return;
+        const double now = simulationTime();
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        for (auto it = pending.begin(); it != pending.end();)
+        {
+            // A game loaded since leaves times ahead of now.
+            if (now < it->mDue && it->mDue - now < 5.0)
+            {
+                ++it;
+                continue;
+            }
+            const MWWorld::Ptr victim = it->mVictim.ptrOrEmpty();
+            MWRender::Animation* body
+                = victim.isEmpty() || !victim.getClass().isActor() ? nullptr : world->getAnimation(victim);
+            if (body == nullptr || now < it->mDue)
+            {
+                if (!victim.isEmpty() && victim.getClass().isActor())
+                    victim.getClass().getCreatureStats(victim).getJediwindCombat().mSlicePending = false;
+                it = pending.erase(it);
+                continue;
+            }
+            JediwindCombatState& combat = victim.getClass().getCreatureStats(victim).getJediwindCombat();
+            PendingSlice& slice = *it;
+
+            // The blade is followed from before it went in until it has gone on long enough. Its path
+            // bends (out of the wind-up, through the body, back): each stretch it kept to one plane is
+            // tried once it is over, and the first that goes clean through something is the cut.
+            const bool timeUp = now >= slice.mStruck + sSwingLongest;
+            const auto atBody = [&](const Jediwind::Effects::BladeSample& sample) {
+                return std::any_of(slice.mBones.begin(), slice.mBones.end(), [&](const osg::Vec3f& bone) {
+                    return Jediwind::Effects::bladeDistance(sample, bone) < sAtBody;
+                });
+            };
+            bool followed = false;
+            bool cutThrough = false;
+            for (const auto& [key, blade] : mBlades)
+            {
+                if (key.first != slice.mAttacker || cutThrough)
+                    continue;
+                std::vector<Jediwind::Effects::BladeSample> path;
+                for (const Jediwind::Effects::BladeSample& sample : blade.mPath)
+                    if (sample.mTime >= slice.mStruck - sSwingBefore)
+                        path.push_back(sample);
+                if (path.size() < 2)
+                    continue;
+                followed = true;
+                double& tried = slice.mTried[key.second];
+                const std::vector<Jediwind::Effects::SweptStretch> stretches = Jediwind::Effects::sweptStretches(path);
+                for (std::size_t k = 0; k < stretches.size() && !cutThrough; ++k)
+                {
+                    const Jediwind::Effects::SweptStretch& stretch = stretches[k];
+                    if (path[stretch.mLast].mTime <= tried)
+                        continue;
+                    // The last stretch may still be going through the body.
+                    if (k + 1 == stretches.size() && !timeUp && atBody(path.back()))
+                        break;
+                    tried = path[stretch.mLast].mTime;
+                    // Over before the blade went in: it was not in the body then.
+                    if (tried < slice.mStruck - 0.02)
+                        continue;
+                    const std::vector<Jediwind::Effects::BladeSample> part(
+                        path.begin() + static_cast<std::ptrdiff_t>(stretch.mFirst),
+                        path.begin() + static_cast<std::ptrdiff_t>(stretch.mLast) + 1);
+                    if (std::none_of(part.begin(), part.end(), atBody))
+                        continue;
+                    const std::optional<Jediwind::Effects::SweptCut> cut
+                        = Jediwind::Effects::fitSweptCut(part, slice.mMiddle, sBodyReach);
+                    static const bool debug = std::getenv("JEDIWIND_DEBUG_SLICE") != nullptr;
+                    if (debug)
+                    {
+                        Log(Debug::Info) << "Jediwind slice: stretch " << k << " of " << stretches.size() << ", "
+                                         << part.size() << " samples from " << part.front().mTime - slice.mStruck
+                                         << " to " << part.back().mTime - slice.mStruck << " s, "
+                                         << (cut ? "a plane" : "no plane") << ", now " << now - slice.mStruck << " s";
+                        for (std::size_t i = 0; i < part.size(); i += std::max<std::size_t>(1, part.size() / 8))
+                            Log(Debug::Info) << "Jediwind slice:   " << part[i].mTime - slice.mStruck << " base "
+                                             << part[i].mBase.x() << " " << part[i].mBase.y() << " " << part[i].mBase.z()
+                                             << " tip " << part[i].mTip.x() << " " << part[i].mTip.y() << " "
+                                             << part[i].mTip.z();
+                    }
+                    if (!cut)
+                    {
+                        if (slice.mWhy.empty())
+                            slice.mWhy = "the blade swept no plane through it";
+                        continue;
+                    }
+                    std::string whyNot;
+                    std::optional<MWRender::JediwindSlicedBody> sliced
+                        = body->sliceJediwindBody(*cut, slice.mPose, &whyNot);
+                    if (!sliced)
+                    {
+                        slice.mWhy = whyNot;
+                        continue;
+                    }
+                    combat.mBodyCuts.push_back(sliced->mCut);
+                    Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << " is cut " << sliced->mWhat
+                                        << " into " << sliced->mPieces.size() + 1 << ", plane " << cut->mNormal.x() << " "
+                                        << cut->mNormal.y() << " " << cut->mNormal.z() << ", " << now - slice.mStruck
+                                        << " s after the blade went in";
+                    // A hand that is gone holds no lit blade.
+                    if (std::any_of(sliced->mPieces.begin(), sliced->mPieces.end(),
+                            [](const MWRender::JediwindSlicedPiece& piece) { return piece.mTookGear; }))
+                        body->setJediwindSaberLit(false);
+                    throwPieces(victim, *sliced, *cut);
+                    cutThrough = true;
+                }
+            }
+            if (!cutThrough && followed && !timeUp)
+            {
+                ++it;
+                continue;
+            }
+            if (!cutThrough)
+                Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << " is not cut apart: "
+                                    << (!followed ? "its killer's blade was not followed"
+                                            : slice.mWhy.empty() ? "the blade did not go through it" : slice.mWhy);
+            combat.mSlicePending = false;
+            it = pending.erase(it);
+        }
     }
 
     void JediwindSaberContact::update(
@@ -529,6 +842,12 @@ namespace MWMechanics
 
             Blade& blade = mBlades[{ actor.mRef, i }];
             blade.mSeen = true;
+            // Where it has been: a body it kills is cut along its path.
+            const double now = simulationTime();
+            if (blade.mPath.empty() || now - blade.mPath.back().mTime >= sPathStep || now < blade.mPath.back().mTime)
+                blade.mPath.push_back(Jediwind::Effects::BladeSample{ lit.mBase, lit.mTip, now });
+            while (blade.mPath.front().mTime < now - sPathKept || blade.mPath.front().mTime > now)
+                blade.mPath.pop_front();
             blade.mSparkWait = std::max(0.f, blade.mSparkWait - duration);
             blade.mSoundWait = std::max(0.f, blade.mSoundWait - duration);
             if (!marks)
@@ -598,6 +917,8 @@ namespace MWMechanics
 
     void JediwindSaberContact::endFrame()
     {
+        sliceBodies();
+        slicePieces();
         for (auto it = mBlades.begin(); it != mBlades.end();)
         {
             if (it->second.mSeen)
