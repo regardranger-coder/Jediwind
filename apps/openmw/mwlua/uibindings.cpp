@@ -1,5 +1,6 @@
 #include "uibindings.hpp"
 
+#include <components/debug/debuglog.hpp>
 #include <components/lua/util.hpp>
 #include <components/lua_ui/alignment.hpp>
 #include <components/lua_ui/content.hpp>
@@ -66,6 +67,17 @@ namespace MWLua
                 res[name] = mode;
             return res;
         }();
+
+        /// The engine settings on the Jediwind page's Blade Physics group, by their name in
+        /// settings.cfg (scripts/jediwind/bladephysics.lua). A new one needs a line here.
+        Settings::SettingValue<float>& jediwindBladePhysics(std::string_view name)
+        {
+            if (name == "swing variation")
+                return Settings::jediwind().mSwingVariation;
+            if (name == "blade weight")
+                return Settings::jediwind().mBladeWeight;
+            throw std::runtime_error("Not a Jediwind blade physics setting: " + std::string(name));
+        }
     }
 
     sol::table registerUiApi(const Context& context)
@@ -86,6 +98,16 @@ namespace MWLua
                 throw std::runtime_error("Jediwind side must be 'light' or 'dark'");
             luaManager->addAction([side = std::string(side)] {
                 MWBase::Environment::get().getWindowManager()->setJediwindSide(side);
+            });
+        };
+        api["_getJediwindBladePhysics"] = [](std::string_view name) -> float { return jediwindBladePhysics(name); };
+        api["_setJediwindBladePhysics"] = [luaManager = context.mLuaManager](std::string_view name, float value) {
+            Settings::SettingValue<float>& setting = jediwindBladePhysics(name);
+            luaManager->addAction([&setting, name = std::string(name), value] {
+                if (setting.get() == value)
+                    return;
+                setting.set(value);
+                Log(Debug::Verbose) << "Jediwind: " << name << " is now " << setting.get();
             });
         };
         api["_setJediwindAlignment"] = [luaManager = context.mLuaManager](int light, int dark) {

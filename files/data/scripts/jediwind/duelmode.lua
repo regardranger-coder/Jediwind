@@ -61,7 +61,7 @@ I.Settings.registerGroup {
     name = 'duelModeGroup',
     description = 'duelModeGroup_description',
     permanentStorage = true,
-    order = -1, -- first on the page
+    order = -2, -- first on the page
     settings = settings,
 }
 local section = storage.playerSection(sGroup)

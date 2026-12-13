@@ -50,6 +50,7 @@ NPC,CREATURE: scripts/omw/music/actor.lua
 PLAYER: scripts/jediwind/force.lua
 PLAYER: scripts/jediwind/controls.lua
 PLAYER: scripts/jediwind/duelmode.lua
+PLAYER: scripts/jediwind/bladephysics.lua
 PLAYER: scripts/jediwind/hotbar.lua
 PLAYER: scripts/jediwind/experience.lua
 PLAYER: scripts/jediwind/hud.lua
