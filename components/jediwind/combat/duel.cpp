@@ -192,6 +192,6 @@ namespace Jediwind::Combat
     bool movesAway(DuelStep step)
     {
         return step == DuelStep::StepBack || step == DuelStep::BackOff || step == DuelStep::GiveGround
-            || step == DuelStep::Vault;
+            || step == DuelStep::Vault || step == DuelStep::StandOff;
     }
 }

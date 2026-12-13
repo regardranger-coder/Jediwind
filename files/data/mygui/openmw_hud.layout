@@ -112,6 +112,13 @@
         <!-- Crosshair -->
         <Widget type="ImageBox" skin="HUD_Crosshair" position="0 0 27 27" align="Center Center" name="Crosshair"/>
 
+        <!-- Jediwind: the crosshair of a drawn gun: white, red over the hostile, green over everyone else -->
+        <Widget type="ImageBox" skin="ImageBox" position="0 0 36 36" align="Center Center" name="JediwindGunCrosshair">
+            <Property key="ImageTexture" value="textures\jediwind\gun_crosshair.png"/>
+            <Property key="NeedMouse" value="false"/>
+            <Property key="Visible" value="false"/>
+        </Widget>
+
     </Widget>
 
     <!-- Drowning bar -->

@@ -733,7 +733,7 @@ namespace MWRender
             mGlowUpdater = SceneUtil::addEnchantedGlow(attached, mResourceSystem, *glowColor);
         if (weaponGrip)
         {
-            wrapJediwindGrip(attached, Jediwind::Saber::isBlasterGunModel(model.value()));
+            wrapJediwindGrip(attached, Jediwind::Saber::blasterGun(model.value()));
             mJediwindSaber.attach(*attached, model.value(), mPtr, *mResourceSystem->getSceneManager(),
                 *mResourceSystem->getVFS(), !mSoundsDisabled);
         }
@@ -752,9 +752,10 @@ namespace MWRender
         }
     }
 
-    void NpcAnimation::wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon, bool gun)
+    void NpcAnimation::wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon, std::optional<Jediwind::Weapons::Gun> gun)
     {
         mJediwindGunGrip = false;
+        mJediwindHeldGun.reset();
         // Rigid weapons only: a skinned part hangs under the object root and is
         // posed by the skeleton, so a transform above it would have no effect.
         if (weapon->getNumParents() != 1 || weapon->getParent(0) == mObjectRoot.get())
@@ -775,7 +776,8 @@ namespace MWRender
         mJediwindGrip = grip;
         mJediwindGripOffset = Jediwind::Combat::centerGripOffset(bounds.getBoundingBox());
         mJediwindGripBlend = 0.f;
-        mJediwindGunGrip = gun;
+        mJediwindGunGrip = gun.has_value();
+        mJediwindHeldGun = gun;
         if (gun)
             grip->setMatrix(osg::Matrix::rotate(nativeGunGrip()));
         weapon = aim; // the part holder removes this outermost node with the part
@@ -802,12 +804,31 @@ namespace MWRender
             mJediwindGripBlend, Jediwind::Combat::usesCenterGrip(sequence) || staffPose ? 1.f : 0.f);
         const bool blaster
             = approach(mJediwindBlasterGripBlend, Jediwind::Combat::isBlasterSequence(sequence) ? 1.f : 0.f);
+        if (mJediwindDriver)
+        {
+            using namespace Jediwind::Combat;
+            const bool aimed = isBlasterSequence(sequence) && sequence != blasterPoseSequence(BlasterGrip::Pistol, false)
+                && sequence != blasterPoseSequence(BlasterGrip::Rifle, false);
+            mJediwindDriver->setAimBarrel(mJediwindGunGrip, aimed);
+        }
         if (mJediwindGunGrip)
         {
+            // In Jedi Academy's gun poses: the gun's own hold (Weapons::gunHold), then the quarter turn that
+            // stands its top along the line of the grip.
+            Jediwind::Weapons::GunHold hold;
+            if (mJediwindHeldGun)
+                hold = Jediwind::Weapons::gunHold(*mJediwindHeldGun);
+            if (const char* debug = std::getenv("JEDIWIND_DEBUG_GUNHOLD"))
+                std::sscanf(debug, "%f %f %f %f %f %f", &hold.mOffset.x(), &hold.mOffset.y(), &hold.mOffset.z(),
+                    &hold.mYaw, &hold.mPitch, &hold.mRoll);
+            const osg::Quat own = osg::Quat(osg::DegreesToRadians(hold.mRoll), osg::X_AXIS)
+                * osg::Quat(osg::DegreesToRadians(-hold.mPitch), osg::Y_AXIS)
+                * osg::Quat(osg::DegreesToRadians(hold.mYaw), osg::Z_AXIS);
+            const osg::Quat posed = own * osg::Quat(Jediwind::Combat::blasterGripPitch(), osg::X_AXIS);
             osg::Quat turn;
-            turn.slerp(mJediwindBlasterGripBlend, nativeGunGrip(),
-                osg::Quat(Jediwind::Combat::blasterGripPitch(), osg::X_AXIS));
-            grip->setMatrix(osg::Matrix::rotate(turn));
+            turn.slerp(mJediwindBlasterGripBlend, nativeGunGrip(), posed);
+            // (osg: the first is applied first: the gun is moved in its own axes, then turned.)
+            grip->setMatrix(osg::Matrix::translate(hold.mOffset * mJediwindBlasterGripBlend) * osg::Matrix::rotate(turn));
         }
         else if (centre || blaster)
             grip->setMatrix(osg::Matrix::rotate(
@@ -969,6 +990,9 @@ namespace MWRender
             return;
         if (mJediwindViewWeapon->getNumParents() == 0)
             mObjectRoot->addChild(mJediwindViewWeapon);
+        // Through a scope the gun itself is out of sight.
+        const bool scoped = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat().mGunScope > 0.f;
+        mJediwindViewWeapon->setNodeMask(scoped ? 0u : ~0u);
 
         // Everything else under the root is Morrowind's arms and what they hold.
         const osg::ref_ptr<JediwindHideCallback> hide = jediwindHideCallback();

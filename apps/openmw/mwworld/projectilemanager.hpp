@@ -139,6 +139,8 @@ namespace MWWorld
             /// Jediwind: turned back by a lightsaber: mCaster is now whoever turned it,
             /// and mBowId still the blaster it came from.
             bool mJediwindDeflected = false;
+            /// Jediwind: who a shot that seeks its mark (a locked rocket) turns toward. Not kept in a save.
+            ESM::RefNum mJediwindMark;
         };
 
         /// Jediwind: whether the weapon record `bowId` is a blaster, and the model its bolts fly as.

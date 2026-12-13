@@ -2,9 +2,14 @@
 
 #include <osg/MatrixTransform>
 
+#include <cstdlib>
+
 #include <components/resource/resourcesystem.hpp>
 #include <components/resource/scenemanager.hpp>
 #include <components/sceneutil/visitor.hpp>
+#include <components/debug/debuglog.hpp>
+#include <components/misc/rng.hpp>
+#include <components/misc/strings/algorithm.hpp>
 
 #include "../mwbase/environment.hpp"
 #include "../mwbase/soundmanager.hpp"
@@ -14,7 +19,9 @@
 #include "../mwworld/esmstore.hpp"
 #include "../mwworld/inventorystore.hpp"
 
+#include "../mwmechanics/actorutil.hpp"
 #include "../mwmechanics/combat.hpp"
+#include "../mwmechanics/creaturestats.hpp"
 #include "../mwmechanics/jediwindblaster.hpp"
 #include "../mwmechanics/weapontype.hpp"
 
@@ -155,6 +162,15 @@ namespace MWRender
             // flies straight and fast, and the gun makes Jedi Academy's sound and flash.
             if (const auto gun = MWMechanics::jediwindBlasterKind(*weapon))
             {
+                // Jedi Academy's gunner: each shot leaves the line of aim by up to its spread, up and across.
+                if (const float spread = actor.getClass().getCreatureStats(actor).getJediwindCombat().mGunnerSpread;
+                    spread > 0.f && actor != MWMechanics::getPlayer())
+                {
+                    auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+                    const float up = osg::DegreesToRadians(spread) * (2.f * Misc::Rng::rollProbability(prng) - 1.f);
+                    const float across = osg::DegreesToRadians(spread) * (2.f * Misc::Rng::rollProbability(prng) - 1.f);
+                    orient = osg::Quat(up, osg::Vec3f(1, 0, 0)) * osg::Quat(across, osg::Vec3f(0, 0, 1)) * orient;
+                }
                 osg::Vec3f launchPos = actor.getRefData().getPosition().asVec3() + osg::Vec3f(0.f, 0.f, 90.f);
                 if (osg::Node* weaponNode = getWeaponNode())
                 {
@@ -164,6 +180,12 @@ namespace MWRender
                     const osg::NodePathList paths = from->getParentalNodePaths();
                     if (!paths.empty())
                         launchPos = osg::computeLocalToWorld(paths[0]).getTrans();
+                    Log(Debug::Verbose) << "Jediwind: " << actor.getCellRef().getRefId().toDebugString() << " fires from "
+                                        << (findMuzzle.mFoundNode ? "its muzzle" : "its hand (the gun has no muzzle)")
+                                        << ", " << (launchPos - actor.getRefData().getPosition().asVec3()).length()
+                                        << " units from its feet, "
+                                        << (launchPos - osg::computeLocalToWorld(weaponNode->getParentalNodePaths()[0]).getTrans()).length()
+                                        << " from its hand";
                 }
                 MWWorld::Ptr weaponPtr = *weapon;
                 MWWorld::Ptr ammoPtr = *ammo;

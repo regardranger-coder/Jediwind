@@ -48,6 +48,8 @@ namespace MWGui
 
         void setCrosshairVisible(bool visible);
         void setCrosshairOwned(bool owned);
+        /// Jediwind: the crosshair of a drawn gun, in that colour (red, green, white, alpha); hidden without one.
+        void setJediwindGunCrosshair(bool visible, float r = 1.f, float g = 1.f, float b = 1.f, float a = 1.f);
 
         void onFrame(float dt) override;
 
@@ -75,6 +77,8 @@ namespace MWGui
         MyGUI::Button* mMinimapButton = nullptr;
         MyGUI::ScrollView* mMinimap = nullptr;
         MyGUI::ImageBox* mCrosshair = nullptr;
+        MyGUI::ImageBox* mJediwindGunCrosshair = nullptr;
+        MyGUI::Colour mJediwindGunCrosshairColour{ 0.f, 0.f, 0.f, 0.f };
         MyGUI::TextBox* mCellNameBox = nullptr;
         MyGUI::TextBox* mWeaponSpellBox = nullptr;
         MyGUI::Widget *mDrowningBar = nullptr, *mDrowningFrame = nullptr, *mDrowningFlash = nullptr;

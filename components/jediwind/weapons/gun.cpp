@@ -110,6 +110,7 @@ namespace Jediwind::Weapons
             a.mChargeTime = 1.5f;
             a.mChargeDamage = 4.f;
             a.mAuto = false;
+            a.mScope = 22.f; // through the scope while it is held
             a.mBoltWidth = 1.f;
             a.mKick = 2.2f;
             a.mFireSound = "sound/weapons/disruptor/alt_fire";
@@ -153,6 +154,7 @@ namespace Jediwind::Weapons
             a.mChargeShots = 1;
             a.mAuto = true;
             a.mKick = 1.f;
+            a.mBounces = 3; // it glances off walls and floors
             a.mFireSound = "sound/weapons/bowcaster/alt_fire";
             a.mMuzzleEffect = "effects/bowcaster/altmuzzle_flash.efx";
             return spec;
@@ -313,13 +315,14 @@ namespace Jediwind::Weapons
             p.mMuzzleEffect = "effects/rocket/muzzle_flash2.efx";
             p.mWallEffect = "effects/rocket/explosion.efx";
             p.mFleshEffect = "effects/rocket/explosion.efx";
-            // The second trigger: a slower rocket with a wider burst. (Jedi Academy's seeks
-            // what the launcher was locked on to; that is not done here.)
+            // The second trigger: a slower rocket with a wider burst, which seeks whoever the
+            // crosshair was on when it left (Jedi Academy's seeks what the launcher locked on to).
             FireMode& a = spec.mAlt;
             a = p;
             a.mFireTime = 1.f;
             a.mSpeed = 1100.f;
             a.mSplash = 430.f;
+            a.mHoming = 2.4f;
             a.mFireSound = "sound/weapons/rocket/alt_fire";
             a.mMuzzleEffect = "effects/rocket/altmuzzle_flash.efx";
             return spec;
@@ -583,6 +586,67 @@ namespace Jediwind::Weapons
         return direction;
     }
 
+    osg::Vec3f bounceVelocity(const osg::Vec3f& velocity, const osg::Vec3f& normal)
+    {
+        osg::Vec3f n = normal;
+        if (n.normalize() < 1e-6f)
+            return -velocity;
+        return velocity - n * (2.f * (velocity * n));
+    }
+
+    osg::Vec3f homeToward(const osg::Vec3f& velocity, const osg::Vec3f& toMark, float maxTurn)
+    {
+        osg::Vec3f from = velocity;
+        const float speed = from.normalize();
+        osg::Vec3f to = toMark;
+        if (speed < 1e-6f || to.normalize() < 1e-6f || maxTurn <= 0.f)
+            return velocity;
+        const float angle = std::acos(std::clamp(from * to, -1.f, 1.f));
+        if (angle <= maxTurn)
+            return to * speed;
+        // Turn about the axis that carries one onto the other; straight behind, any side will do.
+        osg::Vec3f axis = from ^ to;
+        if (axis.normalize() < 1e-5f)
+        {
+            axis = from ^ (std::abs(from.z()) < 0.9f ? osg::Vec3f(0, 0, 1) : osg::Vec3f(1, 0, 0));
+            axis.normalize();
+        }
+        const osg::Vec3f side = axis ^ from;
+        osg::Vec3f turned = from * std::cos(maxTurn) + side * std::sin(maxTurn);
+        turned.normalize();
+        return turned * speed;
+    }
+
+    osg::Vec3f convergedAim(const osg::Vec3f& muzzle, const osg::Vec3f& forward, const osg::Vec3f& mark)
+    {
+        osg::Vec3f direction = mark - muzzle;
+        const float distance = direction.normalize();
+        if (distance < sConvergeNearest || direction * forward < 0.9f)
+            return forward;
+        return direction;
+    }
+
+    CrosshairMark crosshairMark(bool actor, bool dead, bool fighting, bool aggressive)
+    {
+        if (!actor || dead)
+            return CrosshairMark::Nothing;
+        return fighting || aggressive ? CrosshairMark::Hostile : CrosshairMark::Friendly;
+    }
+
+    osg::Vec4f crosshairColour(CrosshairMark mark)
+    {
+        switch (mark)
+        {
+            case CrosshairMark::Hostile:
+                return osg::Vec4f(1.f, 0.12f, 0.1f, 1.f);
+            case CrosshairMark::Friendly:
+                return osg::Vec4f(0.15f, 1.f, 0.2f, 1.f);
+            case CrosshairMark::Nothing:
+                break;
+        }
+        return osg::Vec4f(1.f, 1.f, 1.f, 1.f);
+    }
+
     float splashFalloff(float distance, float radius)
     {
         if (radius <= 0.f || distance > radius)
@@ -626,9 +690,39 @@ namespace Jediwind::Weapons
         shot.mGravity = mode.mGravity;
         shot.mDamage = shotDamage(mode, charge);
         shot.mSplash = mode.mSplash;
+        shot.mBounces = mode.mBounces;
+        shot.mHoming = mode.mHoming;
         shot.mHitSound = std::string(mode.mHitSound);
         shot.mWallEffect = std::string(mode.mWallEffect);
         shot.mFleshEffect = std::string(mode.mFleshEffect);
         return shot;
+    }
+}
+
+namespace Jediwind::Weapons
+{
+    GunHold gunHold(Gun gun)
+    {
+        switch (gun)
+        {
+            // Each model's origin lies at the top of its grip; the palm closes lower on it, by more the
+            // longer the grip hangs below the body.
+            case Gun::BryarPistol: // a long, heavy body over its grip
+                return { osg::Vec3f(0.f, 0.f, -5.f) };
+            case Gun::BlasterPistol: // the DL-44: its origin is already in the grip
+                return {};
+            case Gun::Blaster:
+            case Gun::Disruptor:
+            case Gun::Repeater:
+            case Gun::Demp2:
+            case Gun::Concussion:
+            case Gun::TuskenRifle:
+                return { osg::Vec3f(0.f, 0.f, -3.f) };
+            case Gun::Bowcaster: // no grip to speak of below the body: the hand lies under it
+            case Gun::Flechette:
+            case Gun::RocketLauncher:
+                return { osg::Vec3f(0.f, 0.f, -2.f) };
+        }
+        return {};
     }
 }

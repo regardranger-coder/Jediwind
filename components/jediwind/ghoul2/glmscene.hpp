@@ -26,10 +26,13 @@ namespace Jediwind::Ghoul2
 
     /// Builds OSG geometry for one LOD of a rigid mesh (no skinning), in the
     /// GLM's own units and axes: one osg::Geometry per drawable surface, named
-    /// after the surface. Tags and other flagged surfaces are skipped. Texture
-    /// coordinates are flipped vertically (V = 1 - v) for OpenGL's bottom-up
-    /// image rows, and triangles are emitted counter-clockwise.
-    osg::ref_ptr<osg::Group> buildRigidGlm(const GlmFile& glm, std::size_t lod, const GlmTextureLoader& loadTexture);
+    /// after the surface. Tags and other flagged surfaces are skipped. Triangles
+    /// are emitted counter-clockwise. With `flipV` texture coordinates are flipped
+    /// vertically (V = 1 - v), as the saber hilts want; the gun models are mapped
+    /// the other way up and take them as stored (seen in game: flipped, their
+    /// textures land on the wrong parts of the sheet).
+    osg::ref_ptr<osg::Group> buildRigidGlm(const GlmFile& glm, std::size_t lod, const GlmTextureLoader& loadTexture,
+        bool flipV = true);
 }
 
 #endif

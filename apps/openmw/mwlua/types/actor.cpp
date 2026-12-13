@@ -643,6 +643,7 @@ namespace MWLua
             result["name"] = std::string(spec.mName);
             result["cells"] = MWMechanics::jediwindLoadedCells(ptr);
             result["charge"] = stats.getJediwindCombat().mGunCharge;
+            result["scope"] = stats.getJediwindCombat().mGunScope;
             result["primaryCells"] = spec.mPrimary.mCells;
             result["altCells"] = spec.mAlt.mCells;
             return result;

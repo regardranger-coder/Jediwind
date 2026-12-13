@@ -46,6 +46,7 @@ namespace Jediwind::Combat
         Press, ///< follow the target in behind its own swings
         GiveGround, ///< too close for the blade: ease back and around
         Vault, ///< a Force jump over the target, to land behind it
+        StandOff, ///< keep its distance and watch: it does not come on yet
     };
 
     /// The chosen move: movement relative to the actor's facing (right and

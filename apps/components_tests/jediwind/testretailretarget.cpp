@@ -1193,6 +1193,26 @@ namespace
         }
         EXPECT_TRUE(weaponAimRotation(bone, osg::Vec3f()).zeroRotation());
     }
+    TEST(JediwindWeaponAim, aGunTakesItsBarrelAsWellAsItsGripLine)
+    {
+        const Matrix3x4 bone = Matrix3x4::fromOsg(osg::Matrixf::rotate(osg::PI_2f, osg::Vec3f(0, 0, 1))
+            * osg::Matrixf::translate(osg::Vec3f(5, 6, 7)));
+        const auto inModel = [&](const osg::Quat& q, const osg::Vec3f& axis) {
+            return bone.transformPoint(q * axis) - bone.translation();
+        };
+        // Grip line up, barrel ahead: both land exactly.
+        osg::Quat q = weaponAimFrame(bone, osg::Vec3f(0, 0, 2), osg::Vec3f(0, 3, 0));
+        EXPECT_LT(angleDegrees(inModel(q, osg::Vec3f(0, 1, 0)), osg::Vec3f(0, 0, 1)), 0.01);
+        EXPECT_LT(angleDegrees(inModel(q, osg::Vec3f(1, 0, 0)), osg::Vec3f(0, 1, 0)), 0.01);
+        // A barrel not square to the grip: the grip line wins, the barrel comes as near as it can.
+        q = weaponAimFrame(bone, osg::Vec3f(0, 0, 1), osg::Vec3f(0.f, 1.f, 0.5f));
+        EXPECT_LT(angleDegrees(inModel(q, osg::Vec3f(0, 1, 0)), osg::Vec3f(0, 0, 1)), 0.01);
+        EXPECT_LT(angleDegrees(inModel(q, osg::Vec3f(1, 0, 0)), osg::Vec3f(0, 1, 0)), 0.01);
+        // No barrel to speak of (along the grip): the plain turn of the grip line.
+        q = weaponAimFrame(bone, osg::Vec3f(0, 0, 1), osg::Vec3f(0, 0, 4));
+        EXPECT_LT(angleDegrees(inModel(q, osg::Vec3f(0, 1, 0)), osg::Vec3f(0, 0, 1)), 0.01);
+        EXPECT_TRUE(weaponAimFrame(bone, osg::Vec3f(), osg::Vec3f(0, 1, 0)).zeroRotation());
+    }
     // Combo steps hold their last frame instead of fading to native, and a
     // swing while walking drives only the upper body: legs, pelvis and root
     // keep their native pose.

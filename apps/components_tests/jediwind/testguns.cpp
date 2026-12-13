@@ -49,6 +49,20 @@ namespace
         EXPECT_EQ(gunFromName("pistol"), Gun::BryarPistol);
     }
 
+    TEST(JediwindGuns, everyGunHasItsOwnPlaceInTheHand)
+    {
+        for (const GunSpec& spec : gunSpecs())
+        {
+            const GunHold hold = gunHold(spec.mGun);
+            // The palm closes on the grip, below the model's origin: never above it, never far off.
+            EXPECT_LE(hold.mOffset.z(), 0.f) << spec.mName;
+            EXPECT_LT(hold.mOffset.length(), 10.f) << spec.mName;
+            // The hand already points the barrel: a hold turns it little.
+            EXPECT_LT(std::abs(hold.mYaw) + std::abs(hold.mPitch) + std::abs(hold.mRoll), 30.f) << spec.mName;
+        }
+        EXPECT_LT(gunHold(Gun::BryarPistol).mOffset.z(), gunHold(Gun::BlasterPistol).mOffset.z());
+    }
+
     TEST(JediwindGuns, modelPathsNameEveryGun)
     {
         using namespace Jediwind::Saber;
@@ -257,6 +271,124 @@ namespace
         EXPECT_FLOAT_EQ(splashFalloff(301.f, 300.f), 0.f);
         EXPECT_GT(splashFalloff(100.f, 300.f), splashFalloff(200.f, 300.f));
         EXPECT_FLOAT_EQ(splashFalloff(10.f, 0.f), 0.f);
+    }
+
+    TEST(JediwindGunShot, aBoltGlancesOffASurfaceAtTheSameSpeed)
+    {
+        // Down onto a floor at 45 degrees: up again at 45 degrees, still going forward.
+        const osg::Vec3f bounced = bounceVelocity(osg::Vec3f(0, 100, -100), osg::Vec3f(0, 0, 2));
+        EXPECT_NEAR((bounced - osg::Vec3f(0, 100, 100)).length(), 0.f, 1e-3f);
+        // Straight into a wall: straight back.
+        const osg::Vec3f back = bounceVelocity(osg::Vec3f(0, 300, 0), osg::Vec3f(0, -1, 0));
+        EXPECT_NEAR((back - osg::Vec3f(0, -300, 0)).length(), 0.f, 1e-3f);
+        // No surface to speak of: back the way it came.
+        EXPECT_NEAR((bounceVelocity(osg::Vec3f(1, 2, 3), osg::Vec3f()) - osg::Vec3f(-1, -2, -3)).length(), 0.f, 1e-5f);
+
+        // Only the bowcaster's second trigger bounces, and the shot carries the count.
+        EXPECT_GT(gunSpec(Gun::Bowcaster).mAlt.mBounces, 0);
+        EXPECT_EQ(gunSpec(Gun::Bowcaster).mPrimary.mBounces, 0);
+        EXPECT_EQ(makeShot(gunSpec(Gun::Bowcaster).mAlt, 0.f).mBounces, gunSpec(Gun::Bowcaster).mAlt.mBounces);
+        for (const GunSpec& spec : gunSpecs())
+            if (spec.mGun != Gun::Bowcaster)
+            {
+                EXPECT_EQ(spec.mPrimary.mBounces, 0) << spec.mName;
+                EXPECT_EQ(spec.mAlt.mBounces, 0) << spec.mName;
+            }
+    }
+
+    TEST(JediwindGunShot, aLockedRocketTurnsTowardItsMark)
+    {
+        const osg::Vec3f velocity(0, 1000, 0);
+        // A little at a time: by no more than it may, at the same speed.
+        const osg::Vec3f turned = homeToward(velocity, osg::Vec3f(500, 0, 0), 0.1f);
+        EXPECT_NEAR(turned.length(), 1000.f, 0.01f);
+        EXPECT_NEAR(std::acos(turned * velocity / 1.0e6f), 0.1f, 1e-3f);
+        EXPECT_GT(turned.x(), 0.f);
+        // Near enough: straight at it.
+        const osg::Vec3f onto = homeToward(velocity, osg::Vec3f(1, 10, 0), 0.5f);
+        EXPECT_NEAR(onto.x() / onto.y(), 0.1f, 1e-4f);
+        EXPECT_NEAR(onto.length(), 1000.f, 0.01f);
+        // A mark straight behind is still turned toward.
+        const osg::Vec3f round = homeToward(velocity, osg::Vec3f(0, -50, 0), 0.2f);
+        EXPECT_NEAR(std::acos(round * velocity / 1.0e6f), 0.2f, 1e-3f);
+        // Nothing to seek, or no turning allowed: as it was.
+        EXPECT_EQ(homeToward(velocity, osg::Vec3f(), 1.f), velocity);
+        EXPECT_EQ(homeToward(velocity, osg::Vec3f(1, 0, 0), 0.f), velocity);
+        // Kept turning, it comes round.
+        osg::Vec3f v = velocity;
+        for (int i = 0; i < 60; ++i)
+            v = homeToward(v, osg::Vec3f(-1, 0, 0), 2.4f / 60.f);
+        EXPECT_NEAR((v - osg::Vec3f(-1000, 0, 0)).length(), 0.f, 0.5f);
+
+        // The rocket's second trigger seeks; its first, and every other gun, does not.
+        EXPECT_GT(gunSpec(Gun::RocketLauncher).mAlt.mHoming, 0.f);
+        EXPECT_FLOAT_EQ(gunSpec(Gun::RocketLauncher).mPrimary.mHoming, 0.f);
+        EXPECT_FLOAT_EQ(makeShot(gunSpec(Gun::RocketLauncher).mAlt, 0.f).mHoming,
+            gunSpec(Gun::RocketLauncher).mAlt.mHoming);
+        EXPECT_FLOAT_EQ(gunSpec(Gun::Blaster).mAlt.mHoming, 0.f);
+    }
+
+    TEST(JediwindGunShot, boltsGoToWhereTheCrosshairRests)
+    {
+        const osg::Vec3f forward(0, 1, 0);
+        const osg::Vec3f muzzle(7, 18, -7); // beside and below the eye
+        // Someone 1000 units down the line of sight: the bolt is sent to that point.
+        const osg::Vec3f mark(0, 1000, 0);
+        const osg::Vec3f aim = convergedAim(muzzle, forward, mark);
+        EXPECT_NEAR(aim.length(), 1.f, 1e-5f);
+        const float t = (mark.y() - muzzle.y()) / aim.y();
+        EXPECT_NEAR((muzzle + aim * t - mark).length(), 0.f, 1e-2f);
+        // Against a wall, or with the mark off to the side or behind: straight ahead.
+        EXPECT_EQ(convergedAim(muzzle, forward, osg::Vec3f(0, 60, 0)), forward);
+        EXPECT_EQ(convergedAim(muzzle, forward, osg::Vec3f(400, 200, 0)), forward);
+        EXPECT_EQ(convergedAim(muzzle, forward, osg::Vec3f(0, -500, 0)), forward);
+    }
+
+    TEST(JediwindGunCrosshair, redOverTheHostileGreenOverTheRest)
+    {
+        // Scenery and the dead: the crosshair's plain self.
+        EXPECT_EQ(crosshairMark(false, false, false, false), CrosshairMark::Nothing);
+        EXPECT_EQ(crosshairMark(false, false, true, true), CrosshairMark::Nothing);
+        EXPECT_EQ(crosshairMark(true, true, true, true), CrosshairMark::Nothing);
+        // In a fight with the player, or about to be.
+        EXPECT_EQ(crosshairMark(true, false, true, false), CrosshairMark::Hostile);
+        EXPECT_EQ(crosshairMark(true, false, false, true), CrosshairMark::Hostile);
+        // Anyone else alive.
+        EXPECT_EQ(crosshairMark(true, false, false, false), CrosshairMark::Friendly);
+
+        const osg::Vec4f plain = crosshairColour(CrosshairMark::Nothing);
+        const osg::Vec4f red = crosshairColour(CrosshairMark::Hostile);
+        const osg::Vec4f green = crosshairColour(CrosshairMark::Friendly);
+        EXPECT_EQ(plain, osg::Vec4f(1, 1, 1, 1));
+        for (const osg::Vec4f& colour : { plain, red, green })
+            EXPECT_FLOAT_EQ(colour.a(), 1.f); // always opaque
+        EXPECT_GT(red.r(), 0.9f);
+        EXPECT_LT(red.g(), 0.3f);
+        EXPECT_LT(red.b(), 0.3f);
+        EXPECT_GT(green.g(), 0.9f);
+        EXPECT_LT(green.r(), 0.3f);
+        EXPECT_LT(green.b(), 0.3f);
+    }
+
+    TEST(JediwindGunTrigger, theDisruptorsSecondTriggerIsAScope)
+    {
+        const GunSpec& disruptor = gunSpec(Gun::Disruptor);
+        EXPECT_GT(disruptor.mAlt.mScope, 0.f);
+        EXPECT_LT(disruptor.mAlt.mScope, 40.f);
+        EXPECT_FLOAT_EQ(disruptor.mPrimary.mScope, 0.f);
+        EXPECT_GT(disruptor.mAlt.mChargeTime, 0.f); // held, so there is a while to look through it
+        Trigger trigger;
+        trigger.update(disruptor, pull(1.f / 60.f, false, true));
+        EXPECT_TRUE(trigger.charging());
+        EXPECT_TRUE(trigger.chargingAlt());
+        // The bowcaster charges on its first trigger, and has no scope.
+        Trigger bow;
+        bow.update(gunSpec(Gun::Bowcaster), pull(1.f / 60.f, true, false));
+        EXPECT_TRUE(bow.charging());
+        EXPECT_FALSE(bow.chargingAlt());
+        for (const GunSpec& spec : gunSpecs())
+            if (spec.mGun != Gun::Disruptor)
+                EXPECT_FLOAT_EQ(spec.mAlt.mScope + spec.mPrimary.mScope, 0.f) << spec.mName;
     }
 
     TEST(JediwindGunView, theGunComesUpBobsAndKicks)

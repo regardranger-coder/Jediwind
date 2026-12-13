@@ -58,7 +58,8 @@ namespace Jediwind::Ghoul2
         return agree < 0;
     }
 
-    osg::ref_ptr<osg::Group> buildRigidGlm(const GlmFile& glm, std::size_t lod, const GlmTextureLoader& loadTexture)
+    osg::ref_ptr<osg::Group> buildRigidGlm(const GlmFile& glm, std::size_t lod, const GlmTextureLoader& loadTexture,
+        bool flipV)
     {
         osg::ref_ptr<osg::Group> root = new osg::Group;
         root->setName(glm.getHeader().mName);
@@ -78,7 +79,7 @@ namespace Jediwind::Ghoul2
             {
                 positions->push_back(v.mPosition);
                 normals->push_back(v.mNormal);
-                texCoords->push_back(osg::Vec2f(v.mTexCoord.x(), 1.f - v.mTexCoord.y()));
+                texCoords->push_back(flipV ? osg::Vec2f(v.mTexCoord.x(), 1.f - v.mTexCoord.y()) : v.mTexCoord);
             }
             osg::ref_ptr<osg::DrawElementsUInt> elements = new osg::DrawElementsUInt(GL_TRIANGLES);
             for (const auto& t : surface.mTriangles)

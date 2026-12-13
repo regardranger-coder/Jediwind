@@ -295,6 +295,8 @@ namespace MWMechanics
         osg::Vec2f mJediwindMoveInput; ///< this frame's movement input (x right, y forward)
         float mJediwindInactiveTime{ 0.f }; ///< seconds the saber state has been inactive while still playing
         float mJediwindParryTime{ 0.f }; ///< seconds the guard pose has been held after a parry
+        float mJediwindGuardHold{ 0.f }; ///< a guard against a shot is held this long (0: a parry's own time)
+        float mJediwindPoseWait{ 0.f }; ///< seconds until a new guard may be taken against a shot on its way in
         /// The blaster grip being animated (ranged weapons as blasters); None when not.
         Jediwind::Combat::BlasterGrip mJediwindBlaster{ Jediwind::Combat::BlasterGrip::None };
         float mJediwindBlasterAimTime{ 0.f }; ///< seconds the blaster stays aimed

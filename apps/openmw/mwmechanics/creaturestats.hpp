@@ -57,6 +57,8 @@ namespace MWMechanics
         bool mBlasterShot = false; ///< a Lua script fired this actor's blaster: play the shot
         bool mBlasterPaused = false; ///< a Lua script animates this actor's blaster (a reload): stay native
         int mParriedFrom = -1; ///< this actor parried a swing from that quadrant (attacker's frame), -1 none
+        int mDeflectPoseFrom = -1; ///< a shot is on its way in: take that guard before it lands (attacker's frame), -1 none
+        float mShotGuardHold = 0.f; ///< the guard asked for (either way) is against a shot: snap to it and hold it this long, seconds
         bool mBounced = false; ///< this actor's swing was parried
         bool mKnockAway = false; ///< with mParriedFrom: the parry is a knock-away (the attacker repeated its opening)
         bool mKnockedAway = false; ///< with mBounced: the parry knocked the blade away: this actor staggers
@@ -72,6 +74,8 @@ namespace MWMechanics
         bool mDownAttack = false;
         bool mHoldsAltFire = false; ///< the player holds the second trigger (a gun's other way of firing)
         float mGunCharge = 0.f; ///< 0..1 while a gun in this actor's hand is charging a shot
+        float mGunScope = 0.f; ///< the field of view (degrees) of the scope this actor looks through, 0 for none
+        float mGunnerSpread = 0.f; ///< an NPC gunner's shots leave its aim by up to this, degrees (0: none)
         float mGuardWear = 0.f; ///< how far blocks in a row have worn this actor's guard down (Duel Mode)
         bool mKnockedFromBehind = false; ///< the blow that is knocking this actor down came from behind
         int mHitFrom = 0; ///< Jediwind::Combat::HitSide of the last blow from an attacker (0: front)

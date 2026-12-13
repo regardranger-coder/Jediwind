@@ -18,6 +18,7 @@
 #include <osg/NodeVisitor>
 
 #include <algorithm>
+#include <cstdlib>
 #include <array>
 #include <cctype>
 #include <cmath>
@@ -834,7 +835,7 @@ namespace Jediwind::Saber
         // Hilt +Z (blade direction) -> Morrowind weapon +Y, then JA units -> MW units.
         root->setMatrix(osg::Matrixf::rotate(-osg::PI_2f, osg::Vec3f(1, 0, 0))
             * osg::Matrixf::scale(osg::Vec3f(1, 1, 1) * sJediAcademyToMorrowind));
-        root->addChild(Ghoul2::buildRigidGlm(hilt, 0, loadTexture));
+        root->addChild(Ghoul2::buildRigidGlm(hilt, 0, loadTexture, true));
 
         // SABER_SITH_SWORD hilts are solid swords: Jedi Academy draws no blade for them.
         const bool drawsBlades = definition.type() != "SABER_SITH_SWORD";

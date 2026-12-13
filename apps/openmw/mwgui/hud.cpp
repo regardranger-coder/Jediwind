@@ -92,6 +92,7 @@ namespace MWGui
         getWidget(mWeaponSpellBox, "WeaponSpellName");
 
         getWidget(mCrosshair, "Crosshair");
+        getWidget(mJediwindGunCrosshair, "JediwindGunCrosshair");
 
         LocalMapBase::init(mMinimap, mCompass);
 
@@ -468,6 +469,19 @@ namespace MWGui
         else
         {
             mCrosshair->changeWidgetSkin("HUD_Crosshair");
+        }
+    }
+
+    void HUD::setJediwindGunCrosshair(bool visible, float r, float g, float b, float a)
+    {
+        if (mJediwindGunCrosshair->getVisible() != visible)
+            mJediwindGunCrosshair->setVisible(visible);
+        const MyGUI::Colour colour(r, g, b, a);
+        if (visible && colour != mJediwindGunCrosshairColour)
+        {
+            mJediwindGunCrosshairColour = colour;
+            mJediwindGunCrosshair->setColour(MyGUI::Colour(r, g, b, 1.f));
+            mJediwindGunCrosshair->setAlpha(a);
         }
     }
 

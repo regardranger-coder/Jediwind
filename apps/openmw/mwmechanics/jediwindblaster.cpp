@@ -30,6 +30,11 @@
 #include "../mwbase/soundmanager.hpp"
 #include "../mwbase/world.hpp"
 
+#include "../mwphysics/collisiontype.hpp"
+#include "../mwphysics/raycasting.hpp"
+
+#include "../mwrender/camera.hpp"
+
 #include "../mwworld/class.hpp"
 #include "../mwworld/esmstore.hpp"
 #include "../mwworld/inventorystore.hpp"
@@ -228,6 +233,62 @@ namespace MWMechanics
         playOn(actor, Jediwind::Weapons::sEmptySound, 1.f);
     }
 
+    JediwindSight jediwindPlayerSight(MWWorld::Ptr* seen)
+    {
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        const MWRender::Camera* camera = world->getCamera();
+        JediwindSight sight;
+        sight.mFrom = osg::Vec3f(camera->getPosition());
+        const osg::Vec3f forward = camera->getOrient() * osg::Vec3f(0, 1, 0);
+        sight.mPoint = sight.mFrom + forward * Jediwind::Weapons::sCrosshairReach;
+        // What a bolt would stop on: the scenery, doors and bodies. Never the player.
+        const MWWorld::Ptr player = getPlayer();
+        const MWPhysics::RayCastingResult result = world->getRayCasting()->castRay(sight.mFrom, sight.mPoint,
+            { player }, {},
+            MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap | MWPhysics::CollisionType_Door
+                | MWPhysics::CollisionType_Actor);
+        if (result.mHit)
+        {
+            sight.mHit = true;
+            sight.mPoint = result.mHitPos;
+            if (seen != nullptr && !result.mHitObject.isEmpty() && result.mHitObject.getClass().isActor())
+                *seen = result.mHitObject;
+        }
+        return sight;
+    }
+
+    std::optional<Jediwind::Weapons::CrosshairMark> jediwindGunCrosshair()
+    {
+        const MWWorld::Ptr player = getPlayer();
+        if (player.isEmpty() || !player.isInCell() || !player.getClass().hasInventoryStore(player))
+            return std::nullopt;
+        if (player.getClass().getCreatureStats(player).getDrawState() != DrawState::Weapon)
+            return std::nullopt;
+        const MWWorld::InventoryStore& inventory = player.getClass().getInventoryStore(player);
+        const MWWorld::ConstContainerStoreIterator held = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+        if (held == inventory.end() || !jediwindGun(*held))
+            return std::nullopt;
+        MWWorld::Ptr seen;
+        jediwindPlayerSight(&seen);
+        if (seen.isEmpty())
+            return Jediwind::Weapons::CrosshairMark::Nothing;
+        const CreatureStats& stats = seen.getClass().getCreatureStats(seen);
+        const bool dead = stats.isDead();
+        const bool fighting = !dead && stats.getAiSequence().isInCombat(player);
+        const bool aggressive = !dead && !fighting
+            && MWBase::Environment::get().getMechanicsManager()->isAggressive(seen, player);
+        return Jediwind::Weapons::crosshairMark(true, dead, fighting, aggressive);
+    }
+
+    MWWorld::Ptr jediwindPlayerMark()
+    {
+        MWWorld::Ptr seen;
+        jediwindPlayerSight(&seen);
+        if (!seen.isEmpty() && seen.getClass().getCreatureStats(seen).isDead())
+            return MWWorld::Ptr();
+        return seen;
+    }
+
     void jediwindGunSelected(const MWWorld::Ptr& actor, Jediwind::Weapons::Gun gun)
     {
         playOn(actor, gunData(gun).mSelectSound, 0.8f);
@@ -261,6 +322,19 @@ namespace MWMechanics
             body && shot.mSplash <= 0.f ? 0.7f : 1.f, pitchRoll());
         if (!body && shot.mSplash <= 0.f)
             jediwindShotAtBodies(where, velocity);
+    }
+
+    void jediwindShotGlances(const osg::Vec3f& where, const osg::Vec3f& velocity,
+        const Jediwind::Weapons::Shot& shot)
+    {
+        osg::Vec3f back = -velocity;
+        if (back.normalize() < 1e-6f)
+            back = sUp;
+        const osg::Vec3f at = where + back * 3.f;
+        spawn(shot.mWallEffect, at, back);
+        MWBase::Environment::get().getWorld()->spawnJediwindFlash(at, shot.mColour, 200.f, 0.1f);
+        playAt(at, shot.mHitSound.empty() ? Jediwind::Saber::sBlasterHitWallSound : std::string_view(shot.mHitSound),
+            0.6f, pitchRoll());
     }
 
     void jediwindSplash(const MWWorld::Ptr& caster, const MWWorld::Ptr& direct, const MWWorld::Ptr& bow,
@@ -330,6 +404,52 @@ namespace MWMechanics
         return used;
     }
 
+    void jediwindShotIncoming(const MWWorld::Ptr& shooter, const osg::Vec3f& where, const osg::Vec3f& velocity)
+    {
+        using namespace Jediwind::Combat;
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        std::vector<MWWorld::Ptr> near;
+        MWBase::Environment::get().getMechanicsManager()->getActorsInRange(where, sDeflectPoseRange, near);
+        for (const MWWorld::Ptr& actor : near)
+        {
+            if (actor == shooter || !actor.getClass().hasInventoryStore(actor) || !hasJediwindLitBlade(actor))
+                continue;
+            CreatureStats& stats = actor.getClass().getCreatureStats(actor);
+            if (stats.getDrawState() != DrawState::Weapon || stats.isDead() || stats.getKnockedDown()
+                || stats.isParalyzed())
+                continue;
+            const MWWorld::InventoryStore& inventory = actor.getClass().getInventoryStore(actor);
+            const MWWorld::ConstContainerStoreIterator held
+                = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+            if (held == inventory.end() || held->getType() != ESM::Weapon::sRecordId)
+                continue;
+            const ESM::Weapon* saber = held->get<ESM::Weapon>()->mBase;
+            if (!Jediwind::Saber::isSaberModel(saber->mModel))
+                continue;
+            const SaberStyle style
+                = withOffhandSaber(styleForWeaponType(saber->mData.mType), !jediwindOffhandSaber(actor).isEmpty());
+            const osg::Vec3f half = world->getHalfExtents(actor);
+            osg::Vec3f middle = actor.getRefData().getPosition().asVec3();
+            middle.z() += half.z();
+            const float yaw = actor.getRefData().getPosition().rot[2];
+            const osg::Vec3f forward(std::sin(yaw), std::cos(yaw), 0.f);
+            const osg::Vec3f right(std::cos(yaw), -std::sin(yaw), 0.f);
+            const osg::Vec3f toShot = where - middle;
+            if (!deflectPoseWanted(toShot, velocity, forward, style))
+                continue;
+            const osg::Vec3f arrival = deflectArrival(toShot, velocity);
+            const float side = half.x() > 1.f ? std::clamp((arrival * right) / half.x(), -1.f, 1.f) : 0.f;
+            const float height
+                = half.z() > 1.f ? std::clamp((arrival.z() + half.z()) / (2.f * half.z()), 0.f, 1.f) : 0.6f;
+            const int skill = jediwindDuelRules().mEnabled
+                ? sDuelDeflectSkill
+                : static_cast<int>(actor.getClass().getSkill(actor, held->getClass().getEquipmentSkill(*held)));
+            JediwindCombatState& combat = stats.getJediwindCombat();
+            combat.mDeflectPoseFrom = static_cast<int>(deflectGuardFrom(side, height));
+            combat.mShotGuardHold = deflectPoseHold(skill);
+        }
+    }
+
     JediwindDeflectResult jediwindDeflectProjectile(const MWWorld::Ptr& defender, const MWWorld::Ptr& shooter,
         const osg::Vec3f& where, const osg::Vec3f& velocity, bool bolt)
     {
@@ -389,6 +509,8 @@ namespace MWMechanics
         JediwindCombatState& combat = stats.getJediwindCombat();
         combat.mParriedFrom = static_cast<int>(deflectGuardFrom(side, height));
         combat.mKnockAway = false;
+        // The blade snaps to it and is free for the next shot almost at once.
+        combat.mShotGuardHold = deflectPoseHold(duel ? sDuelDeflectSkill : input.mSkill);
 
         // It costs a little breath, as a block does.
         if (!duel)

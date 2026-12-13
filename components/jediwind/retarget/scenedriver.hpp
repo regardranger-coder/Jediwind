@@ -58,6 +58,10 @@ namespace Jediwind::Retarget
     /// `bladeDirection` (target model space). Shortest arc: the weapon keeps
     /// its roll about its own axis as far as possible.
     osg::Quat weaponAimRotation(const Matrix3x4& weaponBoneModel, const osg::Vec3f& bladeDirection);
+    /// The turn of a gun held in that hand: its grip line (the weapon's +Y) along `gripDirection` and its
+    /// barrel (+X) as near `barrelDirection` as that allows. Model space; falls back to weaponAimRotation.
+    osg::Quat weaponAimFrame(const Matrix3x4& weaponBoneModel, const osg::Vec3f& gripDirection,
+        const osg::Vec3f& barrelDirection);
 
     /// Finds, for every bone of `skeleton`, the scene node with the same name
     /// (case-insensitive) below `root`. Bones without a node map to nullptr.
@@ -249,6 +253,14 @@ namespace Jediwind::Retarget
         /// First person: the current tilt of the arms (radians).
         float getArmPitch() const { return mArmPitch; }
         bool isFirstPerson() const { return mFirstPerson; }
+        /// The held weapon is a gun: the aim node takes the hand's whole turn, so the barrel points where
+        /// the hand does (weaponAimFrame), not only the grip's line.
+        /// With `ahead` (a gun brought up to aim) the barrel points straight ahead of the body.
+        void setAimBarrel(bool barrel, bool ahead = false)
+        {
+            mAimBarrel = barrel;
+            mAimBarrelAhead = ahead;
+        }
         /// First person: how the view is turned up or down (actor axes). With it the arms hang from
         /// the head's place and this turn alone: the head of Morrowind's own animation, which
         /// nobody sees, turns at once when an attack starts or ends, and would take them along.
@@ -354,6 +366,8 @@ namespace Jediwind::Retarget
 
         std::vector<int> mOrder; ///< Target bones, parents first.
         bool mFirstPerson = false;
+        bool mAimBarrel = false;
+        bool mAimBarrelAhead = false;
         std::vector<char> mArms; ///< Indexed by target bone.
         int mHeadBone = -1;
         osg::Vec3f mArmOffsetHead; ///< The arm offset, in the head's frame.

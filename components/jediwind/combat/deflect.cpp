@@ -20,7 +20,7 @@ namespace Jediwind::Combat
     {
         if (!canDeflect(input))
             return 0;
-        float chance = 40.f + 0.6f * static_cast<float>(std::clamp(input.mSkill, 0, 100));
+        float chance = 75.f + 0.25f * static_cast<float>(std::clamp(input.mSkill, 0, 100));
         if (input.mStyle == SaberStyle::Dual || input.mStyle == SaberStyle::Staff)
             chance += 10.f;
         if (input.mAttacking)
@@ -51,6 +51,36 @@ namespace Jediwind::Combat
             = forward * std::cos(angle) + (side * std::cos(turn) + up * std::sin(turn)) * std::sin(angle);
         result.normalize();
         return result;
+    }
+
+    float deflectPoseHold(int skill)
+    {
+        const float s = static_cast<float>(std::clamp(skill, 0, 100));
+        // 0.3 s at 0, 0.15 s at 60, 0.05 s at 100: two straight runs through those three.
+        return s <= 60.f ? 0.3f - 0.15f * s / 60.f : 0.15f - 0.1f * (s - 60.f) / 40.f;
+    }
+
+    osg::Vec3f deflectArrival(const osg::Vec3f& toShot, const osg::Vec3f& velocity)
+    {
+        osg::Vec3f direction = velocity;
+        if (direction.normalize() < 1e-6f)
+            return toShot;
+        // The foot of the perpendicular from the defender's middle onto the shot's line.
+        return toShot - direction * (toShot * direction);
+    }
+
+    bool deflectPoseWanted(const osg::Vec3f& toShot, const osg::Vec3f& velocity, const osg::Vec3f& forward,
+        SaberStyle style)
+    {
+        if (style == SaberStyle::None || toShot.length2() > sDeflectPoseRange * sDeflectPoseRange)
+            return false;
+        if (toShot * velocity >= 0.f) // going away, or still
+            return false;
+        if (deflectArrival(toShot, velocity).length2() > sDeflectPoseNear * sDeflectPoseNear)
+            return false;
+        osg::Vec3f from(toShot.x(), toShot.y(), 0.f);
+        const float facing = from.normalize() > 1e-4f ? forward * from : 1.f;
+        return facing >= deflectArc(style);
     }
 
     Quadrant deflectGuardFrom(float side, float height)

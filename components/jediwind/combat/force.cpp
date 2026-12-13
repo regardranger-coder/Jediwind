@@ -3,6 +3,7 @@
 #include <components/misc/constants.hpp>
 
 #include "specialmove.hpp"
+#include "jediai.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -568,28 +569,33 @@ namespace Jediwind::Combat
         consider(ForcePower::Absorb,
             in.mTargetCasting ? 0.5f : in.mTargetSinceHostile < sAiForceWary ? 0.15f : 0.f);
         consider(ForcePower::Heal, badlyHurt ? 0.4f : hurt ? 0.12f : 0.f);
-        const bool drainable = in.mFacing && inReach(ForcePower::Drain);
+        const bool drainable = (in.mRank < 0 || jediUsesRangedForce(in.mRank)) && in.mFacing && inReach(ForcePower::Drain);
         consider(ForcePower::Drain, drainable ? (badlyHurt ? 0.3f : hurt ? 0.12f : 0.04f) : 0.f);
         consider(ForcePower::Protect, (hurt ? 0.12f : 0.f) + (in.mTargetRanged ? 0.06f : 0.f));
         consider(ForcePower::Rage, hurt ? 0.1f : 0.04f);
         consider(ForcePower::Speed, in.mDistance > 400.f ? 0.1f : 0.02f);
+        // A saber fighter's rank says which of the aimed powers it uses at all (Jedi Academy's grunt and
+        // acrobat use none, its Force user and the high ranks all, its fencer only the throw).
+        const bool ranged = in.mRank < 0 || jediUsesRangedForce(in.mRank);
+        const bool pushes = in.mRank < 0 || jediPushesAttackers(in.mRank);
+        const bool throws = in.mRank < 0 || jediThrowsSaber(in.mRank);
         if (in.mFacing)
         {
             const float pushReach = forcePowerReach(ForcePower::Push, in.mMysticism, level(ForcePower::Push));
             const bool close = in.mDistance <= 0.6f * pushReach;
-            if (close && !in.mTargetDown)
+            if (close && !in.mTargetDown && pushes)
                 consider(ForcePower::Push,
                     0.1f + (in.mTargetSwinging ? 0.06f : 0.f)
                         + (crowded && forcePowerTakesAll(ForcePower::Push, level(ForcePower::Push)) ? 0.06f : 0.f));
-            if (!close && inReach(ForcePower::Pull) && !in.mTargetDown)
+            if (ranged && !close && inReach(ForcePower::Pull) && !in.mTargetDown)
                 consider(ForcePower::Pull, in.mTargetRanged ? 0.2f : 0.1f);
-            if (inReach(ForcePower::Grip) && !in.mTargetDown) // no grip on one who cannot even try to break it
+            if (ranged && inReach(ForcePower::Grip) && !in.mTargetDown) // no grip on one who cannot even try to break it
                 consider(ForcePower::Grip, 0.07f);
-            if (inReach(ForcePower::Lightning))
+            if (ranged && inReach(ForcePower::Lightning))
                 consider(ForcePower::Lightning, crowded ? 0.14f : 0.08f);
             if (!in.mTargetPlayer && !in.mTargetSaber && inReach(ForcePower::MindTrick))
                 consider(ForcePower::MindTrick, (hurt ? 0.12f : 0.f) + (crowded ? 0.08f : 0.f));
-            if (in.mSaberDrawn && in.mDistance >= 250.f && inReach(ForcePower::SaberThrow))
+            if (throws && in.mSaberDrawn && in.mDistance >= 250.f && inReach(ForcePower::SaberThrow))
                 consider(ForcePower::SaberThrow, in.mTargetRanged ? 0.14f : 0.08f);
         }
 

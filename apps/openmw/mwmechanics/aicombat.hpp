@@ -73,6 +73,24 @@ namespace MWMechanics
         unsigned mJediwindComboStart = 0; ///< the controller's swing count when it began
         float mJediwindComboTime = 0.f; ///< seconds it has run
         bool mJediwindRollAsked = false; ///< a roll was asked for this decision: no attack starts with it
+        int mJediwindAggression = 0; ///< Jedi Academy's aggression of a saber fighter, 3..10 (0: not set yet)
+        float mJediwindAggressionTimer = 0.f; ///< seconds to its next rise
+        float mJediwindStrafeWait = 0.f; ///< seconds until it may strafe again
+        bool mJediwindSwingEnded = false; ///< its own swing has just ended (not yet weighed)
+        // Jedi Academy's gunner (components/jediwind/combat/gunner.hpp)
+        bool mGunnerSaw = false; ///< it had its enemy in sight at the last decision
+        int mGunnerAim = 0; ///< the running aim
+        float mGunnerAimTimer = 0.f; ///< seconds to its next step
+        float mGunnerFireDelay = 0.f; ///< seconds before it may shoot
+        int mGunnerBurstLeft = 0; ///< shots left in the burst under way
+        float mGunnerUnseen = 0.f; ///< seconds without sight of the enemy
+        float mGunnerBlindWait = 5.f; ///< how long it waits so before going after it
+        float mGunnerCrowdedTimer = 0.f; ///< seconds until it thinks again about an enemy on top of it
+        float mGunnerBackAway = 0.f; ///< seconds left backing away
+        float mGunnerCrouch = 0.f; ///< seconds left on one knee
+        float mGunnerStandUp = 0.f; ///< seconds it stays up after being hit
+        bool mGunnerMoved = true; ///< it has moved since it last settled
+        bool mGunnerHolds = false; ///< out of sight of its enemy, it stays where it is for now
 
         AiCombatStorage();
 

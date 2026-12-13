@@ -161,7 +161,8 @@
 ---
 -- Jediwind: the gun the actor has drawn, if it is one of Jedi Academy's: `nil` without one, else a table with
 -- `name` (the gun: "pistol", "rifle", "bowcaster", ...), `cells` (power cells loaded), `charge` (0..1 while a shot
--- is held to charge), `primaryCells` and `altCells` (what a pull of each trigger takes).
+-- is held to charge), `scope` (the field of view, in degrees, of the scope being looked through, 0 for none),
+-- `primaryCells` and `altCells` (what a pull of each trigger takes).
 -- @function [parent=#Actor] getJediwindGun
 -- @param openmw.core#GameObject actor
 -- @return #table

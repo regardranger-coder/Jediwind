@@ -62,17 +62,17 @@ namespace
 
     TEST(JediwindDeflect, chanceGrowsWithSkillAndDropsWhileAttackingOrSpent)
     {
-        EXPECT_EQ(deflectChance(ready(0)), 40);
-        EXPECT_EQ(deflectChance(ready(50)), 70);
+        EXPECT_EQ(deflectChance(ready(0)), 75);
+        EXPECT_EQ(deflectChance(ready(50)), 88);
         EXPECT_EQ(deflectChance(ready(100)), 100);
         EXPECT_EQ(deflectChance(ready(250)), 100);
-        EXPECT_EQ(deflectChance(ready(50, SaberStyle::Dual)), 80);
-        EXPECT_EQ(deflectChance(ready(50, SaberStyle::Staff)), 80);
+        EXPECT_EQ(deflectChance(ready(50, SaberStyle::Dual)), 98);
+        EXPECT_EQ(deflectChance(ready(50, SaberStyle::Staff)), 98);
         DeflectInput input = ready(50);
         input.mAttacking = true;
-        EXPECT_EQ(deflectChance(input), 35);
+        EXPECT_EQ(deflectChance(input), 44);
         input.mFatigue = 0.1f;
-        EXPECT_EQ(deflectChance(input), 21);
+        EXPECT_EQ(deflectChance(input), 26);
         int previous = 0;
         for (int skill = 0; skill <= 100; skill += 5)
         {
@@ -80,6 +80,48 @@ namespace
             EXPECT_GE(chance, previous);
             previous = chance;
         }
+    }
+
+    TEST(JediwindDeflect, theGuardAgainstAShotIsQuickAndQuickerWithSkill)
+    {
+        EXPECT_NEAR(deflectPoseHold(0), 0.3f, 1e-5f);
+        EXPECT_NEAR(deflectPoseHold(60), 0.15f, 1e-5f);
+        EXPECT_NEAR(deflectPoseHold(100), 0.05f, 1e-5f);
+        EXPECT_NEAR(deflectPoseHold(300), 0.05f, 1e-5f);
+        EXPECT_NEAR(deflectPoseHold(-5), 0.3f, 1e-5f);
+        for (int skill = 0; skill < 100; skill += 5)
+            EXPECT_GT(deflectPoseHold(skill), deflectPoseHold(skill + 5));
+        // The blade is there well inside the time a bolt takes to cross the range.
+        EXPECT_LT(sDeflectPoseBlend, sDeflectPoseRange / 4945.f);
+    }
+
+    TEST(JediwindDeflect, theGuardIsTakenForAShotComingInFromTheFront)
+    {
+        const osg::Vec3f forward(0, 1, 0);
+        // Straight ahead, 400 units out, flying at the defender.
+        EXPECT_TRUE(deflectPoseWanted(osg::Vec3f(0, 400, 0), osg::Vec3f(0, -4000, 0), forward, SaberStyle::Medium));
+        // Too far yet.
+        EXPECT_FALSE(deflectPoseWanted(osg::Vec3f(0, 700, 0), osg::Vec3f(0, -4000, 0), forward, SaberStyle::Medium));
+        // Going away.
+        EXPECT_FALSE(deflectPoseWanted(osg::Vec3f(0, 400, 0), osg::Vec3f(0, 4000, 0), forward, SaberStyle::Medium));
+        // Passing by, well wide.
+        EXPECT_FALSE(
+            deflectPoseWanted(osg::Vec3f(200, 400, 0), osg::Vec3f(0, -4000, 0), forward, SaberStyle::Medium));
+        // From behind: not with one blade; two sabers and a staff reach a little past the side only.
+        EXPECT_FALSE(deflectPoseWanted(osg::Vec3f(0, -400, 0), osg::Vec3f(0, 4000, 0), forward, SaberStyle::Medium));
+        EXPECT_FALSE(deflectPoseWanted(osg::Vec3f(0, -400, 0), osg::Vec3f(0, 4000, 0), forward, SaberStyle::Staff));
+        const osg::Vec3f flank(380, -100, 0); // a little behind the shoulder
+        const osg::Vec3f inward = -flank * 10.f;
+        EXPECT_FALSE(deflectPoseWanted(flank, inward, forward, SaberStyle::Medium));
+        EXPECT_TRUE(deflectPoseWanted(flank, inward, forward, SaberStyle::Dual));
+        // Nothing to guard with.
+        EXPECT_FALSE(deflectPoseWanted(osg::Vec3f(0, 400, 0), osg::Vec3f(0, -4000, 0), forward, SaberStyle::None));
+
+        // Where it will land: a bolt flying level at head height to the defender's right.
+        const osg::Vec3f arrival = deflectArrival(osg::Vec3f(20, 400, 50), osg::Vec3f(0, -4000, 0));
+        EXPECT_NEAR(arrival.x(), 20.f, 1e-3f);
+        EXPECT_NEAR(arrival.y(), 0.f, 1e-3f);
+        EXPECT_NEAR(arrival.z(), 50.f, 1e-3f);
     }
 
     TEST(JediwindDeflect, aTurnedBoltFliesBackWithinTheSpreadOfTheSkill)

@@ -52,6 +52,8 @@ namespace MWPhysics
         bool isValidTarget(const btCollisionObject* target) const;
 
         btVector3 getHitPosition() const { return mHitPosition; }
+        /// Jediwind: the surface it struck, for a bolt that glances off.
+        btVector3 getHitNormal() const { return mHitNormal; }
 
     private:
         std::unique_ptr<btCollisionShape> mShape;

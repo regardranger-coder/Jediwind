@@ -320,6 +320,7 @@ namespace Jediwind::Combat
         int mTargetAbsorb = 0; ///< level of the target's Force absorb, 0 without one
         bool mTargetCasting = false; ///< the target is using a hostile power now
         float mTargetSinceHostile = 1000.f; ///< seconds since it last did
+        int mRank = -1; ///< a saber fighter's rank (jediai.hpp): what it uses at all goes by it; under 0, no such limit
         float mRoll = 0.f; ///< a uniform 0..1 draw
     };
 

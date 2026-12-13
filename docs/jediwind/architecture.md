@@ -542,6 +542,39 @@ gets there, logged as "gesture was cut off". Before, the gesture waited for an a
 longer playing, and the actor never swung again. `JEDIWIND_AI_DUEL_ROLL`, `JEDIWIND_AI_DUEL_ROLL2`, `_ROLL3` (hops and leaps) and `_ROLL4` (roll stabs) (0..1) replace the
 rolls for testing; each move is logged at verbose level ("Jediwind: <id> circles for ...").
 
+### With a lightsaber: Jedi Academy's fighter
+
+An NPC holding a lit lightsaber chooses with `chooseJediMove` (`components/jediwind/combat/jediai.hpp`) in
+place of the table above. It is the behaviour of Jedi Academy's Reborn and Jedi at the middle difficulty,
+written anew from a description of how they act; none of that game's code is used (provenance.md).
+NPCs swinging Morrowind's blades as sabers keep the table above.
+
+- **Rank** (`jediRank`), 0 to 7, one for each 12.5 points of the weapon's skill, says what it can do at
+  all: 0 the grunt (fast style, nothing else), 1 the acrobat (medium style; rolls, hops, leaps, vaults),
+  2 the Force user (medium style; push against attackers, pull, grip, lightning, drain), 3 the fencer
+  (fast style; dodges, throws its saber), 4 and up everything with the weapon's own style, 5 and up the
+  push against attackers again. `aiForceOptions` takes the rank (`AiForceInput::mRank`) and
+  `jediwindStyle` the style (`jediStyle`).
+- **Aggression**, 3 to 10 (`AiCombatStorage::mJediwindAggression`), says what it wants now. It starts at
+  the mean of 3, the enemy's weapon (saber 7, gun within 550 units 8, further 2, else 6) and its own
+  health (10 when whole); grows every 2 to 5 s (by 1 against a saber; against others by 1 while they do
+  not attack and 1 more within 550 units); half the time falls by 1 when its own swing ends or a saber
+  hurts it; rises by 1 when anything else hurts it. Logged at verbose level; `JEDIWIND_AI_AGGRESSION`
+  fixes it.
+- **Distance**, measured past its blade's reach: on top of the enemy (34 units inside) it gives ground;
+  within reach it steps back under aggression 4, else stands and strikes; up to 108 units it steps back
+  under 4, presses in over 5, else stays; up to 550 it comes on over 5 (not at an enemy in the air), else
+  stands off (`DuelStep::StandOff`: the pursuit waits); further off it comes on. Staying or standing off
+  it strafes at a walk for 1 to 3 s one time in five that it may, then not for up to 4 s more.
+- **A swing coming** within 172 units of reaching it is answered nine times in ten. In mid-swing itself
+  it carries on with aggression in 11, else strafes. Otherwise a draw up to 16 (from its aggression less
+  12 if the swing is within 120 units, from 2 further off, from 5 if it is turned away): 3 or less a Force
+  push (ranks that push; the rest give ground), 4 to 12 it stands and meets the blade, 13 or more it
+  strafes 0.3 to 1 s, an acrobat hopping one time in six.
+- **Not carried over:** kicks as an answer (ground is given instead), ducking under a high swing, taunts
+  and gloating, bosses' special cases, and everything that needs Jedi Academy's map data (waypoints,
+  jump points, script flags).
+
 ## Road encounters
 
 Travellers in the wilderness meet two orders: the dark side's Sith (Sith Acolyte, Sith
@@ -808,7 +841,9 @@ With `[Jediwind] ranged weapons as blasters = true` (off by default: Morrowind's
 - **Upper body only.** The legs keep Morrowind's (or Jedi Academy's) movement, so a blaster can be carried at a run.
 - **Aimed and lowered.** The pose is aimed while an attack winds up or is held, and for 1.5 s after each shot (`blasterAimHold`), then lowered, as Jedi Academy lowers a weapon not fired lately.
 - **Shots.** Each Morrowind attack release plays the shot once. Mods that fire blasters themselves, without Morrowind's attack, call `types.Actor.playJediwindBlasterShot(self)`; while such a mod animates the blaster itself (a reload) it calls `types.Actor.setJediwindBlasterPaused(self, true)` and the pose lets go until it is unpaused.
-- **Barrel.** The weapon sits in the aim node that points a saber along the Jedi Academy blade, which in a blaster pose runs up the pistol grip. During blaster sequences the grip node turns the weapon a quarter turn about its own X axis (`blasterGripPitch`), blended over `blend time`, so the barrel points forward.
+- **Barrel.** The weapon sits in the aim node that points a saber along the Jedi Academy blade, which in a blaster pose runs up the pistol grip. During blaster sequences the grip node turns the weapon a quarter turn about its own X axis (`blasterGripPitch`), blended over `blend time`, so the barrel points forward. A gun (anything with a `.jwblaster` model) goes further: the aim node takes the hand's whole turn (`weaponAimFrame`: grip line and barrel, the barrel being the Jedi Academy hand bone's -Y), and in the aimed poses the barrel is laid straight ahead of the body, since Jedi Academy's ready pose alone holds it some 19 degrees to the right and that game turns the torso to make up for it. An NPC in a fight keeps the aimed pose between shots.
+- **Place in the hand.** `Weapons::gunHold` gives each of the eleven guns its own offset (and, if ever needed, yaw, pitch and roll) in the gun's axes, set by eye in game so the palm closes on the grip; `JEDIWIND_DEBUG_GUNHOLD="x y z yaw pitch roll"` overrides it for trying values without a rebuild.
+- **Model.** A gun's world model is turned so the line it is longest along (`blasterBarrelLine`, for the models that lie askew in their files) is the barrel; its texture coordinates are used as stored (`buildRigidGlm(..., flipV = false)`; the saber hilts are flipped); the muzzle node sits beside the body and is marked dynamic, because the scene optimiser drops an empty node below the body's transform and shots then left the hand.
 - **Not in first person.** The player in first person keeps Morrowind's (or a mod's) first-person animation, so sights and first-person mods are left alone.
 
 **Starwind - FPS Overhaul** fires and reloads by itself for the player and for NPCs. In the local Starwind profile (not part of Jediwind) a small player script calls the two functions when that mod's fire and reload animations start and stop, and moves its ammo bar above Jediwind's status panel.
@@ -1188,7 +1223,7 @@ the user's own installation (`components/jediwind/saber/blastermodel`), like sab
   leave no ammunition in the body.
 - **Deflection** (`components/jediwind/combat/deflect`). Anyone, player or NPC, with a lit lightsaber drawn
   who is on their feet may meet a projectile that would have hit them, if it comes from the front (two
-  sabers and a staff reach a little past the side). The chance is 40 + 0.6 x weapon skill, +10 with two
+  sabers and a staff reach a little past the side). The chance is 75 + 0.25 x weapon skill (40 + 0.6 x until 2026-12-13, when a novice turned too few), +10 with two
   sabers or a staff, halved in the middle of an attack, x0.6 below a quarter fatigue, between 5 and 100.
   Meeting one costs half a block's fatigue and plays the parry on the side the shot came in.
     - A **blaster bolt** is turned back toward whoever fired it, within a spread that shrinks with skill
@@ -1240,7 +1275,7 @@ in view), `ProjectileManager` (the bolt in flight), `scripts/jediwind/gun.lua` (
   `flechette`, `rocket`, `concussion`, `tusken`. Each is a crossbow-type weapon record whose model is
   `meshes/jediwind/blasters/<gun>.jwblaster`; `I.JediwindBlasters.giveBlaster(actor, '<gun>')` makes one
   with power cells (`blasterrules.kinds`). Left out: the thermal detonator, trip mine and detonation pack,
-  the stun baton, the rocket's homing, the disruptor's scope and the bowcaster's bounce.
+  the stun baton, and the picture of the disruptor's scope (the view narrows, with nothing drawn over it).
 - **From the install.** At run time, never shipped: each gun's block in `ext_data/weapons.dat` gives its
   first-person model, barrel count, the time between shots for both triggers, muzzle effects and the sound
   of taking it up (`Weapons::installedGun`). The file holds no speeds, damage or spread: those are
@@ -1264,8 +1299,62 @@ in view), `ProjectileManager` (the bolt in flight), `scripts/jediwind/gun.lua` (
   space and drawn fixed to the eye with a 62 degree field of view. Morrowind's first-person arms are not
   drawn while it is up. It bobs with the walk, kicks with each shot and comes up when drawn
   (`Weapons::viewOffset`). `JEDIWIND_VIEW_GUN="fov scale forward left up"` overrides the placement (tests).
-- **NPCs** keep Morrowind's attack (its timing and roll to hit), with each gun's own bolt, speed, sound
-  and flash (`ProjectileManager::jediwindPlainShot`).
+  Drawing a gun puts the view in first person and putting it away gives back the view it was drawn in
+  (`gun.lua`, at those two moments only, so the view key still works; Jediwind settings, Guns, "First
+  person with a gun drawn", on by default).
+- **The crosshair** (`Weapons::crosshairMark`, `MWMechanics::jediwindGunCrosshair`,
+  `WindowManager::showCrosshair`, `HUD::setJediwindGunCrosshair`). While the player has a gun drawn,
+  Morrowind's crosshair gives way to the gun's (`textures/jediwind/gun_crosshair.png`, Jediwind's own,
+  white, tinted in code), wherever Morrowind would show its own. Every frame the camera's line of sight is
+  followed for 12000 units against the scenery, doors and bodies (`jediwindPlayerSight`): the crosshair is
+  opaque white over the scenery and the dead, **red** over someone in a fight with the player or who would
+  attack on sight (`MechanicsManager::isAggressive`), **green** over anyone else alive. `gun.lua` writes
+  the power cells loaded beside it (red when too few for the trigger held) and a bar under it while a shot
+  charges (Guns, "Power cells by the crosshair").
+- **Aim.** In first person the bolt leaves from beside the eye but is sent to the point the crosshair rests
+  on (`Weapons::convergedAim`), so what the crosshair is on is what is hit; nearer than 120 units, or with
+  that point well off the line, it flies straight ahead.
+- **The scope.** While the disruptor's second trigger is held to charge (`FireMode::mScope`, 22 degrees),
+  the view narrows to it (`gun.lua`, eased), the gun is not drawn, and the mouse turns the view as much
+  slower as the view is narrower (`MouseManager`). Letting go fires and gives the view back. Jedi Academy
+  switches its scope on and off with the second trigger and fires with the first; here it is one hold.
+- **Glancing bolts.** A bolt of the bowcaster's second trigger glances off the scenery up to three times
+  (`FireMode::mBounces`, `Weapons::bounceVelocity`, `ProjectileManager::processHits`), with sparks where
+  it does, and bursts on the next thing or on anyone it meets.
+- **Seeking rockets.** The launcher's second trigger sends a rocket after whoever the crosshair was on as
+  it left (`FireMode::mHoming`, 2.4 radians a second; `Weapons::homeToward`, `jediwindPlayerMark`,
+  `ProjectileManager::moveProjectiles`). With nobody under the crosshair, or once its mark is dead, it
+  flies straight. Not saved: a loaded rocket has no mark.
+- **The guard before the bolt lands.** As in Jedi Academy, a fighter whose blade is free does not wait for
+  a shot to arrive. Every frame each projectile in flight looks for lit lightsabers within 550 units that
+  it is coming at from inside the deflection arc, passing within 90 units (`jediwindShotIncoming`,
+  `deflectPoseWanted`); their blade goes to the guard for where it will land (`mDeflectPoseFrom`) in
+  0.05 s (`sDeflectPoseBlend`, against a parry's 0.18) and is free for the next after `deflectPoseHold`:
+  0.3 s at skill 0, 0.15 at 60, 0.05 from 100 (Jedi Academy's three defence levels; Duel Mode uses 75).
+  The guard on impact snaps and frees the same way (`mShotGuardHold`). Not while attack is held or a
+  swing is under way. Whether the bolt is turned is still decided when it lands.
+- **NPCs: Jedi Academy's gunner** (`components/jediwind/combat/gunner.hpp`, wired in `AiCombat::attack`;
+  setting `jedi academy duel ai`). The behaviour of that game's troopers at the middle difficulty, written
+  anew from a description of how they act; none of its code is used. Morrowind's bow attack still plays
+  the shot, so the quickest pace is that animation's (about 2 s between rifle shots in game, against
+  Jedi Academy's 0.75).
+  - *Aim.* They aim at where the enemy is, never ahead of it, and their bolts fly at half speed
+    (`sGunnerBoltSpeed`), so a moving target is missed. A bolt that touches hits: there is no roll
+    against Marksman (`Shot::mCertain`).
+  - *Spread.* A running aim starts 6 to 24 under the aim stat (1 to 5 by Marksman; 10 to 30 under for
+    Marksman below 25) when the enemy is first seen, and every 0.7 to 1.7 s gains 2 in sight, loses 1 out
+    of it, floor -30. A rifle's shot leaves the line by up to 0.5 + (6 - aim) × 0.25 degrees each way
+    (7.25 at -21, 1.25 at 3); pistols and the repeater have their own (`gunnerSpread`,
+    `JediwindCombatState::mGunnerSpread`, applied in `WeaponAnimation::releaseArrow`).
+  - *Pace.* First shot 0.5 to 2.5 s after sighting. Then one shot each 0.75 s ± 0.15 (rifle, pistols,
+    bowcaster, DEMP2), 1 s (flechette, disruptor), 1.8 s (concussion), 2 s (rockets); the repeater fires
+    bursts of 3 to 10 with a 1 s pause.
+  - *Ground.* They stand and shoot: no side steps, no charge. One in four kneels (Morrowind's sneak
+    stance) for 5 to 10 s where it stops, and stands for 2 s when hit. With the enemy within 275 units it
+    backs away for 0.5 to 1 s, facing it, thinking again every 1 to 6 s. Out of sight of the enemy it
+    stays put for 3 to 7 s, then goes after it.
+  - *Not carried over:* squads, cover points, alert spreading, fleeing from grenades, surrender when
+    disarmed, alt-fire.
 - **Not saved:** a bolt in flight is loaded as its gun's plain shot.
 - **Lua:** `types.Actor.setJediwindAltFire(self, held)`, `types.Actor.getJediwindGun(actor)`.
 

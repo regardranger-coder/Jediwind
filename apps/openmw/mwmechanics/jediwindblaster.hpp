@@ -58,6 +58,25 @@ namespace MWMechanics
     /// the flash. Returns false, having done nothing, without a gun or the cells for it.
     bool jediwindFireGun(const MWWorld::Ptr& actor, bool alt, float charge, const JediwindGunAim& aim);
 
+    /// What the player's line of sight meets (the middle of the screen, where the crosshair is).
+    struct JediwindSight
+    {
+        osg::Vec3f mFrom; ///< the eye
+        osg::Vec3f mPoint; ///< where the line ends: on what it meets, or as far as it is followed
+        bool mHit = false;
+    };
+
+    /// Follows the camera's line of sight for Jediwind::Weapons::sCrosshairReach. `seen` gets the
+    /// person or creature it ends on, if it does (alive or dead).
+    JediwindSight jediwindPlayerSight(MWWorld::Ptr* seen = nullptr);
+
+    /// What the crosshair of the player's drawn gun rests on (Jediwind::Weapons::crosshairMark);
+    /// nullopt when the player has no gun drawn, and Morrowind's own crosshair is the one to show.
+    std::optional<Jediwind::Weapons::CrosshairMark> jediwindGunCrosshair();
+
+    /// The living person or creature under the player's crosshair, for a shot that seeks its mark.
+    MWWorld::Ptr jediwindPlayerMark();
+
     /// The click of a trigger pulled on an empty gun; a gun's sound as it comes up; its sound as it charges.
     void jediwindGunEmpty(const MWWorld::Ptr& actor);
     void jediwindGunSelected(const MWWorld::Ptr& actor, Jediwind::Weapons::Gun gun);
@@ -65,6 +84,10 @@ namespace MWMechanics
 
     /// A gun's bolt ends at `where`, flying along `velocity`: its effect and sound, on `victim` or the world.
     void jediwindShotImpact(const MWWorld::Ptr& victim, const osg::Vec3f& where, const osg::Vec3f& velocity,
+        const Jediwind::Weapons::Shot& shot);
+
+    /// A bolt glances off the scenery at `where` and flies on: sparks, a flash and its sound, quieter.
+    void jediwindShotGlances(const osg::Vec3f& where, const osg::Vec3f& velocity,
         const Jediwind::Weapons::Shot& shot);
 
     /// A shot that bursts: everyone within its radius of `where` but `direct` (who took the hit
@@ -93,6 +116,11 @@ namespace MWMechanics
         JediwindDeflect mResult = JediwindDeflect::None;
         osg::Vec3f mDirection;
     };
+
+    /// A projectile from `shooter` is in flight at `where` along `velocity`: everyone near with a lit
+    /// lightsaber free, whom it is coming at from the front, takes the guard for it before it lands
+    /// (Jediwind::Combat::deflectPoseWanted). Called every frame for every projectile.
+    void jediwindShotIncoming(const MWWorld::Ptr& shooter, const osg::Vec3f& where, const osg::Vec3f& velocity);
 
     /// A projectile from `shooter` (may be empty) reaches `defender` at `where`,
     /// flying along `velocity`. A defender with a lit lightsaber may meet it:

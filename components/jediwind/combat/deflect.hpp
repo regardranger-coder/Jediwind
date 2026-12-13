@@ -32,7 +32,7 @@ namespace Jediwind::Combat
     /// Whether the defender can try at all: ready, not helpless, the shot within its arc.
     bool canDeflect(const DeflectInput& input);
 
-    /// Chance in percent (0 when it cannot try). 40 + 0.6 per point of skill
+    /// Chance in percent (0 when it cannot try). 75 + 0.25 per point of skill
     /// (so 100 at skill 100), ten more with two sabers or a staff, half while
     /// attacking, three fifths when fatigue is under a quarter; never under 5.
     int deflectChance(const DeflectInput& input);
@@ -51,6 +51,33 @@ namespace Jediwind::Combat
     /// as saberParrySequence takes it). `side` is where it arrives across the
     /// body, -1 the defender's left to 1 its right; `height` 0 the feet to 1 the head.
     Quadrant deflectGuardFrom(float side, float height);
+
+    // ---- the guard taken before a shot lands -------------------------------
+    //
+    // As in Jedi Academy, a fighter with the blade free does not wait for a bolt
+    // to arrive: once one is near and coming in from the front, the blade goes to
+    // where it will land, quickly, and is free for the next almost at once.
+
+    /// How near a shot must be for the guard to be taken, Morrowind units (256 of Jedi Academy's).
+    inline constexpr float sDeflectPoseRange = 550.f;
+    /// Seconds the blade takes to reach the guard against a shot.
+    inline constexpr float sDeflectPoseBlend = 0.05f;
+    /// How near the defender's middle the shot's line must pass for it to count as coming in.
+    inline constexpr float sDeflectPoseNear = 90.f;
+
+    /// Seconds a guard against a shot is held, which is also how soon the next one can be
+    /// taken: 0.3 at no skill, 0.15 at 60, 0.05 from 100 (Jedi Academy's three defence levels).
+    float deflectPoseHold(int skill);
+
+    /// Whether a shot at `toShot` from the defender's middle, flying along `velocity`, is one to
+    /// take the guard for: within sDeflectPoseRange, still coming closer, its line passing within
+    /// sDeflectPoseNear, and from inside the arc of `style` (`forward`: the way the defender
+    /// faces, unit length, on the ground).
+    bool deflectPoseWanted(const osg::Vec3f& toShot, const osg::Vec3f& velocity, const osg::Vec3f& forward,
+        SaberStyle style);
+
+    /// Where that shot's line passes nearest the defender's middle, from the middle.
+    osg::Vec3f deflectArrival(const osg::Vec3f& toShot, const osg::Vec3f& velocity);
 }
 
 #endif

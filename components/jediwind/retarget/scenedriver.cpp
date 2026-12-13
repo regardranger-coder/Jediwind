@@ -1240,6 +1240,24 @@ namespace Jediwind::Retarget
         return rotation;
     }
 
+    osg::Quat weaponAimFrame(const Matrix3x4& weaponBoneModel, const osg::Vec3f& gripDirection,
+        const osg::Vec3f& barrelDirection)
+    {
+        const Matrix3x4 inverse = rotationOnly(weaponBoneModel).inverse();
+        osg::Vec3f grip = inverse.transformPoint(gripDirection) - inverse.translation();
+        osg::Vec3f barrel = inverse.transformPoint(barrelDirection) - inverse.translation();
+        if (grip.normalize() == 0.f)
+            return {};
+        barrel -= grip * (barrel * grip);
+        if (barrel.normalize() < 1e-4f)
+            return weaponAimRotation(weaponBoneModel, gripDirection);
+        const osg::Vec3f side = barrel ^ grip;
+        // Rows are where the weapon's X, Y and Z go (osg: row vectors).
+        return osg::Matrixf(barrel.x(), barrel.y(), barrel.z(), 0, grip.x(), grip.y(), grip.z(), 0, side.x(), side.y(),
+            side.z(), 0, 0, 0, 0, 1)
+            .getRotate();
+    }
+
     osg::MatrixTransform* SceneDriver::findWeaponAim()
     {
         osg::ref_ptr<osg::MatrixTransform> cached;
@@ -1284,6 +1302,19 @@ namespace Jediwind::Retarget
                 = mRetargeter->toTargetDirection(saber.transformPoint(osg::Vec3f(0, 0, 1)) - saber.translation());
             if (mFirstPerson)
                 blade = rotationOnly(mArmRemap).transformPoint(blade);
+            if (mAimBarrel && sourceBone == mSourceSaberBone)
+            {
+                // A gun: its barrel goes where the hand's points (the hand bone's -Y in Jedi Academy's gun
+                // poses), so the whole turn is the hand's, not only the line of the grip.
+                osg::Vec3f barrel
+                    = mRetargeter->toTargetDirection(saber.translation() - saber.transformPoint(osg::Vec3f(0, 1, 0)));
+                // Aimed, it points straight ahead of the body (the model's +Y), as high or low as the hand
+                // holds it: Jedi Academy's ready pose alone holds it some 19 degrees aside, and that game
+                // turns the torso to make up for it.
+                if (mAimBarrelAhead)
+                    barrel = osg::Vec3f(0.f, std::sqrt(barrel.x() * barrel.x() + barrel.y() * barrel.y()), barrel.z());
+                return weaponAimFrame(hand, blade, barrel) * boneTurn;
+            }
             return weaponAimRotation(hand, blade) * boneTurn; // (osg: the first is applied first)
         };
         osg::Quat rotation = boneTurn;

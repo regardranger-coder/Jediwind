@@ -35,6 +35,7 @@
 #include <components/sceneutil/visitor.hpp>
 
 #include <components/settings/values.hpp>
+#include <components/jediwind/combat/gunner.hpp>
 
 #include "../mwworld/class.hpp"
 #include "../mwworld/esmstore.hpp"
@@ -385,9 +386,28 @@ namespace MWWorld
             state.mJediwindShot = *jediwindShot;
         else
             state.mJediwindShot = jediwindPlainShot(state.mBowId);
+        // Jedi Academy's gunner: its bolts fly at half speed, and where one lands, it lands (its aim is
+        // in the spread it left the gun with, not in a roll against Marksman).
+        if (!jediwindShot && state.mJediwindShot && actor != MWMechanics::getPlayer()
+            && Settings::jediwind().mJediAcademyDuelAi)
+        {
+            state.mJediwindShot->mSpeed *= Jediwind::Combat::sGunnerBoltSpeed;
+            state.mJediwindShot->mCertain = true;
+        }
         state.mJediwindBolt = state.mJediwindShot.has_value();
         if (state.mJediwindShot)
             state.mVelocity = orient * osg::Vec3f(0, 1, 0) * state.mJediwindShot->mSpeed;
+        // A shot that seeks its mark goes after whoever the player's crosshair is on as it leaves.
+        if (state.mJediwindShot && state.mJediwindShot->mHoming > 0.f && actor == MWMechanics::getPlayer())
+        {
+            const MWWorld::Ptr mark = MWMechanics::jediwindPlayerMark();
+            if (!mark.isEmpty())
+            {
+                MWBase::Environment::get().getWorldModel()->registerPtr(mark);
+                state.mJediwindMark = mark.getCellRef().getRefNum();
+                Log(Debug::Verbose) << "Jediwind: the shot seeks " << mark.getCellRef().getRefId().toDebugString();
+            }
+        }
         const VFS::Path::Normalized model = state.mJediwindBolt
             ? VFS::Path::Normalized(state.mJediwindShot->mBoltModel)
             : VFS::Path::Normalized(ptr.getClass().getCorrectedModel(ptr));
@@ -578,6 +598,25 @@ namespace MWWorld
                 projectileState.mVelocity
                     -= osg::Vec3f(0, 0, Constants::GravityConst * Constants::UnitsPerMeter * 0.1f) * duration * fall;
 
+            // Jediwind: a shot that seeks its mark turns toward it, as far as it can in the time.
+            if (projectileState.mJediwindShot && projectileState.mJediwindShot->mHoming > 0.f
+                && projectileState.mJediwindMark.isSet() && !projectileState.mJediwindDeflected)
+            {
+                const MWWorld::Ptr mark
+                    = MWBase::Environment::get().getWorldModel()->getPtr(projectileState.mJediwindMark);
+                if (!mark.isEmpty() && mark.isInCell() && mark.getClass().isActor()
+                    && !mark.getClass().getCreatureStats(mark).isDead())
+                {
+                    osg::Vec3f chest = mark.getRefData().getPosition().asVec3();
+                    chest.z() += MWBase::Environment::get().getWorld()->getHalfExtents(mark).z();
+                    projectileState.mVelocity = Jediwind::Weapons::homeToward(projectileState.mVelocity,
+                        chest - osg::Vec3f(projectileState.mNode->getPosition()),
+                        projectileState.mJediwindShot->mHoming * duration);
+                }
+                else
+                    projectileState.mJediwindMark = ESM::RefNum();
+            }
+
             projectile->setVelocity(projectileState.mVelocity);
 
             projectileState.mNode->setAttitude(lookAt(projectileState.mVelocity));
@@ -592,6 +631,10 @@ namespace MWWorld
             if (!caster.isEmpty() && caster.getClass().isActor() && caster != MWMechanics::getPlayer())
                 caster.getClass().getCreatureStats(caster).getAiSequence().getCombatTargets(targetActors);
             projectile->setValidTargets(targetActors);
+
+            // Jediwind: a lit lightsaber it is coming at goes to its guard before it lands.
+            MWMechanics::jediwindShotIncoming(
+                caster, osg::Vec3f(projectileState.mNode->getPosition()), projectileState.mVelocity);
         }
     }
 
@@ -654,6 +697,33 @@ namespace MWWorld
                     projectileState.mProjectileId = mPhysics->addProjectile(target, hitPosition, shape, false);
                     projectileState.mNode->setPosition(hitPosition);
                     projectileState.mNode->setAttitude(lookAt(projectileState.mVelocity));
+                    continue;
+                }
+            }
+
+            // Jediwind: a bolt that glances off the scenery (the bowcaster's second trigger) flies on,
+            // mirrored in the surface, until its bounces are spent or it meets a body.
+            if (projectileState.mJediwindShot && projectileState.mJediwindShot->mBounces > 0
+                && !projectile->getHitWater() && (target.isEmpty() || !target.getClass().isActor()))
+            {
+                const osg::Vec3f normal = Misc::Convert::toOsg(projectile->getHitNormal());
+                if (normal.length2() > 1e-6f)
+                {
+                    --projectileState.mJediwindShot->mBounces;
+                    MWMechanics::jediwindShotGlances(hitPosition, projectileState.mVelocity,
+                        *projectileState.mJediwindShot);
+                    projectileState.mVelocity = Jediwind::Weapons::bounceVelocity(projectileState.mVelocity, normal);
+                    osg::Vec3f away = normal;
+                    away.normalize();
+                    const osg::Vec3f from = hitPosition + away * 6.f;
+                    const MWWorld::Ptr owner = projectileState.getCaster();
+                    mPhysics->removeProjectile(projectileState.mProjectileId);
+                    projectileState.mProjectileId = mPhysics->addProjectile(
+                        owner, from, VFS::Path::Normalized(Jediwind::Saber::blasterBoltModelPath()), false);
+                    projectileState.mNode->setPosition(from);
+                    projectileState.mNode->setAttitude(lookAt(projectileState.mVelocity));
+                    Log(Debug::Verbose) << "Jediwind: a bolt glances off the scenery, "
+                                        << projectileState.mJediwindShot->mBounces << " more to go";
                     continue;
                 }
             }

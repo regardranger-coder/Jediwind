@@ -1,5 +1,7 @@
 #include "mousemanager.hpp"
 
+#include <algorithm>
+
 #include <MyGUI_Button.h>
 #include <MyGUI_InputManager.h>
 #include <MyGUI_RenderManager.h>
@@ -16,6 +18,9 @@
 
 #include "../mwgui/settingswindow.hpp"
 
+#include "../mwmechanics/creaturestats.hpp"
+
+#include "../mwworld/class.hpp"
 #include "../mwworld/player.hpp"
 
 #include "actions.hpp"
@@ -96,7 +101,16 @@ namespace MWInput
         {
             MWBase::World* world = MWBase::Environment::get().getWorld();
 
-            const float cameraSensitivity = Settings::input().mCameraSensitivity;
+            float cameraSensitivity = Settings::input().mCameraSensitivity;
+            // Jediwind: through a gun's scope the view turns as much slower as it is narrower.
+            {
+                const MWWorld::Ptr player = world->getPlayerPtr();
+                const float scope = player.isEmpty()
+                    ? 0.f
+                    : player.getClass().getCreatureStats(player).getJediwindCombat().mGunScope;
+                if (scope > 0.f && Settings::camera().mFieldOfView > 1.f)
+                    cameraSensitivity *= std::min(1.f, scope / Settings::camera().mFieldOfView);
+            }
             float x = arg.xrel * cameraSensitivity * (Settings::input().mInvertXAxis ? -1 : 1) / 256.f;
             float y = arg.yrel * cameraSensitivity * (Settings::input().mInvertYAxis ? -1 : 1)
                 * Settings::input().mCameraYMultiplier / 256.f;

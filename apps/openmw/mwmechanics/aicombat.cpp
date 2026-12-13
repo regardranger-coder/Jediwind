@@ -8,6 +8,9 @@
 #include <components/jediwind/combat/duelmode.hpp>
 #include <components/jediwind/combat/acrobatics.hpp>
 #include <components/jediwind/combat/duel.hpp>
+#include <components/jediwind/combat/gunner.hpp>
+#include <components/jediwind/combat/jediai.hpp>
+#include <components/jediwind/saber/blastermodel.hpp>
 #include <components/settings/values.hpp>
 #include <components/misc/coordinateconverter.hpp>
 #include <components/misc/mathutil.hpp>
@@ -30,6 +33,7 @@
 #include "character.hpp"
 #include "combat.hpp"
 #include "creaturestats.hpp"
+#include "jediwindsaberfx.hpp"
 #include "movement.hpp"
 #include "pathgrid.hpp"
 #include "steering.hpp"
@@ -199,6 +203,8 @@ namespace MWMechanics
                     return "presses in";
                 case Jediwind::Combat::DuelStep::GiveGround:
                     return "gives ground";
+                case Jediwind::Combat::DuelStep::StandOff:
+                    return "stands off";
                 case Jediwind::Combat::DuelStep::Vault:
                     return "vaults";
                 case Jediwind::Combat::DuelStep::Hold:
@@ -238,7 +244,7 @@ namespace MWMechanics
             }
             if (storage.mJediwindVaultTime > 0.f)
                 return true; // in the air: what comes next waits for the landing
-            if (storage.mJediwindDuelTime > 0.f && !newThreat)
+            if (storage.mJediwindDuelTime > 0.f && !newThreat && storage.mJediwindDuelStep != DuelStep::StandOff)
                 return true;
             // Each hit taken gets one answer too.
             const bool newlyHurt = controller.isJediwindHurt() && !std::exchange(storage.mJediwindHurtSeen, true);
@@ -274,7 +280,89 @@ namespace MWMechanics
             input.mRoll2 = jediwindDuelRoll("JEDIWIND_AI_DUEL_ROLL2");
             input.mRoll3 = jediwindDuelRoll("JEDIWIND_AI_DUEL_ROLL3");
             input.mRoll4 = jediwindDuelRoll("JEDIWIND_AI_DUEL_ROLL4");
-            DuelMove move = chooseDuelMove(input);
+            DuelMove move;
+            if (hasJediwindLitBlade(actor))
+            {
+                // A lightsaber in hand: Jedi Academy's saber fighter, by rank and aggression.
+                const CreatureStats& targetStats = target.getClass().getCreatureStats(target);
+                const bool targetSaber = hasJediwindLitBlade(target);
+                int targetType = ESM::Weapon::None;
+                if (target.getClass().hasInventoryStore(target))
+                    MWMechanics::getActiveWeapon(target, &targetType);
+                const bool targetGun = targetType > ESM::Weapon::None
+                    && getWeaponType(targetType)->mWeaponClass != ESM::WeaponType::Melee;
+                const float past = distToTarget - reach;
+                int& aggression = storage.mJediwindAggression;
+                auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+                if (aggression == 0)
+                {
+                    const DynamicStat<float>& health = cls.getCreatureStats(actor).getHealth();
+                    aggression = jediStartAggression(targetSaber, targetGun, distToTarget,
+                        health.getModified() > 0.f ? health.getCurrent() / health.getModified() : 1.f);
+                    storage.mJediwindAggressionTimer = jediAggressionInterval(Misc::Rng::rollProbability(prng));
+                    Log(Debug::Verbose) << "Jediwind: " << actor.getCellRef().getRefId().toDebugString()
+                                        << " begins the fight at aggression " << aggression << ", rank "
+                                        << jediRank(input.mSkill);
+                }
+                const int before = aggression;
+                storage.mJediwindAggressionTimer -= AI_REACTION_TIME;
+                if (storage.mJediwindAggressionTimer <= 0.f)
+                {
+                    storage.mJediwindAggressionTimer = jediAggressionInterval(Misc::Rng::rollProbability(prng));
+                    aggression = jediAggressionTick(aggression, targetSaber, true,
+                        targetStats.getAttackingOrSpell(), distToTarget);
+                }
+                if (std::exchange(storage.mJediwindSwingEnded, false))
+                    aggression = jediAggressionEvent(aggression, JediEvent::SwingEnded, Misc::Rng::rollProbability(prng));
+                if (newlyHurt)
+                    aggression = jediAggressionEvent(aggression,
+                        targetSaber ? JediEvent::HurtBySaber : JediEvent::HurtOtherwise, Misc::Rng::rollProbability(prng));
+                if (const char* fixed = std::getenv("JEDIWIND_AI_AGGRESSION"))
+                    aggression = std::atoi(fixed);
+                if (aggression != before)
+                    Log(Debug::Verbose) << "Jediwind: " << actor.getCellRef().getRefId().toDebugString()
+                                        << " aggression " << before << " -> " << aggression;
+                storage.mJediwindStrafeWait = std::max(0.f, storage.mJediwindStrafeWait - AI_REACTION_TIME);
+
+                JediInput jedi;
+                jedi.mPast = past;
+                jedi.mAggression = aggression;
+                jedi.mRank = jediRank(input.mSkill);
+                jedi.mTargetSwinging = input.mTargetSwinging;
+                jedi.mTargetAirborne = isJediwindAirborne(target);
+                jedi.mSaberIncoming = input.mSaberIncoming;
+                jedi.mSwinging = input.mAttacking;
+                {
+                    const osg::Vec3f to = target.getRefData().getPosition().asVec3() - actor.getRefData().getPosition().asVec3();
+                    const float yaw = actor.getRefData().getPosition().rot[2];
+                    jedi.mFacing = to.x() * std::sin(yaw) + to.y() * std::cos(yaw) > 0.f;
+                }
+                jedi.mStrafeDue = storage.mJediwindStrafeWait <= 0.f;
+                jedi.mCanVault = input.mCanVault && input.mFatigueFraction > sLeapFatigueFraction;
+                jedi.mAcrobatics = input.mAcrobatics;
+                jedi.mRoll = input.mRoll;
+                jedi.mRoll2 = input.mRoll2;
+                jedi.mRoll3 = input.mRoll3;
+                jedi.mRoll4 = input.mRoll4;
+                const JediMove chosen = chooseJediMove(jedi);
+                move = chosen;
+                if (chosen.mStrafeWait >= 0.f)
+                    storage.mJediwindStrafeWait = chosen.mStrafeWait;
+                if (chosen.mPush)
+                {
+                    JediwindCombatState& combat = cls.getCreatureStats(actor).getJediwindCombat();
+                    const float mysticism = cls.getSkill(actor, ESM::Skill::Mysticism);
+                    if (combat.forcePowerLevel(ForcePower::Push, mysticism) > 0
+                        && combat.mForce >= combat.forceCost(ForcePower::Push))
+                    {
+                        combat.mForceRequest = static_cast<int>(ForcePower::Push);
+                        Log(Debug::Verbose) << "Jediwind: " << actor.getCellRef().getRefId().toDebugString()
+                                            << " answers the swing with a Force push";
+                    }
+                }
+            }
+            else
+                move = chooseDuelMove(input);
 
             // The way must be clear: at a run of about this many units a second.
             constexpr float sAssumedRunSpeed = 300.f;
@@ -402,6 +490,8 @@ namespace MWMechanics
             const bool swinging = characterController.isJediwindSwinging();
             storage.mJediwindSinceSwing
                 = storage.mJediwindWasSwinging && !swinging ? 0.f : storage.mJediwindSinceSwing + duration;
+            if (storage.mJediwindWasSwinging && !swinging)
+                storage.mJediwindSwingEnded = true;
             storage.mJediwindWasSwinging = swinging;
             if (storage.mJediwindVaultTime > 0.f)
             {
@@ -451,7 +541,8 @@ namespace MWMechanics
             {
                 // Update every frame. UpdateLOS uses a timer, so the LOS check does not happen every frame.
                 updateLOS(actor, target, duration, storage);
-                if (storage.mJediwindDuelTime > 0.f && Jediwind::Combat::movesAway(storage.mJediwindDuelStep))
+                if ((storage.mJediwindDuelTime > 0.f && Jediwind::Combat::movesAway(storage.mJediwindDuelStep))
+                    || storage.mGunnerHolds)
                 {
                     // Jediwind: stepping or backing away; the pursuit waits until the move ends.
                     updateActorsMovement(actor, duration, storage);
@@ -580,7 +671,20 @@ namespace MWMechanics
 
         storage.mReadyToAttack = (currentAction->isAttackingOrSpell() && distToTarget <= rangeAttack && storage.mLOS);
 
-        if (isRangedCombat)
+        // Jedi Academy's gunner (an NPC with one of Jediwind's guns): components/jediwind/combat/gunner.hpp.
+        std::optional<Jediwind::Weapons::Gun> gunnerGun;
+        if (isRangedCombat && weapon != nullptr && Settings::jediwind().mJediAcademyDuelAi && actor.getClass().isNpc())
+            gunnerGun = Jediwind::Saber::blasterGun(weapon->mModel);
+        if (!gunnerGun)
+            actor.getClass().getCreatureStats(actor).getJediwindCombat().mGunnerSpread = 0.f;
+        if (gunnerGun)
+        {
+            // It aims at where its enemy is, not where it will be: a moving target is missed.
+            const osg::Vec3f vAimDir = MWBase::Environment::get().getWorld()->aimToTarget(actor, target, true);
+            storage.mMovement.mRotation[0] = getXAngleToDir(vAimDir);
+            storage.mMovement.mRotation[2] = getZAngleToDir(vAimDir);
+        }
+        else if (isRangedCombat)
         {
             // rotate actor taking into account target movement direction and projectile speed
             osg::Vec3f vAimDir = AimDirToMovingTarget(actor, target, storage.mLastTargetPos, AI_REACTION_TIME,
@@ -599,13 +703,117 @@ namespace MWMechanics
 
         storage.mLastTargetPos = vTargetPos;
 
+        if (gunnerGun)
+        {
+            using namespace Jediwind::Combat;
+            auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+            const auto roll = [&] { return Misc::Rng::rollProbability(prng); };
+            const MWWorld::Class& cls = actor.getClass();
+            CreatureStats& stats = cls.getCreatureStats(actor);
+            const float marksman = cls.getSkill(actor, ESM::Skill::Marksman);
+            const std::string name = actor.getCellRef().getRefId().toDebugString();
+            const bool sees = storage.mLOS;
+            if (sees && !storage.mGunnerSaw)
+            {
+                storage.mGunnerAim = gunnerStartAim(marksman, roll());
+                storage.mGunnerAimTimer = gunnerAimInterval(roll());
+                storage.mGunnerFireDelay = gunnerFirstShotDelay(roll());
+                storage.mGunnerBlindWait = gunnerBlindWait(roll());
+                storage.mGunnerBurstLeft = 0;
+                Log(Debug::Verbose) << "Jediwind: gunner " << name << " sights its enemy: aim " << storage.mGunnerAim
+                                    << " of " << gunnerAimStat(marksman) << ", first shot in "
+                                    << storage.mGunnerFireDelay << " s";
+            }
+            storage.mGunnerSaw = sees;
+            storage.mGunnerUnseen = sees ? 0.f : storage.mGunnerUnseen + AI_REACTION_TIME;
+            storage.mGunnerFireDelay = std::max(0.f, storage.mGunnerFireDelay - AI_REACTION_TIME);
+            storage.mGunnerCrowdedTimer = std::max(0.f, storage.mGunnerCrowdedTimer - AI_REACTION_TIME);
+            storage.mGunnerStandUp = std::max(0.f, storage.mGunnerStandUp - AI_REACTION_TIME);
+            storage.mGunnerAimTimer -= AI_REACTION_TIME;
+            if (storage.mGunnerAimTimer <= 0.f)
+            {
+                storage.mGunnerAimTimer = gunnerAimInterval(roll());
+                storage.mGunnerAim = gunnerAimStep(storage.mGunnerAim, marksman, sees, sees);
+            }
+            stats.getJediwindCombat().mGunnerSpread = gunnerSpread(*gunnerGun, storage.mGunnerAim);
+
+            const bool backing = storage.mGunnerBackAway > 0.f;
+            GunnerInput input;
+            input.mDistance = distToTarget;
+            input.mSees = sees;
+            input.mUnseen = storage.mGunnerUnseen;
+            input.mBlindWait = storage.mGunnerBlindWait;
+            input.mCrowdedDue = storage.mGunnerCrowdedTimer <= 0.f && !backing;
+            input.mSettled = sees && !backing && storage.mGunnerMoved && storage.mGunnerStandUp <= 0.f;
+            input.mCrouching = storage.mGunnerCrouch > 0.f;
+            input.mHurt = characterController.isJediwindHurt() || stats.getHitRecovery();
+            input.mRoll = roll();
+            const GunnerStep step = chooseGunnerStep(input);
+            if (input.mSettled)
+                storage.mGunnerMoved = false;
+            switch (step)
+            {
+                case GunnerStep::Stand:
+                    if (input.mCrouching)
+                    {
+                        storage.mGunnerCrouch = 0.f;
+                        storage.mGunnerStandUp = sGunnerStandAfterHit;
+                        Log(Debug::Verbose) << "Jediwind: gunner " << name << " is hit and stands up";
+                    }
+                    break;
+                case GunnerStep::Crouch:
+                    if (!input.mCrouching)
+                    {
+                        storage.mGunnerCrouch = gunnerCrouchTime(roll());
+                        Log(Debug::Verbose) << "Jediwind: gunner " << name << " goes down on one knee for "
+                                            << storage.mGunnerCrouch << " s";
+                    }
+                    break;
+                case GunnerStep::BackAway:
+                    storage.mGunnerCrowdedTimer = gunnerCrowdedWait(roll());
+                    if (jediwindWayClear(actor, 0.f, -1.f, 150.f))
+                    {
+                        storage.mGunnerBackAway = gunnerBackAwayTime(roll());
+                        storage.mGunnerCrouch = 0.f;
+                        storage.mGunnerMoved = true;
+                        Log(Debug::Verbose) << "Jediwind: gunner " << name << " backs away for "
+                                            << storage.mGunnerBackAway << " s, its enemy " << distToTarget
+                                            << " units off";
+                    }
+                    break;
+                case GunnerStep::Seek:
+                    if (!storage.mGunnerMoved)
+                        Log(Debug::Verbose) << "Jediwind: gunner " << name << " has not seen its enemy for "
+                                            << storage.mGunnerUnseen << " s and goes after it";
+                    storage.mGunnerCrouch = 0.f;
+                    storage.mGunnerMoved = true;
+                    break;
+            }
+            storage.mGunnerCrouch = std::max(0.f, storage.mGunnerCrouch - AI_REACTION_TIME);
+            storage.mGunnerBackAway = std::max(0.f, storage.mGunnerBackAway - AI_REACTION_TIME);
+            // Out of sight it stays where it is until its wait is over.
+            storage.mGunnerHolds = !sees && step != GunnerStep::Seek;
+            stats.setMovementFlag(CreatureStats::Flag_Sneak, storage.mGunnerCrouch > 0.f);
+            storage.mMovement.mPosition[0] = 0.f;
+            storage.mMovement.mPosition[1] = storage.mGunnerBackAway > 0.f ? -1.f : 0.f;
+        }
+        else
+        {
+            if (storage.mGunnerCrouch > 0.f)
+            {
+                storage.mGunnerCrouch = 0.f;
+                actor.getClass().getCreatureStats(actor).setMovementFlag(CreatureStats::Flag_Sneak, false);
+            }
+            storage.mGunnerHolds = false;
+        }
+
         // Jediwind: an NPC with a saber circles, steps back and rolls in place of Morrowind's side-steps.
         const bool jediwindDuel = !isRangedCombat && storage.mLOS && currentAction->isAttackingOrSpell()
             && startJediwindDuelMove(actor, target, storage, characterController, distToTarget, rangeAttack, weapon);
 
         if (storage.mReadyToAttack)
         {
-            if (!jediwindDuel)
+            if (!jediwindDuel && !gunnerGun)
                 storage.startCombatMove(isRangedCombat, distToTarget, rangeAttack, actor, target);
             // start new attack
             bool canShout = true;
@@ -617,8 +825,24 @@ namespace MWMechanics
                     canShout = false;
             }
             // Jediwind: a roll asked for just now goes first; the attack can wait for the next decision.
-            if (!std::exchange(storage.mJediwindRollAsked, false))
+            if (!std::exchange(storage.mJediwindRollAsked, false) && !(gunnerGun && storage.mGunnerFireDelay > 0.f))
+            {
+                const bool attacking = storage.mAttack;
                 storage.startAttackIfReady(actor, characterController, weapon, isRangedCombat, canShout);
+                if (gunnerGun && !attacking && storage.mAttack)
+                {
+                    // Each gun has its own pace: single shots, or bursts with a pause between.
+                    using namespace Jediwind::Combat;
+                    auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+                    const GunnerCadence cadence = gunnerCadence(*gunnerGun);
+                    if (storage.mGunnerBurstLeft <= 0)
+                        storage.mGunnerBurstLeft = gunnerBurst(cadence, Misc::Rng::rollProbability(prng));
+                    --storage.mGunnerBurstLeft;
+                    storage.mAttackCooldown
+                        = gunnerNextShot(cadence, storage.mGunnerBurstLeft, Misc::Rng::rollProbability(prng));
+                    storage.mStrength = 0.f; // a trigger is pulled, not a string drawn
+                }
+            }
         }
 
         // If actor uses custom destination it has to try to rebuild path because environment can change

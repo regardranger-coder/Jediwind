@@ -94,7 +94,8 @@ namespace MWRender
         float mJediwindGripBlend = 0.f;
         float mJediwindBlasterGripBlend = 0.f; ///< 1 while a blaster pose turns the weapon to point its barrel
         bool mJediwindGunGrip = false; ///< the held weapon is one of Jediwind's blasters (its own hold)
-        void wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon, bool gun);
+        void wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon, std::optional<Jediwind::Weapons::Gun> gun);
+        std::optional<Jediwind::Weapons::Gun> mJediwindHeldGun; ///< which gun, for its hold (Weapons::gunHold)
         // Jediwind: a gun in first person is drawn as Jedi Academy draws it: its own
         // first-person model (meshes/jediwind/blasters/<gun>.view.jwblaster) fixed to the eye,
         // lower right, with no arms. Morrowind's first-person arms and their crossbow animation

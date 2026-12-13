@@ -75,6 +75,7 @@
 #include "../mwworld/player.hpp"
 
 #include "../mwmechanics/actorutil.hpp"
+#include "../mwmechanics/jediwindblaster.hpp"
 #include "../mwmechanics/npcstats.hpp"
 
 #include "../mwrender/postprocessor.hpp"
@@ -1867,8 +1868,35 @@ namespace MWGui
 
     void WindowManager::showCrosshair(bool show)
     {
-        if (mHud)
-            mHud->setCrosshairVisible(show && Settings::hud().mCrosshair);
+        if (!mHud)
+            return;
+        const bool shown = show && Settings::hud().mCrosshair;
+        // Jediwind: a drawn gun has Jedi Academy's crosshair in Morrowind's place: white, red
+        // over someone hostile, green over anyone else.
+        std::optional<Jediwind::Weapons::CrosshairMark> gun;
+        if (shown && MWBase::Environment::get().getStateManager()->getState() == MWBase::StateManager::State_Running)
+            gun = MWMechanics::jediwindGunCrosshair();
+        mHud->setCrosshairVisible(shown && !gun);
+        {
+            static int sLast = -1;
+            const int now = gun ? static_cast<int>(*gun) : -1;
+            if (now != sLast)
+            {
+                sLast = now;
+                Log(Debug::Verbose) << "Jediwind: the gun's crosshair "
+                                    << (now < 0 ? "is put away"
+                                               : *gun == Jediwind::Weapons::CrosshairMark::Hostile ? "turns red (hostile)"
+                                               : *gun == Jediwind::Weapons::CrosshairMark::Friendly ? "turns green (friendly)"
+                                                                                                     : "is white (nothing)");
+            }
+        }
+        if (gun)
+        {
+            const osg::Vec4f colour = Jediwind::Weapons::crosshairColour(*gun);
+            mHud->setJediwindGunCrosshair(true, colour.r(), colour.g(), colour.b(), colour.a());
+        }
+        else
+            mHud->setJediwindGunCrosshair(false);
     }
 
     void WindowManager::updateActivatedQuickKey()

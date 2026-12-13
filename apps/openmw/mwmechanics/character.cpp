@@ -84,6 +84,8 @@
 #include "combat.hpp"
 #include "creaturestats.hpp"
 #include "jediwindblaster.hpp"
+#include <components/jediwind/combat/deflect.hpp>
+#include <components/jediwind/combat/jediai.hpp>
 
 #include <components/jediwind/weapons/viewweapon.hpp>
 #include "jediwindbodies.hpp"
@@ -3385,6 +3387,7 @@ namespace MWMechanics
                 mJediwindGun.reset();
                 mJediwindTrigger.reset();
                 combat.mGunCharge = 0.f;
+                combat.mGunScope = 0.f;
             }
             return false;
         }
@@ -3421,8 +3424,13 @@ namespace MWMechanics
             aim.mRight = orient * osg::Vec3f(1, 0, 0);
             aim.mUp = orient * osg::Vec3f(0, 0, 1);
             if (world->isFirstPerson())
+            {
                 aim.mMuzzle = osg::Vec3f(MWBase::Environment::get().getWorld()->getCamera()->getTrackedPosition())
                     + aim.mForward * 18.f + aim.mRight * 7.f - aim.mUp * 7.f;
+                // The gun is beside the eye, the crosshair in the middle of the view: the bolt
+                // goes to where the crosshair rests, not past its side.
+                aim.mForward = convergedAim(aim.mMuzzle, aim.mForward, jediwindPlayerSight().mPoint);
+            }
             else if (const std::optional<osg::Vec3f> muzzle = mAnimation->getJediwindMuzzle())
                 aim.mMuzzle = *muzzle;
             else
@@ -3436,6 +3444,10 @@ namespace MWMechanics
             }
         }
         combat.mGunCharge = mJediwindTrigger.charge(spec);
+        // A scope (the disruptor's second trigger) is looked through for as long as it is held.
+        combat.mGunScope = mJediwindTrigger.charging() && world->isFirstPerson()
+            ? (mJediwindTrigger.chargingAlt() ? spec.mAlt : spec.mPrimary).mScope
+            : 0.f;
         return true;
     }
 
@@ -3508,7 +3520,11 @@ namespace MWMechanics
         else
             mJediwindBlasterReleased = false;
 
-        if (shot || mUpperBodyState == UpperBodyState::AttackWindUp || mJediwindAttackHeld)
+        // An NPC in a fight keeps its gun up, as Jedi Academy's troopers do: a shot from a gun still on
+        // its way up from the hip would leave a muzzle that points across the body.
+        const bool fighting = mPtr != getPlayer()
+            && mPtr.getClass().getCreatureStats(mPtr).getAiSequence().isInCombat();
+        if (shot || mUpperBodyState == UpperBodyState::AttackWindUp || mJediwindAttackHeld || fighting)
             mJediwindBlasterAimTime = blasterAimHold;
         else
             mJediwindBlasterAimTime = std::max(0.f, mJediwindBlasterAimTime - duration);
@@ -3941,6 +3957,15 @@ namespace MWMechanics
                 stats.getAttribute(ESM::Attribute::Agility).getModified());
             if (picked != weaponStyle)
                 choice = static_cast<int>(picked);
+            // With a lightsaber it is Jedi Academy's fighter, whose rank gives its style.
+            if (Settings::jediwind().mJediAcademyDuelAi && !mWeapon.isEmpty() && mWeapon.getType() == ESM::Weapon::sRecordId
+                && Jediwind::Saber::isSaberModel(mWeapon.get<ESM::Weapon>()->mBase->mModel))
+            {
+                const Jediwind::Combat::SaberStyle ranked = Jediwind::Combat::jediStyle(
+                    Jediwind::Combat::jediRank(mPtr.getClass().getSkill(mPtr, mWeapon.getClass().getEquipmentSkill(mWeapon))),
+                    weaponStyle);
+                choice = ranked != weaponStyle ? static_cast<int>(ranked) : 0;
+            }
         }
         // A second saber lit in the off hand: two sabers fight their own way, whatever was chosen.
         return Jediwind::Combat::withOffhandSaber(
@@ -6034,6 +6059,8 @@ namespace MWMechanics
         toTarget.z() = 0.f;
         AiForceInput input;
         input.mDistance = toTarget.normalize();
+        if (Settings::jediwind().mJediAcademyDuelAi && hasJediwindLitBlade(mPtr) && !mWeapon.isEmpty())
+            input.mRank = jediRank(mPtr.getClass().getSkill(mPtr, mWeapon.getClass().getEquipmentSkill(mWeapon)));
         const auto facing = [](const MWWorld::Ptr& actor, const osg::Vec3f& way) {
             const float yaw = actor.getRefData().getPosition().rot[2];
             return osg::Vec3f(std::sin(yaw), std::cos(yaw), 0.f) * way >= sForceConeCos;
@@ -7375,6 +7402,9 @@ namespace MWMechanics
         const bool bounced = std::exchange(combat.mBounced, false);
         const bool knockedAway = std::exchange(combat.mKnockedAway, false);
         const int parriedFrom = std::exchange(combat.mParriedFrom, -1);
+        const int deflectPoseFrom = std::exchange(combat.mDeflectPoseFrom, -1);
+        const float shotGuardHold = std::exchange(combat.mShotGuardHold, 0.f);
+        mJediwindPoseWait = std::max(0.f, mJediwindPoseWait - duration);
         const bool knockAway = std::exchange(combat.mKnockAway, false);
         mJediwindSinceRelease += duration;
         mJediwindPoise = std::max(0.f, mJediwindPoise - duration);
@@ -7700,12 +7730,37 @@ namespace MWMechanics
         const bool givesWay = isPlayer
             && (phase == SaberChain::Phase::WindingUp
                 || (phase == SaberChain::Phase::Attacking && !isJediwindSwinging()));
+        // A shot on its way in (Jedi Academy takes the guard before the bolt lands, and fast): the
+        // blade goes to where it will arrive, unless a swing of the fighter's own is wanted or
+        // under way. One guard at a time: the next is taken when this one's hold is over.
+        const bool free = phase != SaberChain::Phase::WindingUp && phase != SaberChain::Phase::Attacking;
+        if (parriedFrom < 0 && deflectPoseFrom >= 0 && shotGuardHold > 0.f && free && !attackHeld
+            && !mJediwindKnockAway && mJediwindPoseWait <= 0.f)
+        {
+            ChainStep guard = chain.parry(static_cast<Quadrant>(deflectPoseFrom), false, false);
+            if (!guard.mSequence.empty())
+            {
+                guard.mBlend = sDeflectPoseBlend;
+                mJediwindParryTime = 0.f;
+                mJediwindGuardHold = shotGuardHold;
+                mJediwindPoseWait = shotGuardHold;
+                playJediwindStep(guard);
+                return;
+            }
+        }
         if (parriedFrom >= 0
             && (givesWay || (phase != SaberChain::Phase::WindingUp && phase != SaberChain::Phase::Attacking)))
         {
-            const ChainStep guard = chain.parry(static_cast<Quadrant>(parriedFrom), knockAway, givesWay);
+            ChainStep guard = chain.parry(static_cast<Quadrant>(parriedFrom), knockAway, givesWay);
             if (!guard.mSequence.empty())
             {
+                // Against a shot the blade snaps to the guard and is free again at once.
+                mJediwindGuardHold = shotGuardHold;
+                if (shotGuardHold > 0.f)
+                {
+                    guard.mBlend = sDeflectPoseBlend;
+                    mJediwindPoseWait = shotGuardHold;
+                }
                 mJediwindParryTime = 0.f;
                 mJediwindCancelNativeAttack = true; // the answer is an attack of its own
                 mJediwindSwingOwed = false;
@@ -7776,7 +7831,10 @@ namespace MWMechanics
                 // Attack held answers from the guard; else it is held a moment, then settles back into
                 // the stance. A knock-away plays through instead.
                 if (mJediwindKnockAway ? finished
-                                       : mJediwindParryTime >= (attackHeld ? sRiposteTime : sGuardTime))
+                                       : mJediwindParryTime
+                                             >= (mJediwindGuardHold > 0.f ? mJediwindGuardHold
+                                                     : attackHeld ? sRiposteTime
+                                                                  : sGuardTime))
                 {
                     mJediwindKnockAway = false;
                     advanceJediwindChain(attackHeld);

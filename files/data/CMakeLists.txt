@@ -48,6 +48,7 @@ set(BUILTIN_DATA_FILES
     textures/jediwind/menu_clear.png
     textures/jediwind/menu_focus.png
     textures/jediwind/birthsign_balance.png
+    textures/jediwind/gun_crosshair.png
     textures/levelup/jediwind_force_user.dds
     textures/levelup/jediwind_duelist.dds
     video/jediwind_logo.mp4

@@ -14,7 +14,9 @@
 #include <components/debug/debuglog.hpp>
 
 #include <osg/ComputeBoundsVisitor>
+#include <osg/Geometry>
 #include <osg/MatrixTransform>
+#include <osg/NodeVisitor>
 #include <osg/io_utils>
 #include <osg/Texture2D>
 
@@ -24,6 +26,7 @@
 #include <cmath>
 #include <iterator>
 #include <stdexcept>
+#include <vector>
 
 namespace Jediwind::Saber
 {
@@ -244,6 +247,59 @@ namespace Jediwind::Saber
             .mPrimary.mFireSound;
     }
 
+    namespace
+    {
+        /// The level line a gun's model is longest along (the principal axis of its vertices, seen
+        /// from above), pointing the way `side` does; `side` itself if the two are over 35 degrees
+        /// apart (a bowcaster is wider than it is long) or the model has nothing to measure.
+        osg::Vec3f blasterBarrelLine(osg::Node& body, const osg::Vec3f& side)
+        {
+            struct Collect : osg::NodeVisitor
+            {
+                Collect()
+                    : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN)
+                {
+                }
+                void apply(osg::Drawable& drawable) override
+                {
+                    const osg::Geometry* geometry = drawable.asGeometry();
+                    const auto* positions
+                        = geometry ? dynamic_cast<const osg::Vec3Array*>(geometry->getVertexArray()) : nullptr;
+                    if (positions)
+                        mPoints.insert(mPoints.end(), positions->begin(), positions->end());
+                }
+                std::vector<osg::Vec3f> mPoints;
+            } collect;
+            body.accept(collect);
+            if (collect.mPoints.size() < 3)
+                return side;
+            double mx = 0, my = 0;
+            for (const osg::Vec3f& p : collect.mPoints)
+            {
+                mx += p.x();
+                my += p.y();
+            }
+            mx /= static_cast<double>(collect.mPoints.size());
+            my /= static_cast<double>(collect.mPoints.size());
+            double xx = 0, xy = 0, yy = 0;
+            for (const osg::Vec3f& p : collect.mPoints)
+            {
+                const double x = p.x() - mx, y = p.y() - my;
+                xx += x * x;
+                xy += x * y;
+                yy += y * y;
+            }
+            const double angle = 0.5 * std::atan2(2.0 * xy, xx - yy);
+            osg::Vec3f line(static_cast<float>(std::cos(angle)), static_cast<float>(std::sin(angle)), 0.f);
+            osg::Vec3f level(side.x(), side.y(), 0.f);
+            if (level.normalize() < 1e-4f)
+                return side;
+            if (line * level < 0.f)
+                line = -line;
+            return line * level >= 0.82f ? line : level;
+        }
+    }
+
     osg::Matrixf blasterBarrelTurn(const osg::Vec3f& muzzle)
     {
         // Jedi Academy's guns lie along one of their own horizontal axes (most along -Y) with
@@ -252,8 +308,8 @@ namespace Jediwind::Saber
         // have turned the weapon in the hand (Combat::blasterGripPitch).
         if (std::abs(muzzle.x()) < 1e-3f && std::abs(muzzle.y()) < 1e-3f)
             return osg::Matrixf::rotate(osg::PI_2f, osg::Vec3f(0, 0, 1));
-        const float quarter = std::round(std::atan2(muzzle.y(), muzzle.x()) / osg::PI_2f);
-        return osg::Matrixf::rotate(-quarter * osg::PI_2f, osg::Vec3f(0, 0, 1));
+        // A line along an axis is turned by whole quarters; one found askew (blasterBarrelLine) exactly.
+        return osg::Matrixf::rotate(-std::atan2(muzzle.y(), muzzle.x()), osg::Vec3f(0, 0, 1));
     }
 
     osg::ref_ptr<osg::Node> buildBlasterBolt(const osg::Vec4f& color, float length, float width)
@@ -323,7 +379,7 @@ namespace Jediwind::Saber
         const osg::Vec3f muzzleAt = flash >= 0 ? osg::Vec3f(bladeFrame(glm.getTag(flash)).getTrans()) : osg::Vec3f();
         osg::ref_ptr<osg::MatrixTransform> root = new osg::MatrixTransform;
         root->setName("Jediwind Blaster");
-        osg::ref_ptr<osg::Node> body = Ghoul2::buildRigidGlm(glm, 0, loadTexture);
+        osg::ref_ptr<osg::Node> body = Ghoul2::buildRigidGlm(glm, 0, loadTexture, false);
         // Which way the barrel lies: along the longer of the model's two level sides, toward
         // the end the muzzle is nearer. (The muzzle's own place alone does not say: a gun
         // fired from the shoulder has its muzzle well off the line through its grip.)
@@ -341,14 +397,22 @@ namespace Jediwind::Saber
         Log(Debug::Verbose) << "Jediwind: gun " << glmPath << " muzzle " << muzzleAt << ", box " << box.xMin() << ' '
                             << box.yMin() << ' ' << box.zMin() << " .. " << box.xMax() << ' ' << box.yMax() << ' '
                             << box.zMax() << ", barrel along " << barrel;
+        // Some of the guns lie a little askew in their own files (the disruptor, the rocket launcher,
+        // the Tusken rifle): the barrel is then the line the model is longest along, when that is near
+        // the side found above.
+        barrel = blasterBarrelLine(*body, barrel);
         root->setMatrix(blasterBarrelTurn(barrel) * osg::Matrixf::scale(osg::Vec3f(1, 1, 1) * sJediAcademyToMorrowind));
         root->addChild(body);
         if (flash >= 0)
         {
             osg::ref_ptr<osg::MatrixTransform> muzzle = new osg::MatrixTransform;
             muzzle->setName(std::string(sMuzzleNodeName));
-            muzzle->setMatrix(osg::Matrixf::translate(muzzleAt));
-            root->addChild(muzzle);
+            // Beside the body, with the body's own turn and scale in its matrix, and marked as changing: an
+            // empty node below the body's transform is dropped when the model is tidied for use, and every
+            // NPC shot then started at the hand.
+            muzzle->setMatrix(osg::Matrixf::translate(muzzleAt) * root->getMatrix());
+            muzzle->setDataVariance(osg::Object::DYNAMIC);
+            group->addChild(muzzle);
         }
         group->addChild(root);
         return group;
