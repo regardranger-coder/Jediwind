@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <set>
 
 #include <gtest/gtest.h>
@@ -258,6 +259,125 @@ namespace
         // Nothing under the box, nothing drawn.
         EXPECT_TRUE(wrapMark(surface.mTriangles, frame * osg::Matrixf::translate(0, 0, 200), 14.f, 4.f, 5.f, 0.25f)
                         .empty());
+    }
+
+    /// A shin over a boot with a wider top, each on its own bone; the boot's top is at 30.
+    struct DrawnLeg
+    {
+        osg::ref_ptr<osg::Group> mRoot = new osg::Group;
+        std::set<const osg::Node*> mBones;
+        osg::ref_ptr<osg::MatrixTransform> mShin = bone(*mRoot, "Bip01 L Calf", osg::Vec3f(0, 0, 0), mBones);
+        osg::ref_ptr<osg::MatrixTransform> mFoot = bone(*mRoot, "Bip01 L Foot", osg::Vec3f(0, 0, 0), mBones);
+
+        DrawnLeg()
+        {
+            for (int band = 0; band < 20; ++band)
+            {
+                mShin->addChild(tube(6.f, 10.f + band * 2.f, 12.f + band * 2.f));
+                if (band < 15)
+                    mFoot->addChild(tube(7.f, band * 2.f, 2.f + band * 2.f));
+            }
+        }
+
+        std::map<const osg::Node*, MarkPatch> wound(float height, BodySurface& surface) const
+        {
+            BodySurfaceVisitor visitor(
+                osg::Matrixf(), [this](const osg::Node& node) { return mBones.count(&node) != 0; });
+            mRoot->accept(visitor);
+            surface = visitor.mSurface;
+            const osg::Matrixf frame
+                = bodyMarkFrame(osg::Vec3f(6.5f, 0, height), osg::Vec3f(1, 0, 0), osg::Vec3f(0, 0, 1), 0.f);
+            std::map<const osg::Node*, MarkPatch> result;
+            for (const MarkPatch& patch : wrapMark(surface.mTriangles, frame, 16.f, 6.f, 5.f, 0.25f))
+                EXPECT_TRUE(result.emplace(surface.mCarriers[patch.mCarrier], patch).second);
+            return result;
+        }
+    };
+
+    TEST(JediwindBodySurface, eachPartAWoundCrossesGetsAWholeOneOfItsOwn)
+    {
+        const DrawnLeg leg;
+        BodySurface surface;
+        std::map<const osg::Node*, MarkPatch> patches = leg.wound(30.f, surface);
+        ASSERT_EQ(patches.size(), 2u);
+        for (const auto& [node, patch] : patches)
+        {
+            // Half the wound lies on each, from one tapered end to the other.
+            float least = 1.f, most = 0.f, low = 100.f, high = 0.f;
+            for (std::size_t i = 0; i < patch.mVertices.size(); ++i)
+            {
+                least = std::min(least, patch.mTexCoords[i].x());
+                most = std::max(most, patch.mTexCoords[i].x());
+                low = std::min(low, patch.mVertices[i].z());
+                high = std::max(high, patch.mVertices[i].z());
+            }
+            EXPECT_NEAR(least, 0.f, 1e-3f);
+            EXPECT_NEAR(most, 1.f, 1e-3f);
+            // And nothing of it on the shin inside the boot, to come out when the leg bends.
+            EXPECT_NEAR(low, node == leg.mShin ? 30.f : 22.f, 1e-2f);
+            EXPECT_NEAR(high, node == leg.mShin ? 38.f : 30.f, 1e-2f);
+        }
+    }
+
+    TEST(JediwindBodySurface, aPartAWoundBarelyTouchesGetsNone)
+    {
+        const DrawnLeg leg;
+        BodySurface surface;
+        const std::map<const osg::Node*, MarkPatch> patches = leg.wound(25.f, surface);
+        ASSERT_EQ(patches.size(), 1u); // 3 of its 16 units are on the shin
+        EXPECT_EQ(patches.begin()->first, leg.mFoot);
+        EXPECT_FALSE(patches.begin()->second.mSkinned);
+        MarkPatch patch = patches.begin()->second;
+        bindMark(surface, patch, [](const osg::Node&) { return osg::Matrixf(); });
+        EXPECT_TRUE(patch.mShares.empty()); // rigid: its bone alone moves it
+    }
+
+    TEST(JediwindBodyMarks, onSkinItBendsWithItsBonesUntilItIsTakenOff)
+    {
+        osg::ref_ptr<osg::Group> root = new osg::Group;
+        osg::ref_ptr<osg::MatrixTransform> thigh = new osg::MatrixTransform(osg::Matrixf::translate(0, 0, 50));
+        osg::ref_ptr<osg::MatrixTransform> calf = new osg::MatrixTransform(osg::Matrixf::translate(0, 0, 30));
+        root->addChild(thigh);
+        root->addChild(calf);
+        MarkPatch patch;
+        patch.mVertices = { osg::Vec3f(5, 0, 50), osg::Vec3f(5, 0, 40), osg::Vec3f(5, 0, 30) };
+        patch.mNormals.assign(3, osg::Vec3f(1, 0, 0));
+        patch.mTexCoords.assign(3, osg::Vec2f(0, 0));
+        // The first is the thigh's, the last the calf's, the one between half each.
+        patch.mShares = { { { 0, osg::Vec4f(5, 0, 0, 1) } },
+            { { 0, osg::Vec4f(2.5f, 0, -5, 0.5f) }, { 1, osg::Vec4f(2.5f, 0, 5, 0.5f) } },
+            { { 1, osg::Vec4f(5, 0, 0, 1) } } };
+        const osg::ref_ptr<osg::Node> mark = makeBodyMark(patch, osg::Matrixf::translate(0, 0, -50),
+            CutSurface::Flesh, 3, bodyMarkTiming(CutSurface::Flesh));
+        thigh->addChild(mark);
+        bendBodyMark(*mark, patch, { thigh.get(), calf.get() }, *thigh);
+        ASSERT_NE(mark->getCullCallback(), nullptr);
+        const auto at = [&](unsigned layer, unsigned vertex) {
+            return (*static_cast<const osg::Vec3Array*>(
+                mark->asGroup()->getChild(layer)->asDrawable()->asGeometry()->getVertexArray()))[vertex];
+        };
+        osg::NodeVisitor frame;
+        const auto draw = [&](unsigned number) {
+            frame.setTraversalNumber(number);
+            mark->getCullCallback()->run(mark.get(), &frame);
+        };
+        draw(1);
+        expectNear(at(0, 0), osg::Vec3f(5, 0, 0));
+        expectNear(at(0, 1), osg::Vec3f(5, 0, -10));
+        expectNear(at(0, 2), osg::Vec3f(5, 0, -20));
+        // The calf swings back by 8: the end on it goes along, the middle half as far.
+        calf->setMatrix(osg::Matrixf::translate(0, -8, 30));
+        draw(2);
+        expectNear(at(0, 0), osg::Vec3f(5, 0, 0));
+        expectNear(at(0, 1), osg::Vec3f(5, -4, -10));
+        expectNear(at(1, 2), osg::Vec3f(5, -8, -20));
+        // On a limb cut off it keeps its shape.
+        thigh->removeChild(mark);
+        osg::ref_ptr<osg::Group> piece = new osg::Group;
+        piece->addChild(mark);
+        calf->setMatrix(osg::Matrixf::translate(0, 0, 0));
+        draw(3);
+        expectNear(at(0, 2), osg::Vec3f(5, -8, -20));
     }
 
     TEST(JediwindBodyMarks, markHasTheBurnAndTheGlowInItsBonesFrame)

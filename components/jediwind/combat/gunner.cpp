@@ -107,6 +107,19 @@ namespace Jediwind::Combat
         }
     }
 
+    float gunnerBlastReach(Weapons::Gun gun)
+    {
+        // Measured to the enemy's far side: the shot bursts on the near one, and both of them move.
+        constexpr float margin = 25.f;
+        const float splash = Weapons::gunSpec(gun).mPrimary.mSplash; // NPCs use the first trigger
+        return splash > 0.f ? splash + margin : 0.f;
+    }
+
+    bool gunnerHoldsFire(Weapons::Gun gun, float distance, float held)
+    {
+        return distance < gunnerBlastReach(gun) && held < sGunnerBlastPatience;
+    }
+
     float gunnerBlindWait(float roll)
     {
         return between(3.f, 7.f, roll);
@@ -133,7 +146,7 @@ namespace Jediwind::Combat
             return GunnerStep::Stand;
         if (!in.mSees && in.mUnseen >= in.mBlindWait)
             return GunnerStep::Seek;
-        if (in.mSees && in.mDistance < sGunnerCrowded && in.mCrowdedDue)
+        if (in.mSees && in.mDistance < std::max(sGunnerCrowded, in.mBlastReach) && in.mCrowdedDue)
             return GunnerStep::BackAway;
         if (in.mSettled && !in.mCrouching && in.mRoll < sGunnerCrouchChance)
             return GunnerStep::Crouch;

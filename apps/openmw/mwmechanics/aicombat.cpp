@@ -742,8 +742,12 @@ namespace MWMechanics
             input.mDistance = distToTarget;
             input.mSees = sees;
             input.mUnseen = storage.mGunnerUnseen;
+            input.mBlastReach = gunnerBlastReach(*gunnerGun);
             input.mBlindWait = storage.mGunnerBlindWait;
-            input.mCrowdedDue = storage.mGunnerCrowdedTimer <= 0.f && !backing;
+            // Inside its own blast it does not shoot (gunnerHoldsFire) but keeps backing off.
+            const bool inBlast = sees && distToTarget < input.mBlastReach;
+            storage.mGunnerBlastHeld = inBlast ? storage.mGunnerBlastHeld + AI_REACTION_TIME : 0.f;
+            input.mCrowdedDue = (inBlast || storage.mGunnerCrowdedTimer <= 0.f) && !backing;
             input.mSettled = sees && !backing && storage.mGunnerMoved && storage.mGunnerStandUp <= 0.f;
             input.mCrouching = storage.mGunnerCrouch > 0.f;
             input.mHurt = characterController.isJediwindHurt() || stats.getHitRecovery();
@@ -825,7 +829,9 @@ namespace MWMechanics
                     canShout = false;
             }
             // Jediwind: a roll asked for just now goes first; the attack can wait for the next decision.
-            if (!std::exchange(storage.mJediwindRollAsked, false) && !(gunnerGun && storage.mGunnerFireDelay > 0.f))
+            if (!std::exchange(storage.mJediwindRollAsked, false) && !(gunnerGun
+                    && (storage.mGunnerFireDelay > 0.f
+                        || Jediwind::Combat::gunnerHoldsFire(*gunnerGun, distToTarget, storage.mGunnerBlastHeld))))
             {
                 const bool attacking = storage.mAttack;
                 storage.startAttackIfReady(actor, characterController, weapon, isRangedCombat, canShout);
@@ -840,6 +846,7 @@ namespace MWMechanics
                     --storage.mGunnerBurstLeft;
                     storage.mAttackCooldown
                         = gunnerNextShot(cadence, storage.mGunnerBurstLeft, Misc::Rng::rollProbability(prng));
+                    storage.mGunnerBlastHeld = 0.f;
                     storage.mStrength = 0.f; // a trigger is pulled, not a string drawn
                 }
             }

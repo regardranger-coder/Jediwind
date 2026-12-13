@@ -262,7 +262,7 @@ What a lit blade does to the air, to bodies and to the world, drawn with Jedi Ac
   - *Doors and activators.* A mark on one keeps that object's frame and moves with it; if the object goes, so does the mark.
 - **Wounds on bodies** (setting `saber body marks`, on by default; `Jediwind::Effects::bodysurface`, `bodymarks`, `Animation::cutJediwindBody`). A cut (not a block or parry) by a lit blade burns a slash into what it met.
   - *Where.* `BodySurfaceVisitor` gathers the body as drawn, in world space: posed skinned meshes (`RigGeometry::getPosedGeometry`), rigid parts and morph sources, each triangle with the bone that moves it; blades, shields, arrows and Jediwind's own nodes are left out. A ray from 60 units outside, in toward the body's axis, finds the surface; failing that, the nearest surface within 40 units of the contact. Nothing is drawn if neither meets any.
-  - *The decal* (`wrapMark`). The triangles inside a box 17 by 8 units (5 deep) round that point are clipped to it and lifted 0.25 units, so the wound follows the surface; one patch for each bone, hung under that bone, so it moves as the skin does. (Before, a flat square hung under the nearest bone, often a forearm held in front of the chest, and stood off in the air.)
+  - *The decal* (`wrapMark`). The triangles inside a box 17 by 8 units (5 deep) round that point are clipped to it and lifted 0.25 units, so the wound follows the surface; one patch for each bone, hung under that bone, so it moves as the skin does. Parts that touch in one pose (the belly and a thigh, a knee and its boot) come apart in the next, so each part the wound crosses gets a whole, shorter slash of its own that tapers at both ends; a part with under 0.3 of the length gets none, nor does what lies hidden under another part. On a skinned mesh, `bindMark` finds the bones that move each vertex and `bendBodyMark` puts the vertices there before they are drawn, so the wound bends with the skin; taken off its bone (a limb cut off) it keeps its last shape. (Before, a flat square hung under the nearest bone, often a forearm held in front of the chest, and stood off in the air.)
   - *The look.* An image made in code (`woundTexel`): an open cut, a raised lip, burned ground, soot and cracks. The scorch is alpha blended and lit; the glow over it is additive and cools white, yellow, orange, dull red (`heatColour`), edges sooner than the middle, over 6 s on flesh, 5 s on cloth, 9 s on armour. It stays 180 s and fades over the last 10. A body keeps 16, the oldest giving way; they are not saved, and the first-person arms get none. A limb cut off takes its wounds along.
   - *What was hit* (`getJediwindCutSurface`). A person: the worn slot the part belongs to, armour or cloth, else flesh. A creature: its blood type, 1 (skeletons) as cloth and 2 (metal) as armour, else flesh.
   - *Smoke* (`GoreSystem::addSmokingWound`, with gore on). A thread of smoke and a few embers off the wound while it is hot, at most 40 smoking at once.
@@ -902,6 +902,11 @@ slow, then puts it back as it was.
   right or either at random, always looking at the point. All in real time (`core.getRealTime`; the engine's frame duration runs slow with the world),
   while the world runs at the slow-motion speed (the global event SetSimulationTimeScale) and comes back to
   normal over the last 0.35 s.
+- **Room for it** (`M.fit`). Before it starts, the path is tried at 33 steps with a ball of radius 14 cast from
+  the point watched against scenery, terrain and doors (not actors). The first way with 0.7 of the distance
+  free all round is taken: the whole sweep, the other way round if the direction is random, then 0.75, 0.5
+  and 0.25 of it; failing that, the one with the most room. Where something still stands in the way the
+  camera is drawn in, smoothly and before it gets there (`M.smooth`).
 - **While it plays** the camera is static (`camera.MODE.Static`), the Controls switch and the HUD (and
   with it Jediwind's) are off. It ends, putting the camera mode, yaw, pitch, controls, HUD and speed back,
   at its end, on any menu opening, if the player dies, or when the game is saved.
@@ -1351,8 +1356,12 @@ in view), `ProjectileManager` (the bolt in flight), `scripts/jediwind/gun.lua` (
     bursts of 3 to 10 with a 1 s pause.
   - *Ground.* They stand and shoot: no side steps, no charge. One in four kneels (Morrowind's sneak
     stance) for 5 to 10 s where it stops, and stands for 2 s when hit. With the enemy within 275 units it
-    backs away for 0.5 to 1 s, facing it, thinking again every 1 to 6 s. Out of sight of the enemy it
+    backs away for 0.5 to 1 s, facing it, thinking again every 1 to 6 s. With a gun
+    whose shot bursts (rockets, the concussion rifle) it holds its fire while its own blast would reach it
+    (`gunnerBlastReach`) and keeps backing away; after 3 s of that (`sGunnerBlastPatience`) it shoots all the
+    same. Out of sight of the enemy it
     stays put for 3 to 7 s, then goes after it.
+  - *Hit*, its flinch drops the gun arm; it is over after 0.6 s (`sGunnerFlinchTime`) and the gun is up again.
   - *Not carried over:* squads, cover points, alert spreading, fleeing from grenades, surrender when
     disarmed, alt-fire.
 - **Not saved:** a bolt in flight is loaded as its gun's plain shot.

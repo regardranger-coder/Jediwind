@@ -113,6 +113,71 @@ namespace
         EXPECT_LT(eval<float>("kc.plan({ x = 1, y = 0, z = 0 }, focus, settings(), 0.7).sweep"), 0.f);
     }
 
+    TEST_F(JediwindKillCam, inTheOpenTheShotIsAsPlanned)
+    {
+        mLua.script(R"(
+            focus = { x = 0, y = 0, z = 0 }
+            open = function() return 1000 end
+            plan = kc.plan({ x = 300, y = 0, z = 60 }, focus, settings(), 0.2)
+            fitted = kc.fit({ x = 300, y = 0, z = 60 }, focus, settings(), 0.2, open)
+            off = 0
+            for t = 0, 3, 0.05 do
+                local a, b = kc.shot(plan, t), kc.shot(fitted, t)
+                off = math.max(off, math.abs(a.x - b.x), math.abs(a.y - b.y), math.abs(a.z - b.z))
+            end
+        )");
+        EXPECT_NEAR(eval<float>("off"), 0.f, 1e-3f);
+    }
+
+    TEST_F(JediwindKillCam, cameraStaysInFrontOfWhatIsInItsWay)
+    {
+        // A wall on the +Y side, 100 units off.
+        mLua.script(R"(
+            focus = { x = 0, y = 0, z = 0 }
+            wall = function(f, p)
+                local d = math.sqrt((p.x - f.x) ^ 2 + (p.y - f.y) ^ 2 + (p.z - f.z) ^ 2)
+                return p.y > 100 and d * 100 / p.y or d
+            end
+            function furthest(plan)
+                local y, jump, last = -1e9, 0, nil
+                for t = 0, plan.duration, 0.02 do
+                    local p = kc.shot(plan, t)
+                    y = math.max(y, p.y)
+                    if last then
+                        jump = math.max(jump, math.sqrt((p.x - last.x) ^ 2 + (p.y - last.y) ^ 2 + (p.z - last.z) ^ 2))
+                    end
+                    last = p
+                end
+                return y, jump
+            end
+            from = { x = 160, y = 0, z = 30 }
+            left = kc.fit(from, focus, settings({ direction = 'left' }), 0, wall)
+            y, jump = furthest(left)
+        )");
+        // Made to go that way, it is drawn in before the wall, without a jump.
+        EXPECT_GT(eval<float>("left.sweep"), 0.f);
+        EXPECT_LE(eval<float>("y"), 101.f);
+        EXPECT_LT(eval<float>("jump"), 12.f);
+
+        // Free to choose, it goes round the open side, all the way and at full distance.
+        mLua.script("free = kc.fit(from, focus, settings(), 0.2, wall); p = kc.shot(free, free.duration)");
+        EXPECT_NEAR(eval<float>("free.sweep"), -2.f * sPi / 3.f, 1e-4f);
+        EXPECT_NEAR(eval<float>("math.sqrt(p.x * p.x + p.y * p.y)"), 160.f, 1e-2f);
+    }
+
+    TEST_F(JediwindKillCam, inATightPlaceItSweepsLess)
+    {
+        // Open only within 40 degrees of where the camera starts.
+        mLua.script(R"(
+            focus = { x = 0, y = 0, z = 0 }
+            slot = function(f, p) return math.abs(math.atan2(p.y, p.x)) < math.rad(40) and 1000 or 30 end
+            plan = kc.fit({ x = 160, y = 0, z = 30 }, focus, settings(), 0.2, slot)
+            p = kc.shot(plan, plan.duration)
+        )");
+        EXPECT_NEAR(eval<float>("math.abs(plan.sweep)"), sPi / 6.f, 1e-4f); // a quarter of 120 degrees
+        EXPECT_NEAR(eval<float>("math.sqrt(p.x * p.x + p.y * p.y)"), 160.f, 1e-2f);
+    }
+
     TEST_F(JediwindKillCam, panLongerThanTheShotIsCut)
     {
         mLua.script("plan = kc.plan({ x = 100, y = 0, z = 0 }, { x = 0, y = 0, z = 0 }, settings({ pan = 2, duration = 1 }), 0)");

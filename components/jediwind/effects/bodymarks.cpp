@@ -11,6 +11,8 @@
 #include <osg/Math>
 #include <osg/NodeCallback>
 #include <osg/NodeVisitor>
+#include <osg/Transform>
+#include <osg/observer_ptr>
 
 #include <algorithm>
 #include <array>
@@ -198,6 +200,95 @@ namespace Jediwind::Effects
             BodyMarkTiming mTiming;
             double mStart = -1.0;
         };
+    }
+
+    namespace
+    {
+        /// Puts a patch's vertices where its bones have them, once a frame (see bendBodyMark).
+        class MarkSkin : public osg::NodeCallback
+        {
+        public:
+            MarkSkin(const MarkPatch& patch, const std::vector<osg::MatrixTransform*>& carriers,
+                const osg::MatrixTransform& bone)
+                : mShares(patch.mShares)
+                , mBone(&bone)
+            {
+                for (std::vector<MarkShare>& shares : mShares)
+                    for (MarkShare& share : shares)
+                    {
+                        osg::MatrixTransform* carrier = carriers[share.mCarrier];
+                        const auto found = std::find(mCarriers.begin(), mCarriers.end(), carrier);
+                        share.mCarrier = static_cast<std::size_t>(found - mCarriers.begin());
+                        if (found == mCarriers.end())
+                            mCarriers.emplace_back(carrier);
+                    }
+            }
+
+            void operator()(osg::Node* node, osg::NodeVisitor* nv) override
+            {
+                if (nv->getTraversalNumber() != mFrame && node->getNumParents() == 1 && node->getParent(0) == mBone)
+                {
+                    mFrame = nv->getTraversalNumber();
+                    bend(*node->asGroup());
+                }
+                traverse(node, nv);
+            }
+
+        private:
+            static osg::Matrixf toTop(const osg::Node& bone)
+            {
+                const osg::NodePathList paths = bone.getParentalNodePaths();
+                return paths.empty() ? osg::Matrixf() : osg::Matrixf(osg::computeLocalToWorld(paths.front()));
+            }
+
+            void bend(osg::Group& mark)
+            {
+                const osg::Matrixf back = osg::Matrixf::inverse(toTop(*mBone));
+                std::vector<osg::Matrixf> bones(mCarriers.size());
+                for (std::size_t i = 0; i < mCarriers.size(); ++i)
+                {
+                    osg::ref_ptr<osg::MatrixTransform> carrier;
+                    if (!mCarriers[i].lock(carrier))
+                        return;
+                    bones[i] = toTop(*carrier) * back;
+                }
+                // Its layers share their vertices.
+                auto* vertices = static_cast<osg::Vec3Array*>(
+                    mark.getChild(0)->asDrawable()->asGeometry()->getVertexArray());
+                for (std::size_t i = 0; i < mShares.size() && i < vertices->size(); ++i)
+                {
+                    osg::Vec4f at;
+                    for (const MarkShare& share : mShares[i])
+                        at += share.mPoint * bones[share.mCarrier];
+                    (*vertices)[i].set(at.x(), at.y(), at.z());
+                }
+                vertices->dirty();
+            }
+
+            std::vector<std::vector<MarkShare>> mShares; ///< their carriers index mCarriers
+            std::vector<osg::observer_ptr<osg::MatrixTransform>> mCarriers;
+            const osg::MatrixTransform* mBone; ///< only compared, or used while it is the mark's parent
+            unsigned mFrame = ~0u;
+        };
+    }
+
+    void bendBodyMark(osg::Node& mark, const MarkPatch& patch, const std::vector<osg::MatrixTransform*>& carriers,
+        const osg::MatrixTransform& bone)
+    {
+        if (patch.mShares.empty())
+            return;
+        osg::Group& group = *mark.asGroup();
+        for (unsigned i = 0; i < group.getNumChildren(); ++i)
+        {
+            // Room to bend: the bounds are not found anew as it does.
+            osg::Geometry& layer = *group.getChild(i)->asDrawable()->asGeometry();
+            osg::BoundingBox box = layer.getBoundingBox();
+            constexpr float room = 10.f;
+            box.expandBy(box._min - osg::Vec3f(room, room, room));
+            box.expandBy(box._max + osg::Vec3f(room, room, room));
+            layer.setInitialBound(box);
+        }
+        mark.addCullCallback(new MarkSkin(patch, carriers, bone));
     }
 
     BodyMarkTiming bodyMarkTiming(CutSurface surface)

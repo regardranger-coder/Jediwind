@@ -434,6 +434,35 @@ namespace SceneUtil
         return result;
     }
 
+    std::vector<std::vector<RigGeometry::JediwindShare>> RigGeometry::getJediwindShares(
+        const std::vector<unsigned>& wanted) const
+    {
+        std::vector<std::vector<JediwindShare>> result(wanted.size());
+        const auto* positions = mSourceGeometry != nullptr
+            ? dynamic_cast<const osg::Vec3Array*>(mSourceGeometry->getVertexArray())
+            : nullptr;
+        if (mData == nullptr || mNodes.empty() || positions == nullptr)
+            return result;
+        std::multimap<unsigned, std::size_t> places;
+        for (std::size_t i = 0; i < wanted.size(); ++i)
+            places.emplace(wanted[i], i);
+        for (const auto& [influences, vertices] : mData->mInfluences)
+            for (const unsigned short vertex : vertices)
+            {
+                const auto [first, last] = places.equal_range(vertex);
+                if (first == last || vertex >= positions->size())
+                    continue;
+                std::vector<JediwindShare> shares;
+                for (const auto& [index, weight] : influences)
+                    if (weight > 0.f && mNodes[index] != nullptr)
+                        shares.push_back({ mNodes[index]->mNode,
+                            osg::Vec4f((*positions)[vertex] * mData->mBones[index].mInvBindMatrix, 1.f) * weight });
+                for (auto it = first; it != last; ++it)
+                    result[it->second] = shares;
+            }
+        return result;
+    }
+
     bool RigGeometry::setJediwindCutGeometry(
         osg::ref_ptr<osg::Geometry> source, const std::vector<JediwindBlend>& from)
     {

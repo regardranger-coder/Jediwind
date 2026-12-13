@@ -81,6 +81,25 @@ namespace
         EXPECT_EQ(chooseGunnerStep(in), GunnerStep::Stand);
     }
 
+    TEST(JediwindGunner, itDoesNotShootIntoItsOwnBlast)
+    {
+        const float reach = gunnerBlastReach(Gun::RocketLauncher);
+        EXPECT_GT(reach, sGunnerCrowded);
+        EXPECT_TRUE(gunnerHoldsFire(Gun::RocketLauncher, reach - 10.f, 0.f));
+        EXPECT_FALSE(gunnerHoldsFire(Gun::RocketLauncher, reach + 10.f, 0.f));
+        // Cornered or chased, it shoots all the same after a while.
+        EXPECT_FALSE(gunnerHoldsFire(Gun::RocketLauncher, 100.f, sGunnerBlastPatience));
+        EXPECT_FALSE(gunnerHoldsFire(Gun::Blaster, 10.f, 0.f)); // bolts burst on nobody else
+
+        GunnerInput in;
+        in.mSees = true;
+        in.mCrowdedDue = true;
+        in.mDistance = reach - 10.f;
+        EXPECT_EQ(chooseGunnerStep(in), GunnerStep::Stand);
+        in.mBlastReach = reach;
+        EXPECT_EQ(chooseGunnerStep(in), GunnerStep::BackAway);
+    }
+
     TEST(JediwindGunner, itBacksAwayFromAnEnemyOnTopOfItAndSeeksOneItLost)
     {
         GunnerInput in;

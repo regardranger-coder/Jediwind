@@ -77,6 +77,11 @@ namespace Jediwind::Effects
     /// Patches of one wound share `seed` (its look and flicker).
     osg::ref_ptr<osg::Node> makeBodyMark(const MarkPatch& patch, const osg::Matrixf& worldToBone, CutSurface surface,
         unsigned seed, const BodyMarkTiming& timing);
+    /// Makes a patch bend with the skin it lies on: before it is drawn, its vertices are put where
+    /// their bones (`carriers`, see MarkPatch::mShares) have them, for as long as it hangs under `bone`,
+    /// in whose frame it was made. Taken off that bone (a limb cut off), it keeps its last shape.
+    void bendBodyMark(osg::Node& mark, const MarkPatch& patch, const std::vector<osg::MatrixTransform*>& carriers,
+        const osg::MatrixTransform& bone);
 }
 
 #endif

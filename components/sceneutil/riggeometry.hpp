@@ -75,6 +75,16 @@ namespace SceneUtil
         /// bone moves); empty before the skeleton is known.
         std::vector<osg::MatrixTransform*> getVertexBones() const;
 
+        /// Jediwind: how much one bone moves a vertex: the vertex is where the sum of
+        /// mPoint * (the bone's matrix) over its shares puts it. mPoint is its place in
+        /// the bone's frame times the bone's weight, and that weight (w).
+        struct JediwindShare
+        {
+            osg::MatrixTransform* mBone = nullptr;
+            osg::Vec4f mPoint;
+        };
+        /// Jediwind: the shares of each of these vertices; none before the skeleton is known.
+        std::vector<std::vector<JediwindShare>> getJediwindShares(const std::vector<unsigned>& vertices) const;
         /// Jediwind: a vertex of a mesh cut from this one: one of this mesh's own
         /// (mA == mB) or one on an edge, mT of the way from mA to mB.
         struct JediwindBlend

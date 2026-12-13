@@ -43,6 +43,7 @@
 #include <components/jediwind/combat/bladeclash.hpp>
 #include <components/jediwind/combat/duelmode.hpp>
 #include <components/jediwind/combat/guard.hpp>
+#include <components/jediwind/combat/gunner.hpp>
 #include <components/jediwind/combat/locomotion.hpp>
 #include <components/jediwind/combat/reaction.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
@@ -456,7 +457,12 @@ namespace MWMechanics
             // A saber fighter is quick to recover from a flinch.
             const bool jediwindFlinch = mHitState == CharState_Hit
                 && getJediwindDuelStyle() != Jediwind::Combat::SaberStyle::None;
-            const bool flinchOver = jediwindFlinch && mJediwindFlinchTime >= Jediwind::Combat::sFlinchTime;
+            // So is an NPC with a gun: the flinch drops its arm, and the gun with it.
+            const bool gunnerFlinch = mHitState == CharState_Hit && !jediwindFlinch && mPtr != getPlayer()
+                && mJediwindReaction == JediwindReaction::Pain && mUpperBodyState != UpperBodyState::None
+                && jediwindHeldBlaster(mPtr).has_value();
+            const bool flinchOver = (jediwindFlinch && mJediwindFlinchTime >= Jediwind::Combat::sFlinchTime)
+                || (gunnerFlinch && mJediwindFlinchTime >= Jediwind::Combat::sGunnerFlinchTime);
             const bool ended = jediwindDown ? mJediwindDownPhase == JediwindDownPhase::Done
                                             : flinchOver || !mAnimation->isPlaying(mCurrentHit);
             if (ended)

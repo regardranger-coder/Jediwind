@@ -3,6 +3,8 @@
 -- a ring round a point between the player and the one they killed (the pan),
 -- then sweeps round that ring (the orbit), all in real time while the world
 -- runs slow; the world comes back to speed over the last moment.
+-- Where something stands in the way the camera is drawn in toward the point
+-- watched (M.fit), and it goes round the side, and as far, as there is room.
 -- Points are plain { x, y, z } tables; angles in radians. Camera angles are
 -- OpenMW's: yaw from +Y (north) toward +X (east), pitch positive looking down.
 
@@ -101,6 +103,84 @@ function M.plan(camera, focus, settings, sideRoll)
     }
 end
 
+--- The shot's path is tried at this many steps.
+M.steps = 32
+--- Room enough: this much of the ring's distance all the way round.
+M.room = 0.7
+
+--- How much of the way out to the path the camera can go, at each step (1: all of it).
+--- `clear(focus, position)` gives the distance that is free from the one toward the other.
+--- Also the least free distance on the ring.
+local function reachOf(plan, clear)
+    local f = plan.focus
+    local found, worst = {}, math.huge
+    for i = 0, M.steps do
+        local t = plan.duration * i / M.steps
+        local p = M.shot(plan, t)
+        local dx, dy, dz = p.x - f.x, p.y - f.y, p.z - f.z
+        local far = math.sqrt(dx * dx + dy * dy + dz * dz)
+        local free = math.max(0, math.min(far, clear(f, p)))
+        found[i] = far > 0 and free / far or 1
+        if t >= plan.pan then
+            worst = math.min(worst, free)
+        end
+    end
+    return found, worst
+end
+
+--- Draws the camera in before it gets to an obstacle and lets it out after: the least of the
+--- steps around, then their mean, which never goes over what was free at a step.
+function M.smooth(reach)
+    local function around(values, i, combine)
+        local result, count = nil, 0
+        for j = math.max(0, i - 2), math.min(M.steps, i + 2) do
+            result = result and combine(result, values[j]) or values[j]
+            count = count + 1
+        end
+        return result, count
+    end
+    local least, mean = {}, {}
+    for i = 0, M.steps do
+        least[i] = around(reach, i, math.min)
+    end
+    for i = 0, M.steps do
+        local sum, count = around(least, i, function(a, b) return a + b end)
+        mean[i] = sum / count
+    end
+    return mean
+end
+
+--- M.plan, fitted to its surroundings (see reachOf for `clear`): the first of these with
+--- room all round: the whole sweep one way, the other way if the direction is random, then
+--- shorter sweeps; failing that the one with the most room.
+function M.fit(camera, focus, settings, sideRoll, clear)
+    local plan = M.plan(camera, focus, settings, sideRoll)
+    local ways = { plan.sweep }
+    if settings.direction ~= 'left' and settings.direction ~= 'right' then
+        ways[2] = -plan.sweep
+    end
+    local enough = M.room * math.sqrt(plan.radius * plan.radius + plan.height * plan.height)
+    local best, bestReach, most = plan.sweep, nil, -1
+    for _, part in ipairs({ 1, 0.75, 0.5, 0.25 }) do
+        for _, way in ipairs(ways) do
+            plan.sweep = way * part
+            local reach, worst = reachOf(plan, clear)
+            if worst > most + 1 then
+                best, bestReach, most = plan.sweep, reach, worst
+            end
+            if worst >= enough then
+                break
+            end
+        end
+        if most >= enough then
+            break
+        end
+    end
+    plan.sweep = best
+    plan.reach = M.smooth(bestReach)
+    return plan
+end
+
 --- The camera at `t` seconds into the shot: a position and yaw, pitch looking at the focus.
 function M.shot(plan, t)
     local angle, radius, height
@@ -117,6 +197,13 @@ function M.shot(plan, t)
         height = plan.height
     end
     local f = plan.focus
+    if plan.reach then
+        local step = clamp01(t / plan.duration) * M.steps
+        local i = math.min(math.floor(step), M.steps - 1)
+        local reach = lerp(plan.reach[i], plan.reach[i + 1], step - i)
+        radius = radius * reach
+        height = height * reach
+    end
     local position = { x = f.x + math.cos(angle) * radius, y = f.y + math.sin(angle) * radius, z = f.z + height }
     local yaw, pitch = M.lookAngles(f.x - position.x, f.y - position.y, f.z - position.z)
     return position, yaw, pitch

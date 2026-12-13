@@ -12,6 +12,7 @@
 local async = require('openmw.async')
 local camera = require('openmw.camera')
 local core = require('openmw.core')
+local nearby = require('openmw.nearby')
 local self = require('openmw.self')
 local storage = require('openmw.storage')
 local types = require('openmw.types')
@@ -136,11 +137,43 @@ local function finish()
     I.UI.setHudVisibility(was.hud)
 end
 
+-- What the camera must not go into or behind: the scenery, not those fighting in it.
+local sSolid = nearby.COLLISION_TYPE.World + nearby.COLLISION_TYPE.HeightMap + nearby.COLLISION_TYPE.Door
+    + nearby.COLLISION_TYPE.Camera
+local sRoom = 14 -- kept between the camera and what is in its way
+
+--- How far the camera can go from `from` toward `to`.
+local function clear(from, to)
+    local a = util.vector3(from.x, from.y, from.z)
+    local b = util.vector3(to.x, to.y, to.z)
+    local way, far = (b - a):normalize()
+    if far < 1 then
+        return far
+    end
+    local function cast(radius)
+        local hit = nearby.castRay(a, b + way * sRoom, { collisionType = sSolid, radius = radius })
+        return hit.hit and math.min(far, (hit.hitPos - a):dot(way) - sRoom) or far
+    end
+    local free = cast(sRoom)
+    -- Something right beside the point watched stops a wide ray at once: then a thin one.
+    return math.max(free >= 40 and free or cast(0), 10)
+end
+
 local function start(victim)
     local s = current()
     local focus = rules.focus(point(self.position), point(victim.position))
+    -- The point watched may be inside a slope or a step between the two: it stays on the player's side.
+    local chest = self.position + util.vector3(0, 0, rules.focusHeight)
+    local middle = util.vector3(focus.x, focus.y, focus.z)
+    local way, far = (middle - chest):normalize()
+    if far > 1 then
+        local hit = nearby.castRay(chest, middle + way * sRoom, { collisionType = sSolid })
+        if hit.hit then
+            focus = point(chest + way * math.max(0, (hit.hitPos - chest):length() - sRoom))
+        end
+    end
     shot = {
-        plan = rules.plan(point(camera.getPosition()), focus, s, math.random()),
+        plan = rules.fit(point(camera.getPosition()), focus, s, math.random(), clear),
         t = 0,
         last = core.getRealTime(),
         settings = s,

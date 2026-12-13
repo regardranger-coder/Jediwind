@@ -1495,7 +1495,7 @@ namespace MWRender
             worldMatrix(*mInsert->getParent(0)), [&](const osg::Node& node) { return bones.count(&node) != 0; });
         visitor.setTraversalMask(~static_cast<osg::Node::NodeMask>(Mask_Effect));
         mInsert->accept(visitor);
-        const BodySurface& surface = visitor.mSurface;
+        BodySurface& surface = visitor.mSurface;
 
         // From the cut's side in to the body's middle. A body that leans or leaps is not
         // where its axis is: then the place nearest the cut.
@@ -1508,7 +1508,7 @@ namespace MWRender
         if (!place)
             return std::nullopt;
 
-        const BodyTriangle& met = surface.mTriangles[place->mTriangle];
+        const BodyTriangle met = surface.mTriangles[place->mTriangle];
         JediwindCut cut;
         cut.mPoint = place->mPoint;
         cut.mNormal = place->mNormal;
@@ -1541,12 +1541,14 @@ namespace MWRender
         const unsigned seed = ++mJediwindBodyMarkSeed;
         const float size = 0.85f + 0.05f * static_cast<float>(seed * 7u % 7u); // no two quite alike
         JediwindWound made;
-        for (const MarkPatch& patch : wrapMark(surface.mTriangles, frame, sJediwindWoundLength * size,
+        for (MarkPatch& patch : wrapMark(surface.mTriangles, frame, sJediwindWoundLength * size,
                  sJediwindWoundWidth * size, sJediwindWoundDepth, sJediwindWoundLift))
         {
+            bindMark(surface, patch, [](const osg::Node& node) { return worldMatrix(node); });
             osg::MatrixTransform* bone = surface.mCarriers[patch.mCarrier];
             const osg::ref_ptr<osg::Node> node = makeBodyMark(patch, osg::Matrixf::inverse(worldMatrix(*bone)),
                 cut.mSurface, seed, bodyMarkTiming(cut.mSurface));
+            bendBodyMark(*node, patch, surface.mCarriers, *bone);
             node->setName("Jediwind Body Mark");
             node->setNodeMask(Mask_Effect);
             // Built in code, so it has not been through the scene manager's shader pass.

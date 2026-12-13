@@ -87,6 +87,7 @@ namespace MWMechanics
         float mGunnerBlindWait = 5.f; ///< how long it waits so before going after it
         float mGunnerCrowdedTimer = 0.f; ///< seconds until it thinks again about an enemy on top of it
         float mGunnerBackAway = 0.f; ///< seconds left backing away
+        float mGunnerBlastHeld = 0.f; ///< seconds its enemy has been within its gun's own blast
         float mGunnerCrouch = 0.f; ///< seconds left on one knee
         float mGunnerStandUp = 0.f; ///< seconds it stays up after being hit
         bool mGunnerMoved = true; ///< it has moved since it last settled

@@ -44,6 +44,14 @@ namespace Jediwind::Combat
     float gunnerAimInterval(float roll);
     /// How far a shot may leave the line of aim, degrees either way, up and across alike.
     float gunnerSpread(Weapons::Gun gun, int currentAim);
+    /// How near its enemy may be before the gun's own blast would catch the gunner too (0: no blast).
+    float gunnerBlastReach(Weapons::Gun gun);
+    /// How long a gunner holds its fire over that, backing off, before it shoots all the same.
+    inline constexpr float sGunnerBlastPatience = 3.f;
+    /// Whether it holds its fire, the enemy at `distance` and within the blast's reach for `held` seconds.
+    bool gunnerHoldsFire(Weapons::Gun gun, float distance, float held);
+    /// A gunner's flinch: its gun is up again after this.
+    inline constexpr float sGunnerFlinchTime = 0.6f;
     /// An NPC's bolts fly at half the speed of the player's.
     inline constexpr float sGunnerBoltSpeed = 0.5f;
 
@@ -60,6 +68,7 @@ namespace Jediwind::Combat
     struct GunnerInput
     {
         float mDistance = 0.f; ///< to the enemy
+        float mBlastReach = 0.f; ///< how far its gun's own blast reaches (gunnerBlastReach)
         bool mSees = false; ///< line of sight
         float mUnseen = 0.f; ///< seconds without it
         float mBlindWait = 5.f; ///< how long it waits unseeing before it moves (gunnerBlindWait)
@@ -84,7 +93,7 @@ namespace Jediwind::Combat
     inline constexpr float sGunnerStandAfterHit = 2.f;
 
     /// The step, first match wins: hurt while crouching, it stands; unseen for its wait, it
-    /// seeks; the enemy on top of it and the time due, it backs away; just settled, it crouches
+    /// seeks; the enemy on top of it (or within its own blast) and the time due, it backs away; just settled, it crouches
     /// with sGunnerCrouchChance; else it stays as it is.
     GunnerStep chooseGunnerStep(const GunnerInput& input);
 }
