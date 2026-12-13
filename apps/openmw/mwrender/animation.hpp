@@ -527,6 +527,9 @@ namespace MWRender
         void strikeJediwindBlade(const osg::Vec3f& spin, const Jediwind::Combat::RecoilSpring& spring);
         /// Jediwind: what the blade cuts through holds the swing back (SceneDriver::setSwingRate).
         void setJediwindSwingRate(float rate);
+        /// Bends the body above the waist down (or, negative, up) by `radians` with the pose
+        /// (Jediwind::Retarget::SceneDriver::setViewPitch).
+        void setJediwindViewPitch(float radians);
         /// Saber locks: turns the weapon in the hand to point its blade at `point` (world), by
         /// at most `maxAngle` radians, until cleared.
         void setJediwindBladeTarget(const osg::Vec3f& point, float maxAngle);

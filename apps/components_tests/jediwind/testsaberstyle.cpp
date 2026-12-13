@@ -49,7 +49,8 @@ namespace
 
     TEST(JediwindSaberStyle, onlyStaffSequencesUseCenterGrip)
     {
-        EXPECT_EQ(stanceSequence(SaberStyle::Staff), "BOTH_STAND2"); // gripped at the middle by the staff flag
+        EXPECT_EQ(stanceSequence(SaberStyle::Staff), "BOTH_SABERSTAFF_STANCE");
+        EXPECT_TRUE(usesCenterGrip(stanceSequence(SaberStyle::Staff)));
         EXPECT_TRUE(usesCenterGrip(swingSequence(SaberStyle::Staff, SwingKind::Thrust, 0)));
         EXPECT_TRUE(usesCenterGrip(swingSequence(SaberStyle::Staff, SwingKind::Slash, 1)));
         for (const char* staffStep : { "BOTH_S7_S7_TL", "BOTH_R7_BR_S7", "BOTH_T7__L_TR" })

@@ -27,8 +27,7 @@ namespace
         EXPECT_FLOAT_EQ(duelAgility(5.f), sDuelAgility);
         EXPECT_FLOAT_EQ(duelAgility(100.f), 100.f); // better stats still count
         EXPECT_TRUE(jumpFlips(Direction::Forward, duelAgility(5.f)));
-        EXPECT_GT(sDuelSwingSpeed, swingSpeed(sReferenceWeaponSpeed, 100.f, 1.25f));
-        EXPECT_LT(sDuelAttackPause, sPlayerAttackPause);
+        EXPECT_FLOAT_EQ(sDuelSwingSpeed, 1.f); // Jedi Academy's own time
     }
 
     TEST(JediwindDuelMode, intelligenceAndWillpowerGiveTenTimesTheForce)

@@ -109,8 +109,8 @@
 -- @param #boolean paused
 
 ---
--- Jediwind: asks for a special saber move by name: `kata`, `lunge` or `backstab` (the player's direction
--- combos). It starts once no swing is in flight, if the saber style has the move and the actor has the fatigue for it.
+-- Jediwind: asks for a special saber move by name: `kata`, `lunge`, `twirl`, `backstab` or `kick` (the staff's, the
+-- way the actor is moving). It starts once no swing is in flight, if the saber style has the move and the actor has the fatigue for it.
 -- Only for the actor itself.
 -- @function [parent=#Actor] requestJediwindSpecial
 -- @param openmw.core#GameObject actor
@@ -165,6 +165,13 @@
 -- @function [parent=#Actor] getJediwindGun
 -- @param openmw.core#GameObject actor
 -- @return #table
+
+---
+-- Jediwind: whether the player holds jump (a jump itself is asked for once, on the press): knocked down, it
+-- springs the player to their feet. Only for the actor itself.
+-- @function [parent=#Actor] setJediwindHoldsJump
+-- @param openmw.core#GameObject actor
+-- @param #boolean held
 
 ---
 -- Jediwind: whether the player holds the block key (Duel Mode). Only for the actor itself.

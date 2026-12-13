@@ -48,6 +48,13 @@ namespace Jediwind::Combat
     inline constexpr float sSwingTwistSpan = 0.09f; // 5 degrees
     inline constexpr float sSwingSpeedSpan = 0.07f;
 
+    /// How far a swing is bent up or down to follow the view (Jedi Academy's: all the way, spread
+    /// over the spine), from the view's pitch; radians, positive looking down.
+    inline constexpr float sMostSwingPitch = 0.9f;
+    float swingViewPitch(float viewPitch);
+    /// The shares of it that the lower and upper back and the chest take.
+    inline constexpr std::array<float, 3> sSwingPitchShares{ 0.4f, 0.4f, 0.2f };
+
     /// How much of the spans a style uses: heavy swings wander more than quick ones.
     float swingVariationFactor(SaberStyle style);
 

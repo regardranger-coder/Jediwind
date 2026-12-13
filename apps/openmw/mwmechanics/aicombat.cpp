@@ -1055,7 +1055,7 @@ namespace MWMechanics
     {
         // Jediwind: a combo holds attack until its last swing is on its way (the swings flow on by
         // themselves), it is knocked out of it, or it has gone on long enough to be stuck.
-        constexpr float sComboLimit = 5.f;
+        constexpr float sComboLimit = 8.f;
         if (mAttack && mJediwindComboSwings > 0)
         {
             mJediwindComboTime += duration;

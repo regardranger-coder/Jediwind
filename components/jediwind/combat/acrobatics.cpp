@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace Jediwind::Combat
 {
@@ -37,23 +38,66 @@ namespace Jediwind::Combat
         return { "BOTH_JUMP1", "BOTH_INAIR1", "BOTH_LAND1" };
     }
 
-    Direction chooseKick(bool sneaking, bool inAir, float right, float forward, bool enemyBehind)
+    void NearbyEnemies::add(float right, float forward, float distance)
     {
-        if (!sneaking && !inAir)
-            return Direction::Up;
-        switch (inputDirection(right, forward, 0.5f))
+        const Direction side = inputDirection(right, forward, 0.f);
+        switch (side)
         {
-            case Direction::Left:
-                return Direction::Left;
-            case Direction::Right:
-                return Direction::Right;
-            case Direction::Back:
-                return enemyBehind ? Direction::Back : Direction::Forward;
             case Direction::Up:
+                return;
             case Direction::Forward:
+                ++mAhead;
+                break;
+            case Direction::Back:
+                ++mBehind;
+                break;
+            case Direction::Left:
+                ++mLeft;
+                break;
+            case Direction::Right:
+                ++mRight;
                 break;
         }
-        return Direction::Up;
+        if (mNearest == Direction::Up || distance < mNearestDistance)
+        {
+            mNearest = side;
+            mNearestDistance = distance;
+        }
+    }
+
+    KickChoice chooseStaffKick(float right, float forward, const NearbyEnemies& enemies, bool inAir)
+    {
+        constexpr float deadZone = 0.3f;
+        if (std::abs(right) > deadZone)
+            return { right > 0.f ? Direction::Right : Direction::Left };
+        if (std::abs(forward) > deadZone)
+            return { forward > 0.f ? Direction::Forward : Direction::Back };
+        const int along = enemies.mAhead + enemies.mBehind;
+        const int across = enemies.mLeft + enemies.mRight;
+        if (!inAir && enemies.mAhead > 0 && enemies.mBehind > 0 && along - across > 1)
+            return { Direction::Forward, KickKind::FrontBack };
+        if (!inAir && enemies.mLeft > 0 && enemies.mRight > 0 && across - along > 1)
+            return { Direction::Right, KickKind::Split };
+        if (!inAir && along > 0 && across > 0)
+            return { Direction::Forward, KickKind::Spin };
+        return { enemies.mNearest == Direction::Up ? Direction::Forward : enemies.mNearest };
+    }
+
+    std::vector<KickStrike> kickStrikes(KickKind kind, Direction direction)
+    {
+        switch (kind)
+        {
+            case KickKind::Split:
+                return { { Direction::Right, sKickHitTime }, { Direction::Left, sKickHitTime } };
+            case KickKind::FrontBack:
+                return { { Direction::Forward, 0.8f }, { Direction::Back, 1.45f } };
+            case KickKind::Spin:
+                return {};
+            case KickKind::Plain:
+            case KickKind::HiltBash:
+                break;
+        }
+        return { { direction, kickHitTime(kind) } };
     }
 
     std::string kickSequence(Direction direction, bool inAir)
@@ -113,6 +157,68 @@ namespace Jediwind::Combat
         return "BOTH_GETUP" + std::string(knockdown.substr(prefix.size()));
     }
 
+    float knockdownRiseLead(int jumpLevel)
+    {
+        if (jumpLevel >= 3)
+            return 0.4f;
+        return jumpLevel > 0 ? 0.1f * jumpLevel : 0.f;
+    }
+
+    namespace
+    {
+        /// Whether a knockdown ends face up; none if it is not one.
+        std::optional<bool> fellOnBack(std::string_view knockdown)
+        {
+            constexpr std::string_view prefix = "BOTH_KNOCKDOWN";
+            if (knockdown.size() != prefix.size() + 1 || knockdown.substr(0, prefix.size()) != prefix)
+                return std::nullopt;
+            switch (knockdown.back())
+            {
+                case '1':
+                case '2':
+                case '4':
+                    return true;
+                case '3':
+                case '5':
+                    return false;
+                default:
+                    return std::nullopt;
+            }
+        }
+    }
+
+    std::string springUpSequence(std::string_view knockdown, unsigned variant)
+    {
+        const std::optional<bool> onBack = fellOnBack(knockdown);
+        if (!onBack)
+            return {};
+        return *onBack ? "BOTH_FORCE_GETUP_B" + std::to_string(variant % 6 + 1)
+                       : "BOTH_FORCE_GETUP_F" + std::to_string(variant % 2 + 1);
+    }
+
+    GetUp choosePlayerGetUp(
+        std::string_view knockdown, float right, float forward, bool jump, int jumpLevel, unsigned variant)
+    {
+        constexpr float deadZone = 0.3f;
+        const bool along = std::abs(forward) > deadZone && jumpLevel > 0;
+        if (along || std::abs(right) > deadZone)
+        {
+            const Direction roll = along ? (forward > 0.f ? Direction::Forward : Direction::Back)
+                                         : (right > 0.f ? Direction::Right : Direction::Left);
+            return { getUpRollSequence(knockdown, roll), roll, along };
+        }
+        if (!jump)
+            return {};
+        if (jumpLevel > 0)
+            return { springUpSequence(knockdown, variant), Direction::Up, false, true };
+        return { getUpSequence(knockdown) };
+    }
+
+    FootSweep getUpSweep(float duration)
+    {
+        return { 0.25f, std::max(0.25f, duration - 0.25f) };
+    }
+
     KickEffect kickEffect(float attackerStrength, float victimAgility, bool inAir)
     {
         KickEffect effect;
@@ -129,13 +235,6 @@ namespace Jediwind::Combat
         return inAir ? 10.f : 8.f;
     }
 
-    KickKind chooseKickKind(SaberStyle style, bool sneaking, float right, float forward)
-    {
-        const bool bash = sneaking && style == SaberStyle::Staff
-            && inputDirection(right, forward, 0.5f) == Direction::Forward;
-        return bash ? KickKind::HiltBash : KickKind::Plain;
-    }
-
     KickKind chooseAiKickKind(SaberStyle style, float roll, float chance)
     {
         return style == SaberStyle::Staff && roll < chance / 3.f ? KickKind::HiltBash : KickKind::Plain;
@@ -147,6 +246,12 @@ namespace Jediwind::Combat
         {
             case KickKind::HiltBash:
                 return "BOTH_A7_HILT";
+            case KickKind::Split:
+                return "BOTH_A7_KICK_RL";
+            case KickKind::FrontBack:
+                return "BOTH_A7_KICK_BF";
+            case KickKind::Spin:
+                return "BOTH_A7_KICK_S";
             case KickKind::Plain:
                 break;
         }
@@ -159,6 +264,10 @@ namespace Jediwind::Combat
         {
             case KickKind::HiltBash:
                 return 0.55f;
+            case KickKind::Spin:
+                return sSpinKickSweep.mFrom;
+            case KickKind::Split:
+            case KickKind::FrontBack: // each strike has its own (kickStrikes)
             case KickKind::Plain:
                 break;
         }
@@ -171,6 +280,10 @@ namespace Jediwind::Combat
         {
             case KickKind::HiltBash:
                 return 10.f;
+            case KickKind::Spin:
+                return 12.f;
+            case KickKind::Split:
+            case KickKind::FrontBack:
             case KickKind::Plain:
                 break;
         }
@@ -230,17 +343,10 @@ namespace Jediwind::Combat
 
     std::string getUpRollSequence(std::string_view knockdown, Direction direction)
     {
-        constexpr std::string_view prefix = "BOTH_KNOCKDOWN";
-        if (knockdown.size() != prefix.size() + 1 || knockdown.substr(0, prefix.size()) != prefix)
+        const std::optional<bool> onBack = fellOnBack(knockdown);
+        if (!onBack)
             return {};
-        const char n = knockdown.back();
-        const char* side = nullptr;
-        if (n == '2' || n == '4')
-            side = "BOTH_GETUP_BROLL_"; // fell on the back
-        else if (n == '3' || n == '5')
-            side = "BOTH_GETUP_FROLL_"; // fell on the front
-        else
-            return {};
+        const char* side = *onBack ? "BOTH_GETUP_BROLL_" : "BOTH_GETUP_FROLL_";
         switch (direction)
         {
             case Direction::Up:
@@ -279,6 +385,47 @@ namespace Jediwind::Combat
         return WallMove::None;
     }
 
+    WallMove chooseGroundWallMove(
+        bool wallLeft, bool wallRight, bool wallAhead, float right, float forward, int jumpLevel)
+    {
+        constexpr float deadZone = 0.3f;
+        if (jumpLevel < sWallFlipJumpLevel)
+            return WallMove::None;
+        if (std::abs(right) <= deadZone)
+        {
+            if (!wallAhead || forward < 0.5f)
+                return WallMove::None;
+            return jumpLevel >= sWallGrabJumpLevel ? WallMove::RunUp : WallMove::FlipBack;
+        }
+        if (std::abs(forward) > deadZone)
+            return WallMove::None;
+        if (right < 0.f)
+            return wallLeft ? WallMove::FlipAsideLeft : WallMove::None;
+        return wallRight ? WallMove::FlipAsideRight : WallMove::None;
+    }
+
+    WallMove wallGrabToward(float right, float forward)
+    {
+        constexpr float deadZone = 0.3f;
+        if (std::abs(right) > deadZone)
+            return right > 0.f ? WallMove::GrabRight : WallMove::GrabLeft;
+        if (std::abs(forward) > deadZone)
+            return forward > 0.f ? WallMove::GrabAhead : WallMove::GrabBack;
+        return WallMove::None;
+    }
+
+    bool isWallGrab(WallMove move)
+    {
+        return move == WallMove::GrabAhead || move == WallMove::GrabBack || move == WallMove::GrabLeft
+            || move == WallMove::GrabRight;
+    }
+
+    bool wallMoveFixesFacing(WallMove move)
+    {
+        return isWallGrab(move) || move == WallMove::RunUp || move == WallMove::RunUpFlip
+            || move == WallMove::RunUpOver || move == WallMove::LongJump;
+    }
+
     std::string wallMoveSequence(WallMove move)
     {
         switch (move)
@@ -295,6 +442,26 @@ namespace Jediwind::Combat
                 return "BOTH_WALL_RUN_LEFT_FLIP";
             case WallMove::FlipOffRight:
                 return "BOTH_WALL_RUN_RIGHT_FLIP";
+            case WallMove::FlipAsideLeft:
+                return "BOTH_WALL_FLIP_LEFT";
+            case WallMove::FlipAsideRight:
+                return "BOTH_WALL_FLIP_RIGHT";
+            case WallMove::RunUp:
+                return "BOTH_FORCEWALLRUNFLIP_START";
+            case WallMove::RunUpFlip:
+                return "BOTH_FORCEWALLRUNFLIP_END";
+            case WallMove::RunUpOver:
+                return "BOTH_FORCEWALLRUNFLIP_ALT";
+            case WallMove::GrabAhead:
+                return "BOTH_FORCEWALLREBOUND_FORWARD";
+            case WallMove::GrabBack:
+                return "BOTH_FORCEWALLREBOUND_BACK";
+            case WallMove::GrabLeft:
+                return "BOTH_FORCEWALLREBOUND_LEFT";
+            case WallMove::GrabRight:
+                return "BOTH_FORCEWALLREBOUND_RIGHT";
+            case WallMove::LongJump:
+                return "BOTH_FORCELONGLEAP_START";
         }
         return {};
     }
@@ -303,6 +470,15 @@ namespace Jediwind::Combat
     {
         if (elapsed < 0.f || elapsed >= wallMoveTime(move))
             return {};
+        // What a grab clings with, and what it springs off at (then it falls freely).
+        constexpr float cling = 30.f;
+        constexpr float springOff = 250.f;
+        constexpr float springUp = 410.f;
+        const auto grab = [&](float right, float forward) {
+            if (elapsed < sWallGrabHold)
+                return WallVelocity{ right * cling, forward * cling, 0.f };
+            return WallVelocity{ -right * springOff, -forward * springOff, springUp };
+        };
         switch (move)
         {
             case WallMove::None:
@@ -317,6 +493,31 @@ namespace Jediwind::Combat
                 return { 220.f, 120.f, 220.f };
             case WallMove::FlipOffRight:
                 return { -220.f, 120.f, 220.f };
+            case WallMove::FlipAsideLeft:
+                return { 220.f, 0.f, 280.f };
+            case WallMove::FlipAsideRight:
+                return { -220.f, 0.f, 280.f };
+            case WallMove::RunUp:
+                return { 0.f, 40.f, 550.f };
+            case WallMove::RunUpFlip:
+                return { 0.f, -200.f, 400.f };
+            case WallMove::RunUpOver:
+                return { 0.f, 190.f, 400.f };
+            case WallMove::GrabAhead:
+                return grab(0.f, 1.f);
+            case WallMove::GrabBack:
+                return grab(0.f, -1.f);
+            case WallMove::GrabLeft:
+                return grab(-1.f, 0.f);
+            case WallMove::GrabRight:
+                return grab(1.f, 0.f);
+            case WallMove::LongJump:
+            {
+                // Up at first, then level.
+                constexpr float rise = 600.f;
+                constexpr float riseTime = 0.4f;
+                return { 0.f, 850.f, rise * std::max(0.f, 1.f - elapsed / riseTime) };
+            }
         }
         return {};
     }
@@ -335,8 +536,30 @@ namespace Jediwind::Combat
             case WallMove::FlipOffLeft:
             case WallMove::FlipOffRight:
                 return 0.35f;
+            case WallMove::FlipAsideLeft:
+            case WallMove::FlipAsideRight:
+                return 0.4f;
+            case WallMove::RunUp:
+                return 1.35f;
+            case WallMove::RunUpFlip:
+            case WallMove::RunUpOver:
+                return 0.15f;
+            case WallMove::GrabAhead:
+            case WallMove::GrabBack:
+            case WallMove::GrabLeft:
+            case WallMove::GrabRight:
+                return sWallGrabHold + 0.1f;
+            case WallMove::LongJump:
+                return 2.5f;
         }
         return 0.f;
+    }
+
+    bool wallMoveKeepsSpeed(WallMove move, float elapsed)
+    {
+        if (isWallGrab(move))
+            return elapsed >= sWallGrabHold;
+        return move == WallMove::RunUpFlip || move == WallMove::RunUpOver || move == WallMove::LongJump;
     }
 
     WallMove wallRunFlipOff(WallMove run)
@@ -365,6 +588,28 @@ namespace Jediwind::Combat
             case SaberStyle::None:
                 break;
         }
+        return {};
+    }
+
+    std::string airAttackSequence(SaberStyle style, float right, float forward)
+    {
+        constexpr float deadZone = 0.3f;
+        if (style == SaberStyle::None)
+            return {};
+        const bool staff = style == SaberStyle::Staff;
+        if (std::abs(right) > deadZone)
+        {
+            const Direction side = right > 0.f ? Direction::Right : Direction::Left;
+            return staff ? butterflySequence(side) : aerialSequence(side);
+        }
+        if (forward > deadZone)
+        {
+            if (style == SaberStyle::Fast)
+                return {};
+            return staff ? "BOTH_BUTTERFLY_FR1" : jumpAttackSequence(style);
+        }
+        if (forward < -deadZone && staff)
+            return jumpAttackSequence(style);
         return {};
     }
 }

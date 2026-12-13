@@ -708,6 +708,13 @@ namespace
                 0.1);
         }
 
+        // A move played once ends, also if its animation is one that goes round (the two-saber twirl).
+        ASSERT_TRUE(driver->play("BOTH_SPINATTACK6", 1.f, false, true));
+        driver->advance(driver->sequenceDuration("BOTH_SPINATTACK6") * 0.9f);
+        EXPECT_FALSE(driver->isSequenceFinished());
+        driver->advance(0.5f);
+        EXPECT_TRUE(driver->isSequenceFinished());
+
         driver->stop();
         driver->advance(1.f);
         driver->applyToScene();
@@ -741,7 +748,7 @@ namespace
             float mRestLag = 0.f; ///< a second after the swing ended
         };
         const auto run = [&](const Combat::SwingVariation* variation, const Combat::BladeWeight* weight,
-                             const osg::Vec3f& knock = osg::Vec3f()) {
+                             const osg::Vec3f& knock = osg::Vec3f(), float viewPitch = 0.f) {
             osg::ref_ptr<osg::Group> root = new osg::Group;
             std::vector<osg::ref_ptr<osg::MatrixTransform>> nodes;
             for (std::size_t b = 0; b < target.mNames.size(); ++b)
@@ -768,6 +775,7 @@ namespace
                 driver->applyToScene();
             }
             EXPECT_TRUE(driver->play(swing, 1.f, false, true));
+            driver->setViewPitch(viewPitch);
             if (variation != nullptr || weight != nullptr)
                 driver->setSwingMotion(variation ? *variation : Combat::SwingVariation{},
                     weight ? *weight : Combat::BladeWeight{});
@@ -860,6 +868,20 @@ namespace
         EXPECT_GT((plain.mBlade[soon] ^ knocked.mBlade[soon]) * spin, 0.f);
         for (int i = 0; i < 16; ++i)
             EXPECT_NEAR(knocked.mCalf.ptr()[i], plain.mCalf.ptr()[i], 1e-5);
+        // The view carries the swing: looking down it goes lower, looking up higher, the legs stay.
+        const Run down = run(nullptr, nullptr, osg::Vec3f(), 0.5f);
+        const Run up = run(nullptr, nullptr, osg::Vec3f(), -0.5f);
+        EXPECT_LT(down.mHand.z(), plain.mHand.z() - 3.f);
+        EXPECT_GT(up.mHand.z(), plain.mHand.z() + 3.f);
+        EXPECT_GT(mostApart(down, up), 35.0); // a radian between them, 57 degrees at most
+        EXPECT_LT(mostApart(down, up), 60.0);
+        for (int i = 0; i < 16; ++i)
+        {
+            EXPECT_NEAR(down.mCalf.ptr()[i], plain.mCalf.ptr()[i], 1e-5);
+            EXPECT_NEAR(down.mPelvis.ptr()[i], plain.mPelvis.ptr()[i], 1e-5);
+        }
+        std::cout << "a view half a radian down and up: the hand at " << down.mHand.z() << ", " << plain.mHand.z()
+                  << " and " << up.mHand.z() << ", the blades " << mostApart(down, up) << " degrees apart\n";
         std::cout << "a knock of 8 radians a second turns the blade up to " << mostApart(plain, knocked)
                   << " degrees\n";
         std::cout << "swing motion on " << swing << ": variation up to " << mostApart(plain, varied)

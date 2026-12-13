@@ -5,6 +5,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace Jediwind::Combat
 {
@@ -39,13 +40,6 @@ namespace Jediwind::Combat
     /// when `flip` is set (Up never flips).
     JumpSequences jumpSequences(Direction direction, bool flip);
 
-    /// A kick's direction from the input when the attack begins (Jediwind
-    /// design): sneaking and moving left or right kicks that way; sneaking and
-    /// moving back kicks behind if an enemy is there, otherwise in front. In
-    /// the air the same holds without sneaking, and moving back with nobody
-    /// behind also kicks in front. Up: no kick.
-    Direction chooseKick(bool sneaking, bool inAir, float right, float forward, bool enemyBehind);
-
     /// The Jedi Academy kick sequence (empty for Up).
     std::string kickSequence(Direction direction, bool inAir);
 
@@ -76,20 +70,66 @@ namespace Jediwind::Combat
     {
         Plain, ///< `BOTH_A7_KICK_F`, `_B`, `_L`, `_R` and their `_AIR` versions (kickSequence)
         HiltBash, ///< `BOTH_A7_HILT`: the staff's hilt driven up and forward into the enemy in front
+        Split, ///< `BOTH_A7_KICK_RL`: to both sides at once
+        FrontBack, ///< `BOTH_A7_KICK_BF`: one way, then the other
+        Spin, ///< `BOTH_A7_KICK_S`: the foot sweeps a full circle and hits everyone it comes to
     };
-    /// The player's kick kind when an attack begins on the ground: crouching
-    /// (sneak) forward with a staff bashes with the hilt (the single blades lunge
-    /// or attack there); anything else is a plain kick or none (chooseKick).
-    KickKind chooseKickKind(SaberStyle style, bool sneaking, float right, float forward);
+
+    /// The enemies close around a staff fighter, by the side they are on (NearbyEnemies::add).
+    struct NearbyEnemies
+    {
+        int mAhead = 0;
+        int mBehind = 0;
+        int mLeft = 0;
+        int mRight = 0;
+        Direction mNearest = Direction::Up; ///< where the nearest is; Up: nobody is near
+        float mNearestDistance = 0.f;
+
+        /// One more, `distance` away in the direction (right, forward) as the fighter faces.
+        void add(float right, float forward, float distance);
+    };
+
+    /// The staff fighter's kick, Jedi Academy's alternate attack for that weapon: the way the
+    /// movement keys point (a side before ahead or back). Standing, where the enemies are: on both
+    /// sides and hardly any ahead or behind, a split kick; in front and behind and hardly any to the
+    /// sides, a kick each way; ahead or behind and to a side as well, the spin kick; else at the
+    /// nearest one, and ahead when nobody is near. In the air only the plain kicks.
+    struct KickChoice
+    {
+        Direction mDirection = Direction::Forward;
+        KickKind mKind = KickKind::Plain;
+    };
+    KickChoice chooseStaffKick(float right, float forward, const NearbyEnemies& enemies, bool inAir);
+
+    /// Moves whose foot hits whoever it meets, wherever it is then (Jedi Academy's times, seconds
+    /// into the sequence): the spin kick, the kick in the staff's kata, the get-ups with a kick.
+    struct FootSweep
+    {
+        float mFrom = 0.f;
+        float mUntil = 0.f;
+        bool isNone() const { return !(mUntil > mFrom); }
+    };
+    inline constexpr FootSweep sSpinKickSweep{ 0.55f, 1.05f };
+    inline constexpr FootSweep sStaffKataSweep{ 1.4f, 1.5f };
+
+    /// What a kick lands on, and when: the plain ones once, the two-way ones once each way
+    /// (the spin kick sweeps instead: sSpinKickSweep).
+    struct KickStrike
+    {
+        Direction mDirection;
+        float mTime; ///< seconds into the sequence
+    };
+    std::vector<KickStrike> kickStrikes(KickKind kind, Direction direction);
     /// An AI kick's kind from the roll that chose the kick (under
-    /// `sAiKickChance`): its lowest third is the staff's hilt bash.
+    /// `sAiKickChance`): its lowest third is the staff's hilt bash (the player has
+    /// no key for it, as in Jedi Academy).
     KickKind chooseAiKickKind(SaberStyle style, float roll, float chance = sAiKickChance);
     /// The sequence of a kick kind (empty for Plain: kickSequence has those).
     std::string kickKindSequence(KickKind kind);
     /// Seconds after the kick starts at which it lands: 0.3 plain; the
     /// hilt comes up at 0.55 s (read off the retail frames with `jediwind-inspect track`).
     float kickHitTime(KickKind kind);
-    /// Fatigue the kicker spends: plain 8 (10 in the air), hilt bash 10.
+    /// Fatigue the kicker spends: plain 8 (10 in the air), hilt bash 10, spin 12.
     float kickKindFatigueCost(KickKind kind, bool inAir);
 
     /// What a kick does to the actor it lands on (Jediwind design: a blow
@@ -111,8 +151,32 @@ namespace Jediwind::Combat
     /// `variant` picks between the two. The get-up has the same number.
     std::string knockdownSequence(bool fromBehind, unsigned variant);
     std::string getUpSequence(std::string_view knockdown);
-    /// Seconds a knocked-down actor lies still between falling and getting up.
+    /// Seconds a knocked-down NPC lies still between falling and getting up.
     inline constexpr float sKnockdownLieTime = 0.6f;
+    /// The player decides when to get up, and lies there for at most this long.
+    inline constexpr float sPlayerKnockdownLieTime = 4.f;
+    /// How long before the fall ends the player may already get up, by the level of Force jump.
+    float knockdownRiseLead(int jumpLevel);
+
+    /// A way up from a knockdown.
+    struct GetUp
+    {
+        std::string mSequence; ///< empty: stays down
+        Direction mRoll = Direction::Up; ///< the way it travels
+        bool mKicks = false; ///< the feet hit whoever they meet (getUpSweep)
+        bool mSprings = false; ///< thrown up by the Force: free to act again before it ends
+    };
+    /// The player's, by the keys held, as Jedi Academy has it: to a side a roll that way; ahead or
+    /// back a roll that way with a kick (Force jump 1); jump a spring to the feet (Force jump 1,
+    /// `variant` picks which), without it the slow get-up. Nothing held: none.
+    GetUp choosePlayerGetUp(
+        std::string_view knockdown, float right, float forward, bool jump, int jumpLevel, unsigned variant);
+    /// The spring to the feet: `BOTH_FORCE_GETUP_B1` to `B6` off the back, `F1`, `F2` off the front.
+    std::string springUpSequence(std::string_view knockdown, unsigned variant);
+    /// When the feet of a get-up with a kick hit (it lasts `duration` seconds).
+    FootSweep getUpSweep(float duration);
+    /// The share of a spring to the feet after which its owner may move or attack out of it.
+    inline constexpr float sSpringUpFree = 0.65f;
 
     // ---- Rolls, cartwheels, aerials, roll get-ups, butterflies (Jediwind design) ----
 
@@ -155,9 +219,11 @@ namespace Jediwind::Combat
     /// The staff's butterfly, its attack begun in the air to the side (empty otherwise).
     std::string butterflySequence(Direction direction);
 
-    // ---- Wall moves (Jediwind design) ----
+    // ---- Wall moves ----
 
-    /// Pressing jump in the air while moving forward next to a wall.
+    /// The acrobatics off walls, and the long jump. Below Force jump 3 a wall is run along or
+    /// flipped off by pressing jump in the air while moving forward next to it (Jediwind design);
+    /// the rest are Jedi Academy's.
     enum class WallMove
     {
         None,
@@ -166,11 +232,33 @@ namespace Jediwind::Combat
         FlipBack, ///< off a wall ahead, flipping back
         FlipOffLeft, ///< jumping off the wall of a run on the left, away from it
         FlipOffRight,
+        FlipAsideLeft, ///< jump with the keys held toward a wall on the left: kicked off it to the right
+        FlipAsideRight,
+        RunUp, ///< running up a wall ahead
+        RunUpFlip, ///< off the wall of a run up it, flipping back
+        RunUpOver, ///< over the top of that wall
+        GrabAhead, ///< clinging to a wall ahead for a moment, then springing off it
+        GrabBack,
+        GrabLeft,
+        GrabRight,
+        LongJump, ///< Force speed, then forward and jump: far and flat
     };
+    /// Clinging to a wall.
+    bool isWallGrab(WallMove move);
+    /// Moves that keep the actor facing the way they began.
+    bool wallMoveFixesFacing(WallMove move);
     /// How far a wall may be from the actor's centre for a wall move.
     inline constexpr float sWallReach = 60.f;
     inline constexpr float sWallMoveFatigue = 10.f;
     WallMove chooseWallMove(bool wallLeft, bool wallRight, bool wallAhead, float forwardInput);
+    /// Jump pressed on the ground beside a wall, moving that way (Jedi Academy): straight ahead at
+    /// one, a run up it (Force jump 3) or a flip back off it (2); straight to a side, a flip off a
+    /// wall there (2).
+    WallMove chooseGroundWallMove(
+        bool wallLeft, bool wallRight, bool wallAhead, float right, float forward, int jumpLevel);
+    /// Jump pressed in the air with the keys held toward a wall (Force jump 3): the grab on that
+    /// side. The direction alone; whether a wall is there is the caller's to see.
+    WallMove wallGrabToward(float right, float forward);
     std::string wallMoveSequence(WallMove move);
     /// Velocity the move carries the actor at, `elapsed` seconds in, in the
     /// actor's frame (x right, y forward, z up), units per second.
@@ -183,11 +271,47 @@ namespace Jediwind::Combat
     WallVelocity wallMoveVelocity(WallMove move, float elapsed);
     /// How long the move carries the actor before it falls freely.
     float wallMoveTime(WallMove move);
+    /// Whether the fall after the move keeps its speed (the moves that spring off, and the long jump).
+    bool wallMoveKeepsSpeed(WallMove move, float elapsed);
+    /// A wall steeper than this (the upward part of its normal) can be grabbed or run up.
+    inline constexpr float sWallSlope = 0.2f;
+    /// How square the long jump must meet a wall to grab it.
+    inline constexpr float sLongJumpGrabFacing = 0.65f;
+    /// Seconds a grab clings before it springs off, and how long it then goes uncontrolled.
+    inline constexpr float sWallGrabHold = 0.5f;
+    inline constexpr float sWallGrabNoControl = 0.5f;
+    /// A grab needs this long in the air first, and no more than this height above the take-off.
+    inline constexpr float sWallGrabAirTime = 0.25f;
+    inline constexpr float sWallGrabHeight = 480.f;
+    /// Jump pressed again flips off a run up a wall from this long on.
+    inline constexpr float sRunUpFlipFrom = 0.25f;
+    /// Jump held on with the keys toward a wall: a run up it or along it still begins this long after
+    /// leaving the ground, as the wall comes into reach.
+    inline constexpr float sLateWallRun = 0.6f;
+    /// Force a wall grab and a long jump take.
+    inline constexpr float sWallGrabForce = 10.f;
+    inline constexpr float sLongJumpForce = 20.f;
+    /// The long jump follows Force speed within this long.
+    inline constexpr float sLongJumpWindow = 0.5f;
+    /// The level of Force jump these moves need.
+    inline constexpr int sWallFlipJumpLevel = 2;
+    inline constexpr int sWallGrabJumpLevel = 3;
+    /// What an attack turns the long jump into, and its landing.
+    inline constexpr std::string_view sLongJumpAttackSequence = "BOTH_FORCELONGLEAP_ATTACK";
+    inline constexpr std::string_view sLongJumpLandSequence = "BOTH_FORCELONGLEAP_LAND";
     /// The jump off a wall run (empty for anything else).
     WallMove wallRunFlipOff(WallMove run);
 
-    /// The style's jump attack, an attack begun in the air (empty if none).
+    /// The style's jump attack (empty if none).
     std::string jumpAttackSequence(SaberStyle style);
+
+    /// The player's attack just after leaving the ground, by the movement keys, as Jedi Academy has
+    /// it: forward the medium, strong and two-saber styles' jump attack, and the staff's forward
+    /// butterfly; back the staff's backflip attack; to a side an aerial with the blade out, the
+    /// staff's butterfly. Empty: an ordinary swing, which the fast style always has going forward.
+    std::string airAttackSequence(SaberStyle style, float right, float forward);
+    /// How soon after leaving the ground that attack must come, seconds.
+    inline constexpr float sAirAttackTime = 0.3f;
     inline constexpr float sJumpAttackFatigue = 20.f;
 }
 

@@ -51,9 +51,6 @@ namespace Settings
         /// A lit blade leaves a short trail behind it when it moves (Jedi Academy's
         /// gfx/effects/sabers/blurglow and blurcore, so a trail mod changes its look).
         SettingValue<bool> mSaberTrails{ mIndex, "Jediwind", "saber trails" };
-        /// Attack held with a movement key held: swings flow on, one into the next.
-        /// Off, each swing of a held attack needs a new direction.
-        SettingValue<bool> mHeldAttackFlows{ mIndex, "Jediwind", "held attack flows" };
         /// Procedural swing motion in third person (components/jediwind/combat/swingmotion.hpp):
         /// how much each saber swing differs from its sequence, and how heavy the blade is. 0: off.
         SettingValue<float> mSwingVariation{ mIndex, "Jediwind", "swing variation", makeClampSanitizerFloat(0.f, 2.f) };

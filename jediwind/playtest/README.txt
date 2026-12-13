@@ -57,22 +57,50 @@ FULL DARK SIDE BY HAND. Open the console (~), and type:
     I.JediwindAlignment.add('dark', 400)
     exit()
 
-GONE since the last playtest: the spin slash (back then forward while
-attacking) and the spin kick (crouch and attack standing still). Both are plain
-swings now, and opponents no longer spin either.
+GONE since an earlier playtest: the spin slash (back then forward while
+attacking). It is a plain swing now.
 
 WHAT TO TRY (not yet judged by a person playing)
   - A new character: the classes Force User and Duelist, and the birthsign
     The Balance (stronger will, surer hands, and every deed counts half as
     much again for the light or the dark side).
-  - Hold attack with a movement key: the swings should flow, never the same
-    twice. Attack alone: one swing, then it waits for a direction.
+  - NEW: combos work as in Jedi Academy. Hold attack and change direction as
+    each swing ends: opposite ways (left, right, left) fan with no gap, others
+    swing round. DELAYED attacks: let a swing finish, then press attack and a
+    direction as the blade comes back: it goes on from there. The strong style
+    gives three at most, each a step round from the last. Attack alone is one
+    overhead swing.
+  - NEW: Jedi Academy's move keys. Jump + forward + attack, jump + side +
+    attack; crouch + forward + attack (fast: lunge; two sabers and staff: a
+    twirl, and you can walk on while it spins); back + attack with an
+    enemy behind; forward + attack at someone on the ground; attack + alternate
+    attack standing still (kata); alternate attack with a staff (kicks, and a
+    spin kick when you are surrounded); Force pull level 3 with attack held;
+    two sabers with enemies on both sides. Near the end of the staff's kata,
+    hold a direction to roll out of it.
+  - NEW: look up or down while you swing: the blade follows the mouse.
+  - NEW: moves off walls. They now work with a saber out OR nothing drawn (not
+    with fists, a spell or another weapon up), at any Mysticism as long as
+    "Easy acrobatics" is on (Options > Scripts; it is, unless you turned it off):
+      long jump    Force speed, then at once forward + jump; attack in the air
+                   strikes; a wall you fly into is grabbed
+      wall run-up  run at a wall and hold forward + jump; jump again flips
+                   back off, and a low wall you go over
+      along a wall forward + toward the wall beside you + jump
+      wall grab    in the air, hold a direction toward a wall and press jump:
+                   you hang a moment and spring off the other way, and can do
+                   it again at the next wall
+      side flip    left or right + jump with a wall on that side
+  - NEW: knocked down, you lie there until you choose. Hold jump to spring up,
+    forward or back to kick your way up (it knocks people down), left or right
+    to roll. Opponents who use the Force do it too.
+  - NEW: Duel Mode swings are exactly as fast as Jedi Academy's (they were a
+    quarter faster).
+  - The staff is held out by its middle in one hand again when you stand.
   - New: smoother combat animations. Each swing should carry its motion into
     the next one, with no stall or snap where they meet, in every saber style.
     Also turn about while walking or running (no jump in the feet or the
     blade), and see the blades ease together as a saber lock starts.
-  - Left, right, left (or right, left, right) with attack: the third swing comes
-    down big from overhead, and the next combo starts from there.
   - The kata: V (Options > Controls, "Kata"), standing or running.
   - Repeat one direction: it should get parried, and then knocked aside.
   - Parry while you walk, run, strafe or jump: the guard shows over the stride
@@ -96,8 +124,6 @@ WHAT TO TRY (not yet judged by a person playing)
     you can.
   - Two or three opponents at once; a staff opponent.
   - Indoors, and at midnight (test menu): flare, saber light and trails.
-  - First person: the blade should no longer flip over as a swing starts. (Your
-    own shoulder can still fill the view in some swings: known, not fixed.)
   - The Saber tab of the inventory: a new game carries every crystal and lens.
     Attune a colourless kyber crystal, fit a lens, bleed or heal a crystal.
   - Two sabers: with a saber drawn, press the saber style key until the

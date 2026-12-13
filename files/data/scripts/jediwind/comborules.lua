@@ -1,36 +1,21 @@
--- Jediwind: the player's direction combos and double-tap dodges, without game
--- API (unit-tested in apps/components_tests/jediwind/testcombos.cpp).
+-- Jediwind: the player's double-tap dodges, and the defaults of the combat
+-- options, without game API (unit-tested in
+-- apps/components_tests/jediwind/testcombos.cpp).
 --
 -- A tap is a movement direction pressed from no movement or from another
--- direction. While attacking (attack held, or pressed a moment ago), the last
--- taps can make a combo, a unique saber move:
---   forward, forward                           a lunge (the staff has none)
---   back, back                                 a backstab
--- Outside an attack the same direction tapped twice quickly is a dodge (a hop).
--- Left, right, left is no combo here: those are plain swings, and the third comes
--- down from overhead (comboSwing in components/jediwind/combat/saberchain.hpp).
--- The kata has a key of its own (scripts/jediwind/controls.lua).
--- These combos are Jediwind's own; Jedi Academy starts its special moves with
--- a direction and the attack (or both attacks) at once, which still works.
+-- direction. Outside an attack the same direction tapped twice quickly is a dodge
+-- (a hop). While attacking the directions belong to the swings alone: their combos
+-- are Jedi Academy's (components/jediwind/combat/saberchain.hpp).
 local M = {}
 
 M.defaults = {
-    combos = true, -- direction combos while attacking
-    comboWindow = 0.9, -- seconds from a combo's first tap to its last
     attackGrace = 0.5, -- seconds after an attack press that still count as attacking
     doubleTapDodge = true, -- a direction tapped twice hops that way
     doubleTapWindow = 0.3, -- seconds between the two taps
     easyAcrobatics = true, -- flips, aerials and rolls do not wait for the Acrobatics skill
-    comboMessages = true, -- name the move a combo starts
     gore = true, -- saber cuts sizzle and throw burned chunks; kills take bodies apart
     dismemberChance = 1, -- share of saber kills that cut the body where the blade went through it
     goreChunks = 1, -- how many burned chunks fly, times the usual
-}
-
--- A longer combo would go before the shorter ones its last taps make.
-M.combos = {
-    { taps = { 'forward', 'forward' }, move = 'lunge' },
-    { taps = { 'back', 'back' }, move = 'backstab' },
 }
 
 -- The dominant direction of a movement input (right and forward in -1..1);
@@ -69,31 +54,6 @@ function M.feed(tracker, direction, now, window)
         table.remove(tracker.taps, 1)
     end
     return tapped
-end
-
--- The move the latest taps make, all within `window` of now; nil for none.
--- `style` is the saber style in use ("fast", "medium", "strong", "staff").
-function M.match(tracker, now, window, style)
-    local taps = tracker.taps
-    for _, combo in ipairs(M.combos) do
-        local n = #combo.taps
-        if #taps >= n and now - taps[#taps - n + 1].time <= window then
-            local same = true
-            for i = 1, n do
-                if taps[#taps - n + i].direction ~= combo.taps[i] then
-                    same = false
-                    break
-                end
-            end
-            if same then
-                if combo.move == 'lunge' and style == 'staff' then
-                    return nil -- the staff has no lunge
-                end
-                return combo.move
-            end
-        end
-    end
-    return nil
 end
 
 -- The direction tapped twice within `window`, as the latest two taps; nil if not.

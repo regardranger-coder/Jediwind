@@ -59,16 +59,27 @@ Controls are Morrowind's own:
   F            ready or put away your weapon
   R            ready magic
   E            jump; hold it for a Force jump
-               (jump again in the air by a wall to run along it or flip off it)
+               (jump again in the air by a wall to run along it or flip off
+               it). With a saber or nothing drawn: forward + jump at
+               a wall runs up it; in the air, jump with a direction held
+               toward a wall grabs it; Force speed, then at once forward +
+               jump is a long jump.
+               Knocked down: hold jump to spring up, forward or back to kick
+               up, left or right to roll.
   Space        activate
   Alt          alternate attack
   Mouse button 4 or H   dodge: roll the way you are moving (back if
                standing); tapping a direction twice also dodges. Attack
                during the roll for a roll stab.
-  Combos       while attacking, tap directions for a unique saber move:
-               left-right-left (or right-left-right) the style's kata,
-               forward-forward a lunge (not with a staff), back-back a
-               backstab
+  Combos       hold attack and change direction as each swing ends; or let the
+               swing finish and press attack and a direction as the blade
+               comes back (a delayed attack)
+  Moves        jump + forward or side + attack; crouch + forward + attack
+               (fast style: a lunge; two sabers or a staff: a twirl);
+               back + attack with an enemy behind; attack +
+               alternate attack standing still (kata); alternate attack with
+               a staff (kick; surrounded, a spin kick). Look up or down while
+               you swing to bend the blade.
   L or middle mouse button   change saber style (fast, medium, strong)
   K            tune the Prismsaber: pick its blade colour from a spectrum or
                set red, green and blue (or Options, Scripts, Jediwind,
@@ -98,7 +109,7 @@ What Jediwind changes:
   set the dismemberment chance in Options, Scripts, Jediwind, Combat.
 - Easy acrobatics (on by default): jump sideways for a cartwheel or aerial,
   forwards or backwards for a flip, without waiting for the Acrobatics skill.
-  The combos, dodges, Force jump hold time and easy acrobatics are all in
+  The dodges, Force jump hold time and easy acrobatics are all in
   Options, Scripts, Jediwind, Combat.
 - Kill cams: when your blow kills the last enemy fighting you, the camera
   moves in and sweeps round the two of you in slow motion. Tune or turn them

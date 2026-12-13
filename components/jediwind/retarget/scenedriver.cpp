@@ -191,6 +191,16 @@ namespace Jediwind::Retarget
             const auto leftArm = source.find("lclavical");
             if (chestPivot && chest && armPivot && rightArm && leftArm)
             {
+                mSourceSpine = { *chestPivot, *chest, *armPivot };
+                for (std::size_t i = 0; i < mSourceSpine.size(); ++i)
+                {
+                    mSourceAbove[i].assign(source.mNames.size(), 0);
+                    for (int b : source.topologicalOrder())
+                    {
+                        const int parent = source.mParents[b];
+                        mSourceAbove[i][b] = b == mSourceSpine[i] || (parent >= 0 && mSourceAbove[i][parent]);
+                    }
+                }
                 mSourceChestPivot = *chestPivot;
                 mSourceArmPivot = *armPivot;
                 mSourceArms.assign(source.mNames.size(), 0);
@@ -219,6 +229,21 @@ namespace Jediwind::Retarget
     {
         mMotionOn = false;
         mVariationTarget = {};
+    }
+
+    void SceneDriver::applyViewPitch()
+    {
+        std::vector<Matrix3x4>& model = mSampler.mModel;
+        // From the waist up, so that each bone turns about where those below have left it.
+        for (std::size_t i = 0; i < mSourceSpine.size(); ++i)
+        {
+            const osg::Quat turn(mViewPitch * Combat::sSwingPitchShares[i], osg::Vec3f(1, 0, 0));
+            const osg::Vec3f pivot = model[mSourceSpine[i]].translation();
+            const Matrix3x4 about = Matrix3x4::fromRotationTranslation(turn, pivot - turn * pivot);
+            for (std::size_t b = 0; b < model.size() && b < mSourceAbove[i].size(); ++b)
+                if (mSourceAbove[i][b])
+                    model[b] = about * model[b];
+        }
     }
 
     void SceneDriver::applySwingMotion()
@@ -445,7 +470,7 @@ namespace Jediwind::Retarget
         mCrossSeconds = blendSeconds > 0.f && mCrossFadeSeconds > 0.f
             ? blendSeconds
             : crossFadeFor(mCrossFadeSeconds, rate > 0.f ? found->mFrameCount / rate : 0.f,
-                !loop && found->mLoopFrame < 0);
+                !loop && (hold || found->mLoopFrame < 0));
         mCrossSettle = settle;
         if (mSequence && mWeight > 0.f && mCrossSeconds > 0.f)
         {
@@ -475,6 +500,8 @@ namespace Jediwind::Retarget
         auto copy = std::make_unique<Ghoul2::AnimationSequence>(*found);
         if (loop && copy->mLoopFrame < 0)
             copy->mLoopFrame = 0;
+        else if (!loop && hold) // once through, though the animation itself would go round (BOTH_SPINATTACK6)
+            copy->mLoopFrame = -1;
         mSequence = std::move(copy);
         mPlayer = Ghoul2::SequencePlayer(*mSequence, speed);
         mTargetWeight = 1.f;
@@ -658,6 +685,13 @@ namespace Jediwind::Retarget
         if (mFirstPerson || mRagdollOn)
             mBladeRecoil.reset();
         mBladeRecoil.update(seconds);
+        {
+            // Quick enough to be on the mouse, slow enough to ease into a swing.
+            constexpr float viewPitchEase = 0.05f;
+            mViewPitch += (mViewPitchTarget - mViewPitch) * (1.f - std::exp(-seconds / viewPitchEase));
+            if (std::abs(mViewPitchTarget - mViewPitch) < 1e-4f)
+                mViewPitch = mViewPitchTarget;
+        }
         if (mMotionOn || mMotionAmount > 0.f || !mVariation.isNone())
         {
             mMotionStep += seconds;
@@ -789,6 +823,8 @@ namespace Jediwind::Retarget
             // (What a body falls by stays as the ragdoll was tuned on.)
             mSampler.mCurved = !mRootAtRest && !mRagdollOn;
             source = mSampler.sample(*mLibrary->mGla, mPlayer.current());
+            if (!mFirstPerson && !mRagdollOn && mSourceArmPivot >= 0 && mViewPitch != 0.f)
+                applyViewPitch();
             if (!mFirstPerson && !mRagdollOn && mSourceArmPivot >= 0
                 && (mMotionOn || mMotionAmount > 0.f || !mVariation.isNone() || mBladeRecoil.isActive()))
                 applySwingMotion();

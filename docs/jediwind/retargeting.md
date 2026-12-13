@@ -81,7 +81,7 @@ Set `JEDIWIND_DEBUG_RETARGET=1` to print every chain above 1°.
 | short blade | fast | `BOTH_SABERFAST_STANCE` | `BOTH_A1_*` |
 | long blade, blunt or axe, one-handed | medium | `BOTH_STAND2` | `BOTH_A2_*` |
 | long blade, blunt (close) or axe, two-handed | strong | `BOTH_SABERSLOW_STANCE` | `BOTH_A3_*` |
-| staff (blunt two-handed wide), spear | staff | `BOTH_STAND2`, two-handed at the side with the staff gripped at its middle (Jedi Academy's `BOTH_SABERSTAFF_STANCE` holds it out on one arm) | `BOTH_A7_*` |
+| staff (blunt two-handed wide), spear | staff | `BOTH_SABERSTAFF_STANCE`, held out by its middle in one hand | `BOTH_A7_*` |
 | hand-to-hand, thrown, spells | — | native | native |
 | bows, crossbows | — | native, or blaster poses with `ranged weapons as blasters` ([architecture.md](architecture.md#blasters)) | native |
 
@@ -103,10 +103,10 @@ Set `JEDIWIND_DEBUG_RETARGET=1` to print every chain above 1°.
 | forward-right / forward-left | `TL_BR` / `TR_BL` downward diagonal |
 | right / left | `_L__R` / `_R__L` horizontal slash |
 | back-right / back-left | `BL_TR` / `BR_TL` rising diagonal |
-| back | the two rising diagonals, alternating |
-| none | from Morrowind's attack type: chop `T__B_`, thrust `BR_TL`, slash `_L__R` / `_R__L` alternating |
+| back | `T__B_` overhead chop |
+| none | `T__B_` from the stance; nothing while chaining |
 
-**Combos.** A wind-up that starts while the previous swing is still playing or returning chains into the next swing through a transition, without passing the ready pose. Nothing leaves the bottom position, so after an overhead chop the neighbouring bottom-left or bottom-right transition is used. Chains are limited by style (Jediwind design values, `chainLimit`): fast and staff 5, medium 3, strong 1 (every strong swing starts from the ready pose). The logic is the pure state machine `Jediwind::Combat::SaberChain` (`components/jediwind/combat/saberchain`). Retail test `JediwindRetail.saberChainSequencesExist` checks that every start, swing and return exists for all four styles, and that every swing-to-swing chain finds a transition.
+**Combos.** A swing that begins where the last one ended follows at once; any other goes through a transition, without passing the ready pose. Nothing leaves the bottom position, so after an overhead chop the neighbouring bottom-right or bottom-left transition is used. The rules are Jedi Academy's (architecture.md, "Jedi Academy duelling"). The logic is the pure state machine `Jediwind::Combat::SaberChain` (`components/jediwind/combat/saberchain`). Retail test `JediwindRetail.saberChainSequencesExist` checks that every start, swing and return exists for all four styles, and that every swing-to-swing chain finds a transition.
 
 **Third-person movement.** With the default `[Jediwind] jedi academy movement = true`, player and NPC locomotion reads the mounted Jedi Academy animation library. The selected clip follows the gait, direction and drawn saber style; diagonals use the nearest of the four loops with the legs turned under the torso (architecture.md, "Omnidirectional movement"). Landed jumps can finish in place or transition straight into a stride. Moving saber attacks animate the upper body over the movement clip. Native weapon actions can still use the arms, and OpenMW still handles travel, collision and footstep events. The setting requires a mounted Jedi Academy installation.
 

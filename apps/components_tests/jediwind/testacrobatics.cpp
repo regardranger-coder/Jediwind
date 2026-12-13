@@ -123,22 +123,6 @@ namespace
         EXPECT_LT(sHopCancelTime, 0.65f);
     }
 
-    TEST(JediwindAcrobatics, crouchingForwardTheStaffBashes)
-    {
-        // Crouching still is a plain attack (no spin kick).
-        EXPECT_EQ(chooseKickKind(SaberStyle::Medium, true, 0.f, 0.f), KickKind::Plain);
-        EXPECT_EQ(chooseKickKind(SaberStyle::Staff, true, 0.f, 0.f), KickKind::Plain);
-        EXPECT_EQ(chooseKick(true, false, 0.f, 0.f, false), Direction::Up);
-        EXPECT_EQ(chooseKickKind(SaberStyle::Staff, true, 0.f, 1.f), KickKind::HiltBash);
-        // The single blades lunge or attack there.
-        EXPECT_EQ(chooseKickKind(SaberStyle::Fast, true, 0.f, 1.f), KickKind::Plain);
-        // The side and back kicks stay plain; standing up nothing changes.
-        EXPECT_EQ(chooseKickKind(SaberStyle::Staff, true, 1.f, 0.f), KickKind::Plain);
-        EXPECT_EQ(chooseKickKind(SaberStyle::Staff, true, 0.f, -1.f), KickKind::Plain);
-        EXPECT_EQ(chooseKickKind(SaberStyle::Medium, false, 0.f, 0.f), KickKind::Plain);
-        EXPECT_EQ(chooseKickKind(SaberStyle::None, true, 0.f, 0.f), KickKind::Plain);
-    }
-
     TEST(JediwindAcrobatics, aThirdOfAiStaffKicksAreHiltBashes)
     {
         EXPECT_EQ(chooseAiKickKind(SaberStyle::Medium, 0.f), KickKind::Plain);
@@ -156,6 +140,11 @@ namespace
         EXPECT_FLOAT_EQ(kickKindFatigueCost(KickKind::Plain, false), kickFatigueCost(false));
         EXPECT_FLOAT_EQ(kickKindFatigueCost(KickKind::Plain, true), kickFatigueCost(true));
         EXPECT_GT(kickKindFatigueCost(KickKind::HiltBash, false), kickFatigueCost(false));
+        EXPECT_EQ(kickKindSequence(KickKind::Spin), "BOTH_A7_KICK_S");
+        EXPECT_GT(kickKindFatigueCost(KickKind::Spin, false), kickFatigueCost(false));
+        // It hits whoever the foot meets on the way, so it has no strikes of its own.
+        EXPECT_TRUE(kickStrikes(KickKind::Spin, Direction::Forward).empty());
+        EXPECT_FALSE(sSpinKickSweep.isNone());
     }
 
     TEST(JediwindAcrobatics, onlySkilledDirectionalJumpsFlip)
@@ -178,19 +167,71 @@ namespace
         EXPECT_EQ(jumpSequences(Direction::Left, false).mInAir, "BOTH_INAIRLEFT1");
     }
 
-    TEST(JediwindAcrobatics, kickNeedsSneakingOnTheGround)
+    TEST(JediwindAcrobatics, theStaffKicksWhereItIsTold)
     {
-        EXPECT_EQ(chooseKick(false, false, 1.f, 0.f, false), Direction::Up);
-        EXPECT_EQ(chooseKick(true, false, 1.f, 0.f, false), Direction::Right);
-        EXPECT_EQ(chooseKick(true, false, -1.f, 0.f, false), Direction::Left);
-        EXPECT_EQ(chooseKick(true, false, 0.f, -1.f, true), Direction::Back);
-        EXPECT_EQ(chooseKick(true, false, 0.f, -1.f, false), Direction::Forward);
-        // Standing still or moving forward stays the kata or the lunge.
-        EXPECT_EQ(chooseKick(true, false, 0.f, 0.f, false), Direction::Up);
-        EXPECT_EQ(chooseKick(true, false, 0.f, 1.f, false), Direction::Up);
-        // In the air no sneaking is needed.
-        EXPECT_EQ(chooseKick(false, true, -1.f, 0.f, false), Direction::Left);
-        EXPECT_EQ(chooseKick(false, true, 0.f, 1.f, false), Direction::Up);
+        const auto kick = [](float x, float y, int ahead, int behind, int left, int right, bool inAir = false) {
+            NearbyEnemies enemies;
+            // The nearest first: those ahead, then left, right and behind.
+            for (int i = 0; i < ahead; ++i)
+                enemies.add(0.2f, 1.f, 50.f);
+            for (int i = 0; i < left; ++i)
+                enemies.add(-1.f, 0.2f, 60.f);
+            for (int i = 0; i < right; ++i)
+                enemies.add(1.f, -0.2f, 70.f);
+            for (int i = 0; i < behind; ++i)
+                enemies.add(0.f, -1.f, 80.f);
+            const KickChoice choice = chooseStaffKick(x, y, enemies, inAir);
+            return std::pair(choice.mDirection, choice.mKind);
+        };
+        // The keys decide, wherever the enemies are.
+        EXPECT_EQ(kick(1, 0, true, true, true, true), std::pair(Direction::Right, KickKind::Plain));
+        EXPECT_EQ(kick(-1, 1, false, false, false, false), std::pair(Direction::Left, KickKind::Plain));
+        EXPECT_EQ(kick(0, -1, true, false, false, false), std::pair(Direction::Back, KickKind::Plain));
+        // Standing, it goes at whoever is there.
+        EXPECT_EQ(kick(0, 0, false, false, false, false), std::pair(Direction::Forward, KickKind::Plain));
+        EXPECT_EQ(kick(0, 0, false, true, false, false), std::pair(Direction::Back, KickKind::Plain));
+        EXPECT_EQ(kick(0, 0, false, false, true, false), std::pair(Direction::Left, KickKind::Plain));
+        // Surrounded, and not just on two opposite sides: the spin kick.
+        EXPECT_EQ(kick(0, 0, false, true, true, false).second, KickKind::Spin);
+        EXPECT_EQ(kick(0, 0, true, true, true, true).second, KickKind::Spin);
+        EXPECT_EQ(kick(0, 0, true, true, true, false).second, KickKind::Spin);
+        EXPECT_EQ(kick(0, 0, 2, 1, 1, 0).second, KickKind::FrontBack); // most of them ahead and behind
+        EXPECT_EQ(kick(0, 0, false, false, true, true).second, KickKind::Split);
+        EXPECT_EQ(kick(0, 0, true, true, false, false).second, KickKind::FrontBack);
+        // Not both ways in the air.
+        EXPECT_EQ(kick(0, 0, true, true, true, true, true), std::pair(Direction::Forward, KickKind::Plain));
+    }
+
+    TEST(JediwindAcrobatics, twoWayKicksLandOnceEachWay)
+    {
+        const auto plain = kickStrikes(KickKind::Plain, Direction::Left);
+        ASSERT_EQ(plain.size(), 1u);
+        EXPECT_EQ(plain[0].mDirection, Direction::Left);
+        EXPECT_FLOAT_EQ(plain[0].mTime, sKickHitTime);
+        EXPECT_FLOAT_EQ(kickStrikes(KickKind::HiltBash, Direction::Forward)[0].mTime, kickHitTime(KickKind::HiltBash));
+        for (KickKind kind : { KickKind::Split, KickKind::FrontBack })
+        {
+            const auto strikes = kickStrikes(kind, Direction::Forward);
+            ASSERT_EQ(strikes.size(), 2u);
+            EXPECT_NE(strikes[0].mDirection, strikes[1].mDirection);
+            EXPECT_LE(strikes[0].mTime, strikes[1].mTime);
+        }
+    }
+
+    TEST(JediwindAcrobatics, attacksOffTheGroundFollowTheDirection)
+    {
+        EXPECT_EQ(airAttackSequence(SaberStyle::Fast, 0, 1), ""); // an ordinary swing
+        EXPECT_EQ(airAttackSequence(SaberStyle::Medium, 0, 1), "BOTH_JUMPFLIPSLASHDOWN1");
+        EXPECT_EQ(airAttackSequence(SaberStyle::Strong, 0, 1), "BOTH_FORCELEAP2_T__B_");
+        EXPECT_EQ(airAttackSequence(SaberStyle::Dual, 0, 1), "BOTH_JUMPATTACK6");
+        EXPECT_EQ(airAttackSequence(SaberStyle::Staff, 0, 1), "BOTH_BUTTERFLY_FR1");
+        EXPECT_EQ(airAttackSequence(SaberStyle::Staff, 0, -1), "BOTH_JUMPATTACK7");
+        EXPECT_EQ(airAttackSequence(SaberStyle::Medium, 0, -1), "");
+        EXPECT_EQ(airAttackSequence(SaberStyle::Fast, 1, 0), "BOTH_ARIAL_RIGHT");
+        EXPECT_EQ(airAttackSequence(SaberStyle::Dual, -1, 0), "BOTH_ARIAL_LEFT");
+        EXPECT_EQ(airAttackSequence(SaberStyle::Staff, -1, 0), "BOTH_BUTTERFLY_LEFT");
+        EXPECT_EQ(airAttackSequence(SaberStyle::Strong, 0, 0), "");
+        EXPECT_EQ(airAttackSequence(SaberStyle::None, 0, 1), "");
     }
 
     TEST(JediwindAcrobatics, kickSequences)
@@ -286,8 +327,39 @@ namespace
         EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN3", Direction::Forward), "BOTH_GETUP_FROLL_F");
         EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN5", Direction::Right), "BOTH_GETUP_FROLL_R");
         EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN2", Direction::Up), "");
-        EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN1", Direction::Back), "");
+        EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN1", Direction::Back), "BOTH_GETUP_BROLL_B");
+        EXPECT_EQ(getUpRollSequence("BOTH_KNOCKDOWN7", Direction::Back), "");
         EXPECT_EQ(getUpRollSequence("BOTH_STAND1", Direction::Back), "");
+    }
+
+    TEST(JediwindAcrobatics, thePlayerChoosesTheWayUp)
+    {
+        const char* back = "BOTH_KNOCKDOWN2";
+        const char* front = "BOTH_KNOCKDOWN3";
+        EXPECT_TRUE(choosePlayerGetUp(back, 0.f, 0.f, false, 3, 0).mSequence.empty()); // stays down
+        // Jump: a spring to the feet, with the Force jump.
+        const GetUp spring = choosePlayerGetUp(back, 0.f, 0.f, true, 1, 5);
+        EXPECT_EQ(spring.mSequence, "BOTH_FORCE_GETUP_B6");
+        EXPECT_TRUE(spring.mSprings);
+        EXPECT_EQ(choosePlayerGetUp(front, 0.f, 0.f, true, 3, 3).mSequence, "BOTH_FORCE_GETUP_F2");
+        EXPECT_EQ(choosePlayerGetUp(back, 0.f, 0.f, true, 0, 0).mSequence, "BOTH_GETUP2");
+        // Ahead or back: a roll that kicks, with the Force jump.
+        const GetUp kick = choosePlayerGetUp(back, 0.f, 1.f, true, 1, 0);
+        EXPECT_EQ(kick.mSequence, "BOTH_GETUP_BROLL_F");
+        EXPECT_TRUE(kick.mKicks);
+        EXPECT_EQ(choosePlayerGetUp(front, 0.f, -1.f, false, 1, 0).mSequence, "BOTH_GETUP_FROLL_B");
+        EXPECT_TRUE(choosePlayerGetUp(back, 0.f, 1.f, false, 0, 0).mSequence.empty());
+        // To a side: a plain roll, for anyone.
+        const GetUp side = choosePlayerGetUp(back, -1.f, 0.f, false, 0, 0);
+        EXPECT_EQ(side.mSequence, "BOTH_GETUP_BROLL_L");
+        EXPECT_EQ(side.mRoll, Direction::Left);
+        EXPECT_FALSE(side.mKicks);
+        // The better the jump, the sooner.
+        EXPECT_FLOAT_EQ(knockdownRiseLead(0), 0.f);
+        EXPECT_LT(knockdownRiseLead(1), knockdownRiseLead(2));
+        EXPECT_LT(knockdownRiseLead(2), knockdownRiseLead(3));
+        EXPECT_FALSE(getUpSweep(1.3f).isNone());
+        EXPECT_TRUE(getUpSweep(0.4f).isNone());
     }
 
     TEST(JediwindAcrobatics, butterfliesToTheSide)
@@ -324,6 +396,61 @@ namespace
         EXPECT_GT(wallMoveVelocity(WallMove::FlipOffLeft, 0.f).mRight, 0.f);
         EXPECT_LT(wallMoveVelocity(WallMove::FlipOffRight, 0.f).mRight, 0.f);
         EXPECT_FLOAT_EQ(wallMoveTime(WallMove::None), 0.f);
+    }
+
+    TEST(JediwindAcrobatics, jumpingOffTheGroundAtAWall)
+    {
+        EXPECT_EQ(chooseGroundWallMove(false, false, true, 0.f, 1.f, 1), WallMove::None);
+        EXPECT_EQ(chooseGroundWallMove(false, false, true, 0.f, 1.f, 2), WallMove::FlipBack);
+        EXPECT_EQ(chooseGroundWallMove(false, false, true, 0.f, 1.f, 3), WallMove::RunUp);
+        EXPECT_EQ(chooseGroundWallMove(false, false, false, 0.f, 1.f, 3), WallMove::None);
+        EXPECT_EQ(chooseGroundWallMove(true, true, true, 0.f, 0.f, 3), WallMove::None); // a jump on the spot
+        EXPECT_EQ(chooseGroundWallMove(true, false, false, -1.f, 0.f, 2), WallMove::FlipAsideLeft);
+        EXPECT_EQ(chooseGroundWallMove(true, false, false, 1.f, 0.f, 2), WallMove::None); // away from it
+        EXPECT_EQ(chooseGroundWallMove(false, true, false, 1.f, 0.f, 3), WallMove::FlipAsideRight);
+        EXPECT_EQ(chooseGroundWallMove(false, true, true, 1.f, 1.f, 3), WallMove::None);
+        EXPECT_GT(wallMoveVelocity(WallMove::FlipAsideLeft, 0.f).mRight, 0.f);
+        EXPECT_LT(wallMoveVelocity(WallMove::FlipAsideRight, 0.f).mRight, 0.f);
+    }
+
+    TEST(JediwindAcrobatics, aGrabbedWallIsSprungOffOf)
+    {
+        EXPECT_EQ(wallGrabToward(0.f, 0.f), WallMove::None);
+        EXPECT_EQ(wallGrabToward(0.f, 1.f), WallMove::GrabAhead);
+        EXPECT_EQ(wallGrabToward(0.f, -1.f), WallMove::GrabBack);
+        EXPECT_EQ(wallGrabToward(-1.f, 0.f), WallMove::GrabLeft);
+        EXPECT_EQ(wallGrabToward(1.f, 0.f), WallMove::GrabRight);
+        const float springs = sWallGrabHold + 0.01f;
+        for (WallMove move : { WallMove::GrabAhead, WallMove::GrabBack, WallMove::GrabLeft, WallMove::GrabRight })
+        {
+            EXPECT_TRUE(isWallGrab(move));
+            EXPECT_TRUE(wallMoveFixesFacing(move));
+            const WallVelocity held = wallMoveVelocity(move, 0.1f);
+            const WallVelocity off = wallMoveVelocity(move, springs);
+            EXPECT_FLOAT_EQ(held.mUp, 0.f);
+            EXPECT_GT(off.mUp, 0.f);
+            EXPECT_LT(held.mRight * off.mRight + held.mForward * off.mForward, 0.f); // the other way
+            EXPECT_FALSE(wallMoveKeepsSpeed(move, 0.1f));
+            EXPECT_TRUE(wallMoveKeepsSpeed(move, springs));
+        }
+        EXPECT_LT(wallMoveVelocity(WallMove::GrabLeft, 0.1f).mRight, 0.f);
+        EXPECT_FALSE(isWallGrab(WallMove::RunUp));
+    }
+
+    TEST(JediwindAcrobatics, theRunUpAWallAndTheLongJump)
+    {
+        const WallVelocity up = wallMoveVelocity(WallMove::RunUp, 0.5f);
+        EXPECT_GT(up.mUp, 400.f);
+        EXPECT_GT(up.mForward, 0.f);
+        EXPECT_LT(wallMoveVelocity(WallMove::RunUpFlip, 0.f).mForward, 0.f);
+        EXPECT_GT(wallMoveVelocity(WallMove::RunUpOver, 0.f).mForward, 0.f);
+        const WallVelocity leap = wallMoveVelocity(WallMove::LongJump, 0.f);
+        EXPECT_GT(leap.mUp, 0.f);
+        EXPECT_FLOAT_EQ(wallMoveVelocity(WallMove::LongJump, 1.f).mUp, 0.f); // level
+        EXPECT_FLOAT_EQ(wallMoveVelocity(WallMove::LongJump, 1.f).mForward, leap.mForward);
+        EXPECT_GT(wallMoveTime(WallMove::LongJump), 2.f);
+        EXPECT_TRUE(wallMoveKeepsSpeed(WallMove::LongJump, 1.f));
+        EXPECT_FALSE(wallMoveFixesFacing(WallMove::FlipAsideLeft));
     }
 }
 

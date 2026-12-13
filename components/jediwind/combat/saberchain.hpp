@@ -47,28 +47,18 @@ namespace Jediwind::Combat
         bool operator==(const Swing&) const = default;
     };
 
-    /// Chooses the swing from the attacker's movement input (actor frame:
-    /// `right` > 0 strafes right, `forward` > 0 moves forward; each -1..1).
-    /// Moving toward a side swings toward that side: forward is an overhead
-    /// chop, right a left-to-right slash, forward-right a top-left to
-    /// bottom-right diagonal, back-left a rising bottom-right to top-left one.
-    /// Straight back alternates the two rising diagonals by `slashIndex`.
-    /// Without movement the Morrowind attack type decides: chop is overhead,
-    /// thrust rises from the bottom right, slashes alternate left/right.
-    Swing swingForDirection(float right, float forward, SwingKind fallback, unsigned slashIndex);
+    /// The swing Jedi Academy picks from the movement keys held when a swing is chosen (actor
+    /// frame: `right` > 0 strafes right, `forward` > 0 moves forward; each -1..1). The swing
+    /// travels toward the movement: forward is an overhead chop, right a left-to-right slash,
+    /// forward-right a top-left to bottom-right diagonal, back-left a rising bottom-right to
+    /// top-left one. Straight back chops overhead like forward. Nothing without movement.
+    std::optional<Swing> swingForDirection(float right, float forward);
 
-    /// The swing that follows `last` in a held attack, so a held direction flows
-    /// instead of repeating one swing: the direction's own swing, or, when that
-    /// was the last one, the same cut back the other way (the blade is already
-    /// there). An overhead chop has no way back; a forward diagonal follows it,
-    /// its side alternating with `slashIndex`.
-    Swing flowSwing(const Swing& last, float right, float forward, SwingKind fallback, unsigned slashIndex);
-
-    /// The third of three side slashes that alternate (left, right, left or right, left, right) is
-    /// the combo's finisher, as in Jedi Academy: in place of a third flat cut the blade comes round
-    /// over the head and down to the side it was going (left: top right to bottom left). `last` and
-    /// `beforeLast` are the two swings before `next`, if recent. Any other `next` comes back as it is.
-    Swing comboSwing(const std::optional<Swing>& beforeLast, const std::optional<Swing>& last, const Swing& next);
+    /// Degrees between two blade positions as Jedi Academy counts them when it decides whether a
+    /// swing carries on the momentum of the one before: 45 a step, from where the last swing
+    /// ended to where the next starts, the shorter way round. 180 is the same swing again, 135 one
+    /// of its neighbours, clockwise or counter-clockwise; less goes against the momentum.
+    int momentumAngle(Quadrant end, Quadrant nextStart);
 
     /// Sequence names for a style (empty for SaberStyle::None).
     std::string attackSequence(SaberStyle style, Swing swing); ///< BOTH_A<n>_<from>_<to>
@@ -94,28 +84,25 @@ namespace Jediwind::Combat
     /// ones run 1.2 s, too long to stand helpless in a duel.
     inline constexpr float sBrokenParrySpeed = 1.6f;
 
-    /// How many swings can follow each other before the attacker must return
-    /// to the ready pose. Jediwind design values: fast and staff 8, medium 5,
-    /// strong 3.
+    /// How many swings a duellist (NPC) plans in one combo at most: strong 3, which is Jedi
+    /// Academy's own limit, medium 5, the others 8. What really ends a chain is SaberChain's rules.
     unsigned chainLimit(SaberStyle style);
 
-    /// The longest the moves between swings may take at normal swing speed, in
-    /// seconds (Jediwind design; they play faster to fit). Jedi Academy's own
-    /// run up to 0.4 s (starts), 0.67 s (transitions) and 1.1 s (returns), too
-    /// slow for a blade that never seems to stop. Heavier styles get longer.
-    float startTimeLimit(SaberStyle style);
-    float transitionTimeLimit(SaberStyle style);
-    float returnTimeLimit(SaberStyle style);
+    /// How fast the move from one swing to the next plays. Jedi Academy hurries the fast style's
+    /// to half its length and draws the strong style's out to one and a quarter; the other styles
+    /// play it as it is, and so do all styles their starts, swings and returns.
+    float transitionSpeed(SaberStyle style);
 
     /// One sequence the controller should play.
     struct ChainStep
     {
         std::string mSequence; ///< empty: keep holding the current pose
         bool mLoop = false; ///< loop (the stance) instead of holding the last frame
-        float mMaxTime = 0.f; ///< play faster if it would take longer than this, seconds (0: as it is)
+        float mSpeed = 1.f; ///< playback speed (transitionSpeed), on top of the fighter's own
         float mBlend = 0.f; ///< blend in from the pose on screen over this long, seconds (0: the usual time)
         bool mSettle = false; ///< blend fast at first, then settle (a blade thrown up in defence)
         float mCarry = 1.f; ///< how much of the motion under way runs on into it (0: something stopped the blade)
+        float mRest = 0.f; ///< seconds in the stance before a held attack may start again
     };
 
     /// Jedi Academy's guards are still poses, so a parry is all in the blends (Jediwind design):
@@ -123,84 +110,71 @@ namespace Jediwind::Combat
     inline constexpr float sGuardBlend = 0.18f;
     inline constexpr float sGuardTime = 0.45f; ///< from the parry to the way back
     inline constexpr float sGuardReturnBlend = 0.28f;
-    /// The pause between two attacks of the player (Jediwind design; 0.22 s until 2026-12-12).
-    inline constexpr float sPlayerAttackPause = 0.1f;
-    /// The player's pause after a parry, in which the guard can be seen before the next attack.
-    inline constexpr float sPlayerGuardPause = 0.22f;
+    /// A guard is held this long before the attack that answers it (Jedi Academy: 0.2 s, and
+    /// 0.05 more at the best saber defence).
+    inline constexpr float sRiposteTime = 0.25f;
+    /// How long the blade rests in the stance when a chain has ended and attack is still held.
+    inline constexpr float sChainRest = 0.1f;
 
-    /// The player's pause between attacks. An attack pressed during it is not lost: it comes when
-    /// the pause is over, even if the button has been let go by then.
-    class AttackPause
-    {
-    public:
-        /// Starts the pause; `queued`: the next attack is already asked for.
-        void start(bool queued = false, float seconds = sPlayerAttackPause);
-        /// Once a frame. Whether an attack is wanted now, given whether the button is down.
-        bool update(float dt, bool held);
-        /// The attack update() asked for has begun.
-        void attackStarted() { mQueued = false; }
-        /// Forgets the pause and any attack waiting for it.
-        void clear();
-        bool isWaiting() const { return mLeft > 0.f; }
-        bool isQueued() const { return mQueued; }
-
-    private:
-        static constexpr float sQueueLapse = 0.4f; ///< a press that could not be used this long after the pause lapses
-        float mLeft = 0.f;
-        float mAge = 0.f;
-        bool mQueued = false;
-        bool mHeld = false;
-    };
-
-    /// Combo state machine for one actor. It turns Morrowind's attack phases
-    /// (wind up, release, finish) into Jedi Academy start, attack, chain
-    /// transition and return sequences. A wind-up that arrives while a swing
-    /// is still finishing or returning chains into the next swing through a
-    /// transition, up to chainLimit() swings.
+    /// Jedi Academy's saber moves for one actor: what follows when the move under way has ended,
+    /// from the keys held at that moment. (The rules are Jedi Academy's; the code is our own.)
+    ///  - An attack from the stance: start, swing. Once started it is carried through, held or not.
+    ///  - Attack held as a swing ends, with a direction: the next swing follows at once, through a
+    ///    transition, or directly if the blade already is where it starts (right, left, right: a fan).
+    ///  - Otherwise the blade returns to the stance. Attack held as the return ends, with a
+    ///    direction, still belongs to the chain: a delayed attack, from where the return leaves the
+    ///    blade, on the right.
+    ///  - How far a chain goes depends on the style. Staff and dual: as long as you like. Fast and
+    ///    medium: more and more likely to end from the sixth and the fourth swing on. Strong: three
+    ///    swings, each starting one step from where the momentum of the last carries the blade, or
+    ///    (second swing only) the same swing again. Returns end on the right, so the only delayed
+    ///    attacks the strong style has are those toward the right.
+    ///  - A chain that has ended rests in the stance a moment (sChainRest) and starts anew.
     class SaberChain
     {
     public:
         enum class Phase
         {
             Ready, ///< stance
-            WindingUp, ///< start or transition playing/held, waiting for release
-            Attacking, ///< swing playing/held
+            WindingUp, ///< start or transition playing: a swing follows whatever is held
+            Attacking, ///< swing playing
+            Bouncing, ///< thrown back from a blade or a guard
             Returning, ///< return to the ready pose playing
             Parrying, ///< guard pose held after a parry
         };
 
-        /// `exists` says whether the animation library has a sequence; missing
-        /// transitions fall back to start sequences.
-        SaberChain(SaberStyle style, std::function<bool(std::string_view)> exists);
+        /// A whole number between two others, both included.
+        using Roll = std::function<int(int, int)>;
+
+        /// `exists` says whether the animation library has a sequence. `roll` decides how long
+        /// the fast and medium styles' chains last (none: they go on for ever).
+        SaberChain(SaberStyle style, std::function<bool(std::string_view)> exists, Roll roll = {});
 
         Phase getPhase() const { return mPhase; }
         SaberStyle getStyle() const { return mStyle; }
-        /// A swing that ends now may chain straight into another (the style's
-        /// chain limit is not reached yet).
-        bool canChain() const;
-
         /// Swings in the current chain (0 at the ready pose).
         unsigned getChainLength() const { return mChainLength; }
         /// The swing wound up or played last.
         const Swing& getSwing() const { return mSwing; }
+        /// This wind-up began in the stance: nothing has been swung yet.
+        bool isOpening() const { return mPhase == Phase::WindingUp && mChainLength == 0; }
+        /// Whether `next` may follow from here by the rules of the strong style's momentum and
+        /// limit (always for the others, whose chains end by chance).
+        bool follows(const Swing& next) const;
 
-        /// Morrowind began winding up an attack that will become `next`. `restarts`: it finishes a
-        /// combo (comboSwing), so the chain limit counts from it anew and the next combo can follow.
-        ChainStep windUp(Swing next, bool restarts = false);
-        /// Morrowind released the attack: play the swing that was wound up.
-        ChainStep release();
-        /// The swing finished without a follow-up: return to the ready pose.
-        ChainStep finishSwing();
+        /// The move under way has ended (or an attack is asked for in the stance): what comes next,
+        /// from whether attack is held and the movement keys. An empty sequence keeps the pose on
+        /// screen; check getPhase() for what has begun.
+        ChainStep next(bool attack, float right, float forward);
         /// Back at the ready pose (or reset): loop the stance.
         ChainStep ready();
 
-        /// The swing (or its return) was parried: the blade springs back to where the swing
-        /// started, which becomes the end that returns and chains continue
-        /// from. Nothing happens outside a swing.
+        /// The swing (or its return) met a blade or a guard: it springs back to where it started,
+        /// and the chain goes on from there. Nothing happens outside a swing.
         ChainStep bounce();
-        /// This actor parried a swing that started at `attackFrom` (attacker's
-        /// frame): hold the guard pose until ready() or the next wind-up. Not
-        /// while winding up or swinging (the attacker's own swing goes on).
+        /// This actor parried a swing that started at `attackFrom` (attacker's frame): hold the
+        /// guard pose until next(), which answers with a swing straight from the guard if attack is
+        /// held, or ready(). Not while winding up or swinging (the attacker's own swing goes on).
         /// `knockAway` plays the knock-away for that guard instead of the pose,
         /// where the library has it. `givesWay`: so does what it interrupts,
         /// a wind-up or a swing that is spent (it has landed or met a blade).
@@ -208,11 +182,21 @@ namespace Jediwind::Combat
 
     private:
         bool has(const std::string& sequence) const { return !sequence.empty() && mExists(sequence); }
+        int roll(int low, int high) const { return mRoll ? mRoll(low, high) : low; }
+        /// Whether the chain ends here instead of going on to `next`.
+        bool chainEnds(const Swing& next) const;
+        ChainStep swing(const Swing& next); ///< at once, from where the blade is
+        ChainStep transition(const Swing& next); ///< or at once if the blade is there already
+        ChainStep giveBack(Quadrant from); ///< the return
+        ChainStep rest(); ///< the stance, for a moment, with attack still held
 
         SaberStyle mStyle;
         std::function<bool(std::string_view)> mExists;
+        Roll mRoll;
         Phase mPhase = Phase::Ready;
         Swing mSwing;
+        Quadrant mBlade = Quadrant::Right; ///< where the move under way leaves the blade
+        bool mKnockAway = false; ///< the guard held is a knock-away
         unsigned mChainLength = 0;
     };
 }

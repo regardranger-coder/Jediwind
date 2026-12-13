@@ -165,19 +165,19 @@ namespace
                 EXPECT_TRUE(exists(startSequence(style, swing.mFrom))) << startSequence(style, swing.mFrom);
                 EXPECT_TRUE(exists(returnSequence(style, swing.mTo))) << returnSequence(style, swing.mTo);
             }
-            if (chainLimit(style) < 2)
-                continue;
             for (const Swing& first : swings)
                 for (const Swing& second : swings)
                 {
-                    SaberChain chain(style, exists);
-                    chain.windUp(first);
-                    chain.release();
-                    const ChainStep step = chain.windUp(second);
-                    EXPECT_EQ(chain.getChainLength(), 2u);
-                    EXPECT_TRUE(step.mSequence.empty() || step.mSequence.starts_with("BOTH_T"))
-                        << attackSequence(style, first) << " -> " << attackSequence(style, second) << ": "
-                        << step.mSequence;
+                    // As the chain goes from one to the other, straight on and after a return.
+                    for (Q from : { first.mTo, Q::Right })
+                    {
+                        if (from == second.mFrom)
+                            continue;
+                        if (from == Q::Bottom)
+                            from = second.mFrom == Q::BottomRight ? Q::BottomLeft : Q::BottomRight;
+                        EXPECT_TRUE(exists(transitionSequence(style, from, second.mFrom)))
+                            << transitionSequence(style, from, second.mFrom);
+                    }
                 }
         }
     }
@@ -229,8 +229,8 @@ namespace
         std::size_t found = 0;
         for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
             for (SpecialMove move :
-                { SpecialMove::Lunge, SpecialMove::BackAttack, SpecialMove::Kata, SpecialMove::StabDown,
-                    SpecialMove::RollStab })
+                { SpecialMove::Lunge, SpecialMove::Twirl, SpecialMove::BackAttack, SpecialMove::Kata,
+                    SpecialMove::StabDown, SpecialMove::RollStab })
             {
                 const std::string sequence = specialSequence(style, move);
                 if (sequence.empty())
@@ -238,7 +238,7 @@ namespace
                 EXPECT_NE(config.find(sequence), nullptr) << sequence;
                 ++found;
             }
-        EXPECT_EQ(found, 24u); // every move in each of the five styles, but the staff has no lunge
+        EXPECT_EQ(found, 25u); // the single blades lunge; two sabers and the staff twirl
     }
 
     TEST_F(JediwindRetail, acrobaticsSequencesExist)
@@ -272,10 +272,32 @@ namespace
             names.push_back(aerialSequence(direction));
             names.push_back(butterflySequence(direction));
         }
+        for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
+            for (int x = -1; x <= 1; ++x)
+                for (int y = -1; y <= 1; ++y)
+                    if (const std::string air = airAttackSequence(style, x, y); !air.empty())
+                        names.push_back(air);
         for (WallMove move : { WallMove::RunLeft, WallMove::RunRight, WallMove::FlipBack, WallMove::FlipOffLeft,
-                 WallMove::FlipOffRight })
+                 WallMove::FlipOffRight, WallMove::FlipAsideLeft, WallMove::FlipAsideRight, WallMove::RunUp,
+                 WallMove::RunUpFlip, WallMove::RunUpOver, WallMove::GrabAhead, WallMove::GrabBack, WallMove::GrabLeft,
+                 WallMove::GrabRight, WallMove::LongJump })
             names.push_back(wallMoveSequence(move));
-        names.push_back(kickKindSequence(KickKind::HiltBash));
+        names.emplace_back(sLongJumpAttackSequence);
+        names.emplace_back(sLongJumpLandSequence);
+        for (const char* knockdown : { "BOTH_KNOCKDOWN4", "BOTH_KNOCKDOWN5" })
+            for (unsigned variant = 0; variant < 6; ++variant)
+                names.push_back(springUpSequence(knockdown, variant));
+        for (KickKind kind : { KickKind::HiltBash, KickKind::Split, KickKind::FrontBack, KickKind::Spin })
+            names.push_back(kickKindSequence(kind));
+        names.push_back(specialSequence(SaberStyle::Dual, SpecialMove::Twirl));
+        names.push_back(specialSequence(SaberStyle::Staff, SpecialMove::Twirl));
+        for (bool crouched : { false, true })
+            for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
+                names.push_back(specialSequence(style, SpecialMove::BackAttack, crouched));
+        names.push_back(specialSequence(SaberStyle::Dual, SpecialMove::StrikeSides));
+        names.push_back(specialSequence(SaberStyle::Dual, SpecialMove::StrikeFrontBack));
+        names.push_back(specialSequence(SaberStyle::Fast, SpecialMove::PullAttack));
+        names.push_back(specialSequence(SaberStyle::Strong, SpecialMove::PullAttack));
         // Knock-aways for every guard a parry takes, and the staggers for every swing start.
         for (SaberStyle style : { SaberStyle::Fast, SaberStyle::Medium, SaberStyle::Strong, SaberStyle::Staff, SaberStyle::Dual })
             for (Quadrant from : { Quadrant::Top, Quadrant::TopRight, Quadrant::Right, Quadrant::BottomRight,

@@ -60,9 +60,7 @@ namespace Jediwind::Combat
     constexpr float sDuelAgility = 80.f;
     /// Every lit saber swings this fast, whatever the skill, the weapon's speed or the fatigue
     /// (RPG Mode: `swingSpeed`, 1 for an average fighter).
-    constexpr float sDuelSwingSpeed = 1.25f;
-    /// The player's pause between attacks (RPG Mode: sPlayerAttackPause).
-    constexpr float sDuelAttackPause = 0.05f;
+    constexpr float sDuelSwingSpeed = 1.f;
     /// An NPC's pause between combos, times what it is in RPG Mode (attackPauseScale).
     constexpr float sDuelComboPause = 0.4f;
     /// How much faster fatigue comes back than in RPG Mode.

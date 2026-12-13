@@ -27,8 +27,12 @@ namespace Jediwind::Combat
             return SpecialMove::Kata;
         if (name == "lunge")
             return SpecialMove::Lunge;
+        if (name == "twirl")
+            return SpecialMove::Twirl;
         if (name == "backstab")
             return SpecialMove::BackAttack;
+        if (name == "kick")
+            return SpecialMove::Kick;
         return SpecialMove::None;
     }
 
@@ -38,14 +42,23 @@ namespace Jediwind::Combat
             return SpecialMove::None;
         if (input.mAltAttack)
             return ifAffordable(SpecialMove::Kata, input);
-        if (input.mDownedEnemyAhead)
-            return ifAffordable(SpecialMove::StabDown, input);
-        if (input.mForward < -0.5f && input.mEnemyBehind)
-            return ifAffordable(SpecialMove::BackAttack, input);
-        if (!input.mSneaking)
-            return SpecialMove::None;
-        if (input.mForward > 0.5f && (style == SaberStyle::Fast || style == SaberStyle::Dual))
+        // Straight ahead, back or to a side: a diagonal is a swing of its own.
+        constexpr float deadZone = 0.3f;
+        const bool sideways = std::abs(input.mRight) > deadZone;
+        const bool along = std::abs(input.mForward) > deadZone;
+        const bool ahead = !sideways && input.mForward > 0.5f;
+        if (ahead && input.mSneaking && style == SaberStyle::Fast)
             return ifAffordable(SpecialMove::Lunge, input);
+        if (ahead && input.mSneaking && (style == SaberStyle::Dual || style == SaberStyle::Staff))
+            return ifAffordable(SpecialMove::Twirl, input);
+        if (ahead && input.mDownedEnemyAhead)
+            return ifAffordable(SpecialMove::StabDown, input);
+        if (style == SaberStyle::Dual && sideways && !along && input.mEnemyLeft && input.mEnemyRight)
+            return ifAffordable(SpecialMove::StrikeSides, input);
+        if (style == SaberStyle::Dual && !sideways && input.mEnemyAhead && input.mEnemyBehind)
+            return ifAffordable(SpecialMove::StrikeFrontBack, input);
+        if (!sideways && input.mForward < -0.5f && input.mEnemyBehind)
+            return ifAffordable(SpecialMove::BackAttack, input);
         return SpecialMove::None;
     }
 
@@ -59,13 +72,16 @@ namespace Jediwind::Combat
             return ifAffordable(SpecialMove::BackAttack, input);
         const float factor = aiSkillFactor(input.mSkill);
         const bool lungeRange = distanceToTarget >= 100.f && distanceToTarget <= 250.f;
-        if ((style == SaberStyle::Fast || style == SaberStyle::Dual) && lungeRange && roll < 0.25f * factor)
+        if (style == SaberStyle::Fast && lungeRange && roll < 0.25f * factor)
             return ifAffordable(SpecialMove::Lunge, input);
         if ((style == SaberStyle::Medium || style == SaberStyle::Strong) && lungeRange
             && roll < 0.16f * std::max(factor - 1.f, 0.f))
             return ifAffordable(SpecialMove::Lunge, input);
         if (roll < 0.08f * factor)
             return ifAffordable(SpecialMove::Kata, input);
+        if ((style == SaberStyle::Dual || style == SaberStyle::Staff) && distanceToTarget <= sTwirlReach
+            && roll < 0.16f * factor)
+            return ifAffordable(SpecialMove::Twirl, input);
         return SpecialMove::None;
     }
 
@@ -74,7 +90,7 @@ namespace Jediwind::Combat
         return 0.5f + std::clamp(skill, 0.f, 100.f) / 100.f;
     }
 
-    std::string specialSequence(SaberStyle style, SpecialMove move)
+    std::string specialSequence(SaberStyle style, SpecialMove move, bool crouched)
     {
         if (style == SaberStyle::None)
             return {};
@@ -83,13 +99,26 @@ namespace Jediwind::Combat
             case SpecialMove::None:
                 return {};
             case SpecialMove::Lunge:
-                // Jedi Academy's lunge is the fast style's; a direction combo lets
-                // every single blade use it. The staff has none. Two sabers stab ahead and behind at once.
+                // Jedi Academy's lunge is the fast style's; a master of another single blade
+                // may use it too (chooseAiSpecialMove). The staff and two sabers twirl instead.
+                return style == SaberStyle::Staff || style == SaberStyle::Dual ? "" : "BOTH_LUNGE2_B__T_";
+            case SpecialMove::Twirl:
                 if (style == SaberStyle::Dual)
-                    return "BOTH_A6_FB";
-                return style == SaberStyle::Staff ? "" : "BOTH_LUNGE2_B__T_";
+                    return "BOTH_SPINATTACK6";
+                return style == SaberStyle::Staff ? "BOTH_SPINATTACK7" : "";
             case SpecialMove::BackAttack:
-                return style == SaberStyle::Medium ? "BOTH_A2_STABBACK1" : "BOTH_ATTACK_BACK";
+                // A stab past the hip, or the heavier styles' turn and cut.
+                if (style == SaberStyle::Fast || style == SaberStyle::Staff)
+                    return "BOTH_A2_STABBACK1";
+                return crouched ? "BOTH_CROUCHATTACKBACK1" : "BOTH_ATTACK_BACK";
+            case SpecialMove::StrikeSides:
+                return style == SaberStyle::Dual ? "BOTH_A6_LR" : "";
+            case SpecialMove::StrikeFrontBack:
+                return style == SaberStyle::Dual ? "BOTH_A6_FB" : "";
+            case SpecialMove::PullAttack:
+                if (style == SaberStyle::Fast)
+                    return "BOTH_PULL_IMPALE_STAB";
+                return style == SaberStyle::Medium || style == SaberStyle::Strong ? "BOTH_PULL_IMPALE_SWING" : "";
             case SpecialMove::RollStab:
                 return "BOTH_ROLL_STAB";
             case SpecialMove::StabDown:
@@ -129,12 +158,16 @@ namespace Jediwind::Combat
             case SpecialMove::None:
                 return 0.f;
             case SpecialMove::Lunge:
+            case SpecialMove::Twirl: // Jedi Academy takes the same for both
                 return 15.f;
             case SpecialMove::BackAttack:
                 return 10.f;
             case SpecialMove::Kata:
                 return 30.f;
             case SpecialMove::StabDown:
+            case SpecialMove::StrikeSides:
+            case SpecialMove::StrikeFrontBack:
+            case SpecialMove::PullAttack:
                 return 10.f;
             case SpecialMove::JumpAttack:
                 return sJumpAttackFatigue;
@@ -146,8 +179,16 @@ namespace Jediwind::Combat
         return 0.f;
     }
 
-    float specialForwardSpeed(SpecialMove move, float elapsed)
+    bool specialRollsOut(SaberStyle style, SpecialMove move, float left)
     {
+        return style == SaberStyle::Staff && move == SpecialMove::Kata && left <= sKataRollFrom
+            && left >= sKataRollUntil;
+    }
+
+    float specialForwardSpeed(SaberStyle style, SpecialMove move, float elapsed)
+    {
+        constexpr float kataSpeed = 125.f; // half a run
+        constexpr float kataTime = 1.25f;
         constexpr float lungeSpeed = 260.f;
         constexpr float lungeTime = 0.45f;
         constexpr float rollStabSpeed = 180.f; // the roll carries on into the stab
@@ -158,14 +199,18 @@ namespace Jediwind::Combat
             return lungeSpeed;
         if (move == SpecialMove::RollStab && elapsed < rollStabTime)
             return rollStabSpeed;
+        if (move == SpecialMove::Kata && style == SaberStyle::Staff && elapsed < kataTime)
+            return kataSpeed;
         return 0.f;
     }
 
     float specialRehitDelay(SpecialMove move)
     {
-        // The kata strikes more than once.
+        // The kata strikes more than once, and the twirl's blades come round again and again.
         if (move == SpecialMove::Kata)
             return 0.4f;
+        if (move == SpecialMove::Twirl)
+            return 0.35f;
         return std::numeric_limits<float>::infinity();
     }
 
@@ -173,6 +218,8 @@ namespace Jediwind::Combat
     {
         if (move == SpecialMove::Kata)
             return 0.25f;
+        if (move == SpecialMove::Twirl)
+            return 0.15f;
         return 0.f;
     }
 }

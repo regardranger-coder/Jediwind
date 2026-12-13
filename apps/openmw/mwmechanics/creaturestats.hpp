@@ -48,7 +48,7 @@ namespace MWMechanics
         /// save: scripts/jediwind/controls.lua keeps the player's, an NPC's own script its own.
         ESM::RefId mOffhandSaber;
         bool mKataRequest = false; ///< alternate attack with attack held (Lua): start the kata
-        int mSpecialRequest = 0; ///< Jediwind::Combat::SpecialMove asked for by Lua (a direction combo), 0 none
+        int mSpecialRequest = 0; ///< Jediwind::Combat::SpecialMove asked for by Lua, 0 none
         /// Jediwind::Combat::Direction a Lua script asked to dodge toward, -1 none;
         /// plus sDodgeHop for a hop instead of a roll.
         int mDodgeRequest = -1;
@@ -65,6 +65,11 @@ namespace MWMechanics
         bool mUnblockable = false; ///< this actor's hit being applied cannot be blocked or parried (lock break)
         bool mDuelHit = false; ///< this actor's hit being applied follows Duel Mode: no armour, no difficulty
         bool mHoldsBlock = false; ///< the player holds the block key (Duel Mode)
+        bool mHoldsJump = false; ///< the player holds jump (a jump itself is asked for once, on the press)
+        /// Knocked down, the player's keys move nothing; these are the ones held, which choose the way up.
+        float mDownRight = 0.f;
+        float mDownForward = 0.f;
+        bool mDownAttack = false;
         bool mHoldsAltFire = false; ///< the player holds the second trigger (a gun's other way of firing)
         float mGunCharge = 0.f; ///< 0..1 while a gun in this actor's hand is charging a shot
         float mGuardWear = 0.f; ///< how far blocks in a row have worn this actor's guard down (Duel Mode)

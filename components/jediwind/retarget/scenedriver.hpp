@@ -300,6 +300,11 @@ namespace Jediwind::Retarget
         float getSwingRate() const { return mSwingRate; }
         /// How far contacts have the blade knocked aside now (in the world).
         osg::Quat getBladeRecoil() const { return mBladeRecoil.getTurn(); }
+        /// The sequence play() started is bent down (or, negative, up) by `radians` above the waist,
+        /// spread over the spine (Combat::sSwingPitchShares): a swing follows the view. It eases to
+        /// a new value. Third person only, as the swing motion.
+        void setViewPitch(float radians) { mViewPitchTarget = radians; }
+        float getViewPitch() const { return mViewPitch; }
         /// The variation as far as it has eased in.
         const Combat::SwingVariation& getSwingVariation() const { return mVariation; }
 
@@ -507,6 +512,11 @@ namespace Jediwind::Retarget
         static constexpr float sMotionFadeSeconds = 0.15f; ///< the blade's weight comes and goes
         static constexpr float sBladeReach = 24.f; ///< along the blade, where its weight is felt (source units)
         static constexpr float sRecoilWristShare = 0.35f; ///< a knock turns the blade in the hand, too
+        void applyViewPitch();
+        float mViewPitchTarget = 0.f;
+        float mViewPitch = 0.f;
+        std::array<int, 3> mSourceSpine{ -1, -1, -1 }; ///< source bones: lower back, upper back, chest
+        std::array<std::vector<char>, 3> mSourceAbove; ///< what each of them carries, itself included
         bool mMotionOn = false;
         Combat::SwingVariation mVariationTarget;
         Combat::SwingVariation mVariation;

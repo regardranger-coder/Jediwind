@@ -1807,6 +1807,12 @@ namespace MWRender
             mJediwindDriver->setSwingRate(rate);
     }
 
+    void Animation::setJediwindViewPitch(float radians)
+    {
+        if (mJediwindDriver && mJediwindDriverRoot.get() == mObjectRoot.get())
+            mJediwindDriver->setViewPitch(radians);
+    }
+
     void Animation::stopJediAcademy()
     {
         mJediwindSequence.clear();

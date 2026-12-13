@@ -16,7 +16,7 @@ namespace Jediwind::Combat
         Fast, ///< attack set A1, BOTH_SABERFAST_STANCE
         Medium, ///< attack set A2, BOTH_STAND2
         Strong, ///< attack set A3, BOTH_SABERSLOW_STANCE
-        Staff, ///< attack set A7, stance BOTH_STAND2 with the staff gripped at its middle
+        Staff, ///< attack set A7, BOTH_SABERSTAFF_STANCE
         Dual, ///< a saber in each hand: attack set A6, BOTH_SABERDUAL_STANCE (never a weapon's own style)
     };
 

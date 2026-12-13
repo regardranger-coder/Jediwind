@@ -1,4 +1,4 @@
-// Direction combos and double-tap dodges: files/data/scripts/jediwind/comborules.lua,
+// Double-tap dodges: files/data/scripts/jediwind/comborules.lua,
 // run in a plain Lua state (the module uses no game API).
 
 #include <filesystem>
@@ -61,38 +61,10 @@ namespace
         EXPECT_EQ(eval<int>("#t.taps"), 2);
     }
 
-    TEST_F(JediwindCombos, eachComboMakesItsMove)
+    TEST_F(JediwindCombos, attackingDirectionsAskForNoMoveOfTheirOwn)
     {
-        mLua.script("cr.clear(t) tap('forward', 3) tap('forward', 3.2)");
-        EXPECT_EQ(eval<std::string>("cr.match(t, 3.3, 0.9, 'fast')"), "lunge");
-        EXPECT_TRUE(eval<bool>("cr.match(t, 3.3, 0.9, 'staff') == nil")); // no staff lunge
-        mLua.script("cr.clear(t) tap('back', 4) tap('back', 4.2)");
-        EXPECT_EQ(eval<std::string>("cr.match(t, 4.3, 0.9, 'medium')"), "backstab");
-    }
-
-    TEST_F(JediwindCombos, sideToSideIsPlainSwingsNotAKata)
-    {
-        mLua.script("tap('left', 0) tap('right', 0.2) tap('left', 0.4)");
-        EXPECT_TRUE(eval<bool>("cr.match(t, 0.5, 0.9, 'medium') == nil"));
-        mLua.script("cr.clear(t) tap('right', 1) tap('left', 1.2) tap('right', 1.4)");
-        EXPECT_TRUE(eval<bool>("cr.match(t, 1.5, 0.9, 'fast') == nil"));
-    }
-
-    TEST_F(JediwindCombos, backAndForwardIsPlainSwingsNotASpin)
-    {
-        mLua.script("tap('back', 0) tap('forward', 0.2)");
-        for (const std::string style : { "fast", "medium", "strong", "staff", "dual" })
-            EXPECT_TRUE(eval<bool>("cr.match(t, 0.3, 0.9, '" + style + "') == nil")) << style;
-    }
-
-    TEST_F(JediwindCombos, tooSlowOrWrongOrderIsNoCombo)
-    {
-        mLua.script("tap('forward', 0) tap('forward', 1.0)");
-        EXPECT_TRUE(eval<bool>("cr.match(t, 1.1, 0.9, 'medium') == nil")); // 1.0 s from first to last
-        mLua.script("cr.clear(t) tap('forward', 2) tap('back', 2.2)");
-        EXPECT_TRUE(eval<bool>("cr.match(t, 2.3, 0.9, 'medium') == nil"));
-        mLua.script("cr.clear(t) tap('left', 3)");
-        EXPECT_TRUE(eval<bool>("cr.match(t, 3.1, 0.9, 'medium') == nil"));
+        // Jedi Academy's combos are the swings themselves (SaberChain).
+        EXPECT_TRUE(eval<bool>("cr.match == nil and cr.combos == nil and cr.defaults.combos == nil"));
     }
 
     TEST_F(JediwindCombos, doubleTapDodges)

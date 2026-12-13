@@ -2311,6 +2311,15 @@ namespace MWMechanics
 
                     if (luaControls != nullptr && isConscious(actor.getPtr()))
                         updateLuaControls(actor.getPtr(), isPlayer, *luaControls);
+                    else if (luaControls != nullptr && isPlayer)
+                    {
+                        // Jediwind: down, the player cannot move, but the keys held choose the way up.
+                        JediwindCombatState& combat
+                            = actor.getPtr().getClass().getCreatureStats(actor.getPtr()).getJediwindCombat();
+                        combat.mDownRight = luaControls->mSideMovement;
+                        combat.mDownForward = luaControls->mMovement;
+                        combat.mDownAttack = luaControls->mUse != AttackType::NoAttack;
+                    }
                 }
             }
 

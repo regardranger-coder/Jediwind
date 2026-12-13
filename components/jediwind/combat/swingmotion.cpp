@@ -27,6 +27,11 @@ namespace Jediwind::Combat
         return 0.f;
     }
 
+    float swingViewPitch(float viewPitch)
+    {
+        return std::clamp(viewPitch, -sMostSwingPitch, sMostSwingPitch);
+    }
+
     SwingVariation rollSwingVariation(SaberStyle style, const std::array<float, 6>& rolls, float scale, float fatigue)
     {
         SwingVariation result;

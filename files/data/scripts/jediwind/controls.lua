@@ -1,8 +1,9 @@
 -- Jediwind: Jedi Academy's saber and acrobatics controls that Morrowind has
 -- no action for. Every one is a rebindable trigger in the Controls settings.
 --   Alternate attack (right button or Alt; Jedi Academy's +altattack): the
---     saber throw.
---   Kata (V): the style's kata, standing or on the move.
+--     saber throw, or with a staff a kick the way you are moving; with attack
+--     held and standing still, the style's kata.
+--   Kata (V): the style's kata at the press of one key, standing or on the move.
 --   Saber style (L or the middle button; saberAttackCycle): a single blade
 --     cycles fast, medium, strong; with a second single-bladed lightsaber in
 --     the pack the cycle goes on to two sabers (the second lit in the off
@@ -11,8 +12,6 @@
 --     know it.
 --   Dodge (mouse button 4 or H): a roll the way you are moving (back if
 --     standing); tapping a direction twice is a quick hop that way.
---   Direction combos while attacking (scripts/jediwind/comborules.lua):
---     forward-forward a lunge, back-back a backstab; attacking during a roll is a roll stab.
 -- With Jedi Academy's controls on ([Jediwind] jedi academy controls) the
 -- player also runs by default and walks with Shift, as Jedi Academy does.
 local async = require('openmw.async')
@@ -39,16 +38,6 @@ I.Settings.registerGroup {
     name = 'combatGroup',
     permanentStorage = true,
     settings = {
-        { key = 'combos', renderer = 'checkbox', name = 'combosEnabled', description = 'combosEnabled_description', default = d.combos },
-        {
-            key = 'comboWindow',
-            renderer = 'number',
-            name = 'comboWindow',
-            description = 'comboWindow_description',
-            default = d.comboWindow,
-            argument = { min = 0.4, max = 2 },
-        },
-        { key = 'comboMessages', renderer = 'checkbox', name = 'comboMessages', description = 'comboMessages_description', default = d.comboMessages },
         { key = 'doubleTapDodge', renderer = 'checkbox', name = 'doubleTapDodge', description = 'doubleTapDodge_description', default = d.doubleTapDodge },
         {
             key = 'doubleTapWindow',
@@ -98,11 +87,6 @@ local function sabreReady()
         and types.Actor.getJediwindSaberStyle(self) ~= 'none'
 end
 
-local function altAttack()
-    if not sabreReady() then return end
-    types.Actor.useJediwindForcePower(self, 'saberthrow')
-end
-
 -- The style's kata. It waits a moment for a swing in flight to end.
 local function kata()
     if not sabreReady() or I.UI.getMode() ~= nil then return end
@@ -114,6 +98,17 @@ local function moveDirection()
     local forward = input.getRangeActionValue('MoveForward') - input.getRangeActionValue('MoveBackward')
     local right = input.getRangeActionValue('MoveRight') - input.getRangeActionValue('MoveLeft')
     return rules.direction(right, forward)
+end
+
+local function altAttack()
+    if not sabreReady() or I.UI.getMode() ~= nil then return end
+    if input.isActionPressed(input.ACTION.Use) and not moveDirection() then
+        types.Actor.requestJediwindKata(self)
+    elseif types.Actor.getJediwindSaberStyle(self) == 'staff' then
+        types.Actor.requestJediwindSpecial(self, 'kick')
+    else
+        types.Actor.useJediwindForcePower(self, 'saberthrow')
+    end
 end
 
 -- A dodge roll the way the player is moving, or back when standing still.
@@ -285,19 +280,27 @@ end
 -- option), with either set of controls (whatever key jump is bound to).
 local jumpHeld = 0
 local forceJumped = false
+-- Held jump also springs up from a knockdown (the engine only hears of a jump
+-- once, on the press).
+local jumpSent = false
+local function sendJumpHeld(held)
+    if held ~= jumpSent then
+        jumpSent = held
+        types.Actor.setJediwindHoldsJump(self, held)
+    end
+end
 
--- Direction combos and double-tap dodges.
+-- Double-tap dodges.
 local tracker = rules.newTracker()
 local clock = 0
 local lastAttackPress = -math.huge
 local attackBefore = false
 local easySent = nil
 
-local function updateCombos(dt)
+local function updateDodges(dt)
     clock = clock + dt
     local direction = I.UI.getMode() == nil and moveDirection() or nil
-    local window = math.max(option('comboWindow', d.comboWindow), option('doubleTapWindow', d.doubleTapWindow))
-    local tapped = rules.feed(tracker, direction, clock, window)
+    local tapped = rules.feed(tracker, direction, clock, option('doubleTapWindow', d.doubleTapWindow))
     local attackHeld = input.isActionPressed(input.ACTION.Use) and I.UI.getMode() == nil
     local attackPressed = attackHeld and not attackBefore
     attackBefore = attackHeld
@@ -306,18 +309,6 @@ local function updateCombos(dt)
         return
     end
     local attacking = attackHeld or clock - lastAttackPress <= d.attackGrace
-    if attacking and option('combos', d.combos) and (tapped or attackPressed) then
-        local move = rules.match(tracker, clock, option('comboWindow', d.comboWindow),
-            types.Actor.getJediwindSaberStyle(self))
-        if move then
-            rules.clear(tracker)
-            types.Actor.requestJediwindSpecial(self, move)
-            if option('comboMessages', d.comboMessages) then
-                ui.showMessage(l10n('combo_' .. move))
-            end
-            return
-        end
-    end
     if tapped and not attacking and option('doubleTapDodge', d.doubleTapDodge) then
         local twice = rules.doubleTap(tracker, option('doubleTapWindow', d.doubleTapWindow))
         if twice then
@@ -359,8 +350,10 @@ return {
             end
             sendEasyAcrobatics()
             sendGore()
-            updateCombos(dt)
-            if input.isActionPressed(input.ACTION.Jump) and I.UI.getMode() == nil then
+            updateDodges(dt)
+            local holdsJump = input.isActionPressed(input.ACTION.Jump) and I.UI.getMode() == nil
+            sendJumpHeld(holdsJump)
+            if holdsJump then
                 jumpHeld = jumpHeld + dt
                 if not forceJumped and jumpHeld >= option('forceJumpHold', 0.2) then
                     forceJumped = true

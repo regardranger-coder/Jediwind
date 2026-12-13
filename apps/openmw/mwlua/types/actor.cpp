@@ -503,8 +503,8 @@ namespace MWLua
                 "requestJediwindKataAction");
         };
         // A special saber move asked for by name ("kata", "lunge",
-        // "backstab"): the player's direction combos. It starts once no swing is in
-        // flight, if the style has it and the fatigue allows.
+        // "backstab", "kick"): the player's kata and kick keys. It starts once no swing is
+        // in flight, if the style has it (only the staff kicks) and the fatigue allows.
         actor["requestJediwindSpecial"] = [context](const SelfObject& self, std::string_view name) {
             const Jediwind::Combat::SpecialMove move = Jediwind::Combat::specialMoveFromName(name);
             if (move == Jediwind::Combat::SpecialMove::None)
@@ -591,6 +591,15 @@ namespace MWLua
                                      << rules.mOpponentBlock << "%";
                 },
                 "setJediwindDuelRulesAction");
+        };
+        // Jump held down (a jump itself is asked for once, on the press): knocked down, it springs up.
+        actor["setJediwindHoldsJump"] = [context](const SelfObject& self, bool held) {
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), held] {
+                    const MWWorld::Ptr ptr = obj.ptr();
+                    ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mHoldsJump = held;
+                },
+                "setJediwindHoldsJumpAction");
         };
         // The block key is held (Duel Mode).
         actor["setJediwindBlocking"] = [context](const SelfObject& self, bool blocking) {

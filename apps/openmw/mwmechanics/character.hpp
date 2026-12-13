@@ -260,6 +260,8 @@ namespace MWMechanics
         float mJediwindLegsYaw{ 0.f }; ///< diagnostics: the legs' turn asked for
         std::optional<Jediwind::Combat::JumpSequences> mMovementJump;
         void updateJediwindCombatSteps(float duration);
+        /// A swing is aimed up and down with the view.
+        void updateJediwindViewPitch();
         /// Swings land by blade contact: the saber animation drives this actor with a saber style.
         bool jediwindBladeHitsApply() const;
         std::string mJediwindSequence; ///< sequence this controller asked for ("" = none)
@@ -273,17 +275,23 @@ namespace MWMechanics
         bool jediwindSwingMotionApplies() const;
         float jediwindFatigueLeft() const; ///< 0..1
         bool mJediwindUnsupported{ false }; ///< actor has no retargetable skeleton
-        bool mJediwindSwingStarted{ false }; ///< the current attack's swing has been released
-        unsigned mJediwindSlashCount{ 0 };
         float mJediwindFlinchTime{ 0.f }; ///< seconds the current flinch has lasted
         float mJediwindPoise{ 0.f }; ///< seconds in which hits do not stagger this saber fighter again
-        std::optional<Jediwind::Combat::Swing> mJediwindLastSwing; ///< as released; a bounce does not change it
-        std::optional<Jediwind::Combat::Swing> mJediwindSwingBefore; ///< the one before that, if it was recent then
         unsigned mJediwindSwingCount{ 0 }; ///< swings released so far
-        /// Winds up the next attack's swing: from the movement input (an NPC's is
-        /// drawn at random), flowing on from the last one if that was recent, and
-        /// finishing a left-right-left with the cut from overhead (comboSwing).
-        Jediwind::Combat::ChainStep windUpNextJediwindSwing();
+        /// The saber move under way has ended (or an attack begins): plays what Jedi Academy has
+        /// next (Jediwind::Combat::SaberChain::next), and has Morrowind's attack go with it.
+        void advanceJediwindChain(bool attack);
+        /// The books of a swing that begins now.
+        void beginJediwindSwing();
+        /// The keys the next swing is picked by: the player's, or a draw for an NPC.
+        osg::Vec2f jediwindSwingInput() const;
+        void rollJediwindSwingVariation();
+        /// Whether Morrowind may start an attack with this melee weapon now, `held` saying whether
+        /// one is asked for: from the stance when it is, in a chain when its next swing begins.
+        bool wantsJediwindAttack(bool held) const;
+        /// A swing of the chain has begun, or is on its way, without its Morrowind attack yet.
+        bool mJediwindSwingOwed{ false };
+        float mJediwindRest{ 0.f }; ///< seconds left in the stance after a chain that ran out
         osg::Vec2f mJediwindMoveInput; ///< this frame's movement input (x right, y forward)
         float mJediwindInactiveTime{ 0.f }; ///< seconds the saber state has been inactive while still playing
         float mJediwindParryTime{ 0.f }; ///< seconds the guard pose has been held after a parry
@@ -321,28 +329,16 @@ namespace MWMechanics
         std::string mJediwindLockSequence; ///< the pose of the saber lock this actor is in
         /// Drops the Morrowind attack under way, wherever it has got to (a saber lock took over).
         bool mJediwindCancelNativeAttack{ false };
-        /// The player's pause between attacks.
-        Jediwind::Combat::AttackPause mJediwindAttackPause;
         float mJediwindLockSlide{ 0.f }; ///< speed toward (or, negative, away from) the other fighter in a lock
         bool mJediwindLocked{ false }; ///< in a saber lock (MWMechanics::Actors drives the pose)
         bool mJediwindBreaking{ false }; ///< a lock break is playing
         bool mJediwindAttackHeld{ false }; ///< last frame's attack flag, for counting presses
-        /// Jedi Academy swings: the Jediwind step saw this wind-up, so Morrowind may release it
-        /// at once (no charging).
-        bool mJediwindWindUpSeen{ false };
-        /// The start or transition that brings the blade to its next swing is
-        /// still playing: the release waits for it, even after a short press.
-        bool mJediwindLeadIn{ false };
-        float mJediwindLeadInTime{ 0.f }; ///< seconds this wind-up has waited for it
+        float mJediwindLeadInTime{ 0.f }; ///< seconds Morrowind's wind-up has waited for its swing
+        float mJediwindAirTime{ 0.f }; ///< seconds since leaving the ground
         /// The Jedi Academy swing ended: end Morrowind's attack too (no follow-through), so a
         /// held attack chains straight into the next swing.
         bool mJediwindEndNativeAttack{ false };
         float mJediwindSinceRelease{ 100.f }; ///< seconds since the last swing was released
-        /// The player's held attack after a swing with no movement key down: wait in
-        /// the ready pose for one before the next swing (Jedi Academy).
-        bool mJediwindAwaitDirection{ false };
-        int mJediwindSwingDirection{ 4 }; ///< movement direction code when the swing was picked
-        int mJediwindPrevDirection{ 4 }; ///< last frame's movement direction code (4 = none)
         bool mJediwindSneakBefore{ false }; ///< last frame's sneak stance (a crouch press while moving rolls)
         Jediwind::Combat::Direction mJediwindAiRoll{ Jediwind::Combat::Direction::Up }; ///< a roll the AI asked for
         float mJediwindAiRollWait{ 0.f }; ///< how long that request has waited (it lapses: the moment has passed)
@@ -360,7 +356,8 @@ namespace MWMechanics
         Jediwind::Combat::Direction mJediwindKickDirection{ Jediwind::Combat::Direction::Up };
         bool mJediwindKickInAir{ false };
         Jediwind::Combat::KickKind mJediwindKickKind{ Jediwind::Combat::KickKind::Plain };
-        bool mJediwindKickDone{ false }; ///< the kick's foot has landed (or missed)
+        bool mJediwindKickDone{ false }; ///< the kick's foot has landed (or missed), each way it goes
+        std::size_t mJediwindKickStrike{ 0 }; ///< how many of its strikes (kickStrikes) have been made
         osg::Vec2f mJediwindKickStep; ///< step-in velocity until the foot lands (x right, y forward)
         /// A Jedi Academy knockdown replacing Morrowind's: fall, lie, get up.
         enum class JediwindDownPhase
@@ -380,7 +377,13 @@ namespace MWMechanics
         /// How close an NPC's target must be for its planned roll stab.
         static constexpr float sAiRollStabReach = 230.f;
         /// The nearest actor a kick toward `aim` can land on within `maxDistance`, and its distance.
-        std::pair<MWWorld::Ptr, float> findJediwindKickTarget(const osg::Vec3f& aim, float maxDistance) const;
+        /// `all`, if given, gets everyone a kick that way can land on.
+        std::pair<MWWorld::Ptr, float> findJediwindKickTarget(
+            const osg::Vec3f& aim, float maxDistance, std::vector<MWWorld::Ptr>* all = nullptr) const;
+        /// A foot in full swing hits whoever is where it is now, each once a move (mJediwindKickHits).
+        void sweepJediwindFoot(bool knocksDown);
+        void landJediwindKickOn(const MWWorld::Ptr& victim, bool knocksDown);
+        std::vector<MWWorld::Ptr> mJediwindKickHits;
         /// The aim of the current kick in world coordinates.
         osg::Vec3f jediwindKickAim() const;
         /// A direction in the actor frame (x right, y forward; Up: zero).
@@ -398,7 +401,8 @@ namespace MWMechanics
         };
         JediwindReaction mJediwindReaction{ JediwindReaction::None };
         bool mJediwindSeenAlive{ false }; ///< this controller has seen the actor alive
-        Jediwind::Combat::Direction mJediwindGetUpRoll{ Jediwind::Combat::Direction::Up }; ///< rolling get-up
+        Jediwind::Combat::GetUp mJediwindGetUp; ///< the way up from a knockdown, once begun
+        bool startJediwindGetUp(const Jediwind::Combat::GetUp& getUp);
         bool mJediwindJumpInput{ false }; ///< this frame's jump input (before sneaking or the air cancel it)
         bool mJediwindJumpInputBefore{ false }; ///< last frame's, to see presses
         // Rolls and cartwheels (sneak + jump + direction).
@@ -415,6 +419,24 @@ namespace MWMechanics
         // Wall runs and wall flips.
         Jediwind::Combat::WallMove mJediwindWall{ Jediwind::Combat::WallMove::None };
         float mJediwindWallTime{ 0.f };
+        float mJediwindWallStuck{ 0.f }; ///< seconds it has hardly got on
+        osg::Vec3f mJediwindWallAt; ///< where it was last frame
+        std::optional<float> mJediwindFacing; ///< the heading a move holds the actor to
+        float mJediwindNoControl{ 0.f }; ///< seconds the keys do not steer (sprung off a wall)
+        float mJediwindSinceSpeed{ 100.f }; ///< since Force speed was called on (the long jump follows it)
+        float mJediwindGroundHeight{ 0.f }; ///< where it last stood
+        float mJediwindSinceGroundJump{ 100.f }; ///< since jump was pressed on the ground and began no wall move
+        bool mJediwindJumpSpent{ false }; ///< the jump press still held went into a wall move or a get-up
+        bool mJediwindSafeFall{ false }; ///< in the air by acrobatics: only a drop below that counts as a fall
+        /// The moves off a wall and the long jump that Jedi Academy has.
+        bool startJediwindLeap(Jediwind::Combat::WallMove move, const osg::Vec3f& wallNormal);
+        bool startJediwindGroundLeap();
+        /// Jump pressed a little before the wall, and held: the run up or along it begins on reaching it.
+        bool startJediwindLateWallRun();
+        /// On the jump press or after it: up a wall ahead, or along one to the side the keys point at.
+        bool startJediwindWallRun(int level, float reachAhead);
+        /// One frame of such a move: whether it goes on; none: not one of them.
+        std::optional<bool> updateJediwindLeap(float duration, bool interrupted, bool pressed);
         /// Starts or plays rolls; true while a roll owns the animation.
         bool updateJediwindRoll(float duration, Jediwind::Combat::SaberStyle style);
         /// Jedi Academy's saber draw (BOTH_STAND1TO2) and put-away (BOTH_STAND2TO1) over
@@ -533,16 +555,22 @@ namespace MWMechanics
         bool mJediwindJumpFlips{ false }; ///< its take-off turns the whole body over
         /// Starts a special move (in the air: a jump attack or an air kick) for
         /// the attack that is winding up, if one applies.
-        /// `forced`: a move asked for by name (a direction combo) in place of the one
+        /// `forced`: a move asked for by name in place of the one
         /// the situation would choose; it starts only if it has a sequence and can be paid for.
         bool startJediwindSpecial(
             bool inAir = false, Jediwind::Combat::SpecialMove forced = Jediwind::Combat::SpecialMove::None);
-        /// A direction combo waiting for the swing in flight to end, and how long it has waited.
+        /// A move asked for by name, waiting for the swing in flight to end, and how long it has waited.
         Jediwind::Combat::SpecialMove mJediwindComboMove{ Jediwind::Combat::SpecialMove::None };
         float mJediwindComboAge{ 0.f };
+        bool mJediwindPullTook{ false }; ///< the Force pull whose gesture plays has hold of someone
         bool mJediwindRollAttackBefore{ false }; ///< last frame's attack flag during a roll (a press becomes a roll stab)
         /// The Acrobatics skill the acrobatic moves go by (100 with easy acrobatics).
         float jediwindAcrobatics() const;
+        /// Force jump's level as the moves off walls, the long jump and the get-ups count it: the
+        /// player's are all open in Duel Mode and with easy acrobatics, whatever their Mysticism.
+        int jediwindJumpLevel() const;
+        /// The player with nothing drawn, who can still take to the walls.
+        bool jediwindHandsFree() const;
         /// The kick's foot lands: the actor in reach in the kick's direction takes it.
         void landJediwindKick();
         /// The player's Jedi Academy move trains its Morrowind skill.
@@ -552,7 +580,8 @@ namespace MWMechanics
         /// Jumps, flips and landings for a saber wielder; true while they own the animation.
         bool updateJediwindJump(Jediwind::Combat::SaberStyle style, bool standing);
         /// A parry in the air or on landing: the jump gives its arms to the guard (a flip under way does not).
-        bool jediwindJumpGivesWay();
+        /// `swinging`: it is a swing that asks, not a guard.
+        bool jediwindJumpGivesWay(bool swinging);
         /// A blade swing ended without touching anyone: Morrowind's miss.
         void endJediwindBladeSwing();
 
