@@ -159,7 +159,7 @@ Retail examples: `single_1` uses `models/weapons2/saber_1/saber_1.glm`, `saberhu
 **Weapon axes.** Morrowind weapon meshes point along +Y with the grip at the origin (`w_longsword_silver.nif`: blade y 10 to 60, grip and pommel y −16 to 10; `w_spear_iron.nif`: y −62 to 44). Jedi Academy hilts point along +Z with the origin at the grip, so a hilt is turned −90° about X.
 ## Effects (`.efx`)
 
-Plain text, as in the user's retail `effects/**/*.efx` and the TFU effects pack. Each non-empty line is one key and its values; `//` starts a comment. A top-level word on a line of its own followed by `{` opens a primitive block (Jediwind draws `Particle` and `Tail` and plays `Sound`; other kinds are skipped); `repeatDelay <ms>` may appear at the top level. Inside a block, a word followed by `{` opens a curve and a word followed by `[` opens a list with one entry per line. Keys are case-insensitive. A single number gives both ends of a range; two numbers give its minimum and maximum. Vectors take three numbers, or six for a minimum and a maximum corner.
+Plain text, as in the user's retail `effects/**/*.efx` and the TFU effects pack. Each non-empty line is one key and its values; `//` starts a comment. A top-level word on a line of its own followed by `{` opens a primitive block (Jediwind draws `Particle` and `Tail` and plays `Sound`; in world detail also `OrientedParticle`, `Line`, `Electricity`, `Cylinder`, `Decal` and `FxRunner`; other kinds are skipped); `repeatDelay <ms>` may appear at the top level. Inside a block, a word followed by `{` opens a curve and a word followed by `[` opens a list with one entry per line. Keys are case-insensitive. A single number gives both ends of a range; two numbers give its minimum and maximum. Vectors take three numbers, or six for a minimum and a maximum corner.
 
 | Key | Jediwind's reading |
 |---|---|
@@ -171,14 +171,21 @@ Plain text, as in the user's retail `effects/**/*.efx` and the TFU effects pack.
 | `acceleration` | units per second squared, along the effect's axes; full detail only |
 | `flags useAlpha` | on the primitive: drawn over what is behind instead of added to it; full detail only |
 | `velocity`, `gravity` | units per second (squared); x is the effect's axis, and gravity pulls along it |
+| `origin2` | world detail: where a `Line` or `Electricity` ends, from the effect's position |
+| `flags usePhysics`, `bounce` | world detail: the particle bounces off the surface hit and the floor below, keeping that part of its speed |
+| `size2` | world detail: a `Cylinder`'s half width at its far end |
+| `playfx` | world detail: the effects an `FxRunner` picks from, under `effects/` |
+| `spawnFlags evenDistribution` | world detail: delays spread evenly over the range |
 | `intensity` | brightness multiplier |
 | `alpha`, `size`, `length`, `rgb` | curves: `start`, `end`, `flags linear` / `nonlinear`, `parm` |
-| `shaders`, `sounds` | lists of texture and sound names; one is picked |
+| `shaders` (or `shader`), `sounds` | lists of texture and sound names; one is picked |
 | `name` | free text |
 
 Curves: without `end` the start value holds. With `end` and no `flags` the value runs linearly over the life. `nonlinear` holds the start value until `parm` percent of the life, then runs linearly to the end. This is Jediwind's interpretation and has not been compared with the original game. `wave` (full detail only) makes the value go from start to end and back, `parm` times (at least once) over the life. Other flags are drawn as linear. `size` is a sprite's full width; a Tail's `length` is how far it stretches behind its head. Shader names are resolved as image files, and the shader scripts are not read. Every one of them seen so far blends additively, apart from primitives with `useAlpha`. A few Force effects name shaders whose image has another name; `resolveForceShaders` holds those.
 
 "Full detail" is `EffectDetail::Full`, used for the Force powers' effects: sprites always face the camera and the keys marked so apply. The saber effects keep `EffectDetail::Plain`, as they were tuned without them.
+
+"World detail" is `EffectDetail::World`, used for guns' impacts and explosions (a muzzle flash, close to the eye, at half its size). It is full detail with the primitives and keys marked so, and these differences: `size` is half a sprite's, streak's or mark's width; `gravity` pulls along the world's z axis; `width` is another name for `size`; `linear clamp` reaches the end value at `parm` percent of the life and holds it; each particle picks its own image; and every effect is drawn at least once as it begins, however short it is. What flies fades out within 130 units of the camera, so that a hit at arm's length does not fill the view. Shader names go through the installed `shaders/*.shader` scripts (`effectshader.cpp`): the first stage gives the image (or the images and rate of an `animMap`, faded into one another) and whether it covers or adds light. `gfx/misc/black_smoke`, for one, has no image of that name, and neither has `gfx/damage/burnmark4`.
 
 The retail and TFU `saber_clash.efx` both have two Tails, sparks flying outwards from a sphere and slower embers that fall under gravity, plus one Particle flare and a Sound primitive. The TFU copy adds more sparks, red embers (`gfx/effects/spark_red`) and a larger flare texture (`gfx/effects/saber_clash`), and its sound list names `saberhitwall1-3`.
 

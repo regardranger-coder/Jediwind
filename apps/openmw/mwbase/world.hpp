@@ -572,6 +572,19 @@ namespace MWBase
             const osg::Vec3f& axis)
             = 0;
 
+        /// Jediwind: plays what a shot does in the world as Jedi Academy draws it (EffectDetail::World),
+        /// its axis along `axis`. With `onSurface` the shot met the world at `worldPos`, flying against
+        /// `axis`: the effect is set on the surface that is drawn there, facing out of it, and leaves its
+        /// marks on it. `object` is what was met (empty: the ground, or nothing).
+        virtual void spawnJediwindShotEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
+            const osg::Vec3f& axis, bool onSurface, const MWWorld::Ptr& object)
+            = 0;
+
+        /// Jediwind: plays a gun's muzzle flash along `axis`, at half its size.
+        virtual void spawnJediwindMuzzleEffect(
+            const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos, const osg::Vec3f& axis)
+            = 0;
+
         /// Jediwind: a brief point light at `worldPos` (a saber clash's flash), fading out over `life` seconds.
         virtual void spawnJediwindFlash(const osg::Vec3f& worldPos, const osg::Vec4f& colour, float radius, float life)
             = 0;

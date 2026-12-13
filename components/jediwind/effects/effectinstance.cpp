@@ -1,6 +1,7 @@
 #include "effectinstance.hpp"
 
 #include <components/sceneutil/depth.hpp>
+#include <components/sceneutil/extradata.hpp>
 
 #include <osg/BlendFunc>
 #include <osg/Geometry>
@@ -66,6 +67,30 @@ namespace Jediwind::Effects
                 colors.push_back(color);
             }
         }
+
+        /// Fades what is nearer to the eye than an arm's length or so; it is gone right before it.
+        float clearOfEye(float distance)
+        {
+            constexpr float gone = 25.f;
+            constexpr float whole = 130.f;
+            const float t = std::clamp((distance - gone) / (whole - gone), 0.f, 1.f);
+            return t * t;
+        }
+
+        bool hasAlpha(const osg::Texture2D& texture)
+        {
+            const osg::Image* image = texture.getImage();
+            if (image == nullptr)
+                return true;
+            switch (osg::Image::computePixelFormat(image->getPixelFormat()))
+            {
+                case GL_RGB:
+                case GL_LUMINANCE:
+                    return false;
+                default:
+                    return true;
+            }
+        }
     }
 
     osg::ref_ptr<osg::Texture2D> effectGlowTexture()
@@ -74,7 +99,8 @@ namespace Jediwind::Effects
     }
 
     EffectInstance::EffectInstance(const EffectFile& file, const EffectTextureLoader& loadTexture,
-        const osg::Vec3f& axis, float unitScale, unsigned seed, EffectDetail detail)
+        const osg::Vec3f& axis, float unitScale, unsigned seed, EffectDetail detail,
+        const EffectShaderFinder& findShader)
         : mFile(file)
         , mDetail(detail)
         , mRandom(seed)
@@ -91,12 +117,21 @@ namespace Jediwind::Effects
         material->setDiffuse(osg::Material::FRONT_AND_BACK, osg::Vec4f(0, 0, 0, 1));
         material->setSpecular(osg::Material::FRONT_AND_BACK, osg::Vec4f(0, 0, 0, 1));
         state->setAttributeAndModes(material);
+        mMaterial = material;
         // Jedi Academy draws these with blendFunc GL_ONE GL_ONE; colours are premultiplied by alpha.
         state->setAttributeAndModes(new osg::BlendFunc(GL_ONE, GL_ONE));
         // AutoDepth follows the renderer's reversed-Z setting; a plain osg::Depth would fail every test there.
         state->setAttributeAndModes(new SceneUtil::AutoDepth(osg::Depth::LEQUAL, 0.0, 1.0, false));
         state->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
         state->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
+
+        if (mDetail == EffectDetail::World)
+        {
+            playInWorld(mFile, loadTexture, findShader, unitScale, 0.f);
+            for (Emitter& emitter : mEmitters)
+                rebuild(emitter);
+            return;
+        }
 
         for (const Primitive& primitive : mFile.mPrimitives)
         {
@@ -114,33 +149,149 @@ namespace Jediwind::Effects
                 texture = loadTexture(primitive.mShaders[pick]);
             }
 
-            emitter.mGeometry = new osg::Geometry;
-            emitter.mGeometry->setDataVariance(osg::Object::DYNAMIC);
-            emitter.mGeometry->setUseDisplayList(false);
-            emitter.mGeometry->setUseVertexBufferObjects(true);
-            emitter.mGeometry->setVertexArray(new osg::Vec3Array);
-            emitter.mGeometry->setTexCoordArray(0, new osg::Vec2Array, osg::Array::BIND_PER_VERTEX);
-            emitter.mGeometry->setColorArray(new osg::Vec4Array, osg::Array::BIND_PER_VERTEX);
-            osg::ref_ptr<osg::Vec3Array> normals = new osg::Vec3Array;
-            normals->push_back(osg::Vec3f(0, 0, 1));
-            emitter.mGeometry->setNormalArray(normals, osg::Array::BIND_OVERALL);
-            emitter.mGeometry->addPrimitiveSet(new osg::DrawArrays(GL_TRIANGLES, 0, 0));
-            emitter.mGeometry->getOrCreateStateSet()->setTextureAttributeAndModes(
-                0, texture != nullptr ? texture : glowTexture());
-            if (mDetail == EffectDetail::Full && primitive.mUseAlpha)
-            {
-                osg::StateSet* covering = emitter.mGeometry->getOrCreateStateSet();
-                osg::ref_ptr<osg::Material> lit = new osg::Material(*material);
-                lit->setColorMode(osg::Material::AMBIENT_AND_DIFFUSE);
-                covering->setAttributeAndModes(lit);
-                covering->setAttributeAndModes(new osg::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
-            }
+            emitter.mCovers = mDetail == EffectDetail::Full && primitive.mUseAlpha;
+            emitter.mGeometry = makeGeometry(texture != nullptr ? texture : glowTexture(), emitter.mCovers);
             mNode->addChild(emitter.mGeometry);
             mEmitters.push_back(std::move(emitter));
         }
 
         for (Emitter& emitter : mEmitters)
             rebuild(emitter);
+    }
+
+    osg::ref_ptr<osg::Geometry> EffectInstance::makeGeometry(osg::ref_ptr<osg::Texture2D> texture, bool covers)
+    {
+        osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry;
+        geometry->setDataVariance(osg::Object::DYNAMIC);
+        geometry->setUseDisplayList(false);
+        geometry->setUseVertexBufferObjects(true);
+        geometry->setVertexArray(new osg::Vec3Array);
+        geometry->setTexCoordArray(0, new osg::Vec2Array, osg::Array::BIND_PER_VERTEX);
+        geometry->setColorArray(new osg::Vec4Array, osg::Array::BIND_PER_VERTEX);
+        osg::ref_ptr<osg::Vec3Array> normals = new osg::Vec3Array;
+        normals->push_back(osg::Vec3f(0, 0, 1));
+        geometry->setNormalArray(normals, osg::Array::BIND_OVERALL);
+        geometry->addPrimitiveSet(new osg::DrawArrays(GL_TRIANGLES, 0, 0));
+        osg::StateSet* state = geometry->getOrCreateStateSet();
+        state->setTextureAttributeAndModes(0, texture);
+        if (covers)
+        {
+            osg::ref_ptr<osg::Material> lit = new osg::Material(*mMaterial);
+            lit->setColorMode(osg::Material::AMBIENT_AND_DIFFUSE);
+            state->setAttributeAndModes(lit);
+            state->setAttributeAndModes(new osg::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
+        }
+        else if (mDetail == EffectDetail::World && !hasAlpha(*texture))
+            // The same light, but this blend is the one the shaders keep free of fog.
+            state->setAttributeAndModes(new osg::BlendFunc(GL_SRC_ALPHA, GL_ONE));
+        return geometry;
+    }
+
+    void EffectInstance::playInWorld(const EffectFile& file, const EffectTextureLoader& loadTexture,
+        const EffectShaderFinder& findShader, float unitScale, float delay)
+    {
+        const auto pickOne = [this](std::size_t size) {
+            return std::min(size - 1, static_cast<std::size_t>(random() * static_cast<float>(size)));
+        };
+        for (const Primitive& primitive : file.mPrimitives)
+        {
+            switch (primitive.mType)
+            {
+                case PrimitiveType::Particle:
+                case PrimitiveType::Tail:
+                case PrimitiveType::OrientedParticle:
+                case PrimitiveType::Line:
+                case PrimitiveType::Electricity:
+                case PrimitiveType::Cylinder:
+                    break;
+                case PrimitiveType::FxRunner:
+                {
+                    if (primitive.mEffects.empty())
+                        continue;
+                    const int count = static_cast<int>(std::lround(primitive.mCount.pick(random())));
+                    for (int i = 0; i < count; ++i)
+                        playInWorld(*primitive.mEffects[pickOne(primitive.mEffects.size())], loadTexture, findShader,
+                            unitScale, delay + primitive.mDelay.pick(random()) / 1000.f);
+                    continue;
+                }
+                default:
+                    continue;
+            }
+
+            Emitter all;
+            all.mPrimitive = &primitive;
+            spawn(all, unitScale);
+
+            // Each particle has an image of its own; those with the same one are drawn together.
+            std::vector<std::vector<Particle>> byShader(std::max<std::size_t>(primitive.mShaders.size(), 1));
+            for (Particle& particle : all.mParticles)
+            {
+                particle.mDelay += delay;
+                byShader[pickOne(byShader.size())].push_back(particle);
+            }
+            for (std::size_t i = 0; i < byShader.size(); ++i)
+            {
+                if (byShader[i].empty())
+                    continue;
+                EffectShader shader;
+                if (i < primitive.mShaders.size())
+                {
+                    shader.mImages = { primitive.mShaders[i] };
+                    if (findShader)
+                        shader = findShader(primitive.mShaders[i]);
+                }
+                std::vector<osg::ref_ptr<osg::Texture2D>> images;
+                for (const std::string& image : shader.mImages)
+                    if (osg::ref_ptr<osg::Texture2D> texture = loadTexture(image))
+                        images.push_back(std::move(texture));
+                const bool covers = primitive.mUseAlpha || shader.mBlend == ShaderBlend::Cover;
+                if (images.empty())
+                {
+                    // A glow can stand in for a light whose image is missing, but not for smoke.
+                    if (covers)
+                        continue;
+                    images.push_back(glowTexture());
+                }
+
+                const auto add = [&](std::vector<Particle> particles) {
+                    Emitter emitter;
+                    emitter.mPrimitive = &primitive;
+                    emitter.mParticles = std::move(particles);
+                    emitter.mCovers = covers;
+                    emitter.mGeometry = makeGeometry(images.front(), covers);
+                    mNode->addChild(emitter.mGeometry);
+                    if (images.size() > 1)
+                    {
+                        emitter.mFrames = images;
+                        emitter.mFrameRate = shader.mFrameRate;
+                        emitter.mNextGeometry = makeGeometry(images[1], covers);
+                        mNode->addChild(emitter.mNextGeometry);
+                    }
+                    const VecRange& drift = primitive.mVelocity;
+                    if (primitive.mType == PrimitiveType::Particle && (drift.mMin.length2() > 0.f || drift.mMax.length2() > 0.f))
+                    {
+                        // Puffs that drift fade where they go into a surface instead of being cut off. (Not the
+                        // flash at the hit: it lies on the surface, and would be gone.)
+                        SceneUtil::SoftEffectConfig soft;
+                        soft.mSize = 12.f;
+                        SceneUtil::setupSoftEffect(*emitter.mGeometry, soft);
+                        if (emitter.mNextGeometry != nullptr)
+                            SceneUtil::setupSoftEffect(*emitter.mNextGeometry, soft);
+                    }
+                    mEmitters.push_back(std::move(emitter));
+                };
+                if (images.size() > 1)
+                    for (const Particle& particle : byShader[i])
+                        add({ particle });
+                else
+                    add(std::move(byShader[i]));
+            }
+        }
+    }
+
+    void EffectInstance::addBarrier(const osg::Vec3f& point, const osg::Vec3f& normal)
+    {
+        mBarriers.push_back({ point, normal });
     }
 
     void EffectInstance::setView(const osg::Vec3f& right, const osg::Vec3f& up)
@@ -165,7 +316,10 @@ namespace Jediwind::Effects
         for (int i = 0; i < count; ++i)
         {
             Particle particle;
-            particle.mDelay = primitive.mDelay.pick(random()) / 1000.f;
+            const bool even = mDetail == EffectDetail::World && primitive.mEvenDistribution && count > 1;
+            particle.mDelay
+                = primitive.mDelay.pick(even ? static_cast<float>(i) / static_cast<float>(count - 1) : random())
+                / 1000.f;
             particle.mLife = std::max(0.001f, primitive.mLife.pick(random()) / 1000.f);
 
             // Velocity components are along the effect's axes, or along the
@@ -183,9 +337,10 @@ namespace Jediwind::Effects
             }
             const osg::Vec3f velocity = primitive.mVelocity.pick(randomVec()) * unitScale;
             particle.mVelocity = axes[0] * velocity.x() + axes[1] * velocity.y() + axes[2] * velocity.z();
-            particle.mGravity = mAxes[0] * (primitive.mGravity.pick(random()) * unitScale);
+            const osg::Vec3f gravityAxis = mDetail == EffectDetail::World ? osg::Vec3f(0, 0, 1) : mAxes[0];
+            particle.mGravity = gravityAxis * (primitive.mGravity.pick(random()) * unitScale);
 
-            if (mDetail == EffectDetail::Full)
+            if (mDetail != EffectDetail::Plain)
             {
                 const osg::Vec3f origin = primitive.mOrigin.pick(randomVec()) * unitScale;
                 particle.mPosition += mAxes[0] * origin.x() + mAxes[1] * origin.y() + mAxes[2] * origin.z();
@@ -193,6 +348,15 @@ namespace Jediwind::Effects
                 particle.mGravity += axes[0] * push.x() + axes[1] * push.y() + axes[2] * push.z();
                 particle.mTurn = osg::DegreesToRadians(primitive.mRotation.pick(random()));
                 particle.mTurnSpeed = osg::DegreesToRadians(primitive.mRotationDelta.pick(random()));
+            }
+            if (mDetail == EffectDetail::World)
+            {
+                const osg::Vec3f end = primitive.mOrigin2.pick(randomVec()) * unitScale;
+                particle.mEnd
+                    = mAxes[0] * end.x() + mAxes[1] * end.y() + mAxes[2] * end.z() - particle.mPosition;
+                particle.mBounce = std::clamp(primitive.mBounce.pick(random()), 0.f, 1.f);
+                particle.mSize2[0] = primitive.mSize2.mStart.pick(random()) * unitScale;
+                particle.mSize2[1] = primitive.mSize2.mEnd.pick(random()) * unitScale;
             }
 
             particle.mAlpha[0] = primitive.mAlpha.mStart.pick(random());
@@ -217,8 +381,33 @@ namespace Jediwind::Effects
         }
     }
 
+    void EffectInstance::move(Particle& particle, const Primitive& primitive, float step) const
+    {
+        particle.mVelocity += particle.mGravity * step;
+        particle.mPosition += particle.mVelocity * step;
+        if (!primitive.mUsePhysics)
+            return;
+        for (const Barrier& barrier : mBarriers)
+        {
+            const float depth = (barrier.mPoint - particle.mPosition) * barrier.mNormal;
+            const float into = -(particle.mVelocity * barrier.mNormal);
+            // Far behind it, the particle is somewhere else: past the edge of what it would hit.
+            constexpr float deepest = 30.f;
+            if (depth <= 0.f || into <= 0.f || depth > std::max(deepest, into * step * 2.f))
+                continue;
+            particle.mPosition += barrier.mNormal * depth;
+            particle.mVelocity = (particle.mVelocity + barrier.mNormal * (2.f * into)) * particle.mBounce;
+        }
+    }
+
     bool EffectInstance::update(float dt)
     {
+        // A flash may last no longer than a frame: whatever the frame rate, it is drawn once.
+        if (mDetail == EffectDetail::World && !mShown)
+        {
+            mShown = true;
+            dt = 0.f;
+        }
         for (Emitter& emitter : mEmitters)
         {
             for (Particle& particle : emitter.mParticles)
@@ -231,8 +420,7 @@ namespace Jediwind::Effects
                     step -= wait;
                 }
                 particle.mAge += step;
-                particle.mVelocity += particle.mGravity * step;
-                particle.mPosition += particle.mVelocity * step;
+                move(particle, *emitter.mPrimitive, step);
             }
             emitter.mParticles.erase(std::remove_if(emitter.mParticles.begin(), emitter.mParticles.end(),
                                          [](const Particle& particle) { return particle.mAge >= particle.mLife; }),
@@ -252,10 +440,121 @@ namespace Jediwind::Effects
 
     void EffectInstance::rebuild(Emitter& emitter)
     {
+        if (emitter.mNextGeometry == nullptr)
+        {
+            fill(emitter, *emitter.mGeometry, 1.f);
+            return;
+        }
+        const float age = emitter.mParticles.empty() ? 0.f : emitter.mParticles.front().mAge;
+        const float at = std::min(age * emitter.mFrameRate, static_cast<float>(emitter.mFrames.size()));
+        const std::size_t frame = static_cast<std::size_t>(at);
+        const float next = at - static_cast<float>(frame);
+        const auto show = [&](osg::Geometry& geometry, std::size_t index, float strength) {
+            const bool shown = index < emitter.mFrames.size();
+            if (shown)
+                geometry.getOrCreateStateSet()->setTextureAttributeAndModes(0, emitter.mFrames[index]);
+            fill(emitter, geometry, shown ? strength : 0.f);
+        };
+        show(*emitter.mGeometry, frame, 1.f - next);
+        show(*emitter.mNextGeometry, frame + 1, next);
+    }
+
+    void EffectInstance::addWorldShape(const Primitive& primitive, const Particle& particle, osg::Vec3Array& vertices,
+        osg::Vec2Array& texCoords, osg::Vec4Array& colors, float size, float size2, float length,
+        const osg::Vec4f& color)
+    {
+        const osg::Vec3f back = mRight ^ mUp; // towards the viewer
+        // A flat strip that turns its face to the viewer about its own length.
+        const auto strip = [&](const osg::Vec3f& from, const osg::Vec3f& to) {
+            const osg::Vec3f along = to - from;
+            osg::Vec3f side = along ^ back;
+            if (side.normalize() < 1e-4f)
+                side = mRight;
+            addQuad(vertices, texCoords, colors, (from + to) * 0.5f, side * size, along * 0.5f, color);
+        };
+        const float turn = particle.mTurn + particle.mTurnSpeed * particle.mAge;
+        const auto sprite = [&](const osg::Vec3f& right, const osg::Vec3f& up) {
+            addQuad(vertices, texCoords, colors, particle.mPosition,
+                (right * std::cos(turn) + up * std::sin(turn)) * size,
+                (up * std::cos(turn) - right * std::sin(turn)) * size, color);
+        };
+        switch (primitive.mType)
+        {
+            case PrimitiveType::Particle:
+                sprite(mRight, mUp);
+                break;
+            case PrimitiveType::OrientedParticle:
+                sprite(mAxes[1], mAxes[2]);
+                break;
+            case PrimitiveType::Tail:
+            {
+                osg::Vec3f direction = particle.mVelocity;
+                if (direction.normalize() <= 0.f)
+                    direction = mAxes[0];
+                strip(particle.mPosition - direction * length, particle.mPosition);
+                break;
+            }
+            case PrimitiveType::Line:
+                strip(particle.mPosition, particle.mPosition + particle.mEnd);
+                break;
+            case PrimitiveType::Electricity:
+            {
+                constexpr int pieces = 8;
+                osg::Vec3f first;
+                osg::Vec3f second;
+                osg::Vec3f along = particle.mEnd;
+                const float whole = along.normalize();
+                if (whole <= 0.f)
+                    break;
+                across(along, first, second);
+                osg::Vec3f from = particle.mPosition;
+                for (int i = 1; i <= pieces; ++i)
+                {
+                    osg::Vec3f to = particle.mPosition + particle.mEnd * (static_cast<float>(i) / pieces);
+                    if (i < pieces)
+                        to += (first * (random() - 0.5f) + second * (random() - 0.5f)) * (whole * 0.25f);
+                    strip(from, to);
+                    from = to;
+                }
+                break;
+            }
+            case PrimitiveType::Cylinder:
+            {
+                constexpr int sides = 24;
+                const osg::Vec3f reach = mAxes[0] * length;
+                const auto corner = [&](int i, bool far) {
+                    const float angle = 2.f * osg::PIf * static_cast<float>(i) / sides;
+                    const osg::Vec3f out = mAxes[1] * std::cos(angle) + mAxes[2] * std::sin(angle);
+                    return particle.mPosition + (far ? reach + out * size2 : out * size);
+                };
+                // The image goes round twice, there and back, so that it has no seam.
+                const auto u = [](int i) { return std::abs(1.f - 4.f * static_cast<float>(i) / sides
+                    + (2 * i > sides ? 2.f : 0.f)); };
+                for (int i = 0; i < sides; ++i)
+                {
+                    const osg::Vec3f points[4] = { corner(i, false), corner(i + 1, false), corner(i + 1, true),
+                        corner(i, true) };
+                    const osg::Vec2f uvs[4] = { { u(i), 0 }, { u(i + 1), 0 }, { u(i + 1), 1 }, { u(i), 1 } };
+                    for (const int index : { 0, 1, 2, 0, 2, 3 })
+                    {
+                        vertices.push_back(points[index]);
+                        texCoords.push_back(uvs[index]);
+                        colors.push_back(color);
+                    }
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    void EffectInstance::fill(Emitter& emitter, osg::Geometry& geometry, float strength)
+    {
         const Primitive& primitive = *emitter.mPrimitive;
-        auto* vertices = static_cast<osg::Vec3Array*>(emitter.mGeometry->getVertexArray());
-        auto* texCoords = static_cast<osg::Vec2Array*>(emitter.mGeometry->getTexCoordArray(0));
-        auto* colors = static_cast<osg::Vec4Array*>(emitter.mGeometry->getColorArray());
+        auto* vertices = static_cast<osg::Vec3Array*>(geometry.getVertexArray());
+        auto* texCoords = static_cast<osg::Vec2Array*>(geometry.getTexCoordArray(0));
+        auto* colors = static_cast<osg::Vec4Array*>(geometry.getColorArray());
         vertices->clear();
         texCoords->clear();
         colors->clear();
@@ -266,19 +565,40 @@ namespace Jediwind::Effects
                 continue;
             const float age = particle.mAge / particle.mLife;
             const auto factor = [age, this](const auto& curve) {
-                if (mDetail == EffectDetail::Full && curve.mWave)
+                if (mDetail != EffectDetail::Plain && curve.mWave)
                     return waveFactor(curve.mParm, age);
                 return interpolationFactor(curve.mInterpolation, curve.mParm, age);
             };
-            const float alpha = std::clamp(lerp(particle.mAlpha, factor(primitive.mAlpha)), 0.f, 1.f);
+            const float alpha = std::clamp(lerp(particle.mAlpha, factor(primitive.mAlpha)), 0.f, 1.f) * strength;
             const float size = std::max(0.f, lerp(particle.mSize, factor(primitive.mSize)));
             const float rgbFactor = factor(primitive.mRgb);
             const osg::Vec3f rgb = particle.mRgb[0] + (particle.mRgb[1] - particle.mRgb[0]) * rgbFactor;
             const float brightness = alpha * particle.mIntensity;
-            const bool covers = mDetail == EffectDetail::Full && primitive.mUseAlpha;
-            const osg::Vec4f color = covers
+            const osg::Vec4f color = emitter.mCovers
                 ? osg::Vec4f(rgb * particle.mIntensity, alpha)
                 : osg::Vec4f(rgb.x() * brightness, rgb.y() * brightness, rgb.z() * brightness, 1.f);
+            if (mDetail == EffectDetail::World)
+            {
+                const float size2 = std::max(0.f, lerp(particle.mSize2, factor(primitive.mSize2)));
+                const float length = std::max(0.f, lerp(particle.mLength, factor(primitive.mLength)));
+                if (brightness <= 0.f || (size <= 0.f && size2 <= 0.f))
+                    continue;
+                const std::size_t first = vertices->size();
+                addWorldShape(primitive, particle, *vertices, *texCoords, *colors, size, size2, length, color);
+                // (A flash that stays where it is may be as near as it likes: a muzzle's is.)
+                const bool flies = primitive.mType == PrimitiveType::Line || particle.mVelocity.length2() > 0.f;
+                if (mEye && flies)
+                    for (std::size_t i = first; i < vertices->size(); ++i)
+                    {
+                        const float left = clearOfEye(((*vertices)[i] - *mEye).length());
+                        osg::Vec4f& at = (*colors)[i];
+                        if (emitter.mCovers)
+                            at.a() *= left;
+                        else
+                            at = osg::Vec4f(at.x() * left, at.y() * left, at.z() * left, at.w());
+                    }
+                continue;
+            }
             if (brightness <= 0.f || size <= 0.f)
                 continue;
 
@@ -313,12 +633,12 @@ namespace Jediwind::Effects
             addQuad(*vertices, *texCoords, *colors, centre, second * half, direction * (length * 0.5f), color);
         }
 
-        static_cast<osg::DrawArrays*>(emitter.mGeometry->getPrimitiveSet(0))->setCount(
+        static_cast<osg::DrawArrays*>(geometry.getPrimitiveSet(0))->setCount(
             static_cast<GLsizei>(vertices->size()));
         vertices->dirty();
         texCoords->dirty();
         colors->dirty();
-        emitter.mGeometry->dirtyBound();
+        geometry.dirtyBound();
     }
 
     std::string pickSound(const EffectFile& file, float u)

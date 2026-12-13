@@ -17,6 +17,8 @@
 #include <components/jediwind/effects/lightningbolt.hpp>
 #include <components/jediwind/effects/sabermarks.hpp>
 #include <components/jediwind/effects/sabertrail.hpp>
+#include <components/jediwind/effects/scorchmarks.hpp>
+#include <components/jediwind/effects/worldsurface.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
 
 #include "animation.hpp"
@@ -102,6 +104,10 @@ namespace MWRender
         constexpr float sJediwindTrailLife = 0.2f;
         /// Burn strips kept at once (the oldest gives way): some ten seconds of two blades in a wall.
         constexpr std::size_t sJediwindMarkCapacity = 1024;
+        /// Shots' scorch marks kept at once, and how long one stays, its fading included.
+        constexpr std::size_t sJediwindScorchCapacity = 192;
+        constexpr float sJediwindScorchLife = 45.f;
+        constexpr float sJediwindScorchFade = 6.f;
     }
 
     void EffectManager::addJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition)
@@ -186,8 +192,60 @@ namespace MWRender
         mJediwindEffects.push_back(std::move(playing));
     }
 
-    void EffectManager::setJediwindView(const osg::Vec3f& right, const osg::Vec3f& up)
+    void EffectManager::addJediwindShotEffect(const Jediwind::Effects::EffectFile& effect,
+        const osg::Vec3f& worldPosition, const osg::Vec3f& axis,
+        const std::vector<Jediwind::Effects::SurfaceContact>& barriers,
+        const Jediwind::Effects::SurfaceContact* surface,
+        const std::vector<Jediwind::Effects::WorldTriangle>& triangles, osg::Node* mover, float scale)
     {
+        using namespace Jediwind::Effects;
+        if (!mJediwindShaders)
+            mJediwindShaders = loadEffectShaders(*mResourceSystem->getVFS());
+        const EffectTextureLoader load
+            = makeEffectTextureLoader(*mResourceSystem->getVFS(), *mResourceSystem->getImageManager());
+        const EffectTextureLoader loadOnce
+            = [&](std::string_view image) { return mJediwindShotTextures.get(image, load); };
+        const EffectShaderFinder findShader
+            = [this](std::string_view name) { return findEffectShader(*mJediwindShaders, name); };
+
+        JediwindEffect playing;
+        playing.mInstance = std::make_unique<EffectInstance>(effect, loadOnce, axis,
+            Jediwind::Saber::sJediAcademyToMorrowind * scale, ++mJediwindEffectSeed, EffectDetail::World, findShader);
+        playing.mInstance->setView(mJediwindViewRight, mJediwindViewUp);
+        playing.mInstance->setEye(mJediwindEye - worldPosition);
+        for (const SurfaceContact& barrier : barriers)
+            playing.mInstance->addBarrier(barrier.mPoint - worldPosition, barrier.mNormal);
+        playing.mTransform = new osg::PositionAttitudeTransform;
+        playing.mTransform->setNodeMask(Mask_Effect);
+        playing.mTransform->setPosition(worldPosition);
+        playing.mTransform->addChild(playing.mInstance->getNode());
+        // Built in code, so it has not been through the scene manager's shader pass.
+        mResourceSystem->getSceneManager()->recreateShaders(playing.mInstance->getNode());
+        mParentNode->addChild(playing.mTransform);
+        mJediwindEffects.push_back(std::move(playing));
+
+        if (surface == nullptr)
+            return;
+        for (const Primitive& primitive : effect.mPrimitives)
+        {
+            if (primitive.mType != PrimitiveType::Decal)
+                continue;
+            if (mJediwindScorches == nullptr)
+            {
+                mJediwindScorches = std::make_unique<ScorchMarks>(sJediwindScorchCapacity, sJediwindScorchLife,
+                    sJediwindScorchFade,
+                    [this](osg::Node& node) { mResourceSystem->getSceneManager()->recreateShaders(&node); });
+                mJediwindScorches->getNode()->setNodeMask(Mask_Effect);
+                mParentNode->addChild(mJediwindScorches->getNode());
+            }
+            mJediwindScorches->add(primitive, *surface, triangles, mover, loadOnce, findShader,
+                Jediwind::Saber::sJediAcademyToMorrowind);
+        }
+    }
+
+    void EffectManager::setJediwindView(const osg::Vec3f& right, const osg::Vec3f& up, const osg::Vec3f& eye)
+    {
+        mJediwindEye = eye;
         mJediwindViewRight = right;
         mJediwindViewUp = up;
     }
@@ -324,6 +382,8 @@ namespace MWRender
         mJediwindEffects.erase(std::remove_if(mJediwindEffects.begin(), mJediwindEffects.end(),
                                    [dt, this](JediwindEffect& effect) {
                                        effect.mInstance->setView(mJediwindViewRight, mJediwindViewUp);
+                                       effect.mInstance->setEye(
+                                           mJediwindEye - osg::Vec3f(effect.mTransform->getPosition()));
                                        if (effect.mInstance->update(dt))
                                            return false;
                                        mParentNode->removeChild(effect.mTransform);
@@ -386,6 +446,8 @@ namespace MWRender
         }
         if (mJediwindMarks)
             mJediwindMarks->update(dt);
+        if (mJediwindScorches)
+            mJediwindScorches->update(dt);
     }
 
     void EffectManager::clear()
@@ -418,6 +480,9 @@ namespace MWRender
         if (mJediwindMarks)
             mParentNode->removeChild(mJediwindMarks->getNode());
         mJediwindMarks.reset();
+        if (mJediwindScorches)
+            mParentNode->removeChild(mJediwindScorches->getNode());
+        mJediwindScorches.reset();
     }
 
 }

@@ -233,6 +233,8 @@ namespace Jediwind::Effects
                                 flags = Interpolation::NonLinear;
                             else if (Misc::StringUtils::ciEqual(line.mTokens[i], "linear"))
                                 flags = Interpolation::Linear;
+                            else if (Misc::StringUtils::ciEqual(line.mTokens[i], "clamp"))
+                                flags = Interpolation::Clamp;
                             else if (Misc::StringUtils::ciEqual(line.mTokens[i], "wave"))
                             {
                                 flags = Interpolation::Linear;
@@ -264,6 +266,18 @@ namespace Jediwind::Effects
                     result.mType = PrimitiveType::Tail;
                 else if (Misc::StringUtils::ciEqual(typeName, "Sound"))
                     result.mType = PrimitiveType::Sound;
+                else if (Misc::StringUtils::ciEqual(typeName, "OrientedParticle"))
+                    result.mType = PrimitiveType::OrientedParticle;
+                else if (Misc::StringUtils::ciEqual(typeName, "Line"))
+                    result.mType = PrimitiveType::Line;
+                else if (Misc::StringUtils::ciEqual(typeName, "Electricity"))
+                    result.mType = PrimitiveType::Electricity;
+                else if (Misc::StringUtils::ciEqual(typeName, "Cylinder"))
+                    result.mType = PrimitiveType::Cylinder;
+                else if (Misc::StringUtils::ciEqual(typeName, "Decal"))
+                    result.mType = PrimitiveType::Decal;
+                else if (Misc::StringUtils::ciEqual(typeName, "FxRunner"))
+                    result.mType = PrimitiveType::FxRunner;
                 else
                     issue(mLines[mPos - 2], "primitive '" + typeName + "' is not drawn");
 
@@ -281,7 +295,9 @@ namespace Jediwind::Effects
                         mPos += 2;
                         if (is("alpha"))
                             result.mAlpha = curve(result.mAlpha, readRange);
-                        else if (is("size"))
+                        else if (is("size2"))
+                            result.mSize2 = curve(result.mSize2, readRange);
+                        else if (is("size") || is("width"))
                             result.mSize = curve(result.mSize, readRange);
                         else if (is("length"))
                             result.mLength = curve(result.mLength, readRange);
@@ -298,10 +314,12 @@ namespace Jediwind::Effects
                     if (opensBlock("["))
                     {
                         mPos += 2;
-                        if (is("shaders"))
+                        if (is("shaders") || is("shader"))
                             result.mShaders = list();
                         else if (is("sounds"))
                             result.mSounds = list();
+                        else if (is("playfx"))
+                            result.mPlayFx = list();
                         else
                         {
                             issue(line, "list '" + key + "' is ignored");
@@ -321,6 +339,8 @@ namespace Jediwind::Effects
                                 result.mAxisFromSphere = true;
                             else if (Misc::StringUtils::ciEqual(flag, "rgbComponentInterpolation"))
                                 result.mRgbComponentInterpolation = true;
+                            else if (Misc::StringUtils::ciEqual(flag, "evenDistribution"))
+                                result.mEvenDistribution = true;
                             else
                                 issue(line, "spawn flag '" + flag + "' is ignored");
                         }
@@ -341,6 +361,10 @@ namespace Jediwind::Effects
                         result.mGravity = range(line);
                     else if (is("origin"))
                         result.mOrigin = vecRange(line);
+                    else if (is("origin2"))
+                        result.mOrigin2 = vecRange(line);
+                    else if (is("bounce"))
+                        result.mBounce = range(line);
                     else if (is("velocity") || is("vel"))
                         result.mVelocity = vecRange(line);
                     else if (is("acceleration") || is("accel"))
@@ -355,6 +379,8 @@ namespace Jediwind::Effects
                         {
                             if (Misc::StringUtils::ciEqual(line.mTokens[i], "useAlpha"))
                                 result.mUseAlpha = true;
+                            else if (Misc::StringUtils::ciEqual(line.mTokens[i], "usePhysics"))
+                                result.mUsePhysics = true;
                             else
                                 issue(line, "flag '" + line.mTokens[i] + "' is ignored");
                         }
@@ -388,6 +414,11 @@ namespace Jediwind::Effects
                 if (age <= hold)
                     return 0.f;
                 return hold >= 1.f ? 1.f : (age - hold) / (1.f - hold);
+            }
+            case Interpolation::Clamp:
+            {
+                const float reach = std::clamp(parm / 100.f, 0.f, 1.f);
+                return age >= reach ? 1.f : age / reach;
             }
         }
         return age;

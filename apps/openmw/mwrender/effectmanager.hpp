@@ -3,6 +3,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -10,6 +11,7 @@
 #include <osg/Vec3f>
 #include <osg/ref_ptr>
 
+#include <components/jediwind/effects/effectloader.hpp>
 #include <components/vfs/pathutil.hpp>
 
 namespace osg
@@ -39,6 +41,9 @@ namespace Jediwind::Effects
     enum class FlareKind;
     class SaberTrail;
     class SaberMarks;
+    class ScorchMarks;
+    struct SurfaceContact;
+    struct WorldTriangle;
 }
 
 namespace Jediwind::Saber
@@ -77,8 +82,16 @@ namespace MWRender
         void addJediwindForceEffect(
             const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis);
 
-        /// Jediwind: the camera's right and up (world frame), which those sprites face.
-        void setJediwindView(const osg::Vec3f& right, const osg::Vec3f& up);
+        /// Jediwind: plays what a shot does in the world (EffectDetail::World). Its sparks bounce off
+        /// `barriers`. With `surface` it is on that, and its Decals are left on `triangles` (those
+        /// round it), going with `mover` where they are WorldTriangle::mMoving. `scale`: its size.
+        void addJediwindShotEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition,
+            const osg::Vec3f& axis, const std::vector<Jediwind::Effects::SurfaceContact>& barriers,
+            const Jediwind::Effects::SurfaceContact* surface,
+            const std::vector<Jediwind::Effects::WorldTriangle>& triangles, osg::Node* mover, float scale = 1.f);
+
+        /// Jediwind: the camera's right and up (world frame), which those sprites face, and its place.
+        void setJediwindView(const osg::Vec3f& right, const osg::Vec3f& up, const osg::Vec3f& eye);
 
         /// Jediwind: a still copy of a body (world frame) that fades out over `life` seconds.
         void addJediwindAfterimage(osg::ref_ptr<osg::Group> body, float life);
@@ -153,10 +166,14 @@ namespace MWRender
         std::map<std::string, osg::ref_ptr<osg::Texture2D>, std::less<>> mJediwindForceTextures;
         osg::Vec3f mJediwindViewRight{ 1.f, 0.f, 0.f };
         osg::Vec3f mJediwindViewUp{ 0.f, 0.f, 1.f };
+        osg::Vec3f mJediwindEye;
         std::unique_ptr<Jediwind::Effects::GoreSystem> mJediwindGore;
         unsigned mJediwindEffectSeed = 0;
         std::map<std::pair<const void*, std::size_t>, std::unique_ptr<Jediwind::Effects::SaberTrail>> mJediwindTrails;
         std::unique_ptr<Jediwind::Effects::SaberMarks> mJediwindMarks;
+        std::unique_ptr<Jediwind::Effects::ScorchMarks> mJediwindScorches;
+        std::optional<Jediwind::Effects::EffectShaders> mJediwindShaders; ///< read when first needed
+        Jediwind::Effects::EffectTextureCache mJediwindShotTextures;
         float mJediwindTime = 0.f; ///< seconds of effect updates, the trails' clock
 
         osg::ref_ptr<osg::Group> mParentNode;

@@ -1311,6 +1311,26 @@ play; rules in `blasterrules.lua`.
   `steel longbow`, `steel arrow`, `steel bolt` (only the developers' `testPlayerStats` adds them) and
   `bonemold long bow`, `dire viperarrow` (only given to an assassin, never checked).
 
+## What a shot does where it lands
+
+Code: `EffectDetail::World` in `components/jediwind/effects/effectinstance`, `effectshader`, `scorchmarks`;
+`RenderingManager::spawnJediwindShotEffect`; `jediwindShotImpact` in `jediwindblaster.cpp`.
+
+- **The effect** is the installed `.efx` of the gun's hit (a mod's copy wins), drawn in world detail
+  ([formats.md](formats.md), "Effects"): flash, streaks, glow on the wall, smoke, sparks, explosions that
+  play their images. Until 2026-12-13 only its sprites and tails were drawn, at half size, smoke as white
+  glows (its image was not found), and the sparks' gravity pulled them back into the wall.
+- **On the world** the drawn surface is looked for 24 units before and behind where the bolt met the
+  collision shape, as for saber burns, and the effect faces out of it. Sparks with `usePhysics` bounce off
+  that surface and off the floor below (one ray down when the shot lands; not off anything else).
+- **Scorch marks** (`ScorchMarks`, the effect's `Decal`) are cut out of the triangles drawn there. They are
+  lit like the wall, go with a door or activator, stay 45 s, the last 6 fading, at most 192 at once, and
+  are not saved. On a see-through surface a mark is drawn right after that surface.
+- **On a body** the effect's axis is the way the bolt came, and no mark is left.
+- **Near the camera** what flies fades out, so a hit at arm's length does not fill the view. Muzzle flashes
+  are played the same way at half size.
+- **Not drawn:** `Light` (a flash in the bolt's colour stands in), `CameraShake`, `Flash`, `ForceFeedback`.
+
 ## Jedi Academy's guns and shooting
 
 The eleven projectile guns of Jedi Academy are items of Jediwind's, and the player fires them the way

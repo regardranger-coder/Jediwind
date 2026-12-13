@@ -4,6 +4,7 @@
 #include <osg/Vec3f>
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -44,6 +45,7 @@ namespace Jediwind::Effects
         Constant, ///< no end value: the start value throughout
         Linear, ///< straight from start to end
         NonLinear, ///< start until `parm` percent of the life, then straight to end
+        Clamp, ///< straight from start to end within `parm` percent of the life, then end
     };
 
     /// A nested block such as `alpha { start 1 end 0 flags linear }`.
@@ -53,7 +55,7 @@ namespace Jediwind::Effects
         T mStart;
         T mEnd;
         Interpolation mInterpolation = Interpolation::Constant;
-        float mParm = 0.f; ///< percent of the life (NonLinear), or waves in it
+        float mParm = 0.f; ///< percent of the life (NonLinear, Clamp), or waves in it
         bool mWave = false; ///< swells from start to end and back (drawn with EffectDetail::Full)
     };
     using ScalarCurve = Curve<Range>;
@@ -69,9 +71,18 @@ namespace Jediwind::Effects
     {
         Particle, ///< a flat sprite
         Tail, ///< a sprite stretched behind its velocity
+        // Drawn only with EffectDetail::World:
+        OrientedParticle, ///< a sprite lying across the effect's axis
+        Line, ///< a streak from `origin` to `origin2`
+        Electricity, ///< the same, jagged
+        Cylinder, ///< an open tube along the axis, `size` wide at its start and `size2` at its end
+        Decal, ///< a mark on the surface the effect is on (left to the caller)
+        FxRunner, ///< plays one of other effects (`playfx`)
         Sound, ///< one of `sounds`, picked at random
         Unsupported, ///< any other kind; kept so callers can report it
     };
+
+    struct EffectFile;
 
     /// One block of an effect file. Defaults are Jediwind's reading of a
     /// missing key (see docs/jediwind/formats.md).
@@ -98,14 +109,22 @@ namespace Jediwind::Effects
         Range mRotation; ///< degrees a sprite is turned
         Range mRotationDelta; ///< degrees/s it turns
         bool mUseAlpha = false; ///< covers what is behind it instead of adding light
+        // Drawn only with EffectDetail::World:
+        VecRange mOrigin2; ///< where a Line ends
+        Range mBounce; ///< how much of its speed it keeps as it bounces
+        bool mUsePhysics = false; ///< is stopped by the world
+        bool mEvenDistribution = false; ///< delays spread evenly instead of by chance
 
         ScalarCurve mAlpha{ { 1.f, 1.f }, { 1.f, 1.f } };
         ScalarCurve mSize{ { 1.f, 1.f }, { 1.f, 1.f } };
+        ScalarCurve mSize2{ { 1.f, 1.f }, { 1.f, 1.f } };
         ScalarCurve mLength{ { 1.f, 1.f }, { 1.f, 1.f } };
         ColorCurve mRgb{ { osg::Vec3f(1, 1, 1), osg::Vec3f(1, 1, 1) }, { osg::Vec3f(1, 1, 1), osg::Vec3f(1, 1, 1) } };
 
         std::vector<std::string> mShaders; ///< texture names, one picked per particle
         std::vector<std::string> mSounds;
+        std::vector<std::string> mPlayFx; ///< as written, without folder and extension
+        std::vector<std::shared_ptr<const EffectFile>> mEffects; ///< those, once loaded (loadEffectFile)
     };
 
     struct EffectFile

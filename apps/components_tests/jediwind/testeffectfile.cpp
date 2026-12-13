@@ -3,6 +3,7 @@
 #include <components/jediwind/effects/afterimage.hpp>
 #include <components/jediwind/effects/forceeffects.hpp>
 #include <components/jediwind/effects/forceshell.hpp>
+#include <components/jediwind/effects/scorchmarks.hpp>
 
 #include <osg/Geometry>
 #include <osg/MatrixTransform>
@@ -111,7 +112,7 @@ namespace
                                           "  }\n"
                                           "}\n"
                                           "Particle {\n"
-                                          "  bounce 0 360 // spin\n"
+                                          "  spin 0 360 // round\n"
                                           "  wobble\n"
                                           "  {\n"
                                           "    start 3\n"
@@ -125,7 +126,7 @@ namespace
         EXPECT_EQ(file.mPrimitives[0].mTypeName, "Light");
         EXPECT_EQ(file.mPrimitives[1].mType, PrimitiveType::Particle);
         EXPECT_EQ(file.mPrimitives[1].mLife, (Range{ 20.f, 20.f })); // read after the skipped block
-        EXPECT_EQ(issues.size(), 3u); // Light, bounce, wobble
+        EXPECT_EQ(issues.size(), 3u); // Light, spin, wobble
         EXPECT_EQ(issues[1].mLine, 8u);
     }
 
@@ -268,6 +269,204 @@ namespace
         const auto plain = halfway(EffectDetail::Plain);
         EXPECT_EQ(plain->getVertexArray()->getNumElements(), 18u);
         EXPECT_NEAR(plain->getBoundingBox().center().z(), 0.f, 0.01f);
+    }
+
+    TEST(JediwindShotEffects, readsWhatImpactsAreMadeOf)
+    {
+        std::vector<EffectParseIssue> issues;
+        const EffectFile file = parseEffectFile("FxRunner\n{\ncount 1 2\nplayfx\n[\nblaster/sparks\n]\n}\n"
+                                                "Line\n{\norigin2 12 -10 -10 18 10 10\nwidth\n{\nstart 0.5\n}\n"
+                                                "shader\n[\ngfx/misc/spark\n]\n}\n"
+                                                "Tail\n{\nflags usePhysics\nbounce 0.25 0.4\n}\n"
+                                                "OrientedParticle\n{\n}\nDecal\n{\n}\nElectricity\n{\n}\n"
+                                                "Cylinder\n{\nspawnFlags evenDistribution\nsize2\n{\nstart 8\n}\n"
+                                                "alpha\n{\nstart 1\nend 0\nparm 50\nflags linear clamp\n}\n}\n",
+            &issues);
+        EXPECT_TRUE(issues.empty()) << issues.front().mMessage;
+        ASSERT_EQ(file.mPrimitives.size(), 7u);
+        EXPECT_EQ(file.mPrimitives[0].mType, PrimitiveType::FxRunner);
+        EXPECT_EQ(file.mPrimitives[0].mPlayFx, std::vector<std::string>{ "blaster/sparks" });
+        EXPECT_EQ(file.mPrimitives[1].mType, PrimitiveType::Line);
+        EXPECT_EQ(file.mPrimitives[1].mOrigin2.mMax, osg::Vec3f(18, 10, 10));
+        EXPECT_EQ(file.mPrimitives[1].mSize.mStart, (Range{ 0.5f, 0.5f }));
+        EXPECT_EQ(file.mPrimitives[1].mShaders, std::vector<std::string>{ "gfx/misc/spark" });
+        EXPECT_TRUE(file.mPrimitives[2].mUsePhysics);
+        EXPECT_EQ(file.mPrimitives[2].mBounce, (Range{ 0.25f, 0.4f }));
+        EXPECT_EQ(file.mPrimitives[3].mType, PrimitiveType::OrientedParticle);
+        EXPECT_EQ(file.mPrimitives[4].mType, PrimitiveType::Decal);
+        EXPECT_EQ(file.mPrimitives[5].mType, PrimitiveType::Electricity);
+        const Primitive& ring = file.mPrimitives[6];
+        EXPECT_EQ(ring.mType, PrimitiveType::Cylinder);
+        EXPECT_TRUE(ring.mEvenDistribution);
+        EXPECT_EQ(ring.mSize2.mStart, (Range{ 8.f, 8.f }));
+        EXPECT_EQ(interpolationFactor(ring.mAlpha.mInterpolation, ring.mAlpha.mParm, 0.25f), 0.5f);
+        EXPECT_EQ(interpolationFactor(ring.mAlpha.mInterpolation, ring.mAlpha.mParm, 0.75f), 1.f);
+    }
+
+    TEST(JediwindShotEffects, readsShaderImagesAndBlending)
+    {
+        EffectShaders shaders;
+        parseEffectShaders("textures/wall/stone\n{\n{\nmap textures/wall/stone\n}\n}\n"
+                           "gfx/misc/black_smoke // dark\n{\n\tcull\ttwosided\n    {\n        map gfx/effects/black_smoke\n"
+                           "        blendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA\n    }\n}\n"
+                           "gfx/exp/Bang\n{\n\t{\n\t\toneshotanimmap 6 gfx/a.tga gfx/b.tga gfx/c.tga\n"
+                           "\t\tblendFunc GL_ONE GL_ONE\n\t}\n\t{\n\t\tmap gfx/other\n\t}\n}\n",
+            shaders);
+        EXPECT_EQ(shaders.size(), 2u);
+        const EffectShader smoke = findEffectShader(shaders, "gfx/misc/Black_Smoke");
+        EXPECT_EQ(smoke.mImages, std::vector<std::string>{ "gfx/effects/black_smoke" });
+        EXPECT_EQ(smoke.mBlend, ShaderBlend::Cover);
+        const EffectShader bang = findEffectShader(shaders, "gfx/exp/bang");
+        EXPECT_EQ(bang.mImages, (std::vector<std::string>{ "gfx/a.tga", "gfx/b.tga", "gfx/c.tga" }));
+        EXPECT_EQ(bang.mFrameRate, 6.f);
+        EXPECT_EQ(bang.mBlend, ShaderBlend::Add);
+        // Without a shader the name is an image's.
+        EXPECT_EQ(findEffectShader(shaders, "gfx/misc/steam").mImages, std::vector<std::string>{ "gfx/misc/steam" });
+    }
+
+    namespace
+    {
+        osg::ref_ptr<osg::Texture2D> anyTexture(std::string_view)
+        {
+            osg::ref_ptr<osg::Image> image = new osg::Image;
+            image->allocateImage(2, 2, 1, GL_RGB, GL_UNSIGNED_BYTE);
+            return new osg::Texture2D(image);
+        }
+
+        osg::BoundingBox drawnBox(const EffectInstance& effect)
+        {
+            osg::BoundingBox box;
+            for (unsigned i = 0; i < effect.getNode()->getNumChildren(); ++i)
+                box.expandBy(effect.getNode()->getChild(i)->asGeometry()->getBoundingBox());
+            return box;
+        }
+    }
+
+    TEST(JediwindShotEffects, worldDetailDrawsEveryPieceAtItsFullSize)
+    {
+        const osg::Vec3f out(1, 0, 0); // out of a wall
+        const auto play = [&](std::string_view text) {
+            auto effect = std::make_unique<EffectInstance>(
+                parseEffectFile(text), anyTexture, out, 2.f, 5u, EffectDetail::World);
+            effect->setView(osg::Vec3f(0, -1, 0), osg::Vec3f(0, 0, 1)); // looking at the wall
+            effect->update(0.5f); // whatever the time, it is drawn as it begins
+            return effect;
+        };
+        // A size is half the width.
+        osg::BoundingBox box = drawnBox(*play("Particle\n{\nlife 50\nsize\n{\nstart 5\n}\n}\n"));
+        EXPECT_NEAR(box.zMax() - box.zMin(), 20.f, 0.01f);
+        // Flat on the wall.
+        box = drawnBox(*play("OrientedParticle\n{\nlife 50\nsize\n{\nstart 5\n}\n}\n"));
+        EXPECT_NEAR(box.xMax() - box.xMin(), 0.f, 0.01f);
+        EXPECT_NEAR(box.zMax() - box.zMin(), 20.f, 0.01f);
+        // From the wall to its end.
+        box = drawnBox(*play("Line\n{\nlife 50\norigin2 12 0 0\nsize\n{\nstart 0.5\n}\n}\n"));
+        EXPECT_NEAR(box.xMin(), 0.f, 1.1f);
+        EXPECT_NEAR(box.xMax(), 24.f, 1.1f);
+        // Wide at the far end.
+        box = drawnBox(*play("Cylinder\n{\nlife 50\nsize\n{\nstart 1\n}\nsize2\n{\nstart 6\n}\n"
+                             "length\n{\nstart 3\n}\n}\n"));
+        EXPECT_NEAR(box.xMax(), 6.f, 0.01f);
+        EXPECT_NEAR(box.zMax(), 12.f, 0.01f);
+    }
+
+    TEST(JediwindShotEffects, sparksFallAndBounceOffTheFloor)
+    {
+        const EffectFile file = parseEffectFile("Tail\n{\nflags usePhysics\nlife 4000\nvelocity 20 0 0\ngravity -100\n"
+                                                "bounce 0.5\nsize\n{\nstart 0.1\n}\nlength\n{\nstart 0.1\n}\n}\n");
+        EffectInstance effect(file, anyTexture, osg::Vec3f(1, 0, 0), 1.f, 5u, EffectDetail::World);
+        effect.addBarrier(osg::Vec3f(0, 0, -10), osg::Vec3f(0, 0, 1));
+        float lowest = 0.f;
+        float afterLowest = -100.f;
+        effect.update(0.f);
+        for (int i = 0; i < 80; ++i)
+        {
+            effect.update(0.01f);
+            const float z = drawnBox(effect).center().z();
+            if (z < lowest)
+                lowest = z;
+            else if (lowest < -9.f)
+                afterLowest = std::max(afterLowest, z);
+        }
+        EXPECT_NEAR(lowest, -10.f, 0.6f); // down, not back into the wall, and no further than the floor
+        EXPECT_GT(afterLowest, -9.f);
+        EXPECT_LT(afterLowest, -5.f);
+        EXPECT_GT(drawnBox(effect).center().x(), 8.f);
+    }
+
+    TEST(JediwindShotEffects, whatFliesFadesBeforeTheEye)
+    {
+        const EffectFile file = parseEffectFile("Line\n{\nlife 500\norigin2 200 0 0\n}\n");
+        EffectInstance effect(file, anyTexture, osg::Vec3f(1, 0, 0), 1.f, 5u, EffectDetail::World);
+        effect.setEye(osg::Vec3f(200, 0, 0));
+        effect.update(0.f);
+        const osg::Geometry& line = *effect.getNode()->getChild(0)->asGeometry();
+        const auto& vertices = static_cast<const osg::Vec3Array&>(*line.getVertexArray());
+        const auto& colors = static_cast<const osg::Vec4Array&>(*line.getColorArray());
+        ASSERT_EQ(vertices.size(), 6u);
+        for (std::size_t i = 0; i < vertices.size(); ++i)
+            EXPECT_NEAR(colors[i].x(), vertices[i].x() > 100.f ? 0.f : 1.f, 0.01f);
+    }
+
+    TEST(JediwindShotEffects, playsItsNestedEffectsLater)
+    {
+        EffectFile file = parseEffectFile("FxRunner\n{\ncount 1\ndelay 100\nplayfx\n[\nsmoke\n]\n}\n");
+        file.mPrimitives[0].mEffects.push_back(std::make_shared<const EffectFile>(
+            parseEffectFile("Particle\n{\ncount 3\nlife 200\nsize\n{\nstart 2\n}\n}\n")));
+        EffectInstance effect(file, anyTexture, osg::Vec3f(0, 0, 1), 1.f, 5u, EffectDetail::World);
+        EXPECT_EQ(effect.getLiveParticleCount(), 3u);
+        effect.update(0.f);
+        effect.update(0.05f);
+        EXPECT_FALSE(drawnBox(effect).valid());
+        effect.update(0.1f);
+        EXPECT_TRUE(drawnBox(effect).valid());
+        EXPECT_FALSE(effect.update(0.2f));
+    }
+
+    TEST(JediwindShotEffects, scorchMarksLieOnTheSurfaceAndFade)
+    {
+        // Two triangles of a floor, and a wall that rises from it.
+        std::vector<WorldTriangle> triangles(3);
+        triangles[0].mCorners[0] = osg::Vec3f(-100, -100, 0);
+        triangles[0].mCorners[1] = osg::Vec3f(100, -100, 0);
+        triangles[0].mCorners[2] = osg::Vec3f(100, 100, 0);
+        triangles[1].mCorners[0] = osg::Vec3f(-100, -100, 0);
+        triangles[1].mCorners[1] = osg::Vec3f(100, 100, 0);
+        triangles[1].mCorners[2] = osg::Vec3f(-100, 100, 0);
+        triangles[0].mNormal = triangles[1].mNormal = osg::Vec3f(0, 0, 1);
+        triangles[2].mCorners[0] = osg::Vec3f(2, -100, 0);
+        triangles[2].mCorners[1] = osg::Vec3f(2, 100, 0);
+        triangles[2].mCorners[2] = osg::Vec3f(2, 0, 100);
+        triangles[2].mNormal = osg::Vec3f(-1, 0, 0);
+
+        const EffectFile file = parseEffectFile("Decal\n{\nsize\n{\nstart 5\n}\nshaders\n[\ngfx/damage/burnmark4\n]\n}\n");
+        ScorchMarks marks(2, 10.f, 2.f, {});
+        const SurfaceContact contact{ osg::Vec3f(0, 0, 0), osg::Vec3f(0, 0, 1) };
+        ASSERT_TRUE(marks.add(file.mPrimitives[0], contact, triangles, nullptr, anyTexture, {}, 2.f));
+        ASSERT_EQ(marks.getCount(), 1u);
+        float area = 0.f;
+        const std::vector<osg::Vec3f>& corners = marks.getVertices(0);
+        for (std::size_t i = 0; i + 2 < corners.size(); i += 3)
+            area += ((corners[i + 1] - corners[i]) ^ (corners[i + 2] - corners[i])).length() * 0.5f;
+        EXPECT_NEAR(area, 400.f, 0.5f); // twice the size each way, on the floor alone
+        for (const osg::Vec3f& corner : corners)
+            EXPECT_NEAR(corner.z(), 0.f, 0.2f);
+        for (const osg::Vec2f& at : marks.getTexCoords(0))
+        {
+            EXPECT_GE(at.x(), -0.001f);
+            EXPECT_LE(at.x(), 1.001f);
+        }
+        marks.update(5.f);
+        EXPECT_EQ(marks.getOpacity(0), 1.f);
+        marks.update(4.f);
+        EXPECT_NEAR(marks.getOpacity(0), 0.5f, 1e-4f);
+        // The oldest gives way.
+        marks.add(file.mPrimitives[0], contact, triangles, nullptr, anyTexture, {}, 2.f);
+        marks.add(file.mPrimitives[0], contact, triangles, nullptr, anyTexture, {}, 2.f);
+        EXPECT_EQ(marks.getCount(), 2u);
+        EXPECT_EQ(marks.getOpacity(0), 1.f);
+        marks.update(11.f);
+        EXPECT_EQ(marks.getCount(), 0u);
     }
 
     TEST(JediwindForceEffects, wavesSwellAndFade)

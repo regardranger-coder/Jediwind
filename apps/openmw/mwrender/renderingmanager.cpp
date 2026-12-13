@@ -16,7 +16,9 @@
 #include <osgViewer/Viewer>
 
 #include <components/jediwind/effects/sabermarks.hpp>
+#include <components/jediwind/effects/effectfile.hpp>
 #include <components/jediwind/effects/worldsurface.hpp>
+#include <components/jediwind/saber/sabermodel.hpp>
 #include <components/nifosg/nifloader.hpp>
 
 #include <components/debug/debuglog.hpp>
@@ -673,7 +675,7 @@ namespace MWRender
         {
             const osg::Matrixd eye = osg::Matrixd::inverse(mViewer->getCamera()->getViewMatrix());
             mEffectManager->setJediwindView(osg::Vec3f(eye(0, 0), eye(0, 1), eye(0, 2)),
-                osg::Vec3f(eye(1, 0), eye(1, 1), eye(1, 2)));
+                osg::Vec3f(eye(1, 0), eye(1, 1), eye(1, 2)), osg::Vec3f(eye(3, 0), eye(3, 1), eye(3, 2)));
             mEffectManager->update(dt, playerDt, timeManager.getJediwindBalance().isHeld());
             mSky->update(dt);
 
@@ -1032,6 +1034,55 @@ namespace MWRender
         const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis)
     {
         mEffectManager->addJediwindEffect(effect, worldPosition, axis);
+    }
+
+    void RenderingManager::spawnJediwindMuzzleEffect(
+        const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& where, const osg::Vec3f& axis)
+    {
+        // Close to the eye in first person: at its full size it would hide what is shot at.
+        constexpr float scale = 0.5f;
+        mEffectManager->addJediwindShotEffect(effect, where, axis, {}, nullptr, {}, nullptr, scale);
+    }
+
+    void RenderingManager::spawnJediwindShotEffect(const Jediwind::Effects::EffectFile& effect,
+        const osg::Vec3f& where, const osg::Vec3f& axis, bool onSurface, osg::Node* mover,
+        const Jediwind::Effects::SurfaceContact* floor)
+    {
+        using namespace Jediwind::Effects;
+        std::vector<SurfaceContact> barriers;
+        if (floor != nullptr)
+            barriers.push_back(*floor);
+        if (!onSurface)
+        {
+            mEffectManager->addJediwindShotEffect(effect, where, axis, barriers, nullptr, {}, nullptr);
+            return;
+        }
+
+        // The drawn surface is seldom just where the collision shape is (see reachForSurface).
+        constexpr float apart = 24.f;
+        float around = 4.f;
+        for (const Primitive& primitive : effect.mPrimitives)
+            if (primitive.mType == PrimitiveType::Decal)
+                around = std::max(around, primitive.mSize.mStart.mMax * Jediwind::Saber::sJediAcademyToMorrowind * 1.5f);
+        const osg::Vec3f start = where + axis * apart;
+        const osg::Vec3f end = where - axis * apart;
+        osg::BoundingBox box;
+        box.expandBy(start);
+        box.expandBy(end);
+        const osg::Vec3f margin(around, around, around);
+        box.set(box._min - margin, box._max + margin);
+        osg::ref_ptr<SurfaceCollector> collector(new SurfaceCollector(box, mover));
+        osg::ref_ptr<osgUtil::IntersectionVisitor> visitor = getIntersectionVisitor(collector, true, true);
+        // Only what is drawn: hidden nodes keep just the update visitor's bit.
+        visitor->setTraversalMask(
+            visitor->getTraversalMask() & ~(Mask_UpdateVisitor | Mask_ParticleSystem | Mask_FirstPerson));
+        mRootNode->accept(*visitor);
+
+        const std::optional<SurfaceContact> drawn = traceWorldSurface(collector->mTriangles, start, end);
+        const SurfaceContact surface = drawn.value_or(SurfaceContact{ where, axis });
+        barriers.push_back(surface);
+        mEffectManager->addJediwindShotEffect(effect, surface.mPoint + surface.mNormal * 1.5f, surface.mNormal,
+            barriers, drawn ? &surface : nullptr, collector->mTriangles, mover);
     }
 
     void RenderingManager::spawnJediwindForceEffect(

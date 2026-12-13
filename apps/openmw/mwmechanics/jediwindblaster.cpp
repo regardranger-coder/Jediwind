@@ -65,10 +65,19 @@ namespace MWMechanics
                     where, VFS::Path::Normalized(sound), volume, pitch);
         }
 
-        void spawn(std::string_view path, const osg::Vec3f& where, const osg::Vec3f& axis)
+        /// `met`: what of the world a shot hit there (empty: the ground), or null for a body or the air.
+        void spawn(std::string_view path, const osg::Vec3f& where, const osg::Vec3f& axis,
+            const MWWorld::Ptr* met = nullptr)
         {
             if (const Jediwind::Effects::EffectFile* effect = findJediwindEffect(path))
-                MWBase::Environment::get().getWorld()->spawnJediwindEffect(*effect, where, axis);
+                MWBase::Environment::get().getWorld()->spawnJediwindShotEffect(
+                    *effect, where, axis, met != nullptr, met != nullptr ? *met : MWWorld::Ptr());
+        }
+
+        void spawnMuzzle(std::string_view path, const osg::Vec3f& where, const osg::Vec3f& axis)
+        {
+            if (const Jediwind::Effects::EffectFile* effect = findJediwindEffect(path))
+                MWBase::Environment::get().getWorld()->spawnJediwindMuzzleEffect(*effect, where, axis);
         }
 
         float pitchRoll()
@@ -107,7 +116,7 @@ namespace MWMechanics
         if (!sound.empty())
             MWBase::Environment::get().getSoundManager()->playSound3D(
                 shooter, VFS::Path::Normalized(sound), 1.f, pitchRoll());
-        spawn(Jediwind::Saber::sBlasterMuzzleEffect, muzzle, direction);
+        spawnMuzzle(Jediwind::Saber::sBlasterMuzzleEffect, muzzle, direction);
         MWBase::Environment::get().getWorld()->spawnJediwindFlash(
             muzzle, osg::Vec4f(1.f, 0.45f, 0.2f, 1.f), 260.f, 0.09f);
     }
@@ -119,7 +128,10 @@ namespace MWMechanics
             back = sUp;
         const osg::Vec3f at = where + back * 3.f;
         const bool body = !victim.isEmpty() && victim.getClass().isActor();
-        spawn(body ? Jediwind::Saber::sBlasterFleshEffect : Jediwind::Saber::sBlasterWallEffect, at, back);
+        if (body)
+            spawn(Jediwind::Saber::sBlasterFleshEffect, at, back);
+        else
+            spawn(Jediwind::Saber::sBlasterWallEffect, where, back, &victim);
         MWBase::Environment::get().getWorld()->spawnJediwindFlash(
             at, osg::Vec4f(1.f, 0.4f, 0.15f, 1.f), body ? 180.f : 300.f, 0.14f);
         playAt(at, Jediwind::Saber::sBlasterHitWallSound, body ? 0.7f : 1.f, pitchRoll());
@@ -161,7 +173,7 @@ namespace MWMechanics
         const Jediwind::Weapons::GunData& data = gunData(gun);
         const Jediwind::Weapons::FireMode& mode = data.mode(false);
         playOn(shooter, mode.mFireSound, 1.f, pitchRoll());
-        spawn(data.muzzleEffect(false), muzzle, direction);
+        spawnMuzzle(data.muzzleEffect(false), muzzle, direction);
         MWBase::Environment::get().getWorld()->spawnJediwindFlash(
             muzzle, Jediwind::Weapons::boltColour(mode), 260.f, 0.09f);
     }
@@ -219,7 +231,7 @@ namespace MWMechanics
         inventory.remove(cell, cells);
 
         playOn(actor, mode.mFireSound, 1.f, pitchRoll());
-        spawn(data.muzzleEffect(alt), aim.mMuzzle, aim.mForward);
+        spawnMuzzle(data.muzzleEffect(alt), aim.mMuzzle, aim.mForward);
         world->spawnJediwindFlash(aim.mMuzzle, boltColour(mode), 220.f + 60.f * mode.mKick, 0.09f);
         Log(Debug::Verbose) << "Jediwind: " << actor.getCellRef().getRefId().toDebugString() << " fires the "
                             << data.mSpec.mName << (alt ? " (second trigger)" : "") << ": " << count << " bolt"
@@ -313,8 +325,12 @@ namespace MWMechanics
         const osg::Vec3f at = where + back * 3.f;
         const bool body = !victim.isEmpty() && victim.getClass().isActor();
         const std::string& effect = body && !shot.mFleshEffect.empty() ? shot.mFleshEffect : shot.mWallEffect;
-        // What bursts, bursts upward from where it lands; a bolt's sparks fly back the way it came.
-        spawn(effect, at, shot.mSplash > 0.f ? sUp : back);
+        // On a surface the sparks fly out of it. Off a body a bolt's fly back the way it came; what
+        // bursts on one bursts upward.
+        if (body)
+            spawn(effect, at, shot.mSplash > 0.f ? sUp : back);
+        else
+            spawn(effect, where, back, &victim);
         const float burst = shot.mSplash > 0.f ? 2.f : 1.f;
         MWBase::Environment::get().getWorld()->spawnJediwindFlash(
             at, shot.mColour, (body ? 180.f : 300.f) * burst, 0.14f * burst);

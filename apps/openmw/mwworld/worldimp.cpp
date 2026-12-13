@@ -1,5 +1,7 @@
 #include "worldimp.hpp"
 
+#include <components/jediwind/effects/worldsurface.hpp>
+
 #include <charconv>
 #include <vector>
 
@@ -3667,6 +3669,28 @@ namespace MWWorld
         const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos, const osg::Vec3f& axis)
     {
         mRendering->spawnJediwindEffect(effect, worldPos, axis);
+    }
+
+    void World::spawnJediwindShotEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
+        const osg::Vec3f& axis, bool onSurface, const MWWorld::Ptr& object)
+    {
+        // Only doors and activators are ever moved; a mark on one goes with it.
+        osg::Node* mover = nullptr;
+        if (!object.isEmpty()
+            && (object.getType() == ESM::Door::sRecordId || object.getType() == ESM::Activator::sRecordId))
+            mover = object.getRefData().getBaseNode();
+        // What its sparks fall on.
+        const osg::Vec3f from = worldPos + axis * 8.f;
+        const MWPhysics::RayCastingResult below = mPhysics->castRay(
+            from, from - osg::Vec3f(0, 0, 600), MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap);
+        const Jediwind::Effects::SurfaceContact floor{ below.mHitPos, below.mHitNormal };
+        mRendering->spawnJediwindShotEffect(effect, worldPos, axis, onSurface, mover, below.mHit ? &floor : nullptr);
+    }
+
+    void World::spawnJediwindMuzzleEffect(
+        const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos, const osg::Vec3f& axis)
+    {
+        mRendering->spawnJediwindMuzzleEffect(effect, worldPos, axis);
     }
 
     void World::spawnJediwindForceEffect(

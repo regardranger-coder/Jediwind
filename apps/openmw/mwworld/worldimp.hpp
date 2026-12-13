@@ -621,6 +621,10 @@ namespace MWWorld
         void spawnJediwindAfterimage(osg::ref_ptr<osg::Group> body, float life) override;
         void spawnJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
             const osg::Vec3f& axis) override;
+        void spawnJediwindShotEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
+            const osg::Vec3f& axis, bool onSurface, const MWWorld::Ptr& object) override;
+        void spawnJediwindMuzzleEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPos,
+            const osg::Vec3f& axis) override;
         void spawnJediwindFlash(
             const osg::Vec3f& worldPos, const osg::Vec4f& colour, float radius, float life) override;
         void spawnJediwindFlare(const osg::Vec3f& worldPos, const osg::Vec3f& colour, float strength, float life,

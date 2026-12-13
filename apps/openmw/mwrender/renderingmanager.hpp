@@ -222,6 +222,11 @@ namespace MWRender
         void spawnJediwindAfterimage(osg::ref_ptr<osg::Group> body, float life);
         void spawnJediwindEffect(
             const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition, const osg::Vec3f& axis);
+        void spawnJediwindMuzzleEffect(
+            const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& where, const osg::Vec3f& axis);
+        /// See MWBase::World::spawnJediwindShotEffect. `floor`: what its sparks fall on, if anything.
+        void spawnJediwindShotEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& where,
+            const osg::Vec3f& axis, bool onSurface, osg::Node* mover, const Jediwind::Effects::SurfaceContact* floor);
         void spawnJediwindFlash(const osg::Vec3f& worldPosition, const osg::Vec4f& colour, float radius, float life);
         void spawnJediwindFlare(const osg::Vec3f& worldPosition, const osg::Vec3f& colour, float strength, float life,
             Jediwind::Effects::FlareKind kind);
