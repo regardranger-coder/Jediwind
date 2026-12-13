@@ -129,6 +129,23 @@ function M.hiltKind(hilt)
     return 'single'
 end
 
+--- Whether a hilt is another mod's mesh (Starwind's: "lg/weapon/l_bl_cl", in
+--- meshes/ and without its .nif), not a Jedi Academy saber definition.
+function M.isMeshHilt(hilt)
+    return type(hilt) == 'string' and hilt:find('/', 1, true) ~= nil
+end
+
+local function isHilt(hilt)
+    if type(hilt) ~= 'string' then
+        return false
+    end
+    if M.isMeshHilt(hilt) then
+        return hilt:match('^[%w_%- /]+$') ~= nil and not hilt:find('//', 1, true)
+            and hilt:sub(1, 1) ~= '/' and hilt:sub(-1) ~= '/'
+    end
+    return hilt:match('^[%w_]+$') ~= nil
+end
+
 local function isHex(text)
     return type(text) == 'string' and #text == 6 and text:match('^%x+$') ~= nil
 end
@@ -164,7 +181,7 @@ end
 function M.model(config)
     local crystal = M.crystals[config.crystal]
     local lens = M.lenses[config.lens or 'none']
-    if not (crystal and lens and type(config.hilt) == 'string' and config.hilt:match('^[%w_]+$')) then
+    if not (crystal and lens and isHilt(config.hilt)) then
         return nil
     end
     local path = M.saberDirectory .. string.lower(config.hilt) .. '.' .. crystal.blade
@@ -186,7 +203,7 @@ function M.parseModel(path)
     if type(path) ~= 'string' then
         return nil, 'notSaber'
     end
-    local name = string.lower(path):gsub('\\', '/'):match('jediwind/sabers/([^/]+)%.jwsaber$')
+    local name = string.lower(path):gsub('\\', '/'):match('jediwind/sabers/(.+)%.jwsaber$')
     if not name then
         return nil, 'notSaber'
     end
@@ -232,9 +249,11 @@ function M.parseModel(path)
     return { hilt = hilt, crystal = crystal, lens = lens }
 end
 
---- A key for a saber's parts ("single_1/blue/none").
+--- A key for a saber's parts ("single_1/blue/none"). Several of another mod's
+--- sabers may share a hilt mesh: `config.source`, the record a saber was made
+--- from, stands for the hilt then.
 function M.key(config)
-    return string.lower(config.hilt) .. '/' .. config.crystal .. '/' .. (config.lens or 'none')
+    return string.lower(config.source or config.hilt) .. '/' .. config.crystal .. '/' .. (config.lens or 'none')
 end
 
 local function round(x)
@@ -271,15 +290,65 @@ function M.colourName(crystalId)
     return sColourNames[crystalId]
 end
 
---- The saber item of that hilt, crystal and lens: its name, model, icon,
---- weapon numbers and effects, or nil.
-function M.saber(config)
-    local model = M.model(config)
-    if not model then
+--- A hilt of another mod's as M.hilts has Jediwind's own: what its saber
+--- record (a weapon record on a hilt mesh, as it came, with no lens) would be
+--- without what its crystal does. `crystal` is the one it came with. Nil for
+--- any other record.
+function M.hiltOfRecord(record)
+    local config = M.parseModel(record.model)
+    if not (config and M.isMeshHilt(config.hilt)) then
         return nil
     end
-    local kind = M.hiltKind(config.hilt)
-    local hilt = M.hilts[kind]
+    local factor = M.crystals[config.crystal].damage
+    local function range(least, most)
+        return { round(least / factor), round(most / factor) }
+    end
+    return {
+        kind = (record.type == 5 or record.type == 6) and 'staff' or 'single', -- wide two-handed blunt, spear
+        name = record.name, crystal = config.crystal,
+        chop = range(record.chopMinDamage, record.chopMaxDamage),
+        slash = range(record.slashMinDamage, record.slashMaxDamage),
+        thrust = range(record.thrustMinDamage, record.thrustMaxDamage),
+        speed = record.speed, reach = record.reach, weight = record.weight, health = record.health,
+        value = record.value,
+    }
+end
+
+local sColourWords = { 'Blue', 'Green', 'Yellow', 'Purple', 'Orange', 'Red', 'Silver', 'White', 'Black', 'Dark' }
+
+--- The name of another mod's saber with that crystal and lens: its own, with
+--- the new colour in place of the old ("Guardian's Blue Lightsaber" becomes
+--- "Guardian's Needle Green Lightsaber").
+local function meshHiltName(hilt, crystalId, lens)
+    local name = hilt.name
+    if crystalId ~= hilt.crystal then
+        local colour, swapped = sColourNames[crystalId], 0
+        for _, word in ipairs(sColourWords) do
+            if swapped == 0 then
+                name, swapped = name:gsub('%f[%a]' .. word .. '%f[%A]', colour, 1)
+            end
+        end
+        if swapped == 0 then
+            name = name .. ' (' .. colour .. ')'
+        end
+    end
+    if lens.prefix then
+        local owner, rest = name:match("^(%a+'s)%s*(.+)$")
+        name = owner and (owner .. ' ' .. lens.prefix .. ' ' .. rest) or (lens.prefix .. ' ' .. name)
+    end
+    return name
+end
+
+--- The saber item of that hilt, crystal and lens: its name, model, icon,
+--- weapon numbers and effects, or nil. For a hilt mesh of another mod's,
+--- `meshHilt` is that hilt (M.hiltOfRecord).
+function M.saber(config, meshHilt)
+    local model = M.model(config)
+    if not model or (M.isMeshHilt(config.hilt) and not meshHilt) then
+        return nil
+    end
+    local kind = meshHilt and meshHilt.kind or M.hiltKind(config.hilt)
+    local hilt = meshHilt or M.hilts[kind]
     local crystal = M.crystals[config.crystal]
     local lens = M.lenses[config.lens or 'none']
     local damage = crystal.damage * lens.damage
@@ -293,7 +362,8 @@ function M.saber(config)
     end
     return {
         kind = kind,
-        name = name .. ' (' .. sColourNames[config.crystal] .. ')',
+        name = meshHilt and meshHiltName(meshHilt, config.crystal, lens)
+            or name .. ' (' .. sColourNames[config.crystal] .. ')',
         model = model,
         icon = 'icons/jediwind/sabers/' .. kind .. '_' .. config.crystal .. '.png',
         chop = range(hilt.chop), slash = range(hilt.slash), thrust = range(hilt.thrust),
@@ -301,7 +371,8 @@ function M.saber(config)
         reach = round(hilt.reach * lens.reach * 100) / 100,
         weight = hilt.weight,
         health = hilt.health,
-        value = hilt.value + crystal.value + lens.value,
+        -- Another mod's saber was priced with its crystal in it.
+        value = math.max(50, hilt.value + crystal.value + lens.value - (meshHilt and M.crystals[meshHilt.crystal].value or 0)),
         effects = M.effects(config),
     }
 end
@@ -335,10 +406,21 @@ function M.part(kind, id)
     return nil
 end
 
+--- Starwind Enhanced's crystals (meshes/swe/crystal<colour>.nif) fit sabers as Jediwind's do.
+local sStarwindCrystals = {
+    blue = 'blue', cyan = 'blue', green = 'green', yellow = 'yellow', orange = 'orange', purple = 'purple',
+    violet = 'purple', red = 'red', silver = 'white', black = 'void',
+}
+
 --- The part an item's model is: 'crystal' or 'lens' and its id, or nil.
 function M.partOfModel(path)
     if type(path) ~= 'string' then
         return nil
+    end
+    local starwind = string.lower(path):gsub('\\', '/'):match('swe/crystal(%a+)%.nif$')
+    if starwind then
+        local id = sStarwindCrystals[starwind]
+        return id and 'crystal' or nil, id
     end
     local kind, hex = string.lower(path):gsub('\\', '/'):match('jediwind/props/(%a+)%.(%x+)%.jwprop$')
     if kind == 'crystal' then
@@ -446,12 +528,15 @@ local sEffectNames = {
     ResistMagicka = 'Resist Magicka', Chameleon = 'Chameleon', Sanctuary = 'Sanctuary',
 }
 
---- "Fortify Willpower 10, Resist Magicka 15"; '' for no effects.
-function M.effectText(effects)
+--- "Fortify Willpower 10, Resist Magicka 15"; '' for no effects. `nameOf`
+--- (optional) gives the game's own name of an attribute or skill: Starwind
+--- calls Willpower Will and Mysticism something else again.
+function M.effectText(effects, nameOf)
     local parts = {}
     for _, e in ipairs(effects) do
         local name = sEffectNames[e.id] or e.id
         local what = e.attribute or e.skill
+        what = what and nameOf and nameOf(what) or what
         parts[#parts + 1] = name .. (what and (' ' .. what) or '') .. ' ' .. e.magnitude
     end
     return table.concat(parts, ', ')
@@ -474,8 +559,8 @@ function M.factorText(part)
 end
 
 --- Everything a part does, in a line: its factors and its effects.
-function M.partText(part)
-    local factors, effects = M.factorText(part), M.effectText(part.effects or {})
+function M.partText(part, nameOf)
+    local factors, effects = M.factorText(part), M.effectText(part.effects or {}, nameOf)
     if factors ~= '' and effects ~= '' then
         return factors .. ', ' .. effects
     end

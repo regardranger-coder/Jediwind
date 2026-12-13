@@ -121,7 +121,9 @@ Dual_1 {
         EXPECT_EQ(bad->mColor, "unstable-12345");
         EXPECT_TRUE(isSaberModel("meshes/jediwind/sabers/single_1.red.unstable.jwsaber"));
         EXPECT_FALSE(parseSaberModelPath("meshes/w/w_longsword.nif"));
-        EXPECT_FALSE(parseSaberModelPath("meshes/jediwind/sabers/a/b.jwsaber"));
+        for (const char* path : { "meshes/jediwind/sabers//b.jwsaber", "meshes/jediwind/sabers/a/.jwsaber",
+                 "meshes/jediwind/sabers/a//b.jwsaber", "meshes/jediwind/sabers/a.b/c.jwsaber" })
+            EXPECT_FALSE(parseSaberModelPath(path)) << path;
         EXPECT_FALSE(parseSaberModelPath("meshes/jediwind/sabers/.jwsaber"));
 
         // Any weapon record whose model names a saber definition is a lightsaber.

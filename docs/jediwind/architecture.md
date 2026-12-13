@@ -1159,6 +1159,31 @@ wielder its gift, a constant enchantment on the saber; the lens gives the blade 
   the saber back in hand if it was. A Prismsaber shows Tune (its own window); the Hatesaber cannot be
   opened. `JEDIWIND_DEBUG_UI` containing `saber` opens the inventory on this tab (tests).
 
+## Starwind's lightsabers
+
+With Starwind loaded, its lightsabers (and any other mod's on the same meshes) are Jediwind's on their own hilts.
+`starwindsaberforge.lua` (LOAD) changes the records in place by the rules in `starwindsabers.lua`: ids, names, icons,
+speed, reach, weight and value stay, so whoever carries, sells or seeks one has the same item.
+
+- **Model path.** A saber name with a directory in it is a mesh: `jediwind/sabers/lg/weapon/l_bl_cl.blue.jwsaber` is
+  `meshes/lg/weapon/l_bl_cl.nif` with Jediwind's blade (`isHiltMesh`, `buildMeshHiltSaberModel`). Everything that
+  reaches more than 40 units from the grip is blade and is taken off, as are the flat sprites of its glow. The new blade
+  is as long as the old one. One drawn equally far both ways makes two blades, from the hilt's two ends; a pike's haft stays.
+- **Weapon type.** Two-handed single sabers become one-handed ones of the same skill, so that styles and a second saber
+  in the off hand work. Double-bladed sabers and pikes use the staff style.
+- **Crystals.** The blade's colour says which crystal is in it, and the record gets its gift and its damage factor (red
+  +20 %) in place of Starwind's Turn Undead. Silver is a purified crystal, the dark ones a void crystal. The Saber tab
+  changes crystal and lens as in any saber: `crystalrules.hiltOfRecord` gives the hilt's own numbers, the name gets
+  the new colour word, the icon is Starwind's for the colour where it has one. `recordIds['source.<id>']` remembers the
+  record a modified saber came as, and with its first crystal and no lens it is that record again. Starwind Enhanced's
+  crystals can be installed (cyan as blue, violet as purple).
+- **Scripts.** Starwind's saber scripts only play sounds in place of Morrowind's draw sounds; they are taken off.
+- **The joke saber** (`dildosaber.nif`, also what Bound Longsword conjures) has a blade of no crystal's colour and
+  cannot be opened. The electroblades are not lightsabers and are left alone.
+- **Skills and names.** Starwind calls Blunt Weapon "Lightsabers"; where that skill's name has "saber" in it, Jediwind's
+  own sabers are blunt weapons too. Ids are the same under any name, so nothing else depends on this. The Saber tab, the
+  Force powers' descriptions and the Force trainer use the names of the game loaded (Will, Constitution, Psionic Force Powers).
+
 ## Props
 
 Holocrons, crystals and lenses have no mesh files: an item record names a prop,

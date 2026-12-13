@@ -27,9 +27,11 @@
 
 local core = require('openmw.core')
 local types = require('openmw.types')
+local vfs = require('openmw.vfs')
 local world = require('openmw.world')
 local prism = require('scripts.jediwind.prismrules')
 local crystals = require('scripts.jediwind.crystalrules')
+local starwind = require('scripts.jediwind.starwindsabers')
 local holocrons = require('scripts.jediwind.holocronrules')
 
 local Weapon = types.Weapon
@@ -174,6 +176,16 @@ local recordIds = {} -- "<saber>.<colour>" (and "prism.<rrggbb>") -> record id
 local iconDirectory = 'icons/jediwind/sabers/'
 local bladeColours = { blue = true, green = true, red = true, orange = true, yellow = true, purple = true }
 
+-- Starwind has a skill for lightsabers: Blunt Weapon under another name
+-- ("Lightsabers"). There Jediwind's own sabers are weapons of that skill, as
+-- Starwind's are.
+local lightsaberSkill = string.lower(tostring(core.getGMST('sSkillBluntweapon'))):find('saber', 1, true) ~= nil
+local saberSkill = lightsaberSkill and 'BluntWeapon' or 'LongBlade'
+local skillTypes = lightsaberSkill and {
+    [Weapon.TYPE.LongBladeOneHand] = Weapon.TYPE.BluntOneHand,
+    [Weapon.TYPE.SpearTwoWide] = Weapon.TYPE.BluntTwoWide,
+} or {}
+
 local function makeRecord(kind, name, model, icon, enchant)
     local record = world.createRecord(Weapon.createRecordDraft({
         template = Weapon.record(kind.template),
@@ -182,7 +194,7 @@ local function makeRecord(kind, name, model, icon, enchant)
         icon = icon,
         enchant = enchant,
         isMagical = enchant and true or nil,
-        type = kind.type,
+        type = not kind.ownType and skillTypes[kind.type] or kind.type,
         chopMinDamage = kind.chop[1], chopMaxDamage = kind.chop[2],
         slashMinDamage = kind.slash[1], slashMaxDamage = kind.slash[2],
         thrustMinDamage = kind.thrust[1], thrustMaxDamage = kind.thrust[2],
@@ -226,11 +238,73 @@ local function effectsEnchant(effects)
     return recordIds[key]
 end
 
+local starwindIcons = nil
+
+--- The icon Starwind has for a saber of its own with another crystal, or nil.
+local function starwindIcon(hilt, crystal)
+    if not starwindIcons then
+        starwindIcons = {}
+        for _, record in ipairs(Weapon.records) do
+            local now = not recordIds['source.' .. record.id] and crystals.parseModel(record.model)
+            -- Not those Starwind left without a name (or an icon that exists), nor its spears (icons of other colours).
+            if now and crystals.isMeshHilt(now.hilt) and record.name ~= '' and vfs.fileExists(record.icon)
+                and record.type ~= Weapon.TYPE.SpearTwoWide then
+                for _, key in ipairs(starwind.iconKeys(now.hilt, now.crystal)) do
+                    starwindIcons[key] = starwindIcons[key] or record.icon
+                end
+            end
+        end
+    end
+    for _, key in ipairs(starwind.iconKeys(hilt, crystal)) do
+        if starwindIcons[key] then
+            return starwindIcons[key]
+        end
+    end
+    return nil
+end
+
+--- The saber record a saber of another mod's hilt was made from: its own, unless it was modified.
+local function sourceOf(recordId, hilt)
+    return crystals.isMeshHilt(hilt) and (recordIds['source.' .. recordId] or recordId) or nil
+end
+
+--- customRecord for a hilt mesh of another mod's (Starwind's); config.source
+--- is the saber record it came as. With its own crystal and no lens it is that
+--- record again.
+local function meshHiltRecord(config)
+    local source = config.source and Weapon.records[config.source]
+    local hilt = source and crystals.hiltOfRecord(source)
+    local saber = hilt and crystals.saber(config, hilt)
+    if not saber then
+        return nil
+    end
+    if config.crystal == hilt.crystal and (config.lens or 'none') == 'none' then
+        return source.id
+    end
+    local icon = config.crystal == hilt.crystal and source.icon or starwindIcon(config.hilt, config.crystal) or saber.icon
+    local key = 'custom.' .. crystals.key(config)
+    local cached = recordIds[key] and Weapon.record(recordIds[key])
+    if cached and hasModel(cached, saber.model) and cached.icon == icon and cached.name == saber.name then
+        return cached.id
+    end
+    recordIds[key] = makeRecord({
+        template = source.id, type = source.type, ownType = true, -- of the skill it came with
+        chop = saber.chop, slash = saber.slash, thrust = saber.thrust,
+        speed = saber.speed, reach = saber.reach, weight = saber.weight,
+        health = saber.health, value = saber.value,
+    }, saber.name, saber.model, icon, effectsEnchant(saber.effects) or '')
+    recordIds['source.' .. recordIds[key]] = source.id
+    return recordIds[key]
+end
+
 --- Record id of the saber of a hilt (a Jedi Academy saber definition), a
 --- crystal and a lens (scripts/jediwind/crystalrules.lua): { hilt, crystal,
 --- lens }. One record per combination, made on first use; nil if there is no
 --- such crystal or lens.
 local function customRecord(config)
+    if crystals.isMeshHilt(config.hilt) then
+        return meshHiltRecord(config)
+    end
     local saber = crystals.saber(config)
     if not saber then
         return nil
@@ -276,6 +350,21 @@ local function partRecord(kind, id)
         name = part.name, model = part.model, icon = part.icon, weight = part.weight, value = part.value,
     })).id
     return recordIds[key]
+end
+
+--- A saber part in an inventory: Jediwind's own item, or another mod's that serves as one; or nil.
+local function findPart(inventory, kind, id)
+    local own = inventory:find(partRecord(kind, id))
+    if own then
+        return own
+    end
+    for _, item in ipairs(inventory:getAll(Misc)) do
+        local itemKind, itemId = crystals.partOfModel(Misc.record(item).model)
+        if itemKind == kind and itemId == id then
+            return item
+        end
+    end
+    return nil
 end
 
 local function givePart(actor, kind, id, count)
@@ -351,11 +440,11 @@ local function modifySaber(e)
     if not now then
         return fail('sealed')
     end
-    local wanted = { hilt = now.hilt, crystal = now.crystal, lens = now.lens }
+    local wanted = { hilt = now.hilt, crystal = now.crystal, lens = now.lens, source = sourceOf(item.recordId, now.hilt) }
     local taken, given = {}, {}
     if e.crystal and e.crystal ~= now.crystal and crystals.crystals[e.crystal] then
         if not e.rite then
-            local part = inventory:find(partRecord('crystal', e.crystal))
+            local part = findPart(inventory, 'crystal', e.crystal)
             if not part then
                 return fail('missing')
             end
@@ -366,7 +455,7 @@ local function modifySaber(e)
     end
     if e.lens and e.lens ~= now.lens and crystals.lenses[e.lens] then
         if e.lens ~= 'none' then
-            local part = inventory:find(partRecord('lens', e.lens))
+            local part = findPart(inventory, 'lens', e.lens)
             if not part then
                 return fail('missing')
             end
@@ -379,6 +468,9 @@ local function modifySaber(e)
     end
     if wanted.crystal == now.crystal and wanted.lens == now.lens then
         return fail('same')
+    end
+    if not customRecord(wanted) then
+        return fail('unknown')
     end
     local saber = giveCustom(actor, wanted)
     -- The blade is new; the hilt is as worn as it was.
@@ -426,7 +518,7 @@ local function saberRecord(saber, colour)
     return recordIds[key]
 end
 
---- The unstable sabers' enchantment: Fortify Long Blade 20, constant (one record).
+--- The unstable sabers' enchantment: Fortify Long Blade 20 (the saber skill's), constant (one record).
 local function unstableEnchant()
     if recordIds.unstableEnchant and core.magic.enchantments.records[recordIds.unstableEnchant] then
         return recordIds.unstableEnchant
@@ -434,7 +526,7 @@ local function unstableEnchant()
     local enchant = world.createRecord(core.magic.enchantments.createRecordDraft({
         type = core.magic.ENCHANTMENT_TYPE.ConstantEffect,
         effects = {
-            { id = 'FortifySkill', affectedSkill = 'LongBlade',
+            { id = 'FortifySkill', affectedSkill = saberSkill,
                 magnitudeMin = 20, magnitudeMax = 20 },
         },
     }))
@@ -494,7 +586,7 @@ local function hatebladeEnchant()
     local enchant = world.createRecord(core.magic.enchantments.createRecordDraft({
         type = core.magic.ENCHANTMENT_TYPE.ConstantEffect,
         effects = {
-            { id = 'FortifySkill', affectedSkill = 'LongBlade', magnitudeMin = 25, magnitudeMax = 25 },
+            { id = 'FortifySkill', affectedSkill = saberSkill, magnitudeMin = 25, magnitudeMax = 25 },
             { id = 'FortifyAttribute', affectedAttribute = 'Strength', magnitudeMin = 20, magnitudeMax = 20 },
             { id = 'DrainAttribute', affectedAttribute = 'Personality', magnitudeMin = 30, magnitudeMax = 30 },
         },
@@ -673,10 +765,21 @@ return {
             end
         end,
         onSave = function()
-            return { recordIds = recordIds }
+            return { recordIds = recordIds, saberSkill = saberSkill }
         end,
         onLoad = function(data)
             recordIds = (data and data.recordIds) or {}
+            starwindIcons = nil
+            if (data and data.saberSkill or 'LongBlade') ~= saberSkill then
+                -- Sabers made before are of another skill: those there are stay so, new ones are made afresh.
+                local kept = {}
+                for key, id in pairs(recordIds) do
+                    if key == 'gaveUnstablePrism' or key:sub(1, 7) == 'source.' then
+                        kept[key] = id
+                    end
+                end
+                recordIds = kept
+            end
         end,
     },
 }

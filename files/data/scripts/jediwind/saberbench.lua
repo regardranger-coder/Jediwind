@@ -126,8 +126,14 @@ local function wielder()
     return who
 end
 
+--- What the game loaded calls an attribute or skill.
+local function statName(name)
+    local record = core.stats.Attribute.records[name] or core.stats.Skill.records[name]
+    return record and record.name or name
+end
+
 local function partLine(description, part)
-    local does = rules.partText(part)
+    local does = rules.partText(part, statName)
     if does == '' then
         return description
     end

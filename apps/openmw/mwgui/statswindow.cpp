@@ -24,6 +24,7 @@
 #include <components/esm3/loadgmst.hpp>
 #include <components/esm3/loadrace.hpp>
 
+#include <components/l10n/manager.hpp>
 #include <components/settings/values.hpp>
 
 #include "../mwbase/environment.hpp"
@@ -634,10 +635,15 @@ namespace MWGui
                 mForceShown = force;
                 mForceMaxShown = forceMax;
                 setBar("JBar", "JBarT", force, forceMax);
+                const MWWorld::ESMStore& store = *MWBase::Environment::get().getESMStore();
                 MyGUI::Widget* w;
                 getWidget(w, "Force");
                 w->setUserString("Caption_HealthDescription",
-                    "#{Jediwind:forceDescription}\n" + std::to_string(force) + " / " + std::to_string(forceMax));
+                    MWBase::Environment::get().getL10nManager()->getContext("Jediwind")->formatMessage("forceDescription",
+                        { "willpower", "mysticism" },
+                        { icu::UnicodeString::fromUTF8(store.get<ESM::Attribute>().find(ESM::Attribute::Willpower)->mName),
+                            icu::UnicodeString::fromUTF8(store.get<ESM::Skill>().find(ESM::Skill::Mysticism)->mName) })
+                        + "\n" + std::to_string(force) + " / " + std::to_string(forceMax));
             }
         }
 

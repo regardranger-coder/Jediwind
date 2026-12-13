@@ -197,6 +197,8 @@ set(BUILTIN_DATA_FILES
     scripts/jediwind/gun.lua
     scripts/jediwind/starwindguns.lua
     scripts/jediwind/gunforge.lua
+    scripts/jediwind/starwindsabers.lua
+    scripts/jediwind/starwindsaberforge.lua
     scripts/jediwind/force.lua
     scripts/jediwind/controls.lua
     scripts/jediwind/duelmode.lua

@@ -16,6 +16,8 @@
 #include <components/jediwind/combat/force.hpp>
 #include <components/jediwind/ui/theme.hpp>
 #include <components/esm3/loadrace.hpp>
+#include <components/esm3/loadskil.hpp>
+#include <components/l10n/manager.hpp>
 #include <components/misc/strings/format.hpp>
 #include <components/settings/values.hpp>
 
@@ -213,7 +215,12 @@ namespace MWGui
             label->setUserString("ToolTipType", "Layout");
             label->setUserString("ToolTipLayout", "HealthToolTip");
             label->setUserString("ImageTexture_HealthImage", glyph);
-            label->setUserString("Caption_HealthDescription", "#{Jediwind:powerDesc_" + name + "}");
+            // A skill is called what the game loaded calls it.
+            const std::string& mysticism
+                = MWBase::Environment::get().getESMStore()->get<ESM::Skill>().find(ESM::Skill::Mysticism)->mName;
+            label->setUserString("Caption_HealthDescription",
+                MWBase::Environment::get().getL10nManager()->getContext("Jediwind")->formatMessage(
+                    "powerDesc_" + name, { "mysticism" }, { icu::UnicodeString::fromUTF8(mysticism) }));
             label->eventMouseButtonClick += MyGUI::newDelegate(this, &SpellWindow::onForcePowerClicked);
 
             std::string detail = "#{Jediwind:level_" + std::to_string(level) + "}";

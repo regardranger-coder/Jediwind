@@ -89,7 +89,7 @@ namespace
             "meshes/jediwind/sabers/dual_1.green.unstable-33ff33.jwsaber");
         EXPECT_TRUE(eval<bool>("c.model({ hilt = 'single_1', crystal = 'pink', lens = 'none' }) == nil"));
         EXPECT_TRUE(eval<bool>("c.model({ hilt = 'single_1', crystal = 'blue', lens = 'prism' }) == nil"));
-        EXPECT_TRUE(eval<bool>("c.model({ hilt = 'a/b', crystal = 'blue', lens = 'none' }) == nil"));
+        EXPECT_TRUE(eval<bool>("c.model({ hilt = 'a/b/', crystal = 'blue', lens = 'none' }) == nil"));
 
         // Every combination: the engine reads back the colour, the form and the lightning.
         const sol::table crystals = mLua["c"]["crystalOrder"];
@@ -305,6 +305,9 @@ namespace
         EXPECT_EQ(eval<std::string>("c.partText(c.crystals.red)"), "Damage +20%, Fortify Strength 15, Drain Personality 10");
         EXPECT_EQ(eval<std::string>("c.partText(c.lenses.shoto)"), "Damage -20%, Speed +25%, Reach -30%, Sanctuary 10");
         EXPECT_EQ(eval<std::string>("c.partText(c.crystals.blue)"), "Fortify Attack 10, Fortify Endurance 10");
+        // By the names of the game loaded (Starwind's Endurance is Constitution).
+        EXPECT_EQ(eval<std::string>("c.partText(c.crystals.blue, function(s) return s == 'Endurance' and 'Constitution' or s end)"),
+            "Fortify Attack 10, Fortify Constitution 10");
         EXPECT_EQ(eval<std::string>("c.colourName('clear')"), "Unattuned");
     }
 }

@@ -767,6 +767,13 @@ namespace Jediwind::Saber
 
             std::vector<std::pair<osg::Drawable*, osg::BoundingBox>> mFound;
         };
+
+        void takeOff(osg::Drawable* drawable)
+        {
+            osg::ref_ptr<osg::Drawable> removed = drawable;
+            while (removed->getNumParents() > 0)
+                removed->getParent(0)->removeChild(removed);
+        }
     }
 
     osg::ref_ptr<osg::Group> buildSwordHiltSaberModel(
@@ -786,13 +793,8 @@ namespace Jediwind::Saber
         osg::Vec3f emitter(0.f, steel->second.yMax() * 0.25f, 0.f);
         if (bounds.mFound.size() > 1)
         {
-            const auto take = [](osg::Drawable* drawable) {
-                osg::ref_ptr<osg::Drawable> removed = drawable;
-                while (removed->getNumParents() > 0)
-                    removed->getParent(0)->removeChild(removed);
-            };
             osg::BoundingBox last = steel->second;
-            take(steel->first);
+            takeOff(steel->first);
             bounds.mFound.erase(steel);
             for (bool found = true; found && bounds.mFound.size() > 1;)
             {
@@ -804,7 +806,7 @@ namespace Jediwind::Saber
                         || box.xMax() - box.xMin() > (last.xMax() - last.xMin()) * 1.3f)
                         continue;
                     last = box;
-                    take(it->first);
+                    takeOff(it->first);
                     bounds.mFound.erase(it);
                     found = true;
                     break;
@@ -821,6 +823,70 @@ namespace Jediwind::Saber
         root->addChild(makeBladeNode(bladeLength, look,
             osg::Matrixf::scale(osg::Vec3f(1, 1, 1) * sJediAcademyToMorrowind)
                 * osg::Matrixf::rotate(-osg::PI_2f, osg::Vec3f(1, 0, 0)) * osg::Matrixf::translate(emitter)));
+        osg::ref_ptr<osg::Group> group = new osg::Group;
+        group->addChild(root);
+        return group;
+    }
+
+    osg::ref_ptr<osg::Group> buildMeshHiltSaberModel(osg::ref_ptr<osg::Node> mesh, const BladeLook& look)
+    {
+        // Morrowind units. No hilt reaches this far from the grip along the blade; every blade does.
+        constexpr float bladeReach = 40.f;
+        // A glow sprite is flat and broader than any hilt is thick.
+        constexpr float spriteDepth = 0.05f;
+        constexpr float spriteWidth = 10.f;
+        // The blade starts a little inside the hilt, so that no gap shows.
+        constexpr float sunk = 0.6f;
+
+        if (mesh == nullptr)
+            throw std::runtime_error("mesh hilt saber: no mesh");
+        DrawableBounds bounds;
+        mesh->accept(bounds);
+
+        osg::BoundingBox front; // the blade along +Y, all its layers
+        osg::BoundingBox hilt;
+        std::vector<std::pair<osg::Drawable*, osg::BoundingBox>> rest;
+        for (const auto& found : bounds.mFound)
+        {
+            const osg::BoundingBox& box = found.second;
+            if (box.yMax() > bladeReach)
+            {
+                front.expandBy(box);
+                takeOff(found.first);
+            }
+            else if (box.zMax() - box.zMin() < spriteDepth && box.xMax() - box.xMin() > spriteWidth)
+                takeOff(found.first);
+            else
+                rest.push_back(found);
+        }
+        if (!front.valid())
+            throw std::runtime_error("mesh hilt saber: the mesh has no blade");
+        // Two blades drawn in one piece reach as far back as forward.
+        const bool twoBlades = front.yMin() < -bladeReach;
+        for (const auto& [drawable, box] : rest)
+        {
+            // The second blade's own layers; its hilt reaches past the grip, a blade does not.
+            if (twoBlades && box.yMin() < -bladeReach && box.yMax() < 0.f)
+                takeOff(drawable);
+            else
+                hilt.expandBy(box);
+        }
+        if (!hilt.valid())
+            throw std::runtime_error("mesh hilt saber: the mesh has no hilt");
+
+        osg::ref_ptr<osg::MatrixTransform> root = new osg::MatrixTransform;
+        root->setName(std::string(sSaberNodeName));
+        root->addChild(mesh);
+        const auto addBlade = [&](float from, float to) {
+            const osg::Vec3f emitter(front.center().x(), from, front.center().z());
+            root->addChild(makeBladeNode(std::abs(to - from) / sJediAcademyToMorrowind, look,
+                osg::Matrixf::scale(osg::Vec3f(1, 1, 1) * sJediAcademyToMorrowind)
+                    * osg::Matrixf::rotate(to > from ? -osg::PI_2f : osg::PI_2f, osg::Vec3f(1, 0, 0))
+                    * osg::Matrixf::translate(emitter)));
+        };
+        addBlade(twoBlades ? hilt.yMax() - sunk : front.yMin(), front.yMax());
+        if (twoBlades)
+            addBlade(hilt.yMin() + sunk, front.yMin());
         osg::ref_ptr<osg::Group> group = new osg::Group;
         group->addChild(root);
         return group;

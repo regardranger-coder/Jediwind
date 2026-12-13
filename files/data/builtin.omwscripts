@@ -72,6 +72,8 @@ CUSTOM: scripts/jediwind/blasterwielder.lua
 PLAYER: scripts/jediwind/gun.lua
 # Jediwind: Starwind's blasters fire as Jedi Academy's guns (with Starwind loaded)
 LOAD: scripts/jediwind/gunforge.lua
+# Jediwind: Starwind's lightsabers are Jediwind's, on their own hilts (with Starwind loaded)
+LOAD: scripts/jediwind/starwindsaberforge.lua
 # Jediwind: an NPC with two single-bladed lightsabers fights with both
 NPC: scripts/jediwind/dualwielder.lua
 PLAYER: scripts/jediwind/forcetraining.lua

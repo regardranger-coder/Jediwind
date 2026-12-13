@@ -134,6 +134,17 @@ namespace Jediwind::Saber
     osg::ref_ptr<osg::Group> buildSwordHiltSaberModel(
         osg::ref_ptr<osg::Node> sword, float bladeLength, const BladeLook& look);
 
+    /// A saber on another mod's lightsaber mesh (Starwind's): `mesh` is that
+    /// saber as its author made it, lit, in Morrowind weapon convention. What
+    /// is blade in it (everything that reaches further from the grip than a
+    /// hilt does) and the flat sprites of its glow are taken off, and hidden
+    /// blades of `look` are put where they were, as long as they were: one
+    /// along +Y, and for a double-bladed saber a second along -Y from the
+    /// hilt's other end. A pike's haft reaches as far back as a second blade
+    /// would but has no blade drawn there, and stays. Throws if the mesh has no blade
+    /// or no hilt.
+    osg::ref_ptr<osg::Group> buildMeshHiltSaberModel(osg::ref_ptr<osg::Node> mesh, const BladeLook& look);
+
     /// The blade nodes of a saber model (or any subgraph), in blade order.
     std::vector<osg::MatrixTransform*> findBlades(osg::Node& root);
     /// A blade's flare or spark node (sBladeFlareNodeName, sBladeSparkNodeName); null if it has none.

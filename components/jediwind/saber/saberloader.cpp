@@ -57,13 +57,18 @@ namespace Jediwind::Saber
             && model.size() > sSaberModelExtension.size() + 1;
     }
 
+    bool isHiltMesh(std::string_view saber)
+    {
+        return saber.find('/') != std::string_view::npos;
+    }
+
     std::optional<SaberModelName> parseSaberModelPath(std::string_view normalizedPath)
     {
         if (!Misc::StringUtils::ciStartsWith(normalizedPath, sModelDirectory))
             return std::nullopt;
         std::string_view name = normalizedPath.substr(sModelDirectory.size());
         const std::string suffix = "." + std::string(sSaberModelExtension);
-        if (!Misc::StringUtils::ciEndsWith(name, suffix) || name.find('/') != std::string_view::npos)
+        if (!Misc::StringUtils::ciEndsWith(name, suffix))
             return std::nullopt;
         name.remove_suffix(suffix.size());
         SaberModelName result;
@@ -99,7 +104,8 @@ namespace Jediwind::Saber
         result.mSaber = Misc::StringUtils::lowerCase(name.substr(0, dot));
         if (dot != std::string_view::npos)
             result.mColor = Misc::StringUtils::lowerCase(name.substr(dot + 1));
-        if (result.mSaber.empty())
+        if (result.mSaber.empty() || result.mSaber.front() == '/' || result.mSaber.back() == '/'
+            || result.mSaber.find("//") != std::string::npos || result.mColor.find('/') != std::string::npos)
             return std::nullopt;
         return result;
     }
@@ -181,14 +187,14 @@ namespace Jediwind::Saber
 
     std::optional<SaberDefinition> findSaberDefinition(const VFS::Manager& vfs, std::string_view name)
     {
-        if (const SwordHiltSaber* sword = findSwordHiltSaber(name))
+        const std::string wanted = Misc::StringUtils::lowerCase(name);
+        if (findSwordHiltSaber(name) != nullptr || isHiltMesh(name))
         {
             std::optional<SaberDefinition> definition = findSaberDefinition(vfs, "single_1");
             if (definition)
-                definition->mName = std::string(sword->mName);
+                definition->mName = wanted;
             return definition;
         }
-        const std::string wanted = Misc::StringUtils::lowerCase(name);
         for (const auto& path : vfs.getRecursiveDirectoryIterator(sDefinitionDirectory))
         {
             if (!Misc::StringUtils::ciEndsWith(path.value(), ".sab"))
@@ -224,6 +230,20 @@ namespace Jediwind::Saber
             }
             osg::ref_ptr<osg::Group> model
                 = buildSwordHiltSaberModel(loadMesh(sword->mSwordMesh), sword->mBladeLength, look);
+            model->setName(std::string(normalizedPath));
+            return model;
+        }
+        if (isHiltMesh(name->mSaber))
+        {
+            if (!loadMesh)
+                throw std::runtime_error("saber '" + name->mSaber + "' needs a Morrowind mesh loader");
+            BladeLook look = bladeLook(
+                name->mColor.empty() ? std::string_view("blue") : std::string_view(name->mColor), name->mUnstable, name->mArcColor);
+            look.mForm = name->mForm;
+            if (name->mUnstable)
+                look.mFray = findFrayTextures(vfs, imageManager);
+            osg::ref_ptr<osg::Group> model
+                = buildMeshHiltSaberModel(loadMesh("meshes/" + name->mSaber + ".nif"), look);
             model->setName(std::string(normalizedPath));
             return model;
         }

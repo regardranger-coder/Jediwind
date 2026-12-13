@@ -101,7 +101,7 @@ local function row(index, entry, palette, price, money)
             textSize = 14,
             textColor = sideColour,
         }),
-        hf.text(l10n('powerDesc_' .. entry.power), {
+        hf.text(l10n('powerDesc_' .. entry.power, { mysticism = core.stats.Skill.records.mysticism.name }), {
             position = util.vector2(0, 22),
             size = util.vector2(sWidth - 2 * sPad - 150, 18),
             textSize = 13,
@@ -150,7 +150,7 @@ local function layout()
         textSize = 15,
         textColor = palette.text,
     })
-    content[#content + 1] = hf.text(l10n('forceTrainingNote'), {
+    content[#content + 1] = hf.text(l10n('forceTrainingNote', { mysticism = core.stats.Skill.records.mysticism.name }), {
         position = util.vector2(sPad, 40),
         textSize = 13,
         textColor = palette.dim,

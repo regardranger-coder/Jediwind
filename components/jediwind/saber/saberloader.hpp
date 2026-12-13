@@ -34,16 +34,24 @@ namespace Jediwind::Saber
     /// and "mixed" (bladeFormFromName; so named with no colour
     /// before it, the saber keeps its definition's colour); an unstable blade's
     /// arcs take the colour after "unstable-", else red-orange.
+    ///
+    /// A <saber> with a directory in it is no definition but another mod's
+    /// lightsaber mesh (Starwind's), whose hilt the saber keeps:
+    /// `jediwind/sabers/lg/weapon/l_bl_cl.blue.jwsaber` is
+    /// `meshes/lg/weapon/l_bl_cl.nif` with Jediwind's blade for its own.
     inline constexpr std::string_view sSaberModelExtension = "jwsaber";
 
     struct SaberModelName
     {
-        std::string mSaber; ///< definition name, lower case
+        std::string mSaber; ///< definition name or hilt mesh (without "meshes/" and ".nif"), lower case
         std::string mColor; ///< empty: the definition's own colour
         bool mUnstable = false;
         std::string mArcColor; ///< "rrggbb", lower case; empty: red-orange
         BladeForm mForm = BladeForm::Standard;
     };
+
+    /// Whether a saber's name is a hilt mesh of another mod's, not a definition.
+    bool isHiltMesh(std::string_view saber);
 
     /// Splits a normalized saber model path; nullopt if it is not one.
     std::optional<SaberModelName> parseSaberModelPath(std::string_view normalizedPath);
@@ -78,7 +86,7 @@ namespace Jediwind::Saber
 
     /// The definition named `name` from jediacademy/ext_data/sabers/*.sab. A
     /// sword hilt saber (findSwordHiltSaber) has none of its own: it gets
-    /// `single_1`'s under its own name, for the sounds.
+    /// `single_1`'s under its own name, for the sounds. So does a hilt mesh.
     std::optional<SaberDefinition> findSaberDefinition(const VFS::Manager& vfs, std::string_view name);
 
     /// A saber of Jediwind's own on a Morrowind sword's handle, named like a
@@ -106,7 +114,7 @@ namespace Jediwind::Saber
     using MeshLoader = std::function<osg::ref_ptr<osg::Node>(std::string_view)>;
 
     /// Builds the scene of a `.jwsaber` model path (hilt from the user's Jedi
-    /// Academy install, or for a sword hilt saber from `loadMesh`; hidden
+    /// Academy install, or for a sword hilt saber or a hilt mesh from `loadMesh`; hidden
     /// blades). Throws if the definition or hilt is missing or malformed.
     osg::ref_ptr<osg::Node> loadSaberModel(std::string_view normalizedPath, const VFS::Manager& vfs,
         Resource::ImageManager& imageManager, const MeshLoader& loadMesh = {});
