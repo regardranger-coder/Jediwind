@@ -274,8 +274,13 @@ namespace MWLua
             bool isPaused = timeManager.isPaused();
 
             float frameDuration = MWBase::Environment::get().getFrameDuration();
+            const float playerDuration = frameDuration * timeManager.getJediwindPlayerRate();
             for (const LuaUtil::ScriptsContainerWeakPtr& ptr : mActiveLocalScripts)
-                asLocal(ptr)->update(isPaused ? 0 : frameDuration);
+            {
+                LocalScripts* const scripts = asLocal(ptr);
+                const bool isPlayer = !mPlayer.isEmpty() && scripts->getPtrOrEmpty() == mPlayer;
+                scripts->update(isPaused ? 0 : isPlayer ? playerDuration : frameDuration);
+            }
             mGlobalScripts.update(isPaused ? 0 : frameDuration);
 
             mScriptTracker.unloadInactiveScripts(lua);
@@ -342,7 +347,8 @@ namespace MWLua
             mLuaEvents.callMenuEventHandlers();
             float frameDuration = MWBase::Environment::get().getWorld()->getTimeManager()->isPaused()
                 ? 0.f
-                : MWBase::Environment::get().getFrameDuration();
+                : MWBase::Environment::get().getFrameDuration()
+                    * MWBase::Environment::get().getWorld()->getTimeManager()->getJediwindPlayerRate();
             mInputActions.update(frameDuration);
             mMenuScripts.onFrame(frameDuration);
             if (playerScripts)

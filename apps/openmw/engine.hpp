@@ -195,7 +195,8 @@ namespace OMW
 
         void executeLocalScripts();
 
-        bool frame(unsigned frameNumber, float dt);
+        /// `frametime`: how far the world goes on; `playerTime`: the player (Jediwind's True Balance slows only the world).
+        bool frame(unsigned frameNumber, float frametime, float playerTime);
 
         /// Prepare engine for game play
         void prepareEngine();

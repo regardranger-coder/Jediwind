@@ -60,6 +60,20 @@
 -- @param #number value A finite number
 
 ---
+-- Jediwind: start True Balance. The player's whole Force pool, which must be full, is spent, and everything but the
+-- player runs slow. Nothing happens for anyone else, when dead, or while it is on. Can only be used on self.
+-- @function [parent=#Actor] startJediwindTrueBalance
+-- @param openmw.core#GameObject actor
+-- @param #number duration Seconds (1 to 60), as the player lives them
+-- @param #number worldSpeed How fast everything else runs, from 0.01 to 1
+
+---
+-- Jediwind: True Balance as it is now: seconds left until time picks up again, how many it has (0 without it), and
+-- whether the world is coming back to speed.
+-- @function [parent=#Actor] getJediwindTrueBalance
+-- @return #number, #number, #boolean
+
+---
 -- Jediwind: ask the actor to use a Force power on its next update, as if its key were pressed.
 -- Using a held power (grip, lightning, drain) again lets go. Can only be used on self.
 -- @function [parent=#Actor] useJediwindForcePower

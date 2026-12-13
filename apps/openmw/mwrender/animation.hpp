@@ -687,7 +687,8 @@ namespace MWRender
         /// so it is made again when the body is rebuilt or loaded. Nothing if the
         /// blade severed nothing (`why` says how far it got).
         std::optional<JediwindSlicedBody> sliceJediwindBody(const Jediwind::Effects::SweptCut& cut,
-            const JediwindBodyCutter::Pose& struck, std::string* why = nullptr);
+            const JediwindBodyCutter::Pose& struck, std::string* why = nullptr,
+            const Jediwind::Effects::SliceRules& rules = {});
         /// Jediwind: the skeleton is the first-person one (only the arms are driven).
         virtual bool isJediwindFirstPerson() const { return false; }
         /// Jediwind: where the muzzle of the gun in this actor's hand is in the world, if it holds one that shows.

@@ -59,6 +59,8 @@ namespace MWWorld
         mYear = globalVariables[Globals::sYear].getInteger();
         mGameTimeScale = globalVariables[Globals::sTimeScale].getFloat();
         setSimulationTimeScale(1.0);
+        mJediwindBalance.stop();
+        beginJediwindFrame();
         mPaused = false;
         mPausedTags.clear();
     }
@@ -243,6 +245,20 @@ namespace MWWorld
     {
         mSimulationTimeScale = std::max(0.f, scale);
         MWBase::Environment::get().getSoundManager()->setSimulationTimeScale(mSimulationTimeScale);
+    }
+
+    void DateTimeManager::beginJediwindFrame()
+    {
+        mJediwindWorldRate = mJediwindBalance.getWorldRate();
+        // As slow as the world itself its sounds could not be heard at all.
+        constexpr float deepest = 0.4f;
+        MWBase::Environment::get().getSoundManager()->setJediwindWorldPitch(std::max(mJediwindWorldRate, deepest));
+    }
+
+    void DateTimeManager::endJediwindFrame(double playerSeconds)
+    {
+        mJediwindPlayerLead += playerSeconds * (1.0 - mJediwindWorldRate);
+        mJediwindBalance.update(static_cast<float>(playerSeconds));
     }
 
     void DateTimeManager::unpause(std::string_view tag)

@@ -39,6 +39,12 @@ fatigue comes back four times as fast, and Intelligence and Willpower give you
 ten times the Force. Set your auto-block there (chance, arc, wear), or turn it off
 and hold Block yourself: mouse button 5 or Y, changed under "Block key" there.
 
+TRUE BALANCE: press G with your Force full. It spends all of it, and for 10
+seconds everyone and everything else all but stops while you move and strike at
+full speed. Your swings go through everyone they meet; the pieces slide apart
+and start to smoke when time picks up again. Length and world speed are under
+Options > Scripts > Jediwind, "True Balance".
+
 BLADE PHYSICS: Options > Scripts > Jediwind, "Blade Physics", while playing. In
 third person no two swings look quite alike (swing variation) and the blade lags
 and runs on a little (blade weight). Blades, guards, shields and walls knock it

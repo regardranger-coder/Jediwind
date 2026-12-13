@@ -201,6 +201,8 @@ return {
     },
     eventHandlers = {
         JediwindKillingBlow = function(e)
+            -- True Balance is the player's to fight in: the camera stays with them.
+            if types.Actor.getJediwindTrueBalance() > 0 then return end
             local victim = e.victim
             if shot or not victim or not victim:isValid() or types.Actor.isDead(self) then
                 return

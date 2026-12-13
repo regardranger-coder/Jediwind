@@ -298,7 +298,7 @@ namespace MWRender
             mEffects.end());
     }
 
-    void EffectManager::update(float dt)
+    void EffectManager::update(float dt, float playerDt, bool heldSmoke)
     {
         mEffects.erase(std::remove_if(mEffects.begin(), mEffects.end(),
                            [dt, this](Effect& effect) {
@@ -333,8 +333,8 @@ namespace MWRender
             mJediwindEffects.end());
 
         mJediwindFlashes.erase(std::remove_if(mJediwindFlashes.begin(), mJediwindFlashes.end(),
-                                   [dt, this](JediwindFlash& flash) {
-                                       flash.mAge += dt;
+                                   [playerDt, this](JediwindFlash& flash) {
+                                       flash.mAge += playerDt;
                                        if (flash.mAge < flash.mLife)
                                        {
                                            // Full at once, then a fast fall (squared), as a flash does.
@@ -348,32 +348,33 @@ namespace MWRender
                                    }),
             mJediwindFlashes.end());
 
-        std::erase_if(mJediwindFlares, [dt, this](JediwindFlare& flare) {
-            if (flare.mFlare->update(dt))
+        std::erase_if(mJediwindFlares, [playerDt, this](JediwindFlare& flare) {
+            if (flare.mFlare->update(playerDt))
                 return false;
             mParentNode->removeChild(flare.mTransform);
             return true;
         });
 
         mJediwindBolts.erase(std::remove_if(mJediwindBolts.begin(), mJediwindBolts.end(),
-                                 [dt, this](std::unique_ptr<Jediwind::Effects::LightningBolt>& bolt) {
-                                     if (bolt->update(dt))
+                                 [playerDt, this](std::unique_ptr<Jediwind::Effects::LightningBolt>& bolt) {
+                                     if (bolt->update(playerDt))
                                          return false;
                                      mParentNode->removeChild(bolt->getNode());
                                      return true;
                                  }),
             mJediwindBolts.end());
 
-        std::erase_if(mJediwindAfterimages, [dt, this](const std::unique_ptr<Jediwind::Effects::Afterimage>& image) {
-            if (image->update(dt))
+        std::erase_if(mJediwindAfterimages, [playerDt, this](const std::unique_ptr<Jediwind::Effects::Afterimage>& image) {
+            if (image->update(playerDt))
                 return false;
             mParentNode->removeChild(image->getNode());
             return true;
         });
 
-        mJediwindGore->update(dt);
+        mJediwindGore->setHeld(heldSmoke);
+        mJediwindGore->update(dt, playerDt);
 
-        mJediwindTime += dt;
+        mJediwindTime += playerDt;
         for (auto it = mJediwindTrails.begin(); it != mJediwindTrails.end();)
         {
             if (it->second->update(mJediwindTime))

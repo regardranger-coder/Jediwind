@@ -17,6 +17,8 @@
 #include <components/misc/finitevalues.hpp>
 #include <components/settings/values.hpp>
 
+#include "apps/openmw/mwworld/datetimemanager.hpp"
+#include "apps/openmw/mwmechanics/jediwindbalance.hpp"
 #include "apps/openmw/mwbase/environment.hpp"
 #include "apps/openmw/mwbase/mechanicsmanager.hpp"
 #include "apps/openmw/mwbase/windowmanager.hpp"
@@ -443,6 +445,24 @@ namespace MWLua
                     ptr.getClass().getCreatureStats(ptr).getJediwindCombat().mForce = std::max(value, 0.f);
                 },
                 "setJediwindForceAction");
+        };
+        // True Balance (scripts/jediwind/truebalance.lua): the player spends the whole Force pool, which must be
+        // full, and for `duration` seconds everything but the player moves at `worldSpeed` (0 to 1).
+        actor["startJediwindTrueBalance"] = [context](const SelfObject& self, float duration, float worldSpeed) {
+            if (!std::isfinite(duration) || !std::isfinite(worldSpeed))
+                throw std::runtime_error("startJediwindTrueBalance: values must be finite numbers");
+            context.mLuaManager->addAction(
+                [obj = Object(self.ptr()), duration, worldSpeed] {
+                    MWMechanics::startJediwindBalance(obj.ptr(), duration, worldSpeed);
+                },
+                "startJediwindTrueBalanceAction");
+        };
+        // Seconds left of it and how many it has (0, 0: none), and whether the world is coming back to speed.
+        actor["getJediwindTrueBalance"] = []() -> std::tuple<float, float, bool> {
+            const Jediwind::Combat::TrueBalance& balance
+                = MWBase::Environment::get().getWorld()->getTimeManager()->getJediwindBalance();
+            return { balance.getTimeLeft(), balance.isActive() ? balance.getRules().mDuration : 0.f,
+                balance.isActive() && !balance.isHeld() };
         };
         // An NPC's own alignment rating (road encounters: scripts/jediwind/encounteractor.lua):
         // it shapes its Force like the player's, marks a dark one's body, and keeps

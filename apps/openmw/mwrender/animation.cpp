@@ -1655,7 +1655,7 @@ namespace MWRender
     }
 
     std::optional<JediwindSlicedBody> Animation::sliceJediwindBody(const ::Jediwind::Effects::SweptCut& cut,
-        const JediwindBodyCutter::Pose& struck, std::string* why)
+        const JediwindBodyCutter::Pose& struck, std::string* why, const ::Jediwind::Effects::SliceRules& rules)
     {
         const std::vector<::Jediwind::Effects::BodyCut>* cuts = getJediwindBodyCuts();
         if (cuts == nullptr)
@@ -1669,7 +1669,7 @@ namespace MWRender
                 *why = "its body is not drawn yet";
             return std::nullopt;
         }
-        std::optional<JediwindSlicedBody> sliced = cutter->slice(cut, struck, why);
+        std::optional<JediwindSlicedBody> sliced = cutter->slice(cut, struck, why, rules);
         if (!sliced)
             return std::nullopt;
         mJediwindCutsMade = cuts->size() + 1;

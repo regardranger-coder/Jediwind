@@ -1,6 +1,8 @@
 #ifndef GAME_MWWORLD_DATETIMEMANAGER_H
 #define GAME_MWWORLD_DATETIMEMANAGER_H
 
+#include <components/jediwind/combat/truebalance.hpp>
+
 #include <set>
 #include <string_view>
 
@@ -39,6 +41,19 @@ namespace MWWorld
         float getSimulationTimeScale() const { return mSimulationTimeScale; }
         void setSimulationTimeScale(float scale); // simulation time to real time ratio
 
+        // Jediwind, True Balance: the world runs slow and the player does not. Simulation time (everything above, and
+        // every duration the engine hands out unless it says otherwise) is the world's; the player has a clock of
+        // their own that runs this many times as fast. Both rates hold for a whole frame.
+        void startJediwindBalance(const Jediwind::Combat::TrueBalanceRules& rules) { mJediwindBalance.start(rules); }
+        void stopJediwindBalance() { mJediwindBalance.stop(); }
+        const Jediwind::Combat::TrueBalance& getJediwindBalance() const { return mJediwindBalance; }
+        float getJediwindWorldRate() const { return mJediwindWorldRate; }
+        float getJediwindPlayerRate() const { return 1.f / mJediwindWorldRate; }
+        // Simulation time as the player lives it; what lit blades do is timed by it.
+        double getJediwindPlayerTime() const { return mSimulationTime + mJediwindPlayerLead; }
+        void beginJediwindFrame();
+        void endJediwindFrame(double playerSeconds);
+
         // Whether the game is paused in the current frame.
         bool isPaused() const { return mPaused; }
 
@@ -70,6 +85,9 @@ namespace MWWorld
         float mSimulationTimeScale = 1.0;
         double mRenderingSimulationTime = 0.0;
         double mSimulationTime = 0.0;
+        Jediwind::Combat::TrueBalance mJediwindBalance;
+        float mJediwindWorldRate = 1.f;
+        double mJediwindPlayerLead = 0.0;
         bool mPaused = false;
         std::set<std::string, std::less<>> mPausedTags;
     };

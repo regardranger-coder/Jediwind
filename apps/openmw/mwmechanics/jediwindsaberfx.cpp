@@ -1,5 +1,7 @@
 #include "jediwindsaberfx.hpp"
 
+#include "jediwindbalance.hpp"
+
 #include <components/debug/debuglog.hpp>
 #include <components/jediwind/combat/bladeclash.hpp>
 #include <components/jediwind/effects/bodymarks.hpp>
@@ -76,9 +78,10 @@ namespace MWMechanics
         /// applied by Lua after the hit, at the end of the frame).
         constexpr double sKillAfterCut = 0.75;
 
+        /// The player's time: the world's, but for True Balance, when blades are quick and bodies slow.
         double simulationTime()
         {
-            return MWBase::Environment::get().getWorld()->getTimeManager()->getSimulationTime();
+            return MWBase::Environment::get().getWorld()->getTimeManager()->getJediwindPlayerTime();
         }
 
         void playSizzle(const MWWorld::Ptr& actor, float volume, float pitch = 1.f)
@@ -486,7 +489,9 @@ namespace MWMechanics
         // By chance, the body is cut where the blade's swing goes through it.
         // JEDIWIND_DISMEMBER_CHANCE overrides the setting for testing.
         static const char* const chanceOverride = std::getenv("JEDIWIND_DISMEMBER_CHANCE");
-        const float chance = chanceOverride != nullptr ? std::strtof(chanceOverride, nullptr) : options.mDismemberChance;
+        const float chance = chanceOverride != nullptr ? std::strtof(chanceOverride, nullptr)
+            : jediwindBalanceOf(attacker)              ? 1.1f // True Balance always cuts apart
+                                                       : options.mDismemberChance;
         if (attacker.isEmpty() || roll(0.f, 1.f) >= chance)
             return;
         jediwindRequestSlice(victim, attacker, cutTime);
@@ -531,17 +536,61 @@ namespace MWMechanics
             return pending;
         }
 
+        /// The cut a swing that only reached the edge of a body would have made had it gone on through: the
+        /// blade as it was when it struck, the way it was going, across the body's middle or a little above or below.
+        std::optional<Jediwind::Effects::SweptCut> carriedThrough(
+            const std::deque<Jediwind::Effects::BladeSample>& path, const PendingSlice& slice)
+        {
+            if (path.size() < 2)
+                return std::nullopt;
+            auto struck = std::min_element(std::next(path.begin()), path.end(),
+                [&](const auto& a, const auto& b) {
+                    return std::abs(a.mTime - slice.mStruck) < std::abs(b.mTime - slice.mStruck);
+                });
+            const auto before = std::prev(struck);
+            osg::Vec3f along = struck->mTip - struck->mBase;
+            if (along.normalize() < 1e-3f)
+                return std::nullopt;
+            osg::Vec3f across = struck->mTip - before->mTip;
+            across -= along * (across * along);
+            if (across.normalize() < 1e-3f)
+                return std::nullopt;
+            const osg::Vec3f through = slice.mMiddle + sUp * roll(-10.f, 14.f);
+            std::vector<Jediwind::Effects::BladeSample> swing;
+            constexpr int steps = 8;
+            for (int i = -steps; i <= steps; ++i)
+            {
+                const osg::Vec3f at = through + across * (sBodyReach * static_cast<float>(i) / steps);
+                swing.push_back({ at - along * sBodyReach, at + along * sBodyReach,
+                    struck->mTime + static_cast<double>(i) * sPathStep });
+            }
+            return Jediwind::Effects::fitSweptCut(swing, slice.mMiddle, sBodyReach);
+        }
+
         /// A piece goes into the world: limp if it has parts, as one stiff thing otherwise.
         void throwPiece(Jediwind::Effects::GoreSystem& gore, const MWRender::JediwindSlicedPiece& piece,
-            const osg::Vec3f& centre, float size, const osg::Vec3f& velocity, const osg::Vec3f& spin)
+            const osg::Vec3f& centre, float size, const osg::Vec3f& velocity, const osg::Vec3f& spin,
+            const std::optional<Jediwind::Effects::GoreSlide>& slide)
         {
             MWRender::JediwindLimpPiece limp = MWRender::makeJediwindLimpPiece(piece);
             if (!limp.mNodes.empty())
                 gore.addLimpPiece(limp.mNodes, std::move(limp.mParts), std::move(limp.mPoints), std::move(limp.mRadii),
-                    velocity, spin);
+                    velocity, spin, slide);
             else
                 gore.addPiece(piece.mNode, piece.mCut, centre - piece.mCut, std::clamp(size * 0.3f, 3.f, 14.f), velocity,
-                    spin);
+                    spin, slide);
+        }
+
+        /// True Balance: a piece is not thrown, it slides off along the cut. World seconds that takes.
+        constexpr float sSlideLeast = 0.75f;
+        constexpr float sSlideMost = 1.1f;
+        std::optional<Jediwind::Effects::GoreSlide> slideOff(
+            const MWRender::JediwindSlicedPiece& piece, const Jediwind::Effects::SweptCut& cut)
+        {
+            if (!jediwindBalanceActive())
+                return std::nullopt;
+            return Jediwind::Effects::GoreSlide{ Jediwind::Effects::slideDirection(piece.mOut, cut.mDirection),
+                roll(sSlideLeast, sSlideMost) };
         }
 
         /// The pieces fly: the way the blade went, away from the cut and up; large ones barely.
@@ -568,7 +617,7 @@ namespace MWMechanics
                     + piece.mOut * roll(15.f, 45.f) + sUp * (roll(60.f, 150.f) * lively);
                 const osg::Vec3f spin = osg::Vec3f(roll(-1.f, 1.f), roll(-1.f, 1.f), roll(-1.f, 1.f))
                     * (roll(2.f, 7.f) * (1.f - 0.8f * large));
-                throwPiece(gore, piece, centre, size, velocity, spin);
+                throwPiece(gore, piece, centre, size, velocity, spin, slideOff(piece, cut));
                 gore.addSizzle(piece.mCut, -piece.mOut, 1.5f);
             }
             for (const osg::ref_ptr<osg::Node>& end : sliced.mEnds)
@@ -688,7 +737,7 @@ namespace MWMechanics
                             + cut->mDirection * roll(25.f, 60.f) + sUp * roll(30.f, 70.f);
                         const osg::Vec3f spin
                             = osg::Vec3f(roll(-1.f, 1.f), roll(-1.f, 1.f), roll(-1.f, 1.f)) * roll(1.f, 4.f);
-                        throwPiece(gore, half, middle, halfBound.radius(), velocity, spin);
+                        throwPiece(gore, half, middle, halfBound.radius(), velocity, spin, slideOff(half, *cut));
                         gore.addSizzle(half.mCut, -half.mOut, 1.2f);
                     }
                     const std::string sound = Jediwind::Effects::findEffectSound(
@@ -741,6 +790,33 @@ namespace MWMechanics
                 return std::any_of(slice.mBones.begin(), slice.mBones.end(), [&](const osg::Vec3f& bone) {
                     return Jediwind::Effects::bladeDistance(sample, bone) < sAtBody;
                 });
+            };
+            const auto make = [&](const Jediwind::Effects::SweptCut& cut) {
+                std::string whyNot;
+                // In True Balance a blade that got part of the way through goes all the way.
+                Jediwind::Effects::SliceRules rules;
+                if (jediwindBalanceActive())
+                    rules.mCoverShare = 0.2f;
+                std::optional<MWRender::JediwindSlicedBody> sliced
+                    = body->sliceJediwindBody(cut, slice.mPose, &whyNot, rules);
+                if (!sliced)
+                {
+                    slice.mWhy = whyNot;
+                    return false;
+                }
+                combat.mBodyCuts.push_back(sliced->mCut);
+                Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << " is cut " << sliced->mWhat
+                                    << " into " << sliced->mPieces.size() + 1 << ", plane " << cut.mNormal.x() << " "
+                                    << cut.mNormal.y() << " " << cut.mNormal.z() << ", " << now - slice.mStruck
+                                    << " s after the blade went in";
+                // A hand that is gone holds no lit blade.
+                if (std::any_of(sliced->mPieces.begin(), sliced->mPieces.end(),
+                        [](const MWRender::JediwindSlicedPiece& piece) { return piece.mTookGear; }))
+                    body->setJediwindSaberLit(false);
+                throwPieces(victim, *sliced, cut);
+                if (jediwindBalanceActive())
+                    combat.mBalanceHold = sSlideMost;
+                return true;
             };
             bool followed = false;
             bool cutThrough = false;
@@ -795,25 +871,7 @@ namespace MWMechanics
                             slice.mWhy = "the blade swept no plane through it";
                         continue;
                     }
-                    std::string whyNot;
-                    std::optional<MWRender::JediwindSlicedBody> sliced
-                        = body->sliceJediwindBody(*cut, slice.mPose, &whyNot);
-                    if (!sliced)
-                    {
-                        slice.mWhy = whyNot;
-                        continue;
-                    }
-                    combat.mBodyCuts.push_back(sliced->mCut);
-                    Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << " is cut " << sliced->mWhat
-                                        << " into " << sliced->mPieces.size() + 1 << ", plane " << cut->mNormal.x() << " "
-                                        << cut->mNormal.y() << " " << cut->mNormal.z() << ", " << now - slice.mStruck
-                                        << " s after the blade went in";
-                    // A hand that is gone holds no lit blade.
-                    if (std::any_of(sliced->mPieces.begin(), sliced->mPieces.end(),
-                            [](const MWRender::JediwindSlicedPiece& piece) { return piece.mTookGear; }))
-                        body->setJediwindSaberLit(false);
-                    throwPieces(victim, *sliced, *cut);
-                    cutThrough = true;
+                    cutThrough = make(*cut);
                 }
             }
             if (!cutThrough && followed && !timeUp)
@@ -821,6 +879,11 @@ namespace MWMechanics
                 ++it;
                 continue;
             }
+            if (!cutThrough && jediwindBalanceActive())
+                for (const auto& [key, blade] : mBlades)
+                    if (key.first == slice.mAttacker && !cutThrough)
+                        if (const auto cut = carriedThrough(blade.mPath, slice))
+                            cutThrough = make(*cut);
             if (!cutThrough)
                 Log(Debug::Verbose) << "Jediwind: " << victim.getCellRef().getRefId() << " is not cut apart: "
                                     << (!followed ? "its killer's blade was not followed"

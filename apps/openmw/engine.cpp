@@ -194,7 +194,7 @@ void OMW::Engine::executeLocalScripts()
     }
 }
 
-bool OMW::Engine::frame(unsigned frameNumber, float frametime)
+bool OMW::Engine::frame(unsigned frameNumber, float frametime, float playerTime)
 {
     const osg::Timer_t frameStart = mViewer->getStartTick();
     const osg::Timer* const timer = osg::Timer::instance();
@@ -207,7 +207,7 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
         // update input
         {
             ScopedProfile<UserStatsType::Input> profile(frameStart, frameNumber, *timer, *stats);
-            mInputManager->update(frametime, false);
+            mInputManager->update(playerTime, false);
         }
 
         // When the window is minimized, pause the game. Currently this *has* to be here to work around a MyGUI bug.
@@ -227,7 +227,7 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
 
             // sound
             if (mUseSound)
-                mSoundManager->update(frametime);
+                mSoundManager->update(playerTime);
         }
 
         {
@@ -240,7 +240,7 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
         // update game state
         {
             ScopedProfile<UserStatsType::State> profile(frameStart, frameNumber, *timer, *stats);
-            mStateManager->update(frametime);
+            mStateManager->update(playerTime);
         }
 
         bool paused = mWorld->getTimeManager()->isPaused();
@@ -313,7 +313,7 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
         // update GUI
         {
             ScopedProfile<UserStatsType::Gui> profile(frameStart, frameNumber, *timer, *stats);
-            mWindowManager->update(frametime);
+            mWindowManager->update(playerTime);
         }
 
         // Jediwind diagnostics for unattended runtime tests:
@@ -361,7 +361,7 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
             }();
             static float running = 0.f;
             static std::size_t nextShot = 0;
-            running += frametime;
+            running += playerTime;
             if (nextShot < shots.size() && running >= shots[nextShot])
             {
                 ++nextShot;
@@ -1183,16 +1183,18 @@ void OMW::Engine::go()
     const std::chrono::steady_clock::duration maxSimulationInterval(std::chrono::milliseconds(200));
     while (!mViewer->done() && !mStateManager->hasQuitRequest())
     {
-        const double dt = std::chrono::duration_cast<std::chrono::duration<double>>(
-                              std::min(frameRateLimiter.getLastFrameDuration(), maxSimulationInterval))
-                              .count()
+        const double playerDt = std::chrono::duration_cast<std::chrono::duration<double>>(
+                                    std::min(frameRateLimiter.getLastFrameDuration(), maxSimulationInterval))
+                                    .count()
             * timeManager.getSimulationTimeScale();
+        timeManager.beginJediwindFrame();
+        const double dt = playerDt * timeManager.getJediwindWorldRate();
 
         mViewer->advance(timeManager.getRenderingSimulationTime());
 
         const unsigned frameNumber = mViewer->getFrameStamp()->getFrameNumber();
 
-        if (!frame(frameNumber, static_cast<float>(dt)))
+        if (!frame(frameNumber, static_cast<float>(dt), static_cast<float>(playerDt)))
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             continue;
@@ -1202,6 +1204,7 @@ void OMW::Engine::go()
         {
             timeManager.setSimulationTime(timeManager.getSimulationTime() + dt);
             timeManager.setRenderingSimulationTime(timeManager.getRenderingSimulationTime() + dt);
+            timeManager.endJediwindFrame(playerDt);
         }
 
         if (stats)

@@ -98,6 +98,9 @@ JediwindSaberStyle_description: |
 JediwindSaberStyleMouse_name: "Saber style (second key)"
 JediwindSaberStyleMouse_description: |
     The same as the saber style key.
+JediwindTrueBalance_name: "True Balance"
+JediwindTrueBalance_description: |
+    Spends all of your Force, which must be full. For 10 seconds everyone and everything else all but stops, while you move and strike at full speed.
 JediwindPrism_name: "Tune the Prismsaber"
 JediwindPrism_description: |
     Opens the window to choose the Prismsaber's blade colour, for the one in hand or else the first one carried.
@@ -265,6 +268,14 @@ forceTrainingKnown: "Known (level {level})"
 forceTrainingDone: "Done"
 forceTrainingLearned: "You have learned {power}."
 forceTrainingNoGold: "You do not have enough gold."
+trueBalanceGroup: "True Balance"
+trueBalanceGroup_description: "Spends a full Force pool: everything but you slows down. The key is under Options > Scripts > OpenMW Controls, Lightsaber (G at first). Your swings go through everyone they meet, nobody can block them, and whoever they kill is cut apart if saber gore is on."
+trueBalanceDuration: "Length (seconds)"
+trueBalanceDuration_description: "How long it lasts for you."
+trueBalanceWorldSpeed: "World speed (%)"
+trueBalanceWorldSpeed_description: "How fast everyone and everything else moves meanwhile. 5 is normal."
+trueBalance_title: "True Balance"
+trueBalance_needsForce: "True Balance takes all of your Force, and it must be full."
 killCamGroup: "Kill cam"
 killCamEnabled: "Kill cams"
 killCamEnabled_description: "When your blow kills the last enemy fighting you, the camera moves in and sweeps round the two of you while the world runs slow, then comes back. The controls and HUD are off while it plays; opening a menu ends it."

@@ -42,6 +42,7 @@ namespace MWSound
         float mFadeVolume = 1.0f;
         float mFadeTarget = 0.0f;
         float mFadeStep = 0.0f;
+        bool mJediwindWorld = false; ///< someone or something other than the player makes it
     };
 
     class SoundBase

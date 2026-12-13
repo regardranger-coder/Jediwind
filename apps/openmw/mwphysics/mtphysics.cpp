@@ -236,12 +236,14 @@ namespace
             const MWPhysics::WorldFrameData& mWorldFrameData;
             void operator()(const LockedActorSimulation& sim) const
             {
-                MWPhysics::MovementSolver::move(sim.second, mPhysicsDt, mCollisionWorld, mWorldFrameData);
+                MWPhysics::MovementSolver::move(
+                    sim.second, mPhysicsDt * sim.second.get().mTimeScale, mCollisionWorld, mWorldFrameData);
             }
             void operator()(const LockedProjectileSimulation& sim) const
             {
                 if (sim.first->isActive())
-                    MWPhysics::MovementSolver::move(sim.second, mPhysicsDt, mCollisionWorld);
+                    MWPhysics::MovementSolver::move(
+                        sim.second, mPhysicsDt * sim.second.get().mTimeScale, mCollisionWorld);
             }
         };
 

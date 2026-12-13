@@ -102,6 +102,7 @@ namespace MWBase
         using Type = MWSound::Type;
 
         float mSimulationTimeScale = 1.0;
+        float mJediwindWorldPitch = 1.f;
 
     public:
         SoundManager() {}
@@ -245,6 +246,9 @@ namespace MWBase
 
         void setSimulationTimeScale(float scale) { mSimulationTimeScale = scale; }
         float getSimulationTimeScale() const { return mSimulationTimeScale; }
+        /// Jediwind, True Balance: the pitch of what everyone and everything but the player sounds like.
+        void setJediwindWorldPitch(float pitch) { mJediwindWorldPitch = pitch; }
+        float getJediwindWorldPitch() const { return mJediwindWorldPitch; }
 
         virtual void clear() = 0;
     };

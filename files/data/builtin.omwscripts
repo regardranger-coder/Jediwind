@@ -58,6 +58,7 @@ PLAYER: scripts/jediwind/alignment.lua
 PLAYER: scripts/jediwind/encounters.lua
 PLAYER: scripts/jediwind/prism.lua
 PLAYER: scripts/jediwind/camera.lua
+PLAYER: scripts/jediwind/truebalance.lua
 PLAYER: scripts/jediwind/killcam.lua
 # Jediwind: conversations in a living world, with the camera on the speaker
 PLAYER: scripts/jediwind/dialogue.lua

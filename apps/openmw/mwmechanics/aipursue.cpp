@@ -12,6 +12,7 @@
 #include "actorutil.hpp"
 #include "character.hpp"
 #include "creaturestats.hpp"
+#include "jediwindbalance.hpp"
 #include "npcstats.hpp"
 
 namespace MWMechanics
@@ -66,6 +67,9 @@ namespace MWMechanics
         if (reached)
         {
             if (!MWBase::Environment::get().getWorld()->getLOS(target, actor))
+                return false;
+            // Nobody gets a word in while True Balance holds them.
+            if (jediwindBalanceActive())
                 return false;
             MWBase::Environment::get().getWindowManager()->pushGuiMode(
                 MWGui::GM_Dialogue, actor); // Arrest player when reached

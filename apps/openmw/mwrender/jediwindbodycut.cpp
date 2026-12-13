@@ -1158,7 +1158,8 @@ namespace MWRender
     }
 
     std::optional<JediwindSlicedBody> JediwindBodyCutter::slice(
-        const SweptCut& cut, const Pose& struck, std::string* why)
+        const SweptCut& cut, const Pose& struck, std::string* why,
+        const Jediwind::Effects::SliceRules& rules)
     {
         Impl& impl = *mImpl;
         impl.gather();
@@ -1268,7 +1269,7 @@ namespace MWRender
                 << std::lround(100.f * crossing.mCovered / crossing.mLength) << "%";
         }
 
-        const SlicePlan plan = planSlice(impl.mSegments.mSegments, crossings);
+        const SlicePlan plan = planSlice(impl.mSegments.mSegments, crossings, rules);
         if (plan.mPieces <= 1)
         {
             if (why != nullptr)

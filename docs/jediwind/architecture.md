@@ -760,6 +760,39 @@ With `[Jediwind] ranged weapons as blasters = true` (off by default: Morrowind's
 
 **Starwind - FPS Overhaul** fires and reloads by itself for the player and for NPCs. In the local Starwind profile (not part of Jediwind) a small player script calls the two functions when that mod's fire and reload animations start and stop, and moves its ammo bar above Jediwind's status panel.
 
+## True Balance
+
+One key (`JediwindTrueBalance`, G at first) spends the player's whole Force pool, which must be full; for 10 seconds
+the world runs at 5% while the player moves and strikes as ever, then picks up speed again over 1.2 s.
+
+- **The rules** (`components/jediwind/combat/truebalance.*`, `JediwindTrueBalance.*` tests): how fast the world runs at
+  each moment (slowing over 0.25 s, held, resuming). `MWMechanics::startJediwindBalance` takes the Force and starts it;
+  none of the pool comes back until it is over. Not in the save: a game loaded runs at full speed.
+- **Two clocks** (`MWWorld::DateTimeManager`). Simulation time, and every duration the engine hands out, is the
+  world's, so whatever knows nothing of this runs slow by itself: AI, other actors, spells, projectiles, particles,
+  weather, the hour, scripts. The player's share is multiplied back by `getJediwindPlayerRate()` (fixed for a frame,
+  1 without True Balance): their controller, magic effects, fatigue and drowning (`Actors::update`), input, camera, HUD,
+  sound fades, the player's Lua scripts (`onFrame`, `onUpdate`; their simulation timers stay the world's), saber
+  trails, flashes and afterimages. `getJediwindPlayerTime()` is simulation time as the player lives it: the blades'
+  paths and all that is timed by them (`jediwindsaberfx`, `jediwindbodies`) go by it.
+- **Physics** steps at the player's pace; `mTimeScale` in the frame data makes everyone else's and every projectile's
+  steps shorter.
+- **Sounds** of anyone but the player play deeper, down to 0.4 of their pitch.
+- **The player's swings** go through everyone they meet, each once a swing (`mJediwindSwingHits`), instead of ending at
+  the first; nobody blocks or parries them, blades do not meet and locks with the player break. Damage is as always.
+- **The cut.** A kill cuts apart whatever the dismemberment chance (with saber gore on), and a blade that got a fifth of the
+  way through a limb goes all the way (`SliceRules::mCoverShare`, otherwise 65%).
+  A hit is on the collision shape, wider than the body: a swing that killed without reaching the body itself is carried
+  on through it as it was going (`carriedThrough`). Pieces are not thrown: `GoreSlide` slides them along the cut
+  (`slideDirection`: downhill, or the way the blade went on a level cut) for 0.75 to 1.1 world seconds, so a little
+  while time is held and the rest as it resumes, and then they fall. What is left of the body hardly falls meanwhile
+  (`mBalanceHold`).
+- **Smoke waits** (`GoreSystem::setHeld`): no gore smokes, sizzles or spits embers until time picks up; then all of it
+  starts at once.
+- **Lua.** `types.Actor.startJediwindTrueBalance(self, duration, worldSpeed)`, `getJediwindTrueBalance()`;
+  `scripts/jediwind/truebalance.lua` has the settings (Jediwind page, True Balance), the bar, the light over the view and
+  the sounds (`I.JediwindTrueBalance`: `use()`, `isActive()`). No kill cam plays meanwhile, and no guard stops the player to talk.
+
 ## Kill cams
 
 When the player's own blow kills the last one fighting them, `scripts/jediwind/killcam.lua` (player)

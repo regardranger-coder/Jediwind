@@ -309,6 +309,7 @@ namespace MWMechanics
         /// The released swing lands by blade contact (MWMechanics::Actors), not
         /// at Morrowind's hit key; cleared when it hits, clashes or ends.
         bool mJediwindBladeSwing{ false };
+        std::vector<ESM::RefNum> mJediwindSwingHits; ///< True Balance: who this swing has gone through already
         std::optional<Jediwind::Combat::BodyCapsule> mJediwindFlesh; ///< the body its blade is going through
         float mJediwindFleshTime = 0.f; ///< for how long
         bool mJediwindFleshHolds = false; ///< the swing is held back now (else: a special move between two passages)

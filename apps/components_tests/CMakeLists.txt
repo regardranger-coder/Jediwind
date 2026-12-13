@@ -100,6 +100,7 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testretailrotation.cpp
     jediwind/testsaberstyle.cpp
     jediwind/testswingmotion.cpp
+    jediwind/testtruebalance.cpp
     jediwind/testblaster.cpp
     jediwind/testblasters.cpp
     jediwind/testguns.cpp

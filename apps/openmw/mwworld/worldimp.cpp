@@ -1386,7 +1386,8 @@ namespace MWWorld
     {
         processDoors(duration);
         mProjectileManager->update(duration);
-        mPhysics->stepSimulation(duration, mDiscardMovements, frameStart, frameNumber, stats);
+        // Jediwind, True Balance: it steps at the player's pace; everyone else goes a shorter way each step.
+        mPhysics->stepSimulation(duration * mTimeManager->getJediwindPlayerRate(), mDiscardMovements, frameStart, frameNumber, stats);
         mProjectileManager->processHits();
         mDiscardMovements = false;
         mPhysics->moveActors();

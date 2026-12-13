@@ -41,9 +41,10 @@ namespace MWMechanics
         /// Speed a burst gives a body at its middle.
         constexpr float sBlastSpeed = 520.f;
 
+        /// The player's time: the world's, but for True Balance, when blades are quick and bodies slow.
         double simulationTime()
         {
-            return MWBase::Environment::get().getWorld()->getTimeManager()->getSimulationTime();
+            return MWBase::Environment::get().getWorld()->getTimeManager()->getJediwindPlayerTime();
         }
     }
 

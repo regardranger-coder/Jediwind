@@ -200,6 +200,10 @@ local triggers = {
     { key = 'JediwindPrism', handler = function()
         if I.JediwindPrism then I.JediwindPrism.open() end
     end, default = { 'keyboard', input.KEY.K } },
+    -- scripts/jediwind/truebalance.lua
+    { key = 'JediwindTrueBalance', handler = function()
+        if I.JediwindTrueBalance then I.JediwindTrueBalance.use() end
+    end, default = { 'keyboard', input.KEY.G } },
 }
 local settings = {}
 for _, t in ipairs(triggers) do
@@ -243,7 +247,7 @@ local function rightButton(binding)
 end
 local function setDefaults()
     -- Keys added after the first defaults: bound once, in either controls.
-    for _, key in ipairs({ 'JediwindPrism', 'JediwindDodge', 'JediwindDodgeMouse', 'JediwindKata' }) do
+    for _, key in ipairs({ 'JediwindPrism', 'JediwindDodge', 'JediwindDodgeMouse', 'JediwindKata', 'JediwindTrueBalance' }) do
         if not state:get('bound.' .. key) then
             for _, t in ipairs(triggers) do
                 if t.key == key and bindings:get(key) == nil then

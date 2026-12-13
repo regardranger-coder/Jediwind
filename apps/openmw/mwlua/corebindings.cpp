@@ -71,7 +71,9 @@ namespace MWLua
         };
 
         if (context.mType != Context::Global)
-            api["getRealFrameDuration"] = []() { return MWBase::Environment::get().getFrameDuration(); };
+            api["getRealFrameDuration"] = [timeManager]() {
+                return MWBase::Environment::get().getFrameDuration() * timeManager->getJediwindPlayerRate();
+            };
     }
 
     sol::table initCorePackage(const Context& context)

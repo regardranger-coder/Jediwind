@@ -109,7 +109,9 @@ namespace MWRender
 
         void removeEffect(std::string_view effectId);
 
-        void update(float dt);
+        /// `playerDt`: the same time as the player lives it (Jediwind's True Balance), for flashes and saber trails.
+        /// `heldSmoke`: no gore smokes yet.
+        void update(float dt, float playerDt, bool heldSmoke);
 
         /// Remove all effects
         void clear();

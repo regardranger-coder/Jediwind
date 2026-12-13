@@ -53,6 +53,7 @@
 
 #include "actor.hpp"
 #include "actorutil.hpp"
+#include "jediwindbalance.hpp"
 #include "jediwindbodies.hpp"
 #include "aicombataction.hpp"
 #include "aifollow.hpp"
@@ -1514,6 +1515,7 @@ namespace MWMechanics
             };
             // (A fighter that flinches, is gripped or falls leaves the lock's pose, and with it the lock.)
             const bool together = first != nullptr && second != nullptr && first->holdsJediwindLock()
+                && !(jediwindBalanceActive() && (lock.mFirst == getPlayer() || lock.mSecond == getPlayer()))
                 && second->holdsJediwindLock() && lock.mApartTime < sJediwindLockApartLimit && canFight(lock.mFirst) && canFight(lock.mSecond)
                 && (lock.mFirst.getRefData().getPosition().asVec3() - lock.mSecond.getRefData().getPosition().asVec3())
                         .length2()
@@ -1642,6 +1644,13 @@ namespace MWMechanics
 
     void Actors::updateJediwindClashes(float duration)
     {
+        const bool balance = jediwindBalanceActive();
+        // How long this frame was for the one who moved the blade.
+        const float playerDuration
+            = duration * MWBase::Environment::get().getWorld()->getTimeManager()->getJediwindPlayerRate();
+        const auto timeOf = [&, owner = getPlayer()](const MWWorld::Ptr& actor) {
+            return actor == owner ? playerDuration : duration;
+        };
         // Runs after every character controller has posed its actor this
         // frame, so the blades are where they are drawn. Each blade remembers
         // last frame's position, and the motion in between is sampled so a
@@ -1654,7 +1663,8 @@ namespace MWMechanics
                 = MWBase::Environment::get().getWorld()->getAnimation(actor.getPtr()))
             {
                 const std::optional<JediwindSaberContact::WallKnock> wall
-                    = mJediwindSaberContact.update(actor.getPtr(), animation->getJediwindLitBlades(), duration);
+                    = mJediwindSaberContact.update(
+                        actor.getPtr(), animation->getJediwindLitBlades(), timeOf(actor.getPtr()));
                 // Only a swing: a blade at rest in a wall or the ground stays as posed.
                 CharacterController& controller = actor.getCharacterController();
                 if (wall && controller.isJediwindSwinging())
@@ -1749,6 +1759,9 @@ namespace MWMechanics
                 Blade& b = blades[j];
                 if (a.mController == b.mController)
                     continue; // one fighter's two blades
+                // In True Balance nobody is quick enough to put a blade in the player's way.
+                if (balance && (a.mPtr == getPlayer() || b.mPtr == getPlayer()))
+                    continue;
                 const bool aSwinging = a.mController->isJediwindSwinging();
                 const bool bSwinging = b.mController->isJediwindSwinging();
                 if (!Jediwind::Combat::bladesStopEachOther(aSwinging, bSwinging))
@@ -1811,9 +1824,9 @@ namespace MWMechanics
                     continue;
                 touching = &blades[j];
                 speed = Jediwind::Combat::bladePointVelocity(
-                    touching->mPrevious, touching->mCurrent, *contact, duration);
+                    touching->mPrevious, touching->mCurrent, *contact, timeOf(touching->mPtr));
             }
-            controller->updateJediwindFlesh(touching->mCurrent, contact, speed, duration);
+            controller->updateJediwindFlesh(touching->mCurrent, contact, speed, timeOf(touching->mPtr));
         }
         for (Blade& blade : blades)
         {
@@ -1822,6 +1835,7 @@ namespace MWMechanics
             if (!special && !blade.mController->isJediwindBladeSwinging())
                 continue;
             const AiSequence& attackerAi = blade.mPtr.getClass().getCreatureStats(blade.mPtr).getAiSequence();
+            const float bladeTime = timeOf(blade.mPtr);
             for (Actor& actor : mActors)
             {
                 const MWWorld::Ptr victim = actor.getPtr();
@@ -1831,11 +1845,11 @@ namespace MWMechanics
                 {
                     // It goes through the dead, and shoves them about.
                     Jediwind::Combat::BodyCapsule limb;
-                    if (jediwindCutBody(blade.mPtr, victim, blade.mPrevious, blade.mCurrent, duration, &limb))
+                    if (jediwindCutBody(blade.mPtr, victim, blade.mPrevious, blade.mCurrent, bladeTime, &limb))
                     {
                         const osg::Vec3f middle = (limb.mBottom + limb.mTop) * 0.5f;
                         blade.mController->jediwindEnterFlesh(limb, blade.mCurrent, middle,
-                            Jediwind::Combat::bladePointVelocity(blade.mPrevious, blade.mCurrent, middle, duration));
+                            Jediwind::Combat::bladePointVelocity(blade.mPrevious, blade.mCurrent, middle, bladeTime));
                         Log(Debug::Verbose) << "Jediwind: blade of " << blade.mPtr.getCellRef().getRefId().toDebugString()
                                             << " cuts the body of " << victim.getCellRef().getRefId().toDebugString();
                     }
@@ -1866,7 +1880,7 @@ namespace MWMechanics
                     continue;
                 // Should it kill, the body falls the way the blade went.
                 jediwindStrikeBody(
-                    victim, *contact, jediwindBladeBlow(blade.mPrevious, blade.mCurrent, *contact, duration));
+                    victim, *contact, jediwindBladeBlow(blade.mPrevious, blade.mCurrent, *contact, bladeTime));
                 if (special)
                 {
                     if (blade.mController->jediwindSpecialHit(victim, *contact))
@@ -1876,7 +1890,7 @@ namespace MWMechanics
                         if (stats.getJediwindCombat().mBladeImpact == static_cast<int>(JediwindBladeImpact::Cut))
                             blade.mController->jediwindEnterFlesh(body, blade.mCurrent, *contact,
                                 Jediwind::Combat::bladePointVelocity(
-                                    blade.mPrevious, blade.mCurrent, *contact, duration));
+                                    blade.mPrevious, blade.mCurrent, *contact, bladeTime));
                         Log(Debug::Verbose) << "Jediwind: special move of "
                                             << blade.mPtr.getCellRef().getRefId().toDebugString() << " hits "
                                             << victim.getCellRef().getRefId().toDebugString();
@@ -1889,7 +1903,10 @@ namespace MWMechanics
                 if (blade.mController->jediwindBladeHit(victim, *contact))
                     knockJediwindHit(*blade.mController, blade.mPtr, blade.mCurrent, actor.getCharacterController(),
                         body, *contact,
-                        Jediwind::Combat::bladePointVelocity(blade.mPrevious, blade.mCurrent, *contact, duration));
+                        Jediwind::Combat::bladePointVelocity(blade.mPrevious, blade.mCurrent, *contact, bladeTime));
+                // In True Balance the player's swing goes on through everyone in its way.
+                if (balance && blade.mPtr == player)
+                    continue;
                 break;
             }
         }
@@ -2143,6 +2160,9 @@ namespace MWMechanics
     {
         if (!paused)
         {
+            // Jediwind, True Balance: the world runs slow, the player does not.
+            const float playerDuration
+                = duration * MWBase::Environment::get().getWorld()->getTimeManager()->getJediwindPlayerRate();
             const float updateEquippedLightInterval = 1.0f;
 
             if (mTimerUpdateHeadTrack >= 0.3f)
@@ -2223,7 +2243,7 @@ namespace MWMechanics
                     const bool cellChanged = worldScene->hasCellChanged();
                     const MWWorld::Ptr actorPtr = actor.getPtr(); // make a copy of the map key to avoid it being
                                                                   // invalidated when the player teleports
-                    updateActor(actorPtr, duration);
+                    updateActor(actorPtr, isPlayer ? playerDuration : duration);
 
                     // Looping magic VFX update
                     // Note: we need to do this before any of the animations are updated.
@@ -2283,7 +2303,8 @@ namespace MWMechanics
                     {
                         // We can not update drowning state for actors outside of AI distance - they can not resurface
                         // to breathe
-                        updateDrowning(actor.getPtr(), duration, ctrl.isKnockedOut(), isPlayer);
+                        updateDrowning(
+                            actor.getPtr(), isPlayer ? playerDuration : duration, ctrl.isKnockedOut(), isPlayer);
                     }
                     if (mTimerUpdateEquippedLight == 0 && actor.getPtr().getClass().hasInventoryStore(actor.getPtr()))
                         updateEquippedLight(actor.getPtr(), updateEquippedLightInterval, showTorches);
@@ -2356,15 +2377,19 @@ namespace MWMechanics
                     actor.setPositionAdjusted(true);
                 }
 
-                ctrl.update(duration);
+                // Jediwind: cut apart in True Balance, it stands a little longer while its pieces slide off.
+                float& hold = stats.getJediwindCombat().mBalanceHold;
+                constexpr float held = 0.1f;
+                ctrl.update(isDead && hold > 0.f ? duration * held : duration);
+                hold = std::max(0.f, hold - duration);
 
                 updateVisibility(actor.getPtr(), ctrl);
             }
 
             if (playerCharacter)
             {
-                MWBase::Environment::get().getWorld()->applyDeferredPreviewRotationToPlayer(duration);
-                playerCharacter->update(duration);
+                MWBase::Environment::get().getWorld()->applyDeferredPreviewRotationToPlayer(playerDuration);
+                playerCharacter->update(playerDuration);
                 playerCharacter->setVisibility(1.f);
                 MWBase::LuaManager::ActorControls* luaControls
                     = MWBase::Environment::get().getLuaManager()->getActorControls(player);
@@ -2401,7 +2426,7 @@ namespace MWMechanics
             }
 
             killDeadActors();
-            updateSneaking(playerCharacter, duration);
+            updateSneaking(playerCharacter, playerDuration);
         }
     }
 

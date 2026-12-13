@@ -1604,7 +1604,9 @@ namespace MWSound
     float OpenALOutput::getTimeScaledPitch(SoundBase* sound)
     {
         const bool shouldScale = !(sound->mParams.mFlags & PlayMode::NoScaling);
-        return shouldScale ? sound->getPitch() * mManager.getSimulationTimeScale() : sound->getPitch();
+        const float pitch = sound->mParams.mJediwindWorld ? sound->getPitch() * mManager.getJediwindWorldPitch()
+                                                          : sound->getPitch();
+        return shouldScale ? pitch * mManager.getSimulationTimeScale() : pitch;
     }
 
 }

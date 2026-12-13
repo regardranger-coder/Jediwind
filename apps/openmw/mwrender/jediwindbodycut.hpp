@@ -110,8 +110,8 @@ namespace MWRender
         /// Cuts the body where `cut` (world frame) went clean through it, the body
         /// being taken as it stood in `struck` (bones missing from it: as now).
         /// Nothing if the blade severed nothing; `why` then says how far it got.
-        std::optional<JediwindSlicedBody> slice(const Jediwind::Effects::SweptCut& cut, const Pose& struck,
-            std::string* why = nullptr);
+        std::optional<JediwindSlicedBody> slice(const Jediwind::Effects::SweptCut& cut, const Pose& struck, std::string* why = nullptr,
+            const Jediwind::Effects::SliceRules& rules = {});
 
         /// Makes a kept cut again on meshes that have had `index` cuts made;
         /// returns the burned ends (cold).

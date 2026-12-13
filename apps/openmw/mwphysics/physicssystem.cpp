@@ -32,6 +32,8 @@
 #include "../mwbase/environment.hpp"
 #include "../mwbase/world.hpp"
 
+#include "../mwworld/datetimemanager.hpp"
+
 #include "../mwmechanics/actorutil.hpp"
 #include "../mwmechanics/creaturestats.hpp"
 #include "../mwmechanics/movement.hpp"
@@ -908,6 +910,7 @@ namespace MWPhysics
         , mWaterCollision(waterCollision)
         , mSkipCollisionDetection(!actor.getCollisionMode())
         , mIsPlayer(isPlayer)
+        , mTimeScale(isPlayer ? 1.f : MWBase::Environment::get().getWorld()->getTimeManager()->getJediwindWorldRate())
     {
     }
 
@@ -917,6 +920,7 @@ namespace MWPhysics
         , mCaster(projectile.getCasterCollisionObject())
         , mCollisionObject(projectile.getCollisionObject())
         , mProjectile(&projectile)
+        , mTimeScale(MWBase::Environment::get().getWorld()->getTimeManager()->getJediwindWorldRate())
     {
     }
 

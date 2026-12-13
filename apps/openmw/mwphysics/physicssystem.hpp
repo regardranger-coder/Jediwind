@@ -105,6 +105,7 @@ namespace MWPhysics
         const bool mWaterCollision;
         const bool mSkipCollisionDetection;
         const bool mIsPlayer;
+        const float mTimeScale; ///< Jediwind, True Balance: the share of a step's time that passes for it
     };
 
     struct ProjectileFrameData
@@ -115,6 +116,7 @@ namespace MWPhysics
         const btCollisionObject* mCaster;
         const btCollisionObject* mCollisionObject;
         Projectile* mProjectile;
+        const float mTimeScale;
     };
 
     struct WorldFrameData

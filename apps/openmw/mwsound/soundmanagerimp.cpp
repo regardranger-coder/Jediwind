@@ -231,6 +231,7 @@ namespace MWSound
             sound->init([&] {
                 SoundParams params;
                 params.mPos = pos;
+                params.mJediwindWorld = true;
                 params.mBaseVolume = basevol;
                 params.mMinDistance = minDistance;
                 params.mMaxDistance = maxDistance;
@@ -546,6 +547,7 @@ namespace MWSound
             sound->init([&] {
                 SoundParams params;
                 params.mPos = objpos;
+                params.mJediwindWorld = ptr != MWMechanics::getPlayer();
                 params.mVolume = volume * sfx->getVolume();
                 params.mBaseVolume = volumeFromType(type);
                 params.mFadeVolume = initialFadeVolume(squaredDist, sfx, type, mode);

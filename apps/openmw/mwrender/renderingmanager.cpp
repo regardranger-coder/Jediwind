@@ -66,6 +66,8 @@
 #include "../mwbase/windowmanager.hpp"
 #include "../mwbase/world.hpp"
 
+#include "../mwworld/datetimemanager.hpp"
+
 #include "actorspaths.hpp"
 #include "camera.hpp"
 #include "effectmanager.hpp"
@@ -654,6 +656,10 @@ namespace MWRender
 
     void RenderingManager::update(float dt, bool paused)
     {
+        // Jediwind, True Balance: the camera is the player's, the rest the world's.
+        const MWWorld::DateTimeManager& timeManager = *MWBase::Environment::get().getWorld()->getTimeManager();
+        const float playerDt = dt * timeManager.getJediwindPlayerRate();
+
         reportStats();
 
         mResourceSystem->getSceneManager()->getShaderManager().update(*mViewer);
@@ -666,7 +672,7 @@ namespace MWRender
             const osg::Matrixd eye = osg::Matrixd::inverse(mViewer->getCamera()->getViewMatrix());
             mEffectManager->setJediwindView(osg::Vec3f(eye(0, 0), eye(0, 1), eye(0, 2)),
                 osg::Vec3f(eye(1, 0), eye(1, 1), eye(1, 2)));
-            mEffectManager->update(dt);
+            mEffectManager->update(dt, playerDt, timeManager.getJediwindBalance().isHeld());
             mSky->update(dt);
 
             const MWWorld::Ptr& player = mPlayerAnimation->getPtr();
@@ -685,7 +691,7 @@ namespace MWRender
             mUpdateProjectionMatrix = false;
             updateProjectionMatrix();
         }
-        mCamera->update(dt, paused);
+        mCamera->update(playerDt, paused);
 
         bool isUnderwater = mWater->isUnderwater(mCamera->getPosition());
 

@@ -208,6 +208,7 @@ set(BUILTIN_DATA_FILES
     scripts/jediwind/prismrules.lua
     scripts/jediwind/prism.lua
     scripts/jediwind/camera.lua
+    scripts/jediwind/truebalance.lua
     scripts/jediwind/killcam.lua
     scripts/jediwind/killcamrules.lua
     scripts/jediwind/forcetraining.lua

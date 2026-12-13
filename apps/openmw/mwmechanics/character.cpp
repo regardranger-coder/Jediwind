@@ -70,6 +70,8 @@
 #include "../mwbase/windowmanager.hpp"
 #include "../mwbase/world.hpp"
 
+#include "jediwindbalance.hpp"
+
 #include "../mwworld/class.hpp"
 #include "../mwworld/esmstore.hpp"
 #include "../mwworld/inventorystore.hpp"
@@ -1338,6 +1340,7 @@ namespace MWMechanics
                 mAttackStrength
                     = Jediwind::Combat::styleAttackStrength(jediwindStyle());
                 mJediwindBladeSwing = true;
+                mJediwindSwingHits.clear();
                 mAttackSuccess = true;
                 mAttackVictim = MWWorld::Ptr();
             }
@@ -3948,13 +3951,27 @@ namespace MWMechanics
     {
         if (!isJediwindBladeSwinging())
             return false;
-        mJediwindBladeSwing = false;
-        mJediwindClashed = true; // a swing that has landed no longer clashes or locks
-        mReadyToHit = false;
+        // True Balance: one swing goes through everyone it meets, each once, and nobody can stop it.
+        const bool balance = jediwindBalanceOf(mPtr);
+        if (balance)
+        {
+            const ESM::RefNum who = victim.getCellRef().getRefNum();
+            if (std::find(mJediwindSwingHits.begin(), mJediwindSwingHits.end(), who) != mJediwindSwingHits.end())
+                return false;
+            mJediwindSwingHits.push_back(who);
+        }
+        else
+        {
+            mJediwindBladeSwing = false;
+            mJediwindClashed = true; // a swing that has landed no longer clashes or locks
+            mReadyToHit = false;
+        }
         MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
         combat.mBladeHit = true;
         combat.mBladeImpact = -1;
+        const bool unblockable = std::exchange(combat.mUnblockable, combat.mUnblockable || balance);
         mPtr.getClass().hit(mPtr, mAttackStrength, jediwindAttackType(mAttackType), victim, contact, true);
+        combat.mUnblockable = unblockable;
         combat.mBladeHit = false;
         return true;
     }
@@ -3965,6 +3982,8 @@ namespace MWMechanics
         if (!mReadyToHit)
             return;
         mReadyToHit = false;
+        if (!std::exchange(mJediwindSwingHits, {}).empty())
+            return; // True Balance: it went through someone
         // Morrowind's miss: fatigue for the swing, nobody hit.
         mPtr.getClass().hit(mPtr, mAttackStrength, jediwindAttackType(mAttackType), MWWorld::Ptr(), osg::Vec3f(), false);
         Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " swings and misses";
@@ -4299,7 +4318,9 @@ namespace MWMechanics
         MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
         combat.mBladeHit = true;
         combat.mBladeImpact = -1;
+        const bool unblockable = std::exchange(combat.mUnblockable, combat.mUnblockable || jediwindBalanceOf(mPtr));
         mPtr.getClass().hit(mPtr, 1.f, attackType, victim, contact, true);
+        combat.mUnblockable = unblockable;
         combat.mBladeHit = false;
         return true;
     }
@@ -6114,12 +6135,12 @@ namespace MWMechanics
             }
         }
 
-        // Speed: the runner leaves fading copies behind.
+        // Speed and True Balance: the runner leaves fading copies behind.
         mJediwindAfterimageTime += duration;
         constexpr float interval = 0.07f;
         constexpr float life = 0.4f;
         constexpr float stride = 12.f;
-        if (has(ForcePower::Speed) && !firstPerson && mJediwindAfterimageTime >= interval
+        if ((has(ForcePower::Speed) || jediwindBalanceOf(mPtr)) && !firstPerson && mJediwindAfterimageTime >= interval
             && (feet - mJediwindAfterimageAt).length2() > stride * stride)
         {
             mJediwindAfterimageTime = 0.f;

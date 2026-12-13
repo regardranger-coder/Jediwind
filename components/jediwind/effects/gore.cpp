@@ -19,6 +19,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <map>
 
 namespace Jediwind::Effects
@@ -866,6 +867,32 @@ namespace Jediwind::Effects
         fill(*mEmberGeometry, mEmbers, false);
     }
 
+    osg::Vec3f slideDirection(const osg::Vec3f& out, const osg::Vec3f& swing)
+    {
+        osg::Vec3f normal = out;
+        if (normal.normalize() <= 0.f)
+            normal = sUp;
+        const auto along = [&](const osg::Vec3f& way) { return way - normal * (way * normal); };
+        osg::Vec3f level = along(swing);
+        level.normalize();
+        // (Downhill is as long as the cut is steep: 0 for a level one.)
+        osg::Vec3f direction = along(-sUp) + level * 0.35f;
+        if (direction.normalize() < 1e-4f)
+        {
+            direction = along(osg::Vec3f(1.f, 0.f, 0.f));
+            if (direction.normalize() < 1e-4f)
+                direction = osg::Vec3f(0.f, 1.f, 0.f);
+        }
+        direction += normal * 0.12f;
+        direction.normalize();
+        return direction;
+    }
+
+    float slideSpeed(float age)
+    {
+        return 12.f + 34.f * std::max(age, 0.f);
+    }
+
     GoreSystem::GoreSystem(osg::Group* parent, std::function<void(osg::Node&)> prepare)
         : mParent(parent)
         , mRoot(new osg::Group)
@@ -945,8 +972,24 @@ namespace Jediwind::Effects
         }
     }
 
+    void GoreSystem::setHeld(bool held)
+    {
+        if (held == mHeld)
+            return;
+        mHeld = held;
+        for (const Sizzle& sizzle : std::exchange(mWaiting, {}))
+            addSizzle(sizzle.mWhere, sizzle.mOut, sizzle.mStrength);
+    }
+
     void GoreSystem::addSizzle(const osg::Vec3f& where, const osg::Vec3f& out, float strength)
     {
+        if (mHeld)
+        {
+            constexpr std::size_t most = 80;
+            if (mWaiting.size() < most)
+                mWaiting.push_back({ where, out, strength });
+            return;
+        }
         osg::Vec3f outward = out;
         if (outward.normalize() == 0.f)
             outward = sUp;
@@ -1005,7 +1048,7 @@ namespace Jediwind::Effects
     }
 
     void GoreSystem::addPiece(osg::ref_ptr<osg::Node> piece, const osg::Vec3f& cut, const osg::Vec3f& along,
-        float radius, const osg::Vec3f& velocity, const osg::Vec3f& spin)
+        float radius, const osg::Vec3f& velocity, const osg::Vec3f& spin, const std::optional<GoreSlide>& slide)
     {
         if (piece == nullptr)
             return;
@@ -1031,6 +1074,8 @@ namespace Jediwind::Effects
         debris.mBody.mVelocity = velocity;
         debris.mBody.mSpin = spin;
         debris.mBody.mRadius = std::max(radius, 1.f);
+        debris.mSlide = slide;
+        debris.mSlideSpin = spin;
         osg::Vec3f axis = along;
         if (axis.normalize() > 0.f)
             debris.mBody.mLongAxis = axis;
@@ -1043,7 +1088,8 @@ namespace Jediwind::Effects
     }
 
     void GoreSystem::addLimpPiece(const std::vector<osg::ref_ptr<osg::Node>>& nodes, std::vector<LimpPart> parts,
-        std::vector<osg::Vec3f> points, std::vector<float> radii, const osg::Vec3f& velocity, const osg::Vec3f& spin)
+        std::vector<osg::Vec3f> points, std::vector<float> radii, const osg::Vec3f& velocity, const osg::Vec3f& spin,
+        const std::optional<GoreSlide>& slide)
     {
         if (nodes.empty() || nodes.size() != parts.size() || points.empty())
             return;
@@ -1069,6 +1115,8 @@ namespace Jediwind::Effects
         }
         debris.mLimp = std::make_shared<LimpBody>(std::move(points), std::move(radii), std::move(parts));
         debris.mLimp->give(velocity, spin);
+        debris.mSlide = slide;
+        debris.mSlideSpin = spin;
         debris.mBody.mPosition = debris.mLimp->getMiddle();
         debris.mBody.mVelocity = velocity;
         debris.mBody.mRadius = 4.f;
@@ -1091,7 +1139,7 @@ namespace Jediwind::Effects
     {
         std::vector<osg::ref_ptr<osg::MatrixTransform>> pieces;
         for (const Debris& debris : mDebris)
-            if (debris.mLimb && debris.mAge >= leastAge)
+            if (debris.mLimb && debris.mBladeAge >= leastAge)
                 pieces.push_back(debris.mNode);
         return pieces;
     }
@@ -1102,7 +1150,8 @@ namespace Jediwind::Effects
             [piece](const Debris& debris) { return debris.mLimb && debris.mNode.get() == piece; });
         if (found == mDebris.end())
             return std::nullopt;
-        const osg::Vec3f velocity = found->mLimp != nullptr ? found->mLimp->getVelocity()
+        const osg::Vec3f velocity = found->mSlide ? found->mSlide->mDirection * slideSpeed(found->mSlideAge)
+            : found->mLimp != nullptr             ? found->mLimp->getVelocity()
             : found->mBody.mResting ? osg::Vec3f()
                                     : found->mBody.mVelocity;
         mRoot->removeChild(found->mNode);
@@ -1134,12 +1183,15 @@ namespace Jediwind::Effects
 
     void GoreSystem::emitSmoke(Debris& debris, float dt)
     {
-        if (debris.mAge >= debris.mSmokeTime)
+        if (mHeld)
+            return;
+        debris.mSmokeAge += dt;
+        if (debris.mSmokeAge >= debris.mSmokeTime)
             return;
         debris.mSmokeWait -= dt;
         if (debris.mSmokeWait > 0.f)
             return;
-        const float share = debris.mAge / debris.mSmokeTime;
+        const float share = debris.mSmokeAge / debris.mSmokeTime;
         debris.mSmokeWait = (0.05f + 0.25f * share) * random(0.6f, 1.4f) * (debris.mLimb ? 0.6f : 1.f);
         const osg::Vec3f where = debris.mBody.mRotation * debris.mSmokeAt + debris.mBody.mPosition;
         // A fast piece covers many puffs' widths between two, so the way it came is filled in: a trail,
@@ -1159,22 +1211,51 @@ namespace Jediwind::Effects
                 random(0.3f, 0.8f));
     }
 
-    void GoreSystem::update(float dt)
+    bool GoreSystem::slide(Debris& debris, float dt)
+    {
+        if (!debris.mSlide)
+            return false;
+        // (Placed every frame, not in the limp body's fixed steps: in True Balance those are far apart.)
+        debris.mSlideAge += dt;
+        const osg::Vec3f velocity = debris.mSlide->mDirection * slideSpeed(debris.mSlideAge);
+        if (debris.mLimp != nullptr)
+            debris.mLimp->move(velocity * dt);
+        else
+            debris.mBody.mPosition += velocity * dt;
+        if (debris.mSlideAge < debris.mSlide->mSeconds)
+            return true;
+        // Off it: it falls, going as it went and toppling a little.
+        constexpr float topple = 0.35f;
+        if (debris.mLimp != nullptr)
+            debris.mLimp->give(velocity, debris.mSlideSpin * topple);
+        else
+        {
+            debris.mBody.mVelocity = velocity;
+            debris.mBody.mSpin = debris.mSlideSpin * topple;
+        }
+        debris.mSlide.reset();
+        return true;
+    }
+
+    void GoreSystem::update(float dt, float bladeDt)
     {
         if (dt <= 0.f)
             return;
         for (Debris& debris : mDebris)
         {
             debris.mAge += dt;
+            debris.mBladeAge += bladeDt > 0.f ? bladeDt : dt;
+            const bool sliding = slide(debris, dt);
             if (debris.mLimp != nullptr)
             {
-                debris.mLimp->step(dt, mLimpPhysics, mSweep);
+                if (!sliding)
+                    debris.mLimp->step(dt, mLimpPhysics, mSweep);
                 for (std::size_t i = 0; i < debris.mLimpParts.size(); ++i)
                     debris.mLimpParts[i]->setMatrix(debris.mLimp->getPartMatrix(i));
                 debris.mBody.mPosition = debris.mLimp->getMiddle();
                 debris.mBody.mResting = debris.mLimp->isAsleep();
             }
-            else
+            else if (!sliding)
                 stepGoreBody(debris.mBody, dt, mPhysics, mSweep);
             emitSmoke(debris, dt);
             if (debris.mGlow != nullptr)
@@ -1203,6 +1284,8 @@ namespace Jediwind::Effects
 
         for (SmokingCap& smoking : mCaps)
         {
+            if (mHeld)
+                break;
             smoking.mAge += dt;
             osg::ref_ptr<osg::Node> cap;
             if (!smoking.mCap.lock(cap) || cap->getNumParents() == 0)
@@ -1250,6 +1333,7 @@ namespace Jediwind::Effects
             mRoot->removeChild(debris.mNode);
         mDebris.clear();
         mCaps.clear();
+        mWaiting.clear();
         mParticles.clear();
     }
 

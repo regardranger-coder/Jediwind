@@ -49,6 +49,8 @@ namespace Jediwind::Effects
         /// The whole of it moves at `velocity` and turns at `spin` (axis times
         /// radians per second) about its middle.
         void give(const osg::Vec3f& velocity, const osg::Vec3f& spin);
+        /// The whole of it is put `offset` further on, going as it went.
+        void move(const osg::Vec3f& offset);
         void step(float seconds, const LimpPhysics& physics, const LimpSweep& sweep);
 
         /// Takes a part from where it was when the body was made to where it is now.

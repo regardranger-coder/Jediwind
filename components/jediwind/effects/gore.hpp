@@ -123,6 +123,20 @@ namespace Jediwind::Effects
     /// stopped a long piece turning to lie flat. No sweep: nothing is met.
     void stepGoreBody(GoreBody& body, float dt, const GorePhysics& physics, const GoreSweep& sweep);
 
+    /// How a piece leaves a cut when it is not thrown (True Balance): it slides along the cut,
+    /// slowly and then faster, and only then falls.
+    struct GoreSlide
+    {
+        osg::Vec3f mDirection; ///< unit length
+        float mSeconds = 0.9f;
+    };
+    /// Which way a piece slides along a cut that faces `out` (from the cut into the piece):
+    /// downhill, the more so the steeper the cut is, else the way the blade went; and a little
+    /// off the cut, which opens as it goes.
+    osg::Vec3f slideDirection(const osg::Vec3f& out, const osg::Vec3f& swing);
+    /// How fast it slides `age` seconds on, units per second.
+    float slideSpeed(float age);
+
     /// How hot a burned surface `age` seconds old glows, 1 to 0 over `cool` seconds.
     float goreGlow(float age, float cool);
 
@@ -237,7 +251,7 @@ namespace Jediwind::Effects
         /// draw); it smokes from `cut`, lies down along `along`, and meets the
         /// world as a ball of `radius` round its middle.
         void addPiece(osg::ref_ptr<osg::Node> piece, const osg::Vec3f& cut, const osg::Vec3f& along, float radius,
-            const osg::Vec3f& velocity, const osg::Vec3f& spin);
+            const osg::Vec3f& velocity, const osg::Vec3f& spin, const std::optional<GoreSlide>& slide = std::nullopt);
         /// Smoke off `cap` (a burned end on a body) for a few seconds, wherever it moves.
         void addSmokingCap(osg::Node* cap);
         /// Smoke and spitting embers off a wound at `anchor` (its Z out of the body),
@@ -249,7 +263,7 @@ namespace Jediwind::Effects
         /// `points` and `radii` those points (see LimpBody). It smokes from its middle.
         void addLimpPiece(const std::vector<osg::ref_ptr<osg::Node>>& nodes, std::vector<LimpPart> parts,
             std::vector<osg::Vec3f> points, std::vector<float> radii, const osg::Vec3f& velocity,
-            const osg::Vec3f& spin);
+            const osg::Vec3f& spin, const std::optional<GoreSlide>& slide = std::nullopt);
         /// The body of a piece that fell limp (its parts in the order of the piece's
         /// "Severed Part" nodes); null for a stiff one.
         const LimpBody* getPieceLimp(const osg::Node* piece) const;
@@ -265,14 +279,21 @@ namespace Jediwind::Effects
                 mPrepare(node);
         }
 
-        void update(float dt);
+        /// While held nothing smokes, sizzles or spits embers: it all waits, and starts at once
+        /// when let go (True Balance: until time goes on).
+        void setHeld(bool held);
+
+        /// `bladeDt`: the time for the blades that cut the pieces, if theirs runs differently
+        /// (how soon a new piece can be cut again); 0 or less: the same.
+        void update(float dt, float bladeDt = 0.f);
         void clear();
 
+        std::size_t getSmokeCount() const { return mParticles.getCount(); }
         std::size_t getChunkCount() const;
         std::size_t getLimbCount() const;
 
         static constexpr std::size_t sMaxChunks = 80;
-        static constexpr std::size_t sMaxLimbs = 16;
+        static constexpr std::size_t sMaxLimbs = 48; ///< a whole group, cut up in True Balance
         static constexpr std::size_t sMaxSmoking = 40;
         static constexpr float sChunkLife = 40.f; ///< seconds a chunk lies before it sinks away
         static constexpr float sLimbLife = 240.f;
@@ -288,6 +309,11 @@ namespace Jediwind::Effects
             float mLife = 0.f;
             float mCool = 3.f; ///< seconds its glow lasts
             float mSmokeTime = 2.5f; ///< seconds it smokes
+            float mSmokeAge = 0.f; ///< for how long it has
+            float mBladeAge = 0.f; ///< its age for the blades that may cut it again
+            std::optional<GoreSlide> mSlide; ///< still sliding off the cut
+            float mSlideAge = 0.f;
+            osg::Vec3f mSlideSpin; ///< the turn it falls with after that
             float mSmokeWait = 0.f;
             std::optional<osg::Vec3f> mLastSmoke; ///< where it last smoked, to fill in the path since
             float mSink = 0.f; ///< how far below its rest it has sunk at the end
@@ -304,7 +330,16 @@ namespace Jediwind::Effects
             bool mWound = false;
         };
 
+        struct Sizzle
+        {
+            osg::Vec3f mWhere;
+            osg::Vec3f mOut;
+            float mStrength;
+        };
+
         void add(Debris debris);
+        /// Moves a piece along its cut; false once it has none (left).
+        bool slide(Debris& debris, float dt);
         void emitSmoke(Debris& debris, float dt);
         float random(float low, float high);
 
@@ -317,6 +352,8 @@ namespace Jediwind::Effects
         GoreParticles mParticles;
         std::vector<Debris> mDebris;
         std::vector<SmokingCap> mCaps;
+        std::vector<Sizzle> mWaiting; ///< while held
+        bool mHeld = false;
         std::mt19937 mRandom{ 0x9e3779b9u };
         unsigned mSeed = 0;
     };

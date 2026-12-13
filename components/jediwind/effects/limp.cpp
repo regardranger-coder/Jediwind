@@ -97,6 +97,14 @@ namespace Jediwind::Effects
         return sum / (static_cast<float>(mPosition.size()) * sStepSeconds);
     }
 
+    void LimpBody::move(const osg::Vec3f& offset)
+    {
+        for (osg::Vec3f& point : mPosition)
+            point += offset;
+        for (osg::Vec3f& point : mPrevious)
+            point += offset;
+    }
+
     void LimpBody::step(float seconds, const LimpPhysics& physics, const LimpSweep& sweep)
     {
         if (mAsleep || seconds <= 0.f || mPosition.empty())

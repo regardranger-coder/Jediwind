@@ -117,7 +117,7 @@ namespace MWMechanics
         unsigned mTaughtPowers = 0;
         /// The last cut a lit blade made on this actor (saber gore: a kill soon
         /// after takes it apart there). World position, the way out of the body,
-        /// the way the blade swept, and the simulation time; mLastCutTime < 0 none.
+        /// the way the blade swept, and the player's time; mLastCutTime < 0 none.
         float mLastCutAt[3] = { 0.f, 0.f, 0.f };
         float mLastCutOut[3] = { 0.f, 0.f, 1.f };
         float mLastCutSwing[3] = { 0.f, 0.f, 0.f };
@@ -139,6 +139,9 @@ namespace MWMechanics
         /// A blade is going through this actor: once its swing is through, the body is
         /// cut along it (MWMechanics::JediwindSaberContact). Not in the save.
         bool mSlicePending = false;
+        /// Cut apart during True Balance: for this long (world seconds) the body hardly falls, so
+        /// that the pieces are seen to slide off it. Not in the save.
+        float mBalanceHold = 0.f;
         /// Dead: the Jedi Academy death this actor died with, and where the points of its body
         /// came to rest (world space; empty while it moves), so that it lies the same when it
         /// is seen again. In the save.
