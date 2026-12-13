@@ -33,8 +33,42 @@ local function insideOf(cell)
     return door + towards:normalize() * 120
 end
 
+local sTrooper = 'scripts/jwplay/trooper.lua'
+local trooperRecord = nil
+
+--- Someone in bonemold with a gun and nothing else, so that they fight as a gunner.
+local function trooper(player, member)
+    if not (trooperRecord and types.NPC.record(trooperRecord)) then
+        trooperRecord = world.createRecord(types.NPC.createRecordDraft({
+            name = 'Blaster Trooper',
+            race = 'dark elf',
+            class = 'archer',
+            isMale = true,
+            head = 'b_n_dark elf_m_head_01',
+            hair = 'b_n_dark elf_m_hair_01',
+            isAutocalc = true,
+        })).id
+    end
+    local actor = world.createObject(trooperRecord, 1)
+    actor:teleport(player.cell, member.position)
+    for _, id in ipairs({ 'bonemold_cuirass', 'bonemold_greaves', 'bonemold_boots', 'bonemold_pauldron_l',
+        'bonemold_pauldron_r', 'bonemold_helm' }) do
+        if types.Armor.records[id] then
+            world.createObject(id, 1):moveInto(types.Actor.inventory(actor))
+        end
+    end
+    local weapon, cells = I.JediwindBlasters.giveBlaster(actor, member.gun, 200)
+    actor:addScript(sTrooper, { player = player, weapon = weapon, cells = cells })
+    print('jwplay: a trooper with ' .. member.gun)
+end
+
 return {
     eventHandlers = {
+        jwplayTroopers = function(e)
+            for _, member in ipairs(e.members) do
+                trooper(e.player, member)
+            end
+        end,
         jwplayTravel = function(e)
             local player = e.player
             if e.cell == 'home' then
@@ -57,7 +91,7 @@ return {
         jwplayClear = function()
             local n = 0
             for _, actor in ipairs(world.activeActors) do
-                if actor:hasScript('scripts/jediwind/encounteractor.lua') then
+                if actor:hasScript('scripts/jediwind/encounteractor.lua') or actor:hasScript(sTrooper) then
                     actor:remove()
                     n = n + 1
                 end
@@ -111,10 +145,11 @@ return {
                 home = { cell = '', position = player.position }
             end
         end,
-        onSave = function() return { given = given, home = home } end,
+        onSave = function() return { given = given, home = home, trooperRecord = trooperRecord } end,
         onLoad = function(data)
             given = data and data.given or false
             home = data and data.home or nil
+            trooperRecord = data and data.trooperRecord or nil
         end,
     },
 }

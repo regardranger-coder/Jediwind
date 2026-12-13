@@ -64,6 +64,25 @@ WHAT TO TRY (not yet judged by a person playing)
   - A new character: the classes Force User and Duelist, and the birthsign
     The Balance (stronger will, surer hands, and every deed counts half as
     much again for the light or the dark side).
+  - NEW: guns in first person, as in Jedi Academy. Draw one from the pack (a new
+    game has all eleven) and the view goes to first person; put it away and you
+    get your view back (Options > Scripts > Jediwind, Guns). The crosshair is
+    red over enemies and green over everyone else, with your power cells beside
+    it. Attack fires; Block (mouse button 5 or Y) is the second trigger: hold it
+    with the disruptor for the scope, the bowcaster's bolts bounce, and the
+    rocket launcher's rocket follows whoever is under the crosshair.
+  - NEW: opponents with guns. Test menu, FIGHT: "Trooper, blaster rifle" and
+    "Three troopers, mixed guns". They stand and shoot, wide at first and truer
+    the longer they see you; some kneel, and they back off when you come close.
+    Fight them with a gun, then with a saber: your blade now moves to meet each
+    bolt before it lands. Do they hold each gun properly?
+  - NEW: opponents with sabers think like Jedi Academy's. The better their
+    skill, the more they can do (a novice only swings; experts dodge, throw the
+    saber and push you away), and they grow bolder or more careful as the fight
+    goes. Try an Acolyte, then a Sith Lord.
+  - NEW: Morrowind's own melee weapons are lightsabers (heavy, light and mixed
+    blades): look at guards, bandits, shops and what you find. Weapons that
+    quests need stay as they were.
   - NEW: combos work as in Jedi Academy. Hold attack and change direction as
     each swing ends: opposite ways (left, right, left) fan with no gap, others
     swing round. DELAYED attacks: let a swing finish, then press attack and a

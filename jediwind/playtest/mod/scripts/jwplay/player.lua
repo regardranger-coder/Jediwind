@@ -41,10 +41,10 @@ local function travel(cell)
     core.sendGlobalEvent('jwplayTravel', { player = self.object, cell = cell })
 end
 
---- Opponents in front of the player, on ground they can walk from.
-local function fight(members)
+--- Gives each member a place in front of the player, on ground they can walk from.
+local function findPlaces(members, distance)
     local yaw = self.rotation:getYaw()
-    local ahead = self.position + util.vector3(math.sin(yaw), math.cos(yaw), 0) * 450
+    local ahead = self.position + util.vector3(math.sin(yaw), math.cos(yaw), 0) * distance
     local options = { agentBounds = Actor.getPathfindingAgentBounds(self) }
     for _, member in ipairs(members) do
         local place = nil
@@ -58,6 +58,11 @@ local function fight(members)
         end
         member.position = place or (self.position + util.vector3(math.sin(yaw), math.cos(yaw), 0) * 200)
     end
+end
+
+--- Opponents with sabers.
+local function fight(members)
+    findPlaces(members, 450)
     core.sendGlobalEvent('JediwindSpawnEncounter', {
         player = self.object,
         kind = 'duelist', -- they come for the player at once
@@ -65,6 +70,16 @@ local function fight(members)
         playerLevel = Actor.stats.level(self).current,
         lightHostile = true,
     })
+end
+
+--- Opponents with Jedi Academy's guns (keys of blasterrules.kinds).
+local function shootout(guns)
+    local members = {}
+    for i, gun in ipairs(guns) do
+        members[i] = { gun = gun }
+    end
+    findPlaces(members, 700)
+    core.sendGlobalEvent('jwplayTroopers', { player = self.object, members = members })
 end
 
 local refillIn = nil -- seconds until a refill: new skills raise the most a moment later
@@ -147,6 +162,8 @@ local columns = {
             fight({ { side = 'dark', rank = 1 }, { side = 'dark', rank = 2 }, { side = 'dark', rank = 1 } })
         end },
         { 'A light side master', function() fight({ { side = 'light', rank = 3 } }) end },
+        { 'Trooper, blaster rifle', function() shootout({ 'rifle' }) end },
+        { 'Three troopers, mixed guns', function() shootout({ 'rifle', 'bowcaster', 'repeater' }) end },
         { 'Remove them all', function() core.sendGlobalEvent('jwplayClear') end },
     },
     {

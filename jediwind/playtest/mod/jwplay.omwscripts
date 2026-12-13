@@ -1,2 +1,3 @@
 GLOBAL: scripts/jwplay/global.lua
 PLAYER: scripts/jwplay/player.lua
+CUSTOM: scripts/jwplay/trooper.lua
