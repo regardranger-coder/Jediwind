@@ -216,6 +216,18 @@ namespace Jediwind::Ghoul2
         }
     }
 
+    void GlaFile::sampleSkin(std::size_t before, std::size_t frameA, std::size_t frameB, std::size_t after, float t,
+        std::span<BoneTransform> out) const
+    {
+        if (frameA == frameB || t <= 0.f)
+            return sampleSkin(frameA, frameA, 0.f, out);
+        const std::size_t count = std::min(out.size(), mBones.size());
+        for (std::size_t bone = 0; bone < count; ++bone)
+            out[bone] = BoneTransform::interpolate(before != frameA ? &getSkinTransform(before, bone) : nullptr,
+                getSkinTransform(frameA, bone), getSkinTransform(frameB, bone),
+                after != frameB ? &getSkinTransform(after, bone) : nullptr, t);
+    }
+
     void GlaFile::toModelSpace(std::span<const BoneTransform> skin, std::span<Matrix3x4> out) const
     {
         if (skin.size() < mBones.size() || out.size() < mBones.size())

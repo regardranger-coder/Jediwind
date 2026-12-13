@@ -98,6 +98,16 @@ namespace Jediwind::Retarget
         return Ghoul2::BoneTransform::interpolate(ta, tb, t).toMatrix();
     }
 
+    Matrix3x4 blendRigid(const Matrix3x4& a, const Matrix3x4& b, float t, SteadyBlend& fade)
+    {
+        if (t <= 0.f || t >= 1.f)
+        {
+            fade.reset();
+            return t <= 0.f ? a : b;
+        }
+        return fade.blend({ toQuat(a), a.translation() }, { toQuat(b), b.translation() }, t).toMatrix();
+    }
+
     std::optional<int> Skeleton::find(std::string_view name) const
     {
         for (std::size_t i = 0; i < mNames.size(); ++i)
@@ -385,9 +395,11 @@ namespace Jediwind::Retarget
         }
     }
 
-    void Retargeter::apply(
-        std::span<const Matrix3x4> sourceModel, Pose& pose, float weight, std::span<const float> boneWeights) const
+    void Retargeter::apply(std::span<const Matrix3x4> sourceModel, Pose& pose, float weight,
+        std::span<const float> boneWeights, std::span<SteadyBlend> blends) const
     {
+        if (!blends.empty() && blends.size() != mTarget.mNames.size())
+            throw std::runtime_error("retarget blends do not match the target skeleton");
         if (!boneWeights.empty() && boneWeights.size() != mTarget.mNames.size())
             throw std::runtime_error("retarget bone weights do not match the target skeleton");
         if (pose.mLocal.size() != mTarget.mNames.size())
@@ -452,7 +464,8 @@ namespace Jediwind::Retarget
                 desired.at(0, 3) = local.at(0, 3);
                 desired.at(1, 3) = local.at(1, 3);
                 desired.at(2, 3) = local.at(2, 3);
-                local = blendRigid(local, desired, boneWeight);
+                local = blends.empty() ? blendRigid(local, desired, boneWeight)
+                                       : blendRigid(local, desired, boneWeight, blends[b]);
             }
 
             if (b == mTargetRoot)

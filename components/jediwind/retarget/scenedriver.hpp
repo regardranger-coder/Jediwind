@@ -1,6 +1,7 @@
 #ifndef OPENMW_COMPONENTS_JEDIWIND_RETARGET_SCENEDRIVER_H
 #define OPENMW_COMPONENTS_JEDIWIND_RETARGET_SCENEDRIVER_H
 
+#include "carriedblend.hpp"
 #include "ghoul2source.hpp"
 #include "groundfit.hpp"
 #include "ragdoll.hpp"
@@ -17,6 +18,7 @@
 #include <osg/observer_ptr>
 
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <optional>
 #include <map>
@@ -79,8 +81,10 @@ namespace Jediwind::Retarget
         /// animation when it ends, unless `hold` keeps its last frame.
         /// `blendSeconds`: how long it blends in from the pose on screen (0 or less: as
         /// setCrossFadeSeconds says); `settle`: fast at first, then easing to rest.
+        /// The motion under way runs on into the blend and dies down there, so the body does
+        /// not stop between two moves; `carry`: how much of it (0: something stopped it).
         bool play(std::string_view sequence, float speed = 1.f, bool loop = false, bool hold = false,
-            float blendSeconds = 0.f, bool settle = false);
+            float blendSeconds = 0.f, bool settle = false, float carry = 1.f);
         /// Fades back to the native animation (or to the movement layer).
         void stop();
 
@@ -90,7 +94,8 @@ namespace Jediwind::Retarget
         /// and what play() starts blends over it: a swing or gesture limited to the
         /// upper body (setUpperBodyOnly) leaves the legs to this layer instead of
         /// the native animation. A new sequence crosses over from the old one in
-        /// the fade time, starting at the same point of its cycle. Not used in
+        /// the fade time, starting at the same point of its cycle; one that comes
+        /// while two are still crossing blends in from the legs as they are. Not used in
         /// first person. Returns false when the sequence does not exist.
         bool playBase(std::string_view sequence, float speed = 1.f, bool loop = true);
         bool isBaseFinished() const { return mBasePlayer.isFinished(); }
@@ -244,15 +249,19 @@ namespace Jediwind::Retarget
         /// First person: the current tilt of the arms (radians).
         float getArmPitch() const { return mArmPitch; }
         bool isFirstPerson() const { return mFirstPerson; }
+        /// First person: how the view is turned up or down (actor axes). With it the arms hang from
+        /// the head's place and this turn alone: the head of Morrowind's own animation, which
+        /// nobody sees, turns at once when an attack starts or ends, and would take them along.
+        void setViewTurn(const osg::Quat& turn) { mViewTurn = turn; }
         /// Target bones the first-person mode drives (1 = arm).
         const std::vector<char>& getArmMask() const { return mArms; }
         /// Time over which a new sequence blends in from the pose the previous one
         /// left (0: switch at once).
-        /// A one-shot sequence shorter than two and a half times this (a fast swing,
-        /// a guard pose) blends in over 0.4 of its own length instead, but not under
+        /// A one-shot sequence shorter than twice this (a fast swing, a guard
+        /// pose) blends in over half of its own length instead, but not under
         /// `sMinCrossFadeSeconds`, so the blend does not eat the swing.
         void setCrossFadeSeconds(float seconds) { mCrossFadeSeconds = seconds; }
-        static constexpr float sMinCrossFadeSeconds = 0.06f;
+        static constexpr float sMinCrossFadeSeconds = 0.08f;
         /// The blend-in time play() gives a sequence of `length` seconds at its
         /// playback speed (0 or less: unknown, a held pose).
         static float crossFadeFor(float setting, float length, bool oneShot);
@@ -262,7 +271,7 @@ namespace Jediwind::Retarget
         static float settleFade(float progress);
 
         /// Turns the weapon in the hand so that its blade points at `point` (world), by at most
-        /// `maxAngle` radians: the crossed blades of a saber lock. Stays until cleared.
+        /// `maxAngle` radians: the crossed blades of a saber lock. Eases in, and stays until cleared.
         void setWeaponTarget(const osg::Vec3f& point, float maxAngle);
         void clearWeaponTarget() { mWeaponTarget.reset(); }
         /// The weapon's aim the pose gives on its own, before any turn toward a target.
@@ -324,8 +333,14 @@ namespace Jediwind::Retarget
         float mCrossSeconds = 0.12f; ///< the blend-in time of the sequence playing
         float mLayerFadeSeconds = 0.14f;
         float mCrossFade = 1.f; ///< progress from the previous sequence's pose to the new one
-        std::vector<Matrix3x4> mCrossFrom; ///< the pose written when the new sequence started
-        std::vector<char> mHasCrossFrom;
+        /// What was written last frame, as blends take it: relative to the parent, but the
+        /// first-person shoulders to the view (heldFrame).
+        std::vector<BoneTransform> mLastHeld;
+        std::vector<CarriedBlend> mCross; ///< from the pose written when the new sequence started
+        std::vector<char> mHasCross;
+        std::vector<Momentum> mMomentum; ///< per target bone, how it moved over the last frame
+        Momentum mAimMomentum, mOffhandAimMomentum;
+        float mWriteStep = 0.f; ///< seconds advanced since the pose was last written
         bool mHold = false;
         std::vector<char> mLowerBody; ///< Indexed by target bone.
         std::vector<float> mBoneWeights; ///< Scratch for masked applies.
@@ -339,6 +354,7 @@ namespace Jediwind::Retarget
         osg::Vec3f mArmOffsetHead; ///< The arm offset, in the head's frame.
         osg::Vec3f mArmPitchAxis; ///< The actor's side axis, in the head's frame.
         Matrix3x4 mHeadBindRotation; ///< The head's frame to actor axes, at bind.
+        std::optional<osg::Quat> mViewTurn;
         float mHandElevation = 0.f;
         std::string mStance;
         float mStanceTilt = 0.f;
@@ -354,28 +370,67 @@ namespace Jediwind::Retarget
         /// First person: JA model space to where the arms are drawn (identity otherwise).
         Matrix3x4 mArmRemap;
         void placeArms(float weight);
+        Matrix3x4 mArmView; ///< where placeArms hung the arms: the head's place, the view's turn
+        /// From a bone's parent to the frame its blends are kept in; nullopt: the parent itself.
+        /// First person: the neck is Morrowind's and jumps as its animations change.
+        std::optional<Matrix3x4> heldFrame(int bone) const;
 
         int mSourceSaberBone = -1;
         int mTargetWeaponBone = -1;
         osg::observer_ptr<osg::MatrixTransform> mWeaponAim;
         bool mWeaponAimWritten = false;
-        osg::Quat mLastAim; ///< the weapon aim last written
+        // Blends of the aim are kept as the blade stands in the hand, not as it is turned
+        // under the weapon bone: that bone is Morrowind's, and jumps as its animations change.
+        osg::Quat mLastAim; ///< the blade's turn in the hand last written
+        osg::Quat mWeaponBoneTurn; ///< the weapon bone's own, under it
+        bool mCrossAims = false; ///< there was a blade to cross-fade from
+        bool mCrossOffhandAims = false;
         osg::Quat mNaturalAim; ///< the same without the turn toward mWeaponTarget
         std::optional<osg::Vec3f> mWeaponTarget;
         float mWeaponTargetAngle = 0.f;
+        osg::Quat mWeaponTargetTurn; ///< as far as it has eased in
+        float mWeaponTargetStep = 0.f; ///< seconds advanced since it was last eased
+        static constexpr float sWeaponTargetEaseSeconds = 0.05f; ///< its time constant
         bool mCrossSettle = false;
         void turnWeaponToTarget();
-        osg::Quat mCrossAim; ///< the aim the cross-fade starts from (the blade follows the body's blend)
-        void aimWeapon(std::span<const Matrix3x4> source, float weight, float cross = 1.f);
+        CarriedBlend mCrossAim; ///< the aim's own cross-fade (the blade follows the body's blend)
+        /// Where a saber points under the movement layer alone, for one hand (turn in the hand).
+        struct LayerAim
+        {
+            osg::Quat mLast;
+            Momentum mMomentum;
+            CarriedBlend mCross; ///< from the gait before
+            SteadyAim mBaseTurn; ///< the layer's own aim
+            SteadyAim mMainTurn; ///< and that of what play() started
+            SteadyBlend mOverNative; ///< the layer's fade
+            SteadyBlend mMainOver; ///< the fade of what play() started
+            bool mShown = false;
+        };
+        std::array<LayerAim, 2> mLayerAims; ///< right hand, left hand
+        /// What the saber poses are taken from this frame. Empty: that layer does not show.
+        struct AimSources
+        {
+            std::span<const Matrix3x4> mMain;
+            float mWeight = 0.f;
+            std::span<const Matrix3x4> mBase;
+            float mBaseWeight = 0.f;
+            float mCross = 1.f;
+        };
+        /// The turn in the hand that points the saber as the sequence has it, over the
+        /// movement layer's, over the native one, `boneTurn` (the turn of `targetBone` itself
+        /// in the hand); without the sequence's cross-fade.
+        osg::Quat layeredAim(int sourceBone, int targetBone, const osg::Quat& boneTurn, const AimSources& sources,
+            LayerAim& layer);
+        void aimWeapon(const AimSources& sources);
         // The off hand's saber, aimed the same way (no target turn).
         int mSourceOffhandBone = -1;
         int mTargetOffhandBone = -1;
         osg::observer_ptr<osg::MatrixTransform> mOffhandAim;
         bool mOffhandAimWritten = false;
         osg::Quat mLastOffhandAim;
-        osg::Quat mCrossOffhandAim;
+        CarriedBlend mCrossOffhandAim;
         osg::MatrixTransform* findOffhandAim();
-        void aimOffhand(std::span<const Matrix3x4> source, float weight, float cross = 1.f);
+        void aimOffhand(const AimSources& sources);
 
         std::unique_ptr<Ghoul2::AnimationSequence> mBaseSequence;
         Ghoul2::SequencePlayer mBasePlayer;
@@ -418,6 +473,13 @@ namespace Jediwind::Retarget
         void fallRagdoll();
         void logRagdollRest();
         float mBaseCrossFade = 1.f;
+        std::vector<Matrix3x4> mBaseShown; ///< the layer's own pose, last frame
+        std::vector<Momentum> mBaseMomentum; ///< and how it moved
+        std::vector<CarriedBlend> mBaseCross;
+        std::vector<SteadyBlend> mGaitBlends; ///< per target bone: one gait into the next
+        std::vector<SteadyBlend> mBaseBlends; ///< the movement layer over the native pose
+        std::vector<SteadyBlend> mMainBlends; ///< what play() started over what is below it
+        bool mBaseCarried = false; ///< crossing from mBaseCross, not from mBasePrevious
         float mBaseWeight = 0.f;
         float mBaseTargetWeight = 0.f;
         float mBaseUpper = 0.f;

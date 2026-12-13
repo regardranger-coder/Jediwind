@@ -38,11 +38,17 @@ namespace Jediwind::Ghoul2
             }
         }
 
+        const int loopFrame = sequence.loops() ? std::min(sequence.mLoopFrame, count - 1) : -1;
+        // (Frame 0 of a whole loop follows the last frame. A loop with a run-in has the run-in's
+        // frame before its first one; which way it was reached is not known here.)
+        const int before = indexA > 0 ? indexA - 1 : (loopFrame == 0 ? count - 1 : indexA);
+        const int after = indexB + 1 < count ? indexB + 1 : (loopFrame >= 0 ? loopFrame : indexB);
+
         const auto toLibrary = [&](int local) -> std::size_t {
             const int offset = sequence.reversed() ? count - 1 - local : local;
             return static_cast<std::size_t>(sequence.mFirstFrame + offset);
         };
-        return { toLibrary(indexA), toLibrary(indexB), blend };
+        return { toLibrary(indexA), toLibrary(indexB), blend, toLibrary(before), toLibrary(after) };
     }
 
     void SequencePlayer::advance(float seconds)

@@ -21,7 +21,10 @@ namespace Jediwind::Retarget
     {
         mSkin.resize(gla.getBoneCount());
         mModel.resize(gla.getBoneCount());
-        gla.sampleSkin(frames.mFrameA, frames.mFrameB, frames.mBlend, mSkin);
+        if (!mCurved)
+            gla.sampleSkin(frames.mFrameA, frames.mFrameB, frames.mBlend, mSkin);
+        else
+            gla.sampleSkin(frames.mFrameBefore, frames.mFrameA, frames.mFrameB, frames.mFrameAfter, frames.mBlend, mSkin);
         gla.toModelSpace(mSkin, mModel);
         return mModel;
     }

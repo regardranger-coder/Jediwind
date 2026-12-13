@@ -1768,11 +1768,11 @@ namespace MWRender
     }
 
     bool Animation::playJediAcademy(
-        std::string_view sequence, float speed, bool loop, bool hold, float blendSeconds, bool settle)
+        std::string_view sequence, float speed, bool loop, bool hold, float blendSeconds, bool settle, float carry)
     {
         if (!ensureJediwindDriver())
             return false;
-        if (!mJediwindDriver->play(sequence, speed, loop, hold, blendSeconds, settle))
+        if (!mJediwindDriver->play(sequence, speed, loop, hold, blendSeconds, settle, carry))
             return false;
         // Only saber swings and what lies between them ask for it, after starting their sequence.
         mJediwindSwingMotion = false;

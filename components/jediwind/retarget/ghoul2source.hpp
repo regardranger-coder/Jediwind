@@ -17,6 +17,9 @@ namespace Jediwind::Retarget
     {
         std::vector<Ghoul2::BoneTransform> mSkin;
         std::vector<Matrix3x4> mModel;
+        /// Between two frames, follow a curve through the frames around them instead of a
+        /// straight line, which changes speed at once at every one of the 20 or so a second.
+        bool mCurved = false;
 
         /// Model-space source pose at a playback sample.
         std::span<const Matrix3x4> sample(const Ghoul2::GlaFile& gla, const Ghoul2::FrameSample& frames);

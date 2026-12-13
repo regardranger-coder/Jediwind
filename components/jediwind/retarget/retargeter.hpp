@@ -1,6 +1,8 @@
 #ifndef OPENMW_COMPONENTS_JEDIWIND_RETARGET_RETARGETER_H
 #define OPENMW_COMPONENTS_JEDIWIND_RETARGET_RETARGETER_H
 
+#include "carriedblend.hpp"
+
 #include <components/jediwind/ghoul2/transform.hpp>
 
 #include <array>
@@ -126,8 +128,10 @@ namespace Jediwind::Retarget
         /// the native pose (0) and the retargeted pose (1). `boneWeights`, if
         /// not empty, holds one extra factor per target bone (masks: 0 keeps a
         /// bone native, for example the legs while the upper body swings).
+        /// `blends`, if not empty, holds the caller's state of each target bone's blend
+        /// with the native pose: needed wherever a fade plays over several frames.
         void apply(std::span<const Matrix3x4> sourceModel, Pose& pose, float weight = 1.f,
-            std::span<const float> boneWeights = {}) const;
+            std::span<const float> boneWeights = {}, std::span<SteadyBlend> blends = {}) const;
 
         /// Target bones that this binding drives (for masking/diagnostics).
         std::vector<int> drivenBones() const;
@@ -192,6 +196,8 @@ namespace Jediwind::Retarget
     Matrix3x4 frameFromAim(const osg::Vec3f& aim, const osg::Vec3f& reference);
     /// Blends two rigid transforms (slerp rotation, lerp translation).
     Matrix3x4 blendRigid(const Matrix3x4& a, const Matrix3x4& b, float t);
+    /// The same as one frame of a fade, keeping the way round.
+    Matrix3x4 blendRigid(const Matrix3x4& a, const Matrix3x4& b, float t, SteadyBlend& fade);
 }
 
 #endif

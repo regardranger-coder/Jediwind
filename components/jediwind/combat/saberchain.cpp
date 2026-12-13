@@ -429,7 +429,7 @@ namespace Jediwind::Combat
         mPhase = Phase::Attacking;
         mSwing.mTo = mSwing.mFrom;
         if (std::string b = bounceSequence(mStyle, mSwing.mFrom); has(b))
-            return { std::move(b), false };
+            return { std::move(b), false, 0.f, 0.f, false, 0.f }; // the contact stopped the blade
         return {};
     }
 

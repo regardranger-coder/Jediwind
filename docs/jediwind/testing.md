@@ -46,10 +46,11 @@ Retail tests run only when these variables are set; otherwise they are skipped:
 | `JediwindGuns.*`, `JediwindGunTrigger.*`, `JediwindGunShot.*`, `JediwindGunView.*`, `JediwindWeaponData.*`, `JediwindMd3.*` | Jedi Academy's guns: every gun's two ways of firing, model paths, the trigger (instant fire, repeat, second trigger, charge, empty click), spread and fans, charge damage and cells, splash falloff, the first-person bob and kick, `weapons.dat` parsing, synthetic MD3 decode and malformed-file rejection; the install itself in `JediwindRetail.everyGunIsInTheInstall` |
 | `JediwindChargen.*` | Jediwind's two classes (playable, ten different skills each, what each leads with) and The Balance with its ability |
 | `JediwindRetail.*` | retail PK3/GLA/cfg/GLM checks (geometry of every hilt and character model, hilt blade tags), every saber definition loads end to end with blades and sounds, every saber-style and combo sequence exists |
-| `JediwindRetailRetarget.*` | retail JA animation on retail Morrowind skeletons, frame-to-frame smoothness, `SceneDriver` writes, no feedback drift, fade-out, skinning refresh, feet following the source foot, weapon aimed along the Jedi Academy blade (strong stance upright), stick-figure SVGs of source and retarget (`writesStickFigures`, skipped unless `JEDIWIND_STICK_DIR` is set) |
+| `JediwindCarriedBlend.*`, `JediwindCurvedSampling.*` | blends that carry on the motion under way, fades that keep their way round, an aim that does not spin, and curves between animation frames |
+| `JediwindRetailRetarget.*` | retail JA animation on retail Morrowind skeletons, frame-to-frame smoothness, motion carried through transitions, a blade that never snaps, `SceneDriver` writes, no feedback drift, fade-out, skinning refresh, feet following the source foot, weapon aimed along the Jedi Academy blade (strong stance upright), stick-figure SVGs of source and retarget (`writesStickFigures`, skipped unless `JEDIWIND_STICK_DIR` is set) |
 | `JediwindRetailRotation.*` | diagnostic only (prints, never fails): GLA bone rotations against joint motion |
 
-Last Jediwind results (2026-12-12, after the classes and birthsign): 429 pass and `writesStickFigures` is skipped; openmw-tests 490/490.
+Last Jediwind results (2026-12-13, after the smoother blends): 523 pass and `writesStickFigures` is skipped; openmw-tests 490/490.
 
 Earlier full results (2026-12-07):
 

@@ -3583,7 +3583,8 @@ namespace MWMechanics
         if (speed != 1.f)
             Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString() << " plays "
                                 << step.mSequence << " at speed " << speed;
-        if (!mAnimation->playJediAcademy(step.mSequence, speed, step.mLoop, !step.mLoop, step.mBlend, step.mSettle))
+        if (!mAnimation->playJediAcademy(
+                step.mSequence, speed, step.mLoop, !step.mLoop, step.mBlend, step.mSettle, step.mCarry))
         {
             mJediwindUnsupported = true;
             mJediwindSequence.clear();
@@ -3899,6 +3900,15 @@ namespace MWMechanics
                                  << mAnimation->getJediAcademyMovement() << " rate " << mJediwindMovementRate
                                  << " speed " << mJediwindTravel.length() << " legs "
                                  << osg::RadiansToDegrees(mJediwindLegsYaw);
+                // In first person what counts is where the blade is in view: from the head.
+                if (const osg::Node* head = mAnimation->getNode("Bip01 Head");
+                    head != nullptr && mAnimation->isJediwindFirstPerson() && !head->getParentalNodePaths().empty())
+                {
+                    const osg::Vec3f eyes = osg::computeLocalToWorld(head->getParentalNodePaths()[0]).getTrans();
+                    const osg::Vec3f seen = osg::Quat(-pos.rot[2], osg::Vec3f(0, 0, -1)) * (blade->mTip - eyes);
+                    Log(Debug::Info) << "Jediwind view: tip " << seen.x() << " " << seen.y() << " " << seen.z()
+                                     << " seq " << mAnimation->getJediAcademySequence();
+                }
             }
         }
         // A blade swing that is no longer swinging without having touched anyone missed.
@@ -4061,7 +4071,7 @@ namespace MWMechanics
             mJediwindChain->ready();
         // Held and scrubbed by setJediwindLockProgress (speed 0).
         constexpr float blendIn = 0.2f;
-        if (mAnimation->playJediAcademy(sequence, 0.f, false, true, blendIn, true))
+        if (mAnimation->playJediAcademy(sequence, 0.f, false, true, blendIn, true, 0.f))
         {
             mJediwindSequence = sequence;
             mJediwindLockSequence = sequence;
@@ -7002,7 +7012,7 @@ namespace MWMechanics
             // back and its owner staggers, open, before the stance comes back.
             const std::string stagger = knockedAway ? brokenParrySequence(style, chain.getSwing().mFrom) : std::string();
             if (!stagger.empty() && mAnimation->hasJediAcademySequence(stagger)
-                && mAnimation->playJediAcademy(stagger, sBrokenParrySpeed, false, true))
+                && mAnimation->playJediAcademy(stagger, sBrokenParrySpeed, false, true, 0.f, false, 0.f))
             {
                 mJediwindSequence = stagger;
                 mJediwindBreakSequence = stagger;

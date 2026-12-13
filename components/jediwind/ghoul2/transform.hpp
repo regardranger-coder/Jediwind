@@ -78,6 +78,12 @@ namespace Jediwind::Ghoul2
 
         /// Interpolates along the shortest rotation arc.
         static BoneTransform interpolate(const BoneTransform& a, const BoneTransform& b, float t);
+
+        /// Interpolates between `a` and `b` along a curve that also heeds the keys on either
+        /// side, so that the motion does not change its speed at once at every key.
+        /// Null: no key there. The curve does not swing out past keys that stand still.
+        static BoneTransform interpolate(const BoneTransform* before, const BoneTransform& a, const BoneTransform& b,
+            const BoneTransform* after, float t);
     };
 }
 

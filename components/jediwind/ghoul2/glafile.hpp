@@ -76,6 +76,11 @@ namespace Jediwind::Ghoul2
         /// frames frameA and frameB (both must be < getFrameCount()).
         void sampleSkin(std::size_t frameA, std::size_t frameB, float t, std::span<BoneTransform> out) const;
 
+        /// The same along a curve that also heeds the frame before frameA and the one after
+        /// frameB (frameA or frameB itself: there is none).
+        void sampleSkin(std::size_t before, std::size_t frameA, std::size_t frameB, std::size_t after, float t,
+            std::span<BoneTransform> out) const;
+
         /// Model-space bone frames from the stored transforms. Each stored transform
         /// is relative to its parent's: C_b = C_parent * T_b, model_b = C_b * BasePose_b
         /// (retail check: a run cycle swings the thigh 85 deg with rigid limbs; read

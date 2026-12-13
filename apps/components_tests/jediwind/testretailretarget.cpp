@@ -676,12 +676,26 @@ namespace
                 * osg::Matrix::rotate(2.0, osg::Vec3d(0, 0, 1)) * osg::Matrix::translate(500, -300, 40));
             world->addChild(root);
             root->addUpdateCallback(driver);
+            // The stance, standing still while time goes on.
+            ASSERT_TRUE(driver->play("BOTH_STAND2", 0.f, true));
+            driver->skipFade();
+            driver->applyToScene();
             const osg::Matrix bone = osg::computeLocalToWorld(nodes[*weaponBone]->getParentalNodePaths()[0]);
             const osg::Vec3f before = osg::Matrix::transform3x3(
                 osg::Vec3f(0, 1, 0), osg::computeLocalToWorld(aim->getParentalNodePaths()[0]));
             const osg::Vec3f point = bone.getTrans() + before * 40.f + osg::Vec3f(10, 8, 0);
-            driver->setWeaponTarget(point, 0.6f);
             osgUtil::UpdateVisitor update;
+            const auto axisNow = [&] {
+                return osg::Vec3f(osg::Matrix::transform3x3(
+                    osg::Vec3f(0, 1, 0), osg::computeLocalToWorld(aim->getParentalNodePaths()[0])));
+            };
+            driver->setWeaponTarget(point, 0.6f);
+            world->accept(update);
+            EXPECT_LT(angleDegrees(before, axisNow()), 0.1) << "it eases in";
+            // (Playback stands still: the stance is as it was.)
+            driver->play("BOTH_STAND2", 0.f, true);
+            driver->skipFade();
+            driver->advance(0.5f);
             world->accept(update);
             const osg::Vec3f axis = osg::Matrix::transform3x3(
                 osg::Vec3f(0, 1, 0), osg::computeLocalToWorld(aim->getParentalNodePaths()[0]));
@@ -851,6 +865,295 @@ namespace
         std::cout << "swing motion on " << swing << ": variation up to " << mostApart(plain, varied)
                   << " degrees, weight up to " << mostApart(plain, weighted) << " degrees (lag "
                   << osg::RadiansToDegrees(mostLag) << ")\n";
+    }
+
+    // Transitions: one sequence takes over from another without the body stopping dead or
+    // jumping. Plays what the game plays in a fight, at 60 frames a second, and looks at how
+    // abruptly the weapon hand and the blade's tip change their speed where sequences meet.
+    TEST_F(JediwindRetailRetarget, sceneDriverCarriesMotionThroughTransitions)
+    {
+        const Skeleton target = loadNifSkeleton("meshes/base_anim.nif");
+        auto library = std::make_shared<AnimationLibrary>();
+        library->mGla = sGla;
+        library->mConfig = std::make_shared<const Ghoul2::AnimationConfig>(*sConfig);
+        library->mSource = skeletonFromGla(*sGla);
+        const auto retargeter = std::make_shared<const Retargeter>(loadProfile("humanoid"), library->mSource, target);
+        const auto weaponBone = target.find(sTargetWeaponBone);
+        const auto hand = target.find("Bip01 R Hand");
+        const auto foot = target.find("Bip01 L Foot");
+        ASSERT_TRUE(weaponBone && hand && foot);
+        constexpr float dt = 1.f / 60.f;
+
+        struct Rig
+        {
+            osg::ref_ptr<osg::Group> mRoot = new osg::Group;
+            std::vector<osg::ref_ptr<osg::MatrixTransform>> mNodes;
+            osg::ref_ptr<osg::MatrixTransform> mAim = new osg::MatrixTransform;
+            osg::ref_ptr<SceneDriver> mDriver;
+
+            osg::Vec3f at(const osg::Node& node, const osg::Vec3f& point = {}) const
+            {
+                return point * osg::computeLocalToWorld(node.getParentalNodePaths(mRoot.get())[0]);
+            }
+        };
+        const auto makeRig = [&] {
+            Rig rig;
+            for (std::size_t b = 0; b < target.mNames.size(); ++b)
+            {
+                osg::ref_ptr<osg::MatrixTransform> node = new osg::MatrixTransform(target.mBindLocal[b].toOsg());
+                node->setName(target.mNames[b]);
+                const int parent = target.mParents[b];
+                (parent < 0 ? rig.mRoot.get() : static_cast<osg::Group*>(rig.mNodes[parent].get()))->addChild(node);
+                rig.mNodes.push_back(node);
+            }
+            rig.mAim->setName(std::string(sWeaponAimNodeName));
+            rig.mNodes[*weaponBone]->addChild(rig.mAim);
+            rig.mDriver = new SceneDriver(library, retargeter, findSceneBones(target, *rig.mRoot));
+            return rig;
+        };
+
+        struct Step
+        {
+            std::string mSequence;
+            float mMaxTime = 0.f;
+            float mCut = 1.f; ///< the share of it that plays before the next takes over
+            bool mLoop = false;
+            float mBlend = 0.f;
+        };
+        const auto fight = [](const std::string& set, const std::string& ready, const std::string& stance, float start,
+                               float transition, float back) {
+            return std::vector<Step>{ { stance, 0.f, 0.5f, true }, { "BOTH_S" + ready + "_S" + ready + "__L", start },
+                { "BOTH_A" + set + "__L__R" }, { "BOTH_T" + set + "__R_T_", transition }, { "BOTH_A" + set + "_T__B_" },
+                { "BOTH_T" + set + "_BR_TL", transition }, { "BOTH_A" + set + "_TL_BR", 0.f, 0.5f },
+                { "BOTH_T" + set + "_BR_TL", transition, 0.6f }, { "BOTH_A" + set + "_TL_BR" },
+                { "BOTH_R" + set + "_BR_S" + ready, back, 0.7f }, { stance, 0.f, 0.5f, true } };
+        };
+        struct Style
+        {
+            const char* mName;
+            Combat::SaberStyle mStyle;
+            std::vector<Step> mSteps;
+            double mMostTip; ///< with a frozen start of every blend: 713, 418, 467, 450
+        };
+        const std::vector<Style> styles{
+            { "fast", Combat::SaberStyle::Fast, fight("1", "1", "BOTH_SABERFAST_STANCE", 0.14f, 0.16f, 0.3f), 600 },
+            { "medium", Combat::SaberStyle::Medium, fight("2", "1", "BOTH_STAND2", 0.16f, 0.2f, 0.4f), 280 },
+            { "strong", Combat::SaberStyle::Strong, fight("3", "1", "BOTH_SABERSLOW_STANCE", 0.24f, 0.3f, 0.6f), 310 },
+            { "staff", Combat::SaberStyle::Staff, fight("7", "7", "BOTH_SABERSTAFF_STANCE", 0.14f, 0.16f, 0.3f), 410 },
+        };
+        for (const Style& style : styles)
+        {
+            Rig rig = makeRig();
+            std::vector<osg::Vec3f> tips, hands;
+            std::vector<std::size_t> joins;
+            std::vector<std::string> names;
+            for (const Step& step : style.mSteps)
+            {
+                const float length = rig.mDriver->sequenceDuration(step.mSequence);
+                ASSERT_GT(length, 0.f) << step.mSequence;
+                const float speed = step.mMaxTime > 0.f ? std::max(1.f, length / step.mMaxTime) : 1.f;
+                ASSERT_TRUE(rig.mDriver->play(step.mSequence, speed, step.mLoop, !step.mLoop, step.mBlend));
+                rig.mDriver->setSwingMotion({}, Combat::bladeWeight(style.mStyle, 1.f, 1.f));
+                joins.push_back(tips.size());
+                names.push_back(step.mSequence);
+                // (Morrowind takes two frames to release a swing whose lead-in is over.)
+                const float stop = step.mLoop ? 0.8f : length / speed * step.mCut;
+                int wait = step.mMaxTime > 0.f && step.mCut >= 1.f && step.mSequence[5] != 'R' ? 2 : 0;
+                for (float t = 0.f; t < stop + 1.f; t += dt)
+                {
+                    rig.mDriver->advance(dt);
+                    rig.mDriver->applyToScene();
+                    tips.push_back(rig.at(*rig.mAim, osg::Vec3f(0, 50, 0)));
+                    hands.push_back(rig.at(*rig.mNodes[*hand]));
+                    const bool over = step.mLoop || step.mCut < 1.f ? t + dt >= stop : rig.mDriver->isSequenceFinished();
+                    if (over && wait-- <= 0)
+                        break;
+                }
+            }
+            // The change of velocity from one frame to the next, in units per second.
+            const auto change = [&](const std::vector<osg::Vec3f>& path, std::size_t i) {
+                return ((path[i + 1] - path[i]) - (path[i] - path[i - 1])).length() / dt;
+            };
+            double tipJoin = 0, handJoin = 0, tipAll = 0, handAll = 0;
+            std::cout << "  " << style.mName << ":";
+            for (std::size_t j = 1; j < joins.size(); ++j)
+            {
+                const std::size_t i = joins[j] - 1; // the last frame of the sequence before
+                const float before = (hands[i] - hands[i - 1]).length() / dt;
+                const float after = (hands[i + 1] - hands[i]).length() / dt;
+                tipJoin += change(tips, i);
+                handJoin += change(hands, i);
+                std::cout << ' ' << names[j].substr(5) << ' ' << int(before) << "->" << int(after) << " ("
+                          << int(change(hands, i)) << ")";
+            }
+            for (std::size_t i = 1; i + 1 < tips.size(); ++i)
+            {
+                tipAll += std::pow(change(tips, i), 2);
+                handAll += std::pow(change(hands, i), 2);
+            }
+            tipJoin /= joins.size() - 1;
+            handJoin /= joins.size() - 1;
+            tipAll = std::sqrt(tipAll / (tips.size() - 2));
+            handAll = std::sqrt(handAll / (tips.size() - 2));
+            std::cout << "\n    velocity change where sequences meet: hand " << handJoin << ", tip " << tipJoin
+                      << "; RMS over the fight: hand " << handAll << ", tip " << tipAll << "\n";
+            EXPECT_LT(tipJoin, style.mMostTip) << style.mName;
+        }
+
+        // Movement keys changed faster than the gaits cross: the feet never jump.
+        {
+            Rig rig = makeRig();
+            rig.mDriver->setBaseUpperBody(true);
+            float steady = 0.f, worst = 0.f;
+            osg::Vec3f before;
+            int frame = 0;
+            const auto run = [&](const char* sequence, int frames, bool quick) {
+                ASSERT_TRUE(rig.mDriver->playBase(sequence)) << sequence;
+                for (int i = 0; i < frames; ++i, ++frame)
+                {
+                    rig.mDriver->advance(dt);
+                    rig.mDriver->applyToScene();
+                    const osg::Vec3f now = rig.at(*rig.mNodes[*foot]);
+                    if (frame > 30)
+                        (quick ? worst : steady) = std::max(quick ? worst : steady, (now - before).length());
+                    before = now;
+                }
+            };
+            run("BOTH_RUN1", 120, false);
+            for (int i = 0; i < 6; ++i)
+                for (const char* sequence : { "BOTH_RUNBACK1", "BOTH_WALK1", "BOTH_STAND1", "BOTH_RUN1" })
+                    run(sequence, 4, true);
+            std::cout << "  foot per frame: " << steady << " running, " << worst << " with gaits interrupted\n";
+            EXPECT_LT(worst, steady * 2.f);
+        }
+    }
+
+    // The blade never jumps in one frame: gait to gait, a swing started and ended on the move, and
+    // swing to swing in first person. At 240 frames a second one frame is a short way for
+    // anything that really moves.
+    TEST_F(JediwindRetailRetarget, sceneDriverNeverSnapsTheBlade)
+    {
+        auto library = std::make_shared<AnimationLibrary>();
+        library->mGla = sGla;
+        library->mConfig = std::make_shared<const Ghoul2::AnimationConfig>(*sConfig);
+        library->mSource = skeletonFromGla(*sGla);
+        for (const bool firstPerson : { false, true })
+        {
+            const Skeleton target = loadNifSkeleton(firstPerson ? "meshes/xbase_anim.1st.nif" : "meshes/xbase_anim.nif");
+            const auto retargeter = std::make_shared<const Retargeter>(loadProfile("humanoid"), library->mSource, target);
+            const auto weaponBone = target.find(sTargetWeaponBone);
+            const auto head = target.find("Bip01 Head");
+            const auto neck = target.find("Bip01 Neck");
+            ASSERT_TRUE(weaponBone && head && neck);
+            osg::ref_ptr<osg::Group> root = new osg::Group;
+            std::vector<osg::ref_ptr<osg::MatrixTransform>> nodes;
+            for (std::size_t b = 0; b < target.mNames.size(); ++b)
+            {
+                osg::ref_ptr<osg::MatrixTransform> node = new osg::MatrixTransform(target.mBindLocal[b].toOsg());
+                node->setName(target.mNames[b]);
+                const int parent = target.mParents[b];
+                (parent < 0 ? root.get() : static_cast<osg::Group*>(nodes[parent].get()))->addChild(node);
+                nodes.push_back(node);
+            }
+            osg::ref_ptr<osg::MatrixTransform> aim = new osg::MatrixTransform;
+            aim->setName(std::string(sWeaponAimNodeName));
+            nodes[*weaponBone]->addChild(aim);
+            osg::ref_ptr<SceneDriver> driver = new SceneDriver(library, retargeter, findSceneBones(target, *root));
+            driver->setFirstPerson(firstPerson, osg::Vec3f(-2, -10, 0), -0.43f);
+            driver->setStance("BOTH_STAND2");
+            driver->setViewTurn(osg::Quat());
+
+            constexpr float dt = 1.f / 240.f;
+            osg::Vec3f before, beforeThat;
+            int frame = 0;
+            int settle = 0; ///< frames not judged
+            std::vector<std::pair<osg::MatrixTransform*, osg::Matrix>> native; ///< as Morrowind's animation writes it
+            float worst = 0.f;
+            std::string where = "start";
+            const auto run = [&](const std::string& name, int frames) {
+                for (int i = 0; i < frames; ++i, ++frame)
+                {
+                    for (const auto& [node, local] : native)
+                        node->setMatrix(local);
+                    driver->advance(dt);
+                    driver->applyToScene();
+                    osg::Vec3f now = osg::Vec3f(0, 70, 0)
+                        * osg::computeLocalToWorld(aim->getParentalNodePaths(root.get())[0]);
+                    if (firstPerson) // as seen: from the head, where the camera is (it turns by itself)
+                        now -= osg::computeLocalToWorld(nodes[*head]->getParentalNodePaths(root.get())[0]).getTrans();
+                    // A jump: further than the frame before went on to.
+                    const float jump = (now - before - (before - beforeThat)).length();
+                    if (settle > 0)
+                        --settle;
+                    else if (frame > 240 && jump > worst)
+                    {
+                        worst = jump;
+                        where = name + " frame " + std::to_string(i);
+                    }
+                    beforeThat = before;
+                    before = now;
+                }
+            };
+            const auto gait = [&](const char* name, int frames) {
+                ASSERT_TRUE(driver->playBase(name)) << name;
+                run(name, frames);
+            };
+            const auto play = [&](const char* name, int frames, float speed = 1.f, bool loop = false) {
+                ASSERT_TRUE(driver->play(name, speed, loop, !loop)) << name;
+                run(name, frames);
+            };
+            if (firstPerson)
+                play("BOTH_STAND2", 300, 1.f, true);
+            else
+            {
+                gait("BOTH_STAND2", 300);
+                for (const char* name : { "BOTH_WALK2", "BOTH_STRAFE_LEFT1", "BOTH_RUN2", "BOTH_RUNBACK2",
+                         "BOTH_TURNSTAND2", "BOTH_RUNSTRAFE_RIGHT1", "BOTH_STAND2", "BOTH_RUN2" })
+                {
+                    gait(name, 60);
+                    gait("BOTH_WALK2", 9); // cut off in the middle of its blend
+                }
+                driver->setUpperBodyOnly(true);
+            }
+            play("BOTH_S1_S1__L", 38, 1.25f);
+            play("BOTH_A2__L__R", 80);
+            play("BOTH_T2__R_T_", 4, 1.17f);
+            // Morrowind's own attack starts underneath: what is not driven here jumps. The weapon
+            // bone's turn is made up for at once, also in the middle of a blend.
+            nodes[*weaponBone]->setMatrix(osg::Matrix::rotate(0.9, osg::Vec3f(1, 0, 0)) * nodes[*weaponBone]->getMatrix());
+            if (firstPerson)
+                nodes[*neck]->setMatrix(osg::Matrix::rotate(0.2, osg::Vec3f(1, 0, 0)) * nodes[*neck]->getMatrix());
+            run("BOTH_T2__R_T_ with the native pose changed", 44);
+            play("BOTH_A2_T__B_", 60);
+            play("BOTH_T2_BL_TR", 50, 1.67f);
+            play("BOTH_A2_TR_BL", 70);
+            // Out to Morrowind's own animation and back in, with a swing at once. However the
+            // arm is held there, the swing may pass its far side while it still fades in.
+            for (int turn = 0; turn < 8; ++turn)
+            {
+                driver->stop();
+                run("stop", 120);
+                const osg::Quat by(turn * osg::PI_4, osg::Vec3f(1, 0, 0));
+                native.clear();
+                for (const char* name : { "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand" })
+                {
+                    const int b = target.find(name).value();
+                    native.emplace_back(nodes[b].get(), osg::Matrix::rotate(by) * osg::Matrix(target.mBindLocal[b].toOsg()));
+                }
+                // The jolt itself is this test's doing, not the driver's.
+                settle = 3;
+                run("native arm", 10);
+                const std::string at = " from the native arm turned " + std::to_string(turn * 45);
+                for (const char* name : { "BOTH_R2_TL_S1", "BOTH_S1_S1__L", "BOTH_A2__L__R" })
+                {
+                    ASSERT_TRUE(driver->play(name, 1.14f, false, true)) << name;
+                    run(name + at, std::string_view(name) == "BOTH_R2_TL_S1" ? 12 : 38);
+                }
+            }
+            std::cout << "  " << (firstPerson ? "first" : "third") << " person: largest jump of the tip in 1/240 s "
+                      << worst << " units, at " << where << "\n";
+            EXPECT_LT(worst, 12.f) << where;
+        }
     }
 
     TEST(JediwindWeaponAim, turnsWeaponAxisOntoBladeInBoneFrame)

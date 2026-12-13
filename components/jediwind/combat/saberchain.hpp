@@ -115,6 +115,7 @@ namespace Jediwind::Combat
         float mMaxTime = 0.f; ///< play faster if it would take longer than this, seconds (0: as it is)
         float mBlend = 0.f; ///< blend in from the pose on screen over this long, seconds (0: the usual time)
         bool mSettle = false; ///< blend fast at first, then settle (a blade thrown up in defence)
+        float mCarry = 1.f; ///< how much of the motion under way runs on into it (0: something stopped the blade)
     };
 
     /// Jedi Academy's guards are still poses, so a parry is all in the blends (Jediwind design):

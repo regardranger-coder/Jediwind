@@ -1219,8 +1219,10 @@ namespace MWRender
 
             float rotateFactor = 0.75f + 0.25f * mAimingFactor;
 
-            mFirstPersonNeckController->setRotate(
-                osg::Quat(mPtr.getRefData().getPosition().rot[0] * rotateFactor, osg::Vec3f(-1, 0, 0)));
+            const osg::Quat viewTurn(mPtr.getRefData().getPosition().rot[0] * rotateFactor, osg::Vec3f(-1, 0, 0));
+            mFirstPersonNeckController->setRotate(viewTurn);
+            if (mJediwindDriver)
+                mJediwindDriver->setViewTurn(viewTurn);
             mFirstPersonNeckController->setOffset(mFirstPersonOffset);
         }
 

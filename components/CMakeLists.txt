@@ -142,7 +142,7 @@ add_component_dir (jediwind/ghoul2
     )
 
 add_component_dir (jediwind/retarget
-    retargeter ghoul2source nifskeleton scenedriver groundfit ragdoll
+    retargeter ghoul2source nifskeleton scenedriver groundfit ragdoll carriedblend
     )
 
 add_component_dir (jediwind/combat

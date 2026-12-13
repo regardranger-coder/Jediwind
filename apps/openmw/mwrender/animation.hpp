@@ -515,8 +515,9 @@ namespace MWRender
         /// `hold` keeps the last frame of a one-shot sequence instead of
         /// fading back to native animation when it ends.
         /// `blendSeconds` (0: the usual time) and `settle`: how it blends in from the pose on screen.
+        /// `carry`: how much of the motion under way runs on into it (0: something stopped it).
         bool playJediAcademy(std::string_view sequence, float speed = 1.f, bool loop = false, bool hold = false,
-            float blendSeconds = 0.f, bool settle = false);
+            float blendSeconds = 0.f, bool settle = false, float carry = 1.f);
         /// Jediwind: procedural swing motion for the sequence playJediAcademy just started
         /// (Jediwind::Retarget::SceneDriver::setSwingMotion): this swing's variation and the
         /// blade's weight. The next playJediAcademy clears it. Third person only.

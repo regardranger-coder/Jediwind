@@ -7,12 +7,15 @@
 
 namespace Jediwind::Ghoul2
 {
-    /// Two absolute library frames and a blend factor between them.
+    /// Two absolute library frames and a blend factor between them, with the frames
+    /// on either side of them, which give the curve through them its direction.
     struct FrameSample
     {
         std::size_t mFrameA = 0;
         std::size_t mFrameB = 0;
         float mBlend = 0.f;
+        std::size_t mFrameBefore = 0; ///< before mFrameA; mFrameA itself where the sequence starts
+        std::size_t mFrameAfter = 0; ///< after mFrameB; mFrameB itself where the sequence ends
     };
 
     /// Maps a position measured in frames from the start of a sequence

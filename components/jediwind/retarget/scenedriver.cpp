@@ -57,6 +57,14 @@ namespace Jediwind::Retarget
         {
             return Matrix3x4::fromOsg(osg::Matrixf(node.getMatrix()));
         }
+
+        BoneTransform toRigid(const Matrix3x4& local)
+        {
+            return { rotationOnly(local).toOsg().getRotate(), local.translation() };
+        }
+
+        /// A shorter step than this says nothing about how fast something moves.
+        constexpr float sShortestStep = 1e-4f;
     }
 
     std::vector<osg::MatrixTransform*> findSceneBones(const Skeleton& skeleton, osg::Node& root)
@@ -84,7 +92,17 @@ namespace Jediwind::Retarget
         , mPose{ mRetargeter->getTarget().mBindLocal }
         , mLastWritten(mNodes.size())
         , mHasWritten(mNodes.size(), 0)
+        , mLastHeld(mNodes.size())
+        , mCross(mNodes.size())
+        , mHasCross(mNodes.size(), 0)
+        , mMomentum(mNodes.size())
+        , mBaseMomentum(mNodes.size())
+        , mBaseCross(mNodes.size())
+        , mGaitBlends(mNodes.size())
+        , mBaseBlends(mNodes.size())
+        , mMainBlends(mNodes.size())
     {
+        mBaseSampler.mCurved = mBasePreviousSampler.mCurved = true;
         const Skeleton& target = mRetargeter->getTarget();
         if (mNodes.size() != target.mNames.size())
             throw std::runtime_error("scene driver node list does not match the target skeleton");
@@ -374,7 +392,16 @@ namespace Jediwind::Retarget
         // relative to the native head (the camera), shifted into view.
         const Matrix3x4 shift = Matrix3x4::fromRotationTranslation(
             osg::Quat(mArmPitch * weight, mArmPitchAxis), (mArmOffsetHead + mForwardHead * mArmForward) * weight);
-        mArmRemap = mNativeModel[mHeadBone] * shift * mPoseModel[mHeadBone].inverse();
+        Matrix3x4 head = mNativeModel[mHeadBone];
+        if (mViewTurn)
+        {
+            Matrix3x4 steady = Matrix3x4::fromRotationTranslation(*mViewTurn, {}) * mHeadBindRotation;
+            for (int axis = 0; axis < 3; ++axis)
+                steady.at(axis, 3) = head.at(axis, 3);
+            head = blendRigid(head, steady, weight);
+        }
+        mArmView = head;
+        mArmRemap = head * shift * mPoseModel[mHeadBone].inverse();
         for (int b : mOrder)
         {
             const int parent = target.mParents[b];
@@ -383,6 +410,14 @@ namespace Jediwind::Retarget
             else if (parent >= 0 && !mArms[parent])
                 mPose.mLocal[b] = mNativeModel[parent].inverse() * mArmRemap * mPoseModel[b];
         }
+    }
+
+    std::optional<Matrix3x4> SceneDriver::heldFrame(int bone) const
+    {
+        const int parent = mRetargeter->getTarget().mParents[bone];
+        if (!mFirstPerson || parent < 0 || !mArms[bone] || mArms[parent])
+            return std::nullopt;
+        return mArmView.inverse() * mNativeModel[parent];
     }
 
     float SceneDriver::easeFade(float progress)
@@ -398,7 +433,7 @@ namespace Jediwind::Retarget
     }
 
     bool SceneDriver::play(
-        std::string_view sequence, float speed, bool loop, bool hold, float blendSeconds, bool settle)
+        std::string_view sequence, float speed, bool loop, bool hold, float blendSeconds, bool settle, float carry)
     {
         mHold = hold;
         const Ghoul2::AnimationSequence* found = mLibrary->mConfig->find(sequence);
@@ -414,11 +449,25 @@ namespace Jediwind::Retarget
         mCrossSettle = settle;
         if (mSequence && mWeight > 0.f && mCrossSeconds > 0.f)
         {
-            mCrossFrom = mLastWritten;
-            mHasCrossFrom = mHasWritten;
-            mCrossAim = mWeaponAimWritten ? mLastAim : osg::Quat();
-            mCrossOffhandAim = mOffhandAimWritten ? mLastOffhandAim : osg::Quat();
+            mHasCross = mHasWritten;
+            for (int b : mDriven)
+                if (mHasCross[b])
+                    mCross[b].start(mLastHeld[b], mMomentum[b], carry);
+            mCrossAims = mWeaponAimWritten;
+            if (mCrossAims)
+                mCrossAim.start({ mLastAim, {} }, mAimMomentum, carry);
+            mCrossOffhandAims = mOffhandAimWritten;
+            if (mCrossOffhandAims)
+                mCrossOffhandAim.start({ mLastOffhandAim, {} }, mOffhandAimMomentum, carry);
             mCrossFade = 0.f;
+        }
+        // (The jump in what is faded in is the cross-fade's to cover.)
+        for (SteadyBlend& blend : mMainBlends)
+            blend.reset();
+        for (LayerAim& aim : mLayerAims)
+        {
+            aim.mMainTurn.reset();
+            aim.mMainOver.reset();
         }
         mSwingRate = mSwingRateTarget = 1.f;
         // The new sequence blends in by itself: the weighted blade does not chase the jump.
@@ -436,7 +485,7 @@ namespace Jediwind::Retarget
     {
         if (!oneShot || !(length > 0.f) || !(setting > 0.f))
             return std::max(setting, 0.f);
-        return std::min(setting, std::max(0.4f * length, sMinCrossFadeSeconds));
+        return std::min(setting, std::max(0.5f * length, sMinCrossFadeSeconds));
     }
 
     void SceneDriver::skipFade()
@@ -473,8 +522,29 @@ namespace Jediwind::Retarget
         }
         if (mBaseSequence && mBaseWeight > 0.f && mLayerFadeSeconds > 0.f)
         {
-            mBasePrevious = std::move(mBaseSequence);
-            mBasePreviousPlayer = mBasePlayer;
+            // Two gaits cross while both go on. A third that comes meanwhile takes
+            // over from the legs as they are, not from one of the two.
+            mBaseCarried = mBaseCrossFade < 1.f && mBaseShown.size() == mBaseCross.size();
+            if (mBaseCarried)
+            {
+                for (int b : mDriven)
+                    mBaseCross[b].start(toRigid(mBaseShown[b]), mBaseMomentum[b]);
+                mBasePreviousPlayer = Ghoul2::SequencePlayer();
+                mBasePrevious.reset();
+            }
+            else
+            {
+                mBasePrevious = std::move(mBaseSequence);
+                mBasePreviousPlayer = mBasePlayer;
+            }
+            for (LayerAim& aim : mLayerAims)
+            {
+                if (aim.mShown)
+                    aim.mCross.start({ aim.mLast, {} }, aim.mMomentum);
+                aim.mBaseTurn.reset();
+            }
+            for (SteadyBlend& blend : mGaitBlends)
+                blend.reset();
             mBaseCrossFade = 0.f;
         }
         auto copy = std::make_unique<Ghoul2::AnimationSequence>(*found);
@@ -551,25 +621,38 @@ namespace Jediwind::Retarget
         mPose.mLocal = bind;
         const auto source = mBaseSampler.sample(*mLibrary->mGla, mBasePlayer.current());
         mRetargeter->apply(source, mPose, 1.f);
-        if (mBasePrevious && mBaseCrossFade < 1.f)
+        if (mBaseCarried && mBaseCrossFade < 1.f)
+        {
+            const float cross = easeFade(mBaseCrossFade);
+            const float since = mBaseCrossFade * mLayerFadeSeconds;
+            for (int b : mDriven)
+                mPose.mLocal[b] = mBaseCross[b].blend(toRigid(mPose.mLocal[b]), since, cross).toMatrix();
+        }
+        else if (mBasePrevious && mBaseCrossFade < 1.f)
         {
             mBasePose.mLocal = bind;
             mRetargeter->apply(
                 mBasePreviousSampler.sample(*mLibrary->mGla, mBasePreviousPlayer.current()), mBasePose, 1.f);
             const float cross = easeFade(mBaseCrossFade);
             for (std::size_t b = 0; b < mPose.mLocal.size(); ++b)
-                mPose.mLocal[b] = blendRigid(mBasePose.mLocal[b], mPose.mLocal[b], cross);
+                mPose.mLocal[b] = blendRigid(mBasePose.mLocal[b], mPose.mLocal[b], cross, mGaitBlends[b]);
         }
+        if (mWriteStep > sShortestStep && mBaseShown.size() == mPose.mLocal.size())
+            for (int b : mDriven)
+                mBaseMomentum[b] = measureMomentum(toRigid(mBaseShown[b]), toRigid(mPose.mLocal[b]), mWriteStep);
+        mBaseShown = mPose.mLocal;
         // Keep attachment nodes and the actor root supplied by the engine.
         mPose.mLocal.swap(mBaseNative);
         for (int b : mDriven)
-            mPose.mLocal[b] = blendRigid(mPose.mLocal[b], mBaseNative[b], mBaseBoneWeights[b]);
+            mPose.mLocal[b] = blendRigid(mPose.mLocal[b], mBaseNative[b], mBaseBoneWeights[b], mBaseBlends[b]);
         return source;
     }
 
     void SceneDriver::advance(float seconds)
     {
         mStep += seconds;
+        mWriteStep += seconds;
+        mWeaponTargetStep += seconds;
         if (mRagdollOn)
             mRagdollSeconds += seconds;
         if (mFirstPerson || mRagdollOn)
@@ -601,7 +684,7 @@ namespace Jediwind::Retarget
             const float yawStep = mLegsYawTarget - mLegsYaw;
             mLegsYaw = std::abs(yawStep) < 0.002f ? mLegsYawTarget
                                                   : mLegsYaw + yawStep * (1.f - std::exp(-seconds * 14.f));
-            if (mBasePrevious)
+            if (mBasePrevious || mBaseCarried)
             {
                 mBasePreviousPlayer.advance(seconds);
                 mBaseCrossFade
@@ -610,6 +693,7 @@ namespace Jediwind::Retarget
                 {
                     mBasePreviousPlayer = Ghoul2::SequencePlayer();
                     mBasePrevious.reset();
+                    mBaseCarried = false;
                 }
             }
             if (mBaseWeight < mBaseTargetWeight)
@@ -673,6 +757,8 @@ namespace Jediwind::Retarget
                 mHasWritten[b] = 0;
             }
             resetWeaponAim();
+            mBaseShown.clear();
+            mWriteStep = 0.f;
             return;
         }
         for (std::size_t b = 0; b < mNodes.size(); ++b)
@@ -692,12 +778,16 @@ namespace Jediwind::Retarget
         std::span<const Matrix3x4> baseSource;
         if (base)
             baseSource = applyBase();
+        else
+            mBaseShown.clear();
         std::span<const Matrix3x4> source;
         const bool masked = main && mLowerBodyWeight < 1.f;
         // Fades to and from the native animation ease in and out instead of moving linearly.
         const float weight = main ? easeFade(mWeight) : 0.f;
         if (main)
         {
+            // (What a body falls by stays as the ragdoll was tuned on.)
+            mSampler.mCurved = !mRootAtRest && !mRagdollOn;
             source = mSampler.sample(*mLibrary->mGla, mPlayer.current());
             if (!mFirstPerson && !mRagdollOn && mSourceArmPivot >= 0
                 && (mMotionOn || mMotionAmount > 0.f || !mVariation.isNone() || mBladeRecoil.isActive()))
@@ -724,10 +814,10 @@ namespace Jediwind::Retarget
                 const float lowerWeight = easeFade(mLowerBodyWeight);
                 for (std::size_t b = 0; b < mBoneWeights.size(); ++b)
                     mBoneWeights[b] = mLowerBody[b] ? lowerWeight : 1.f;
-                mRetargeter->apply(source, mPose, weight, mBoneWeights);
+                mRetargeter->apply(source, mPose, weight, mBoneWeights, mMainBlends);
             }
             else
-                mRetargeter->apply(source, mPose, weight);
+                mRetargeter->apply(source, mPose, weight, {}, mMainBlends);
             if (mFirstPerson)
                 placeArms(weight);
             else if (mRootAtRest && mGroundProbe)
@@ -756,6 +846,8 @@ namespace Jediwind::Retarget
                 applyLegsYaw(yaw);
         }
 
+        const bool crossing = cross < 1.f;
+        const float since = mCrossFade * mCrossSeconds;
         for (int b : mDriven)
         {
             osg::MatrixTransform* node = mNodes[b];
@@ -771,25 +863,41 @@ namespace Jediwind::Retarget
                 if (mHasWritten[b] && readLocal(*node).mValues == mLastWritten[b].mValues)
                     writeLocal(*node, target.mBindLocal[b]);
                 mHasWritten[b] = 0;
+                mMomentum[b] = {};
                 continue;
             }
-            if (cross < 1.f && static_cast<std::size_t>(b) < mHasCrossFrom.size() && mHasCrossFrom[b])
-                writeLocal(*node, blendRigid(mCrossFrom[b], mPose.mLocal[b], cross));
+            const std::optional<Matrix3x4> frame = heldFrame(b);
+            BoneTransform held = toRigid(frame ? *frame * mPose.mLocal[b] : mPose.mLocal[b]);
+            if (crossing && mHasCross[b])
+            {
+                held = mCross[b].blend(held, since, cross);
+                writeLocal(*node, frame ? frame->inverse() * held.toMatrix() : held.toMatrix());
+            }
             else
                 writeLocal(*node, mPose.mLocal[b]);
+            if (!mHasWritten[b])
+                mMomentum[b] = {};
+            else if (mWriteStep > sShortestStep)
+                mMomentum[b] = measureMomentum(mLastHeld[b], held, mWriteStep);
+            mLastHeld[b] = held;
             mLastWritten[b] = readLocal(*node);
             mHasWritten[b] = 1;
         }
-        if (main)
+        const bool hadAim = mWeaponAimWritten;
+        const bool hadOffhandAim = mOffhandAimWritten;
+        const osg::Quat aimBefore = mLastAim;
+        const osg::Quat offhandAimBefore = mLastOffhandAim;
+        const AimSources aims{ source, weight, baseSource, easeFade(mBaseWeight) * easeFade(mBaseUpper), cross };
+        aimWeapon(aims);
+        aimOffhand(aims);
+        if (mWriteStep > sShortestStep)
         {
-            aimWeapon(source, weight, cross);
-            aimOffhand(source, weight, cross);
+            mAimMomentum = hadAim ? measureMomentum({ aimBefore, {} }, { mLastAim, {} }, mWriteStep) : Momentum{};
+            mOffhandAimMomentum = hadOffhandAim
+                ? measureMomentum({ offhandAimBefore, {} }, { mLastOffhandAim, {} }, mWriteStep)
+                : Momentum{};
         }
-        else
-        {
-            aimWeapon(baseSource, easeFade(mBaseWeight) * easeFade(mBaseUpper));
-            aimOffhand(baseSource, easeFade(mBaseWeight) * easeFade(mBaseUpper));
-        }
+        mWriteStep = 0.f;
     }
 
     void SceneDriver::applyLegsYaw(float radians)
@@ -1127,35 +1235,69 @@ namespace Jediwind::Retarget
         return nullptr;
     }
 
-    void SceneDriver::aimWeapon(std::span<const Matrix3x4> source, float weight, float cross)
+    osg::Quat SceneDriver::layeredAim(int sourceBone, int targetBone, const osg::Quat& boneTurn,
+        const AimSources& sources, LayerAim& layer)
+    {
+        const Skeleton& target = mRetargeter->getTarget();
+        Matrix3x4 hand = mPose.mLocal[targetBone];
+        for (int parent = target.mParents[targetBone]; parent >= 0; parent = target.mParents[parent])
+            hand = mPose.mLocal[parent] * hand;
+        const auto aimOf = [&](std::span<const Matrix3x4> source) {
+            const Matrix3x4& saber = source[sourceBone];
+            osg::Vec3f blade
+                = mRetargeter->toTargetDirection(saber.transformPoint(osg::Vec3f(0, 0, 1)) - saber.translation());
+            if (mFirstPerson)
+                blade = rotationOnly(mArmRemap).transformPoint(blade);
+            return weaponAimRotation(hand, blade) * boneTurn; // (osg: the first is applied first)
+        };
+        osg::Quat rotation = boneTurn;
+        if (sources.mBase.empty())
+        {
+            layer.mShown = false;
+            layer.mBaseTurn.reset();
+        }
+        else
+        {
+            osg::Quat aim = layer.mBaseTurn.follow(
+                aimOf(sources.mBase), sources.mBaseWeight >= 1.f && mBaseCrossFade >= 1.f, mWriteStep);
+            // One gait crosses into the next: the blade with the arms.
+            if (mBaseCrossFade < 1.f && layer.mShown)
+                aim = layer.mCross.blend({ aim, {} }, mBaseCrossFade * mLayerFadeSeconds, easeFade(mBaseCrossFade))
+                          .mRotation;
+            if (!layer.mShown)
+                layer.mMomentum = {};
+            else if (mWriteStep > sShortestStep)
+                layer.mMomentum = measureMomentum({ layer.mLast, {} }, { aim, {} }, mWriteStep);
+            layer.mLast = aim;
+            layer.mShown = true;
+            rotation = layer.mOverNative.blend({ boneTurn, {} }, { aim, {} }, sources.mBaseWeight).mRotation;
+        }
+        if (!sources.mMain.empty())
+        {
+            const osg::Quat aim = layer.mMainTurn.follow(
+                aimOf(sources.mMain), sources.mWeight >= 1.f && sources.mCross >= 1.f, mWriteStep);
+            rotation = layer.mMainOver.blend({ rotation, {} }, { aim, {} }, sources.mWeight).mRotation;
+        }
+        return rotation;
+    }
+
+    void SceneDriver::aimWeapon(const AimSources& sources)
     {
         if (mSourceSaberBone < 0 || mTargetWeaponBone < 0)
             return;
         osg::MatrixTransform* aim = findWeaponAim();
         if (!aim)
             return;
-        const Skeleton& target = mRetargeter->getTarget();
-        Matrix3x4 weaponBone = mPose.mLocal[mTargetWeaponBone];
-        for (int parent = target.mParents[mTargetWeaponBone]; parent >= 0; parent = target.mParents[parent])
-            weaponBone = mPose.mLocal[parent] * weaponBone;
-        const Matrix3x4& saber = source[mSourceSaberBone];
-        osg::Vec3f blade
-            = mRetargeter->toTargetDirection(saber.transformPoint(osg::Vec3f(0, 0, 1)) - saber.translation());
-        if (mFirstPerson)
-            blade = rotationOnly(mArmRemap).transformPoint(blade);
-        osg::Quat rotation;
-        rotation.slerp(weight, osg::Quat(), weaponAimRotation(weaponBone, blade));
+        mWeaponBoneTurn = toRigid(mPose.mLocal[mTargetWeaponBone]).mRotation;
+        osg::Quat rotation
+            = layeredAim(mSourceSaberBone, mTargetWeaponBone, mWeaponBoneTurn, sources, mLayerAims[0]);
         // The blade blends from where the last sequence left it, as the body does:
         // without this a new swing, roll or special move snaps the blade at its start.
-        if (cross < 1.f)
-        {
-            osg::Quat blended;
-            blended.slerp(cross, mCrossAim, rotation);
-            rotation = blended;
-        }
-        aim->setMatrix(osg::Matrix::rotate(rotation));
+        if (sources.mCross < 1.f && mCrossAims)
+            rotation = mCrossAim.blend({ rotation, {} }, mCrossFade * mCrossSeconds, sources.mCross).mRotation;
         mLastAim = rotation;
-        mNaturalAim = rotation;
+        mNaturalAim = rotation * mWeaponBoneTurn.inverse();
+        aim->setMatrix(osg::Matrix::rotate(mNaturalAim));
         mWeaponAimWritten = true;
     }
 
@@ -1184,30 +1326,16 @@ namespace Jediwind::Retarget
         return nullptr;
     }
 
-    void SceneDriver::aimOffhand(std::span<const Matrix3x4> source, float weight, float cross)
+    void SceneDriver::aimOffhand(const AimSources& sources)
     {
         if (mSourceOffhandBone < 0 || mTargetOffhandBone < 0)
             return;
         osg::MatrixTransform* aim = findOffhandAim();
         if (!aim)
             return;
-        const Skeleton& target = mRetargeter->getTarget();
-        Matrix3x4 hand = mPose.mLocal[mTargetOffhandBone];
-        for (int parent = target.mParents[mTargetOffhandBone]; parent >= 0; parent = target.mParents[parent])
-            hand = mPose.mLocal[parent] * hand;
-        const Matrix3x4& saber = source[mSourceOffhandBone];
-        osg::Vec3f blade
-            = mRetargeter->toTargetDirection(saber.transformPoint(osg::Vec3f(0, 0, 1)) - saber.translation());
-        if (mFirstPerson)
-            blade = rotationOnly(mArmRemap).transformPoint(blade);
-        osg::Quat rotation;
-        rotation.slerp(weight, osg::Quat(), weaponAimRotation(hand, blade));
-        if (cross < 1.f)
-        {
-            osg::Quat blended;
-            blended.slerp(cross, mCrossOffhandAim, rotation);
-            rotation = blended;
-        }
+        osg::Quat rotation = layeredAim(mSourceOffhandBone, mTargetOffhandBone, osg::Quat(), sources, mLayerAims[1]);
+        if (sources.mCross < 1.f && mCrossOffhandAims)
+            rotation = mCrossOffhandAim.blend({ rotation, {} }, mCrossFade * mCrossSeconds, sources.mCross).mRotation;
         aim->setMatrix(osg::Matrix::rotate(rotation));
         mLastOffhandAim = rotation;
         mOffhandAimWritten = true;
@@ -1215,6 +1343,11 @@ namespace Jediwind::Retarget
 
     void SceneDriver::setWeaponTarget(const osg::Vec3f& point, float maxAngle)
     {
+        if (!mWeaponTarget)
+        {
+            mWeaponTargetTurn = osg::Quat();
+            mWeaponTargetStep = 0.f;
+        }
         mWeaponTarget = point;
         mWeaponTargetAngle = maxAngle;
     }
@@ -1232,10 +1365,16 @@ namespace Jediwind::Retarget
         // Everything in the weapon bone's own frame, where the hand is the origin.
         const osg::Matrix toBone = osg::Matrix::inverse(osg::computeLocalToWorld(paths[0]));
         const osg::Vec3f point = *mWeaponTarget * toBone;
-        const osg::Quat turned
-            = mNaturalAim * Combat::turnToward(mNaturalAim * osg::Vec3f(0, 1, 0), point, mWeaponTargetAngle);
+        // The natural aim is still on its way in from the swing that led here, and may pass where
+        // the other way round to the point is the shorter: the turn follows softly.
+        const osg::Quat turn = Combat::turnToward(mNaturalAim * osg::Vec3f(0, 1, 0), point, mWeaponTargetAngle);
+        osg::Quat eased;
+        eased.slerp(1.0 - std::exp(-std::exchange(mWeaponTargetStep, 0.f) / sWeaponTargetEaseSeconds),
+            mWeaponTargetTurn, turn);
+        mWeaponTargetTurn = eased;
+        const osg::Quat turned = mNaturalAim * eased;
         aim->setMatrix(osg::Matrix::rotate(turned));
-        mLastAim = turned; // what comes next blends from here
+        mLastAim = turned * mWeaponBoneTurn; // what comes next blends from here
     }
 
     void SceneDriver::resetWeaponAim()
