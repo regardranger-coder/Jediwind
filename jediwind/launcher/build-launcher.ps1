@@ -1,18 +1,21 @@
 <#
 .SYNOPSIS
-  Builds "Jediwind Launcher.exe" with the C# compiler that ships with Windows.
+  Builds "Jediwind Launcher.exe", or the setup program (-Setup), with the C# compiler that ships with Windows.
 
 .DESCRIPTION
   Draws the launcher's icon (a blade on a dark plate; shapes only), compiles
   JediwindLauncher.cs and puts the program in -Out. launcher.ini is written
   from launcher.ini.example only if -Out has none, so local edits are kept.
+  With -Setup it compiles JediwindSetup.cs instead, which has no launcher.ini.
+  Both share Terminal.cs, the look.
 
 .EXAMPLE
   .\build-launcher.ps1 -Out C:\Games\Jediwind
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Name = 'Jediwind Launcher' # the program's name, e.g. 'Jediwind Playtest'
+    [string]$Name = 'Jediwind Launcher', # the program's name, e.g. 'Jediwind Playtest'
+    [switch]$Setup
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -74,10 +77,26 @@ $w.Close()
 
 # --- compile ----------------------------------------------------------------
 $exe = Join-Path $Out "$Name.exe"
-& $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$ico" "/out:$exe" `
-    /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll (Join-Path $PSScriptRoot 'JediwindLauncher.cs')
+# Runs as whoever starts it (Windows guesses from a name like "Setup" otherwise).
+$manifest = Join-Path $obj 'app.manifest'
+[IO.File]::WriteAllText($manifest, @'
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity version="1.0.0.0" name="Jediwind"/>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
+    <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+  </requestedPrivileges></security></trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1"><application>
+    <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+  </application></compatibility>
+</assembly>
+'@)
+$main = if ($Setup) { 'JediwindSetup.cs' } else { 'JediwindLauncher.cs' }
+& $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$ico" "/win32manifest:$manifest" "/out:$exe" `
+    /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll (Join-Path $PSScriptRoot 'Terminal.cs') (Join-Path $PSScriptRoot $main)
 if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
 
+if ($Setup) { Remove-Item -Recurse -Force $obj; Get-Item $exe | Select-Object Name, Length, LastWriteTime; return }
 $ini = Join-Path $Out 'launcher.ini'
 if (-not (Test-Path $ini)) { Copy-Item (Join-Path $PSScriptRoot 'launcher.ini.example') $ini }
 Remove-Item -Recurse -Force $obj

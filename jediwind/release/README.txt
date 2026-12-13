@@ -1,5 +1,5 @@
-Jediwind 0.1.0 alpha
-====================
+Jediwind-Alpha v0.4.0
+=====================
 
 Jediwind brings Jedi Academy's saber combat, Force powers and light and dark
 side alignment to Morrowind. It is built on OpenMW 0.51.0.
@@ -20,33 +20,42 @@ where you installed them and never changes them.
 
 Installing
 ----------
-1. Extract the whole download to a folder.
-2. Double-click "Install Jediwind.cmd".
-3. Check the folders the setup window found (or pick them with Browse) and
-   press Install. No administrator rights are needed.
+1. Extract the whole zip to a folder (right-click it, Extract All). Setup does
+   not work from inside the zip.
+2. Double-click "Jediwind Setup.exe".
+3. Check the folders it found, press any of them to change it, and press
+   Install. No administrator rights are needed.
+
+Windows may say "Windows protected your PC", because Jediwind is not signed by
+a company it knows. Check that you have the download from Jediwind's own page
+(https://github.com/regardranger-coder/Jediwind), then choose More info, Run
+anyway. If you would rather not, the source is in the folder "source".
 
 By default the game goes to %LOCALAPPDATA%\Programs\Jediwind and your settings
 and saves to Documents\My Games\Jediwind. A normal OpenMW installation and its
-saves (Documents\My Games\OpenMW) are left alone.
+saves (Documents\My Games\OpenMW) are left alone. Once it is installed you can
+delete the extracted folder.
 
-Setup imports your Morrowind.ini (with OpenMW's openmw-iniimporter): your
-Morrowind data folder, Tribunal and Bloodmoon and their archives, and the
-game's settings.
-
-Windows may warn that the setup script comes from the internet. If it does,
-right-click "Install Jediwind.cmd", choose Properties, tick Unblock, and run
-it again.
+Setup looks for both games in Steam, GOG and Windows' list of programs, and in
+the usual folders. It imports your Morrowind.ini (with OpenMW's
+openmw-iniimporter): Tribunal and Bloodmoon, their archives and the game's
+settings.
 
 Installing without the window (for example in a script):
-  powershell -ExecutionPolicy Bypass -File setup\install.ps1 -Silent
-  [-InstallDir <folder>] [-ProfileDir <folder>] [-MorrowindDir <folder>]
-  [-JediAcademyDir <folder>] [-NoShortcuts] [-NoDesktopShortcut] [-NoRegister]
+  "Jediwind Setup.exe" --silent [--install-dir <folder>] [--profile-dir <folder>]
+  [--morrowind <folder>] [--jedi-academy <folder>] [--no-start-menu]
+  [--no-desktop] [--no-register]
 
 
 Playing
 -------
-Start Jediwind from the Start menu or the desktop shortcut. New Game goes
-through Morrowind's character creation as usual.
+Start Jediwind from the Start menu or the desktop shortcut. Its launcher has
+two buttons:
+  Jediwind      Morrowind with Jediwind: New Game goes through Morrowind's
+                character creation as usual.
+  Saber Duels   a fight at once in Vivec's arena: trained, saber in hand, and a
+                test menu to pick opponents (Shift+F10). A save made there
+                belongs to Saber Duels: load it from there.
 
 A new game puts a starter kit in your inventory: three sabers (green, blue
 and red), a red double-bladed staff and a Prismsaber, whose blade can be any
@@ -168,13 +177,16 @@ Documents\My Games\Jediwind\openmw.cfg, later ones winning:
 Morrowind mods are added the OpenMW way: data= and content= lines in the same
 openmw.cfg.
 
-Running setup again (to move a game folder, or to update Jediwind) rewrites
-openmw.cfg; your previous one is kept beside it as
-openmw.cfg.before-jediwind-<version>, so copy your mod lines back from it.
+Updating: run the new version's setup. It installs over the old one and keeps
+your saves and settings. It writes openmw.cfg anew, carries over the mods you
+added to it, and keeps the file as it was beside it
+(openmw.cfg.before-setup-<date>).
 
 
 If something goes wrong
 -----------------------
+If setup stops, its log is Jediwind-setup.log in your %TEMP% folder.
+
 The log is Documents\My Games\Jediwind\openmw.log. Please include it in a
 bug report, with what you did and what happened. Lines saying that
 textures/jediwind/... files were not found are expected: the game draws those
@@ -188,7 +200,7 @@ itself.
 Uninstalling
 ------------
 Settings > Apps > Installed apps > Jediwind > Uninstall, or run
-"Uninstall Jediwind.cmd" in the install folder. Your settings and saves in
+"Uninstall Jediwind.exe" in the install folder. Your settings and saves in
 Documents\My Games\Jediwind are kept; delete that folder too to remove them.
 Morrowind and Jedi Academy are not touched.
 
@@ -206,8 +218,10 @@ Licence and source
 ------------------
 Jediwind and OpenMW are free software under the GNU General Public License,
 version 3 (LICENSE.txt). The source code is the file
-Jediwind-0.1.0-alpha-source.zip published with this release. The libraries
-the game uses keep their own licences; see game\licenses.
+Jediwind-0.4.0-source.zip in the folder "source" of this download, and at
+https://github.com/regardranger-coder/Jediwind. The libraries
+the game uses keep their own licences; see the folder licenses
+in the game's folder.
 
 Jediwind is a fan project. It is not made, endorsed or supported by
 Bethesda Softworks, ZeniMax, Raven Software, Activision or Lucasfilm, and it

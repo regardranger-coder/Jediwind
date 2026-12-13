@@ -1,5 +1,6 @@
 -- Jediwind playtest: a new game gets the starter kit, and what the player
 -- script's test menu and keys ask for that only a global script can do.
+local core = require('openmw.core')
 local types = require('openmw.types')
 local util = require('openmw.util')
 local world = require('openmw.world')
@@ -106,10 +107,13 @@ return {
         onPlayerAdded = function(player)
             if given then return end
             given = true
-            for _, s in ipairs(starters) do
-                I.Jediwind.giveSaber(player, s[1], s[2])
+            -- A release's own starter kit gives the same sabers.
+            if not core.contentFiles.has('jediwind-starter.omwscripts') then
+                for _, s in ipairs(starters) do
+                    I.Jediwind.giveSaber(player, s[1], s[2])
+                end
+                I.Jediwind.givePrism(player, '40e0d0')
             end
-            I.Jediwind.givePrism(player, '40e0d0')
             -- The House sabers, the Moonsaber and the Phaseblade (none where their Morrowind swords are missing).
             for _, saber in ipairs({ 'hlaalusaber', 'redoransaber', 'telvannisaber', 'indorilsaber', 'dressaber',
                 'moonsaber', 'phaseblade' }) do
