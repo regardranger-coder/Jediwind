@@ -84,6 +84,7 @@ feature=Sith and light side Wind knights: road encounters and lairs
 feature=Force powers, light and dark side, holocrons, training
 feature=New classes Force User and Duelist; birthsign The Balance
 feature=Acrobatics, kicks, ragdolls, kill cams, RPG or Duel Mode
+feature=Dismemberment: a saber cuts a body where the blade went through
 feature=Cinematic shaders (F2): anamorphic flare, depth of field, grade
 feature=Test menu: Shift+F10
 config=profile\cfg

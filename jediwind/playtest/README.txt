@@ -17,8 +17,8 @@ Start "Jediwind Playtest.exe" and pick a plate:
                            (the Jedi of this world) on the roads (ambushes,
                            patrols, battles) and in lairs; Force powers, the
                            light and dark side, holocrons, Force training;
-                           acrobatics, kicks, ragdoll deaths, kill cams, RPG
-                           or Duel Mode
+                           acrobatics, kicks, ragdoll deaths, dismemberment,
+                           kill cams, RPG or Duel Mode
   3  Starwind              the Starwind total conversion: its main menu
 
 THE TEST MENU: Shift+F10, any time in the game. Click to bring in opponents,
@@ -65,6 +65,13 @@ WHAT TO TRY (not yet judged by a person playing)
   - Repeat one direction: it should get parried, and then knocked aside.
   - Parry while you walk, run, strafe or jump: the guard shows over the stride
     (a flip plays through instead).
+  - Dismemberment: kill with a lightsaber and the body is cut where the blade
+    went through it: a level swing at the waist takes the upper body off, an
+    overhead chop splits it, a swing at an arm or the neck takes that. The cut
+    faces glow and smoke. What comes off falls limp, and can be cut again, as
+    can the body. Easiest to see in Duel Mode (one or two hits kill). A kill
+    that only clips the edge of someone cuts nothing off. How often:
+    Options > Scripts > Jediwind, "Dismemberment chance".
   - Deaths: a body falls by itself, over steps and against walls. Not for you?
     "ragdoll deaths = false" in settings.cfg under [Jediwind].
   - The sabers of the Great Houses, the curved Ayleid Moonsaber and the Dwarven
