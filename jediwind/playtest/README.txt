@@ -67,6 +67,10 @@ WHAT TO TRY (not yet judged by a person playing)
     much again for the light or the dark side).
   - Hold attack with a movement key: the swings should flow, never the same
     twice. Attack alone: one swing, then it waits for a direction.
+  - New: smoother combat animations. Each swing should carry its motion into
+    the next one, with no stall or snap where they meet, in every saber style.
+    Also turn about while walking or running (no jump in the feet or the
+    blade), and see the blades ease together as a saber lock starts.
   - Left, right, left (or right, left, right) with attack: the third swing comes
     down big from overhead, and the next combo starts from there.
   - The kata: V (Options > Controls, "Kata"), standing or running.
@@ -92,7 +96,8 @@ WHAT TO TRY (not yet judged by a person playing)
     you can.
   - Two or three opponents at once; a staff opponent.
   - Indoors, and at midnight (test menu): flare, saber light and trails.
-  - First person.
+  - First person: the blade should no longer flip over as a swing starts. (Your
+    own shoulder can still fill the view in some swings: known, not fixed.)
   - The Saber tab of the inventory: a new game carries every crystal and lens.
     Attune a colourless kyber crystal, fit a lens, bleed or heal a crystal.
   - Two sabers: with a saber drawn, press the saber style key until the
