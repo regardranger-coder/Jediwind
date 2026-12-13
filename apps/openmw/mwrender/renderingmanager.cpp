@@ -15,6 +15,8 @@
 
 #include <osgViewer/Viewer>
 
+#include <components/jediwind/effects/sabermarks.hpp>
+#include <components/jediwind/effects/worldsurface.hpp>
 #include <components/nifosg/nifloader.hpp>
 
 #include <components/debug/debuglog.hpp>
@@ -1066,10 +1068,61 @@ namespace MWRender
         mEffectManager->sampleJediwindSaberTrail(owner, index, blade);
     }
 
-    void RenderingManager::addJediwindSaberMark(
-        const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size)
+    void RenderingManager::burnJediwindSurface(const osg::Vec3f& base, const osg::Vec3f& tip, osg::Node* mover,
+        const Jediwind::Effects::SurfaceContact* last, Jediwind::Effects::SurfaceContact& contact)
     {
-        mEffectManager->addJediwindSaberMark(position, normal, along, size);
+        using namespace Jediwind::Effects;
+        osg::Vec3f blade = tip - base;
+        const float length = blade.normalize();
+        if (length <= 0.f)
+            return;
+        // Further than a blade can go in a frame: it was moved, not swung.
+        if (last != nullptr && (contact.mPoint - last->mPoint).length() > length * 1.25f)
+            last = nullptr;
+
+        // The drawn surface is seldom just where the collision shape is.
+        const std::array<SurfaceReach, 2> reaches = reachForSurface(base, tip, contact);
+        osg::BoundingBox box;
+        box.expandBy(contact.mPoint);
+        for (const SurfaceReach& reach : reaches)
+        {
+            box.expandBy(reach.mStart);
+            box.expandBy(reach.mEnd);
+        }
+        float around = SaberMarks::getRadius();
+        if (last != nullptr)
+        {
+            box.expandBy(last->mPoint);
+            around += SaberMarks::getDepth((contact.mPoint - last->mPoint).length() + 24.f);
+        }
+        const osg::Vec3f margin(around, around, around);
+        box.set(box._min - margin, box._max + margin);
+
+        osg::ref_ptr<SurfaceCollector> collector(new SurfaceCollector(box, mover));
+        osg::ref_ptr<osgUtil::IntersectionVisitor> visitor = getIntersectionVisitor(collector, true, true);
+        // Only what is drawn: hidden nodes keep just the update visitor's bit.
+        visitor->setTraversalMask(
+            visitor->getTraversalMask() & ~(Mask_UpdateVisitor | Mask_ParticleSystem | Mask_FirstPerson));
+        mRootNode->accept(*visitor);
+
+        for (const SurfaceReach& reach : reaches)
+        {
+            if (const std::optional<SurfaceContact> drawn
+                = traceWorldSurface(collector->mTriangles, reach.mStart, reach.mEnd))
+            {
+                contact = *drawn;
+                break;
+            }
+        }
+        if (last == nullptr)
+            return;
+        // Short steps are saved up, or the strips of a slow blade would lie many deep.
+        if ((contact.mPoint - last->mPoint).length() < SaberMarks::getRadius())
+        {
+            contact = *last;
+            return;
+        }
+        mEffectManager->getJediwindMarks().burn(*last, contact, collector->mTriangles, mover);
     }
 
     void RenderingManager::spawnJediwindLightning(

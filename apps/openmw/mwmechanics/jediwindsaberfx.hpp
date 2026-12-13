@@ -3,6 +3,7 @@
 
 #include <components/jediwind/combat/bladeclash.hpp>
 #include <components/jediwind/effects/slice.hpp>
+#include <components/jediwind/effects/worldsurface.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
 
 #include "../mwworld/ptr.hpp"
@@ -133,8 +134,8 @@ namespace MWMechanics
         struct Blade
         {
             std::deque<Jediwind::Effects::BladeSample> mPath;
-            std::optional<osg::Vec3f> mLastMark;
-            osg::Vec3f mLastNormal;
+            /// Where it burns the surface it is in, as drawn (nothing while it touches nothing).
+            std::optional<Jediwind::Effects::SurfaceContact> mBurned;
             std::optional<Jediwind::Combat::BladeSegment> mPrevious; ///< where it was last frame
             bool mInWall = false; ///< it has had its first knock from the wall it is in
             float mSparkWait = 0.f;

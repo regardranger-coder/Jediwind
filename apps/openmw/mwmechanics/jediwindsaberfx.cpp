@@ -50,16 +50,6 @@ namespace MWMechanics
         constexpr std::string_view sBlockEffect = "effects/saber/saber_block.efx";
         constexpr std::string_view sWallEffect = "effects/sparks/spark_nosnd.efx";
 
-        /// Burn marks: how wide (about a lit blade's glow across) and how
-        /// far apart along the path of a blade dragged over a surface.
-        constexpr float sMarkSize = 16.f;
-        constexpr float sMarkSpacing = 3.f;
-        /// A blade that left its last mark further away than this jumped
-        /// (a new swing): the marks between are not filled in.
-        constexpr float sMarkJoin = 60.f;
-        constexpr int sMaxMarksPerFrame = 20;
-        /// How far either side of a surface a filled-in mark looks for it.
-        constexpr float sProbe = 4.f;
         /// Seconds between spark bursts, and between wall-hit sounds, while a blade stays in a wall.
         constexpr float sSparkInterval = 0.08f;
         constexpr float sSoundInterval = 0.4f;
@@ -930,7 +920,7 @@ namespace MWMechanics
             {
                 blade.mTouching = false;
                 blade.mInWall = false;
-                blade.mLastMark.reset();
+                blade.mBurned.reset();
                 continue;
             }
 
@@ -957,36 +947,13 @@ namespace MWMechanics
             if (!marks)
                 continue;
 
-            // Burn marks along the path the blade has burned since the last
-            // one, each streak along that path so they join into a line. The
-            // path is filled in only while the blade stays in one surface
-            // (touching last frame too, facing the same way), and each mark
-            // only where a short probe finds that surface under it, so no
-            // mark hangs in the air between two things the blade touched.
-            // A first mark lies along the blade.
-            const bool sameSurface = blade.mTouching && blade.mLastMark && blade.mLastNormal * hit.mHitNormal > 0.9f
-                && (*blade.mLastMark - hit.mHitPos).length() <= sMarkJoin;
-            if (!sameSurface)
-            {
-                world->addJediwindSaberMark(hit.mHitPos, hit.mHitNormal, lit.mTip - lit.mBase, sMarkSize);
-                blade.mLastMark = hit.mHitPos;
-            }
-            else
-            {
-                const osg::Vec3f path = hit.mHitPos - *blade.mLastMark;
-                const int steps = std::min(sMaxMarksPerFrame, static_cast<int>(path.length() / sMarkSpacing));
-                for (int step = 1; step <= steps; ++step)
-                {
-                    const osg::Vec3f where = *blade.mLastMark + path * (static_cast<float>(step) / steps);
-                    const MWPhysics::RayCastingResult under = world->getRayCasting()->castRay(
-                        where + hit.mHitNormal * sProbe, where - hit.mHitNormal * sProbe, { actor }, {}, mask);
-                    if (under.mHit)
-                        world->addJediwindSaberMark(under.mHitPos, under.mHitNormal, path, sMarkSize);
-                }
-                if (steps > 0)
-                    blade.mLastMark = hit.mHitPos;
-            }
-            blade.mLastNormal = hit.mHitNormal;
+            // As in Jedi Academy, the burn joins the points the blade met the world at from one
+            // frame to the next, whatever they are on, for as long as it stays in something; the
+            // first touch only starts it.
+            Jediwind::Effects::SurfaceContact contact{ hit.mHitPos, hit.mHitNormal };
+            world->burnJediwindSurface(
+                lit.mBase, lit.mTip, hit.mHitObject, blade.mBurned ? &*blade.mBurned : nullptr, contact);
+            blade.mBurned = contact;
 
             if (blade.mSparkWait <= 0.f)
             {

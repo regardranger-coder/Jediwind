@@ -628,8 +628,8 @@ namespace MWWorld
         Jediwind::Effects::GoreSystem& getJediwindGore() override;
         void sampleJediwindSaberTrail(
             const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade) override;
-        void addJediwindSaberMark(
-            const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size) override;
+        void burnJediwindSurface(const osg::Vec3f& base, const osg::Vec3f& tip, const MWWorld::Ptr& object,
+            const Jediwind::Effects::SurfaceContact* last, Jediwind::Effects::SurfaceContact& contact) override;
         void spawnJediwindLightning(const osg::Vec3f& from, const osg::Vec3f& to,
             const Jediwind::Effects::BoltShape& shape, float life,
             const Jediwind::Effects::BoltColours& colours) override;

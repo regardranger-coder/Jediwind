@@ -21,6 +21,7 @@
 namespace Jediwind::Effects
 {
     struct EffectFile;
+    struct SurfaceContact;
     struct BoltShape;
     struct BoltColours;
     class GoreSystem;
@@ -226,8 +227,9 @@ namespace MWRender
             Jediwind::Effects::FlareKind kind);
         Jediwind::Effects::GoreSystem& getJediwindGore();
         void sampleJediwindSaberTrail(const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade);
-        void addJediwindSaberMark(
-            const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size);
+        /// See MWBase::World::burnJediwindSurface. `mover`: the node of what was hit, if it can move.
+        void burnJediwindSurface(const osg::Vec3f& base, const osg::Vec3f& tip, osg::Node* mover,
+            const Jediwind::Effects::SurfaceContact* last, Jediwind::Effects::SurfaceContact& contact);
         void spawnJediwindLightning(
             const osg::Vec3f& from, const osg::Vec3f& to, const Jediwind::Effects::BoltShape& shape, float life,
             const Jediwind::Effects::BoltColours& colours);

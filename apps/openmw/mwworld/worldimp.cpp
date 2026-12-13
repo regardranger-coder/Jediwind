@@ -16,8 +16,10 @@
 #include <components/esm3/cellref.hpp>
 #include <components/esm3/esmreader.hpp>
 #include <components/esm3/esmwriter.hpp>
+#include <components/esm3/loadacti.hpp>
 #include <components/esm3/loadclas.hpp>
 #include <components/esm3/loadcrea.hpp>
+#include <components/esm3/loaddoor.hpp>
 #include <components/esm3/loadench.hpp>
 #include <components/esm3/loadgmst.hpp>
 #include <components/esm3/loadlevlist.hpp>
@@ -3686,10 +3688,15 @@ namespace MWWorld
         mRendering->sampleJediwindSaberTrail(owner, index, blade);
     }
 
-    void World::addJediwindSaberMark(
-        const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size)
+    void World::burnJediwindSurface(const osg::Vec3f& base, const osg::Vec3f& tip, const MWWorld::Ptr& object,
+        const Jediwind::Effects::SurfaceContact* last, Jediwind::Effects::SurfaceContact& contact)
     {
-        mRendering->addJediwindSaberMark(position, normal, along, size);
+        // Only doors and activators are ever moved; a mark on one goes with it.
+        osg::Node* mover = nullptr;
+        if (!object.isEmpty()
+            && (object.getType() == ESM::Door::sRecordId || object.getType() == ESM::Activator::sRecordId))
+            mover = object.getRefData().getBaseNode();
+        mRendering->burnJediwindSurface(base, tip, mover, last, contact);
     }
 
     void World::spawnJediwindLightning(

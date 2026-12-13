@@ -100,8 +100,8 @@ namespace MWRender
     {
         /// Seconds a saber trail spans; the trail images fade out over the first quarter or so of it.
         constexpr float sJediwindTrailLife = 0.2f;
-        /// Burn marks kept at once (the oldest gives way).
-        constexpr std::size_t sJediwindMarkCapacity = 256;
+        /// Burn strips kept at once (the oldest gives way): some ten seconds of two blades in a wall.
+        constexpr std::size_t sJediwindMarkCapacity = 1024;
     }
 
     void EffectManager::addJediwindEffect(const Jediwind::Effects::EffectFile& effect, const osg::Vec3f& worldPosition)
@@ -127,8 +127,7 @@ namespace MWRender
         trail->addSample(blade.mBase, blade.mTip, blade.mColor, mJediwindTime);
     }
 
-    void EffectManager::addJediwindSaberMark(
-        const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size)
+    Jediwind::Effects::SaberMarks& EffectManager::getJediwindMarks()
     {
         if (!mJediwindMarks)
         {
@@ -141,7 +140,7 @@ namespace MWRender
             mResourceSystem->getSceneManager()->recreateShaders(mJediwindMarks->getNode());
             mParentNode->addChild(mJediwindMarks->getNode());
         }
-        mJediwindMarks->add(position, normal, along, size);
+        return *mJediwindMarks;
     }
 
     void EffectManager::addJediwindEffect(

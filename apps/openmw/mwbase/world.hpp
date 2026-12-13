@@ -37,6 +37,7 @@ namespace Jediwind::Effects
     struct EffectFile;
     struct BoltShape;
     struct BoltColours;
+    struct SurfaceContact;
     class GoreSystem;
     enum class FlareKind;
 }
@@ -588,9 +589,12 @@ namespace MWBase
             const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade)
             = 0;
 
-        /// Jediwind: a saber burn mark `size` across on a surface facing `normal`.
-        virtual void addJediwindSaberMark(
-            const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size)
+        /// Jediwind: a lit blade from `base` to `tip` burns the surface it goes into. `contact` is where
+        /// it met the world's collision shape, on `object` (empty: the ground); it becomes the place on
+        /// the surface as it is drawn. A strip is burned there from `last`, the contact this gave the
+        /// frame before (null if the blade touched nothing then: the burn starts here).
+        virtual void burnJediwindSurface(const osg::Vec3f& base, const osg::Vec3f& tip, const MWWorld::Ptr& object,
+            const Jediwind::Effects::SurfaceContact* last, Jediwind::Effects::SurfaceContact& contact)
             = 0;
 
         /// Jediwind: a lightning bolt from `from` to `to` (world positions), fading out over `life` seconds.

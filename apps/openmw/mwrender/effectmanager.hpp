@@ -87,9 +87,8 @@ namespace MWRender
         /// out once it stops being sampled.
         void sampleJediwindSaberTrail(const void* owner, std::size_t index, const Jediwind::Saber::LitBlade& blade);
 
-        /// Jediwind: a saber burn mark on a surface (see Jediwind::Effects::SaberMarks::add).
-        void addJediwindSaberMark(
-            const osg::Vec3f& position, const osg::Vec3f& normal, const osg::Vec3f& along, float size);
+        /// Jediwind: the burn marks sabers leave on the world.
+        Jediwind::Effects::SaberMarks& getJediwindMarks();
 
         /// Jediwind: saber gore's chunks, limbs, smoke and embers (Jediwind::Effects::GoreSystem).
         Jediwind::Effects::GoreSystem& getJediwindGore();
