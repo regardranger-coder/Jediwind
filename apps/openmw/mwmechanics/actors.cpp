@@ -1800,12 +1800,20 @@ namespace MWMechanics
             const bool second = i > 0 && blades[i - 1].mController == controller; // dual wielding: both at once
             if (second || !controller->getJediwindFlesh())
                 continue;
-            const bool inside = std::any_of(blades.begin(), blades.end(), [&](const Blade& blade) {
-                return blade.mController == controller
-                    && Jediwind::Combat::sweptBodyContact(
-                        blade.mPrevious, blade.mCurrent, *controller->getJediwindFlesh(), samples);
-            });
-            controller->updateJediwindFlesh(inside, duration);
+            const Blade* touching = &blades[i];
+            std::optional<osg::Vec3f> contact;
+            osg::Vec3f speed;
+            for (std::size_t j = i; j < blades.size() && blades[j].mController == controller && !contact; ++j)
+            {
+                contact = Jediwind::Combat::sweptBodyContact(
+                    blades[j].mPrevious, blades[j].mCurrent, *controller->getJediwindFlesh(), samples);
+                if (!contact)
+                    continue;
+                touching = &blades[j];
+                speed = Jediwind::Combat::bladePointVelocity(
+                    touching->mPrevious, touching->mCurrent, *contact, duration);
+            }
+            controller->updateJediwindFlesh(touching->mCurrent, contact, speed, duration);
         }
         for (Blade& blade : blades)
         {
@@ -1826,10 +1834,8 @@ namespace MWMechanics
                     if (jediwindCutBody(blade.mPtr, victim, blade.mPrevious, blade.mCurrent, duration, &limb))
                     {
                         const osg::Vec3f middle = (limb.mBottom + limb.mTop) * 0.5f;
-                        if (!special)
-                            blade.mController->jediwindEnterFlesh(limb, blade.mCurrent, middle,
-                                Jediwind::Combat::bladePointVelocity(
-                                    blade.mPrevious, blade.mCurrent, middle, duration));
+                        blade.mController->jediwindEnterFlesh(limb, blade.mCurrent, middle,
+                            Jediwind::Combat::bladePointVelocity(blade.mPrevious, blade.mCurrent, middle, duration));
                         Log(Debug::Verbose) << "Jediwind: blade of " << blade.mPtr.getCellRef().getRefId().toDebugString()
                                             << " cuts the body of " << victim.getCellRef().getRefId().toDebugString();
                     }
@@ -1864,9 +1870,17 @@ namespace MWMechanics
                 if (special)
                 {
                     if (blade.mController->jediwindSpecialHit(victim, *contact))
+                    {
+                        // It goes through a body as a swing does; blocked or parried it carries on as it was.
+                        const CreatureStats& stats = blade.mPtr.getClass().getCreatureStats(blade.mPtr);
+                        if (stats.getJediwindCombat().mBladeImpact == static_cast<int>(JediwindBladeImpact::Cut))
+                            blade.mController->jediwindEnterFlesh(body, blade.mCurrent, *contact,
+                                Jediwind::Combat::bladePointVelocity(
+                                    blade.mPrevious, blade.mCurrent, *contact, duration));
                         Log(Debug::Verbose) << "Jediwind: special move of "
                                             << blade.mPtr.getCellRef().getRefId().toDebugString() << " hits "
                                             << victim.getCellRef().getRefId().toDebugString();
+                    }
                     continue;
                 }
                 Log(Debug::Verbose) << "Jediwind: blade of " << blade.mPtr.getCellRef().getRefId().toDebugString()

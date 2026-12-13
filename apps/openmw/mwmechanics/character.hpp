@@ -311,6 +311,10 @@ namespace MWMechanics
         bool mJediwindBladeSwing{ false };
         std::optional<Jediwind::Combat::BodyCapsule> mJediwindFlesh; ///< the body its blade is going through
         float mJediwindFleshTime = 0.f; ///< for how long
+        bool mJediwindFleshHolds = false; ///< the swing is held back now (else: a special move between two passages)
+        bool mJediwindFleshBitten = false; ///< the blade has been turned in this passage
+        bool mJediwindFleshLeft = false; ///< the blade has been out since it was last held back
+        void jediwindBite(const Jediwind::Combat::BladeSegment& blade, const osg::Vec3f& contact, const osg::Vec3f& speed);
         std::string mJediwindBreakSequence; ///< the stagger or lock break that mJediwindBreaking waits for
         float mJediwindBreakTime{ 0.f }; ///< seconds it has been playing
         std::string mJediwindLockSequence; ///< the pose of the saber lock this actor is in
@@ -657,8 +661,11 @@ namespace MWMechanics
             const Jediwind::Combat::BladeSegment& blade, const osg::Vec3f& contact, const osg::Vec3f& speed);
         /// The body its blade is going through, if any.
         const std::optional<Jediwind::Combat::BodyCapsule>& getJediwindFlesh() const { return mJediwindFlesh; }
-        /// Every frame while there is one: lets the swing go once no blade is `inside` it.
-        void updateJediwindFlesh(bool inside, float duration);
+        /// Every frame while there is one, with where a blade touches it now, if one does, and how
+        /// fast that blade moves there: lets the swing go once it is through. A special move may
+        /// come back into the same body: the blade then bites again (without another hit).
+        void updateJediwindFlesh(const Jediwind::Combat::BladeSegment& blade,
+            const std::optional<osg::Vec3f>& contact, const osg::Vec3f& speed, float duration);
         /// What the blade weighs against another (Jediwind::Combat::bladeMass).
         float getJediwindBladeMass() const;
         /// Our swing's blade entered `victim`'s body at `contact`: the hit lands

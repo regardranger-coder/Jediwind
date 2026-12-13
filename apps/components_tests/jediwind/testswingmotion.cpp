@@ -295,6 +295,10 @@ namespace
         EXPECT_NEAR(one.z(), -other.z(), 0.1f) << "out of the swing's plane, either way";
         EXPECT_GT(std::abs(one.z()), 100.f);
         EXPECT_LT(fleshKnock(speed, along, 1.5f, 1.f).length(), one.length()) << "a heavy blade is bothered less";
+        // A special move is turned further, and slowed no more.
+        const osg::Vec3f special = fleshKnock(speed, along, 1.f, 1.f, sSpecialFleshTurn);
+        EXPECT_NEAR(special.z(), sSpecialFleshTurn * one.z(), 0.1f);
+        EXPECT_NEAR(special.x(), one.x(), 0.1f);
         // Slower, never stopped, and not at all with the setting at 0.
         EXPECT_FLOAT_EQ(fleshRate(1.f, 0.f), 1.f);
         EXPECT_NEAR(fleshRate(1.f, 1.f), 0.7f, 1e-4f);

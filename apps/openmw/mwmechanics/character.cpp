@@ -3676,23 +3676,62 @@ namespace MWMechanics
         const float scale = Settings::jediwind().mBladeContact;
         if (!(scale > 0.f) || !mJediwindChain || mJediwindLocked || !jediwindSwingMotionApplies())
             return;
-        auto& prng = MWBase::Environment::get().getWorld()->getPrng();
-        const float roll = 2.f * Misc::Rng::rollClosedProbability(prng) - 1.f;
-        const float mass = getJediwindBladeMass();
-        jediwindKnockBlade(contact, fleshKnock(speed, blade.mTip - blade.mBase, mass, roll), "a body");
+        // A kata strikes the same body again and again: while it stays in, that is one passage.
+        if (!isJediwindSpecialActive() || !mJediwindFleshHolds)
+        {
+            mJediwindFleshTime = 0.f;
+            mJediwindFleshBitten = false;
+        }
         mJediwindFlesh = body;
-        mJediwindFleshTime = 0.f;
-        mAnimation->setJediwindSwingRate(fleshRate(mass, scale));
+        mJediwindFleshHolds = true;
+        mAnimation->setJediwindSwingRate(fleshRate(getJediwindBladeMass(), scale));
+        jediwindBite(blade, contact, speed);
     }
 
-    void CharacterController::updateJediwindFlesh(bool inside, float duration)
+    void CharacterController::jediwindBite(
+        const Jediwind::Combat::BladeSegment& blade, const osg::Vec3f& contact, const osg::Vec3f& speed)
     {
+        using namespace Jediwind::Combat;
+        // Once a passage, when the blade really goes: a lunge touches its victim before it starts to move.
+        if (mJediwindFleshBitten || speed.length() < sSlowestBite)
+            return;
+        mJediwindFleshBitten = true;
+        auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+        const float roll = 2.f * Misc::Rng::rollClosedProbability(prng) - 1.f;
+        jediwindKnockBlade(contact,
+            fleshKnock(speed, blade.mTip - blade.mBase, getJediwindBladeMass(), roll,
+                isJediwindSpecialActive() ? sSpecialFleshTurn : 1.f),
+            "a body");
+    }
+
+    void CharacterController::updateJediwindFlesh(const Jediwind::Combat::BladeSegment& blade,
+        const std::optional<osg::Vec3f>& contact, const osg::Vec3f& speed, float duration)
+    {
+        using namespace Jediwind::Combat;
         if (!mJediwindFlesh)
             return;
-        mJediwindFleshTime += duration;
-        if (inside && mJediwindFleshTime < Jediwind::Combat::sLongestFleshDrag)
+        const bool special = isJediwindSpecialActive();
+        if (!mJediwindFleshHolds)
+        {
+            // Between two passages of a special move.
+            if (!special)
+                mJediwindFlesh.reset();
+            else if (!contact)
+                mJediwindFleshLeft = true;
+            else if (mJediwindFleshLeft && speed.length() >= sSlowestBite)
+                jediwindEnterFlesh(BodyCapsule(*mJediwindFlesh), blade, *contact, speed);
             return;
-        mJediwindFlesh.reset();
+        }
+        mJediwindFleshTime += duration;
+        if (contact && mJediwindFleshTime < sLongestFleshDrag)
+        {
+            jediwindBite(blade, *contact, speed);
+            return;
+        }
+        mJediwindFleshHolds = false;
+        mJediwindFleshLeft = !contact;
+        if (!special)
+            mJediwindFlesh.reset();
         mAnimation->setJediwindSwingRate(1.f);
         Log(Debug::Verbose) << "Jediwind: blade of " << mPtr.getCellRef().getRefId().toDebugString()
                             << " is through, " << mJediwindFleshTime << " s in the body";
@@ -4259,6 +4298,7 @@ namespace MWMechanics
         const int attackType = mJediwindSpecial == SpecialMove::Kata ? ESM::Weapon::AT_Slash : ESM::Weapon::AT_Thrust;
         MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
         combat.mBladeHit = true;
+        combat.mBladeImpact = -1;
         mPtr.getClass().hit(mPtr, 1.f, attackType, victim, contact, true);
         combat.mBladeHit = false;
         return true;

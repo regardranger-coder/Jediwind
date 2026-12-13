@@ -249,12 +249,12 @@ namespace Jediwind::Combat
         return speed > 0.f ? spin * (sMostKnockSpin * std::tanh(speed / sMostKnockSpin) / speed) : spin;
     }
 
-    osg::Vec3f fleshKnock(const osg::Vec3f& speed, const osg::Vec3f& along, float mass, float roll)
+    osg::Vec3f fleshKnock(const osg::Vec3f& speed, const osg::Vec3f& along, float mass, float roll, float turn)
     {
         const float heavy = std::max(mass, 0.1f);
         osg::Vec3f aside = along ^ speed;
         aside.normalize();
-        return (speed * -sFleshDrag + aside * (speed.length() * sFleshTurn * std::clamp(roll, -1.f, 1.f))) / heavy;
+        return (speed * -sFleshDrag + aside * (speed.length() * sFleshTurn * turn * std::clamp(roll, -1.f, 1.f))) / heavy;
     }
 
     float fleshRate(float mass, float scale)

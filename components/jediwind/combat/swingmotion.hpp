@@ -150,14 +150,19 @@ namespace Jediwind::Combat
 
     /// A blade going into flesh, at `speed` and lying along `along`: it bites, losing some of its
     /// speed, and what it meets inside turns it a little out of its plane, one way or the other by
-    /// `roll` (-1 to 1), so no two cuts run the same. A heavy blade is bothered less.
-    osg::Vec3f fleshKnock(const osg::Vec3f& speed, const osg::Vec3f& along, float mass, float roll);
+    /// `roll` (-1 to 1), so no two cuts run the same; `turn` times as far. A heavy blade is
+    /// bothered less.
+    osg::Vec3f fleshKnock(const osg::Vec3f& speed, const osg::Vec3f& along, float mass, float roll, float turn = 1.f);
     inline constexpr float sFleshDrag = 0.2f; ///< share of the speed lost as it bites
     inline constexpr float sFleshTurn = 0.22f; ///< most sideways speed, as a share of the blade's
+    /// A special move always runs the same until it meets a body, so that turns it further.
+    inline constexpr float sSpecialFleshTurn = 2.f;
 
     /// How fast a swing goes on while its blade is inside a body (1: as fast as ever). `scale` is
     /// the "blade contact" setting. Medium 0.7, strong 0.8, fast 0.6.
     float fleshRate(float mass, float scale);
+    /// A blade slower than this (units per second) only rests against a body: it does not bite yet.
+    inline constexpr float sSlowestBite = 150.f;
     /// The longest a body holds a swing back, seconds.
     inline constexpr float sLongestFleshDrag = 0.3f;
 
