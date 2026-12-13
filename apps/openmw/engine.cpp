@@ -24,6 +24,7 @@
 
 #include <components/jediwind/installation.hpp>
 #include <components/jediwind/combat/bladeclash.hpp>
+#include <components/jediwind/rpg/starwind.hpp>
 #include <components/vfs/manager.hpp>
 #include <components/vfs/registerarchives.hpp>
 
@@ -907,7 +908,15 @@ void OMW::Engine::prepareEngine()
     mViewer->addEventHandler(mScreenCaptureHandler);
 
     mL10nManager = std::make_unique<L10n::Manager>(mVFS.get());
-    mL10nManager->setPreferredLocales(Settings::general().mPreferredLocales, Settings::general().mGmstOverridesL10n);
+    // Jediwind: with the Starwind total conversion, texts are looked up in its words first (l10n/*/starwind.yaml).
+    Jediwind::Rpg::setStarwindLoaded(Jediwind::Rpg::isStarwind(mContentFiles));
+    std::vector<std::string> locales = Settings::general().mPreferredLocales;
+    if (Jediwind::Rpg::starwindLoaded())
+    {
+        locales.insert(locales.begin(), "starwind");
+        Log(Debug::Info) << "Jediwind: Starwind is loaded: its names, and one pool of Force";
+    }
+    mL10nManager->setPreferredLocales(locales, Settings::general().mGmstOverridesL10n);
     mEnvironment.setL10nManager(*mL10nManager);
 
     mLuaManager = std::make_unique<MWLua::LuaManager>(mVFS.get(), mResDir / "lua_libs");

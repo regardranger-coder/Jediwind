@@ -925,6 +925,7 @@ namespace MWMechanics
                 combat.mForce = std::min(std::max(combat.mForceMax, combat.mForce),
                     combat.mForce + Jediwind::Combat::forceRestoredByRest(willpower, seconds));
                 combat.mForceRegenDelay = 0.f;
+                stats.uniteJediwindForce();
             }
         }
 
@@ -2699,7 +2700,9 @@ namespace MWMechanics
         const float healthHours = healthPerHour > 0
             ? (stats.getHealth().getModified() - stats.getHealth().getCurrent()) / healthPerHour
             : 1.0f;
-        const float magickaHours = magickaPerHour > 0 && !stunted
+        // Jediwind: one pool with the Force (Starwind), which an hour always fills.
+        const bool unitedForce = stats.getJediwindCombat().mForceShare > 0.f;
+        const float magickaHours = magickaPerHour > 0 && !stunted && !unitedForce
             ? (stats.getMagicka().getModified() - stats.getMagicka().getCurrent()) / magickaPerHour
             : 1.0f;
 

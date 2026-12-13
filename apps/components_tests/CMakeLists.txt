@@ -105,6 +105,7 @@ file(GLOB UNITTEST_SRC_FILES
     jediwind/testblaster.cpp
     jediwind/testblasters.cpp
     jediwind/testguns.cpp
+    jediwind/teststarwind.cpp
     jediwind/teststarwindguns.cpp
     jediwind/teststarwindsabers.cpp
     jediwind/testchargen.cpp

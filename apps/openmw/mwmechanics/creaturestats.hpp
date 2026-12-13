@@ -89,6 +89,10 @@ namespace MWMechanics
         /// Added to the most Force (holocrons; scripts/jediwind/holocron.lua keeps the player's in the save).
         float mForceBonus = 0.f;
         float mForceRegenDelay = 0.f; ///< seconds before Force comes back after a power
+        /// The player with Starwind, whose Magicka is the Force: what Jediwind's Force adds to the most Magicka,
+        /// the two being one pool (CreatureStats::uniteJediwindForce). 0: two separate pools, as in Morrowind.
+        float mForceShare = 0.f;
+        float mForceUnited = -1.f; ///< that pool when Magicka and Force were last made equal; below zero: never yet
         int mForceRequest = 0; ///< Jediwind::Combat::ForcePower asked for by a Lua script, 0 none
         /// With a Force jump asked for: the duel AI's vault, which is to come down this far on (0: an ordinary one).
         float mVaultDistance = 0.f;
@@ -245,6 +249,10 @@ namespace MWMechanics
         void setDrawState(DrawState state);
 
         void recalculateMagicka();
+
+        /// Jediwind: with a `mForceShare`, makes Magicka and Force the same pool again: what was spent from or
+        /// added to either since the last time counts for both. Does nothing without one.
+        void uniteJediwindForce();
 
         float getFallHeight() const;
         void addToFallHeight(float height);

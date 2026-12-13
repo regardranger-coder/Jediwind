@@ -137,6 +137,7 @@ set(BUILTIN_DATA_FILES
     l10n/OMWControls/de.yaml
     l10n/OMWControls/en.yaml
     l10n/Jediwind/en.yaml
+    l10n/Jediwind/starwind.yaml
     l10n/OMWControls/fr.yaml
     l10n/OMWControls/ru.yaml
     l10n/OMWControls/sv.yaml

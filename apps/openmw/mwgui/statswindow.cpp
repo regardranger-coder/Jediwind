@@ -25,6 +25,7 @@
 #include <components/esm3/loadrace.hpp>
 
 #include <components/l10n/manager.hpp>
+#include <components/jediwind/rpg/starwind.hpp>
 #include <components/settings/values.hpp>
 
 #include "../mwbase/environment.hpp"
@@ -183,6 +184,21 @@ namespace MWGui
         }
 
         onWindowResize(t);
+
+        // Jediwind: Starwind's Magicka is the Force, so its bar goes and the other three share the room.
+        if (Jediwind::Rpg::starwindLoaded())
+        {
+            MyGUI::Widget* bar = nullptr;
+            getWidget(bar, "Magicka");
+            bar->setVisible(false);
+            int top = 8;
+            for (const char* name : { "Health", "Force", "Fatigue" })
+            {
+                getWidget(bar, name);
+                bar->setPosition(bar->getLeft(), top);
+                top += 22;
+            }
+        }
 
         // Jediwind: start on the Character tab (needs the panes above). Test harness: JEDIWIND_DEBUG_UI
         // containing "alignment" opens on the Alignment tab.

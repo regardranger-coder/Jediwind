@@ -19,6 +19,10 @@
 -- @field [parent=#core] #boolean jediwindHud
 
 ---
+-- Jediwind: true when the game is the Starwind total conversion (one of its own masters is loaded). The player's Magicka and Force are one pool then.
+-- @field [parent=#core] #boolean jediwindStarwind
+
+---
 -- Terminates the game and quits to the OS. Should be used only for testing purposes. Not available in load scripts.
 -- @function [parent=#core] quit
 

@@ -529,13 +529,14 @@ local sEffectNames = {
 }
 
 --- "Fortify Willpower 10, Resist Magicka 15"; '' for no effects. `nameOf`
---- (optional) gives the game's own name of an attribute or skill: Starwind
---- calls Willpower Will and Mysticism something else again.
+--- (optional) gives the game's own name of an attribute, skill or effect, nil
+--- for one it does not know: Starwind calls Willpower Will and Mysticism
+--- something else again.
 function M.effectText(effects, nameOf)
     local parts = {}
     for _, e in ipairs(effects) do
-        local name = sEffectNames[e.id] or e.id
         local what = e.attribute or e.skill
+        local name = not what and nameOf and nameOf(e.id) or sEffectNames[e.id] or e.id
         what = what and nameOf and nameOf(what) or what
         parts[#parts + 1] = name .. (what and (' ' .. what) or '') .. ' ' .. e.magnitude
     end

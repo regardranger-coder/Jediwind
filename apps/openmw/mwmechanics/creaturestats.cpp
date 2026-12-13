@@ -9,6 +9,7 @@
 #include <components/esm3/esmwriter.hpp>
 #include <components/esm3/loadmgef.hpp>
 #include <components/jediwind/combat/alignment.hpp>
+#include <components/jediwind/rpg/starwind.hpp>
 
 #include "../mwworld/class.hpp"
 #include "../mwworld/esmstore.hpp"
@@ -434,9 +435,28 @@ namespace MWMechanics
 
         DynamicStat<float> magicka = getMagicka();
         float currentToBaseRatio = magicka.getBase() > 0 ? magicka.getCurrent() / magicka.getBase() : 0;
-        magicka.setBase(magickaFactor * intelligence);
+        magicka.setBase(magickaFactor * intelligence + mJediwindCombat.mForceShare);
         magicka.setCurrent(magicka.getBase() * currentToBaseRatio, false, true);
         setMagicka(magicka);
+    }
+
+    void CreatureStats::uniteJediwindForce()
+    {
+        JediwindCombatState& combat = mJediwindCombat;
+        if (combat.mForceShare <= 0.f)
+            return;
+        // Morrowind's own most Magicka with the Force's share on top.
+        recalculateMagicka();
+        DynamicStat<float> magicka = getMagicka();
+        const float most = std::max(0.f, magicka.getModified());
+        float pool = combat.mForce < 0.f ? most : std::min(combat.mForce, most);
+        if (combat.mForceUnited >= 0.f && combat.mForce >= 0.f)
+            pool = Jediwind::Rpg::unitedForce(combat.mForceUnited, magicka.getCurrent(), combat.mForce, most);
+        magicka.setCurrent(pool, false, true);
+        setMagicka(magicka);
+        combat.mForce = pool;
+        combat.mForceMax = most;
+        combat.mForceUnited = pool;
     }
 
     void CreatureStats::setKnockedDown(bool value)

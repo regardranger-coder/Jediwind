@@ -54,6 +54,7 @@
 #include <components/jediwind/effects/lightningbolt.hpp>
 
 #include <osg/Transform>
+#include <components/jediwind/rpg/starwind.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
 #include <components/resource/resourcesystem.hpp>
 
@@ -7387,7 +7388,7 @@ namespace MWMechanics
             : std::min(1000.f, combat.mSinceHostileForce + duration);
         {
             // The Force pool refills, after a pause once a power is used.
-            const CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+            CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
             const float willpower = stats.getAttribute(ESM::Attribute::Willpower).getModified();
             const float mysticism = mPtr.getClass().getSkill(mPtr, ESM::Skill::Mysticism);
             // Duel Mode: Intelligence and Willpower give the player ten times as much.
@@ -7397,13 +7398,21 @@ namespace MWMechanics
                 = (duel ? duelMaxForce(intelligence, willpower, mysticism) : maxForce(willpower, mysticism))
                 + std::max(combat.mForceBonus, 0.f);
             const float regen = duel ? duelForceRegen(intelligence, willpower) : forceRegen(willpower);
+            // Starwind's Magicka is the Force: the player has one pool, with the most of both.
+            const bool united = Jediwind::Rpg::starwindLoaded() && mPtr == getPlayer();
+            combat.mForceShare = united ? combat.mForceMax : 0.f;
+            stats.uniteJediwindForce();
+            // What stunts Magicka stunts that pool.
+            const bool stunted = united
+                && stats.getMagicEffects().getOrDefault(ESM::MagicEffect::StuntedMagicka).getMagnitude() > 0;
             if (combat.mForce < 0.f)
                 combat.mForce = combat.mForceMax;
             if (combat.mForceRegenDelay > 0.f)
                 combat.mForceRegenDelay = std::max(0.f, combat.mForceRegenDelay - duration);
-            else if (!isDead())
+            else if (!isDead() && !stunted)
                 combat.mForce = std::min(combat.mForceMax, combat.mForce + regen * duration);
             combat.mForce = std::min(combat.mForce, combat.mForceMax);
+            stats.uniteJediwindForce();
         }
         const bool bounced = std::exchange(combat.mBounced, false);
         const bool knockedAway = std::exchange(combat.mKnockedAway, false);

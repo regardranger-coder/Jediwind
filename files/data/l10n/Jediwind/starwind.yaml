@@ -1,0 +1,41 @@
+# Jediwind's texts where Starwind has other words for things. With the Starwind total conversion loaded the
+# engine puts "starwind" before the player's languages (OMW::Engine), so a key here wins over en.yaml's;
+# the rest come from there. Starwind's Magicka is the Force, and the player has one pool of it.
+
+hudHealth: "Hit Points"
+hudFatigue: "Stamina"
+hudSpell: "Ability"
+magicTabSpells: "Abilities"
+hotbarTab_spell: "Abilities"
+forceDescription: "The Force feeds your abilities and your Force powers alike, and comes back on its own. Intelligence, {willpower} and {mysticism} raise its most."
+powerDesc_absorb: "Soaks up abilities and hostile Force powers aimed at you."
+
+JediwindForceHeal_description: |
+    Restores some Hit Points. Costs 35 Force.
+JediwindForceMindtrick_description: |
+    Calms whoever is in front of you for a while (everyone at level III). Needs Psionic Force Powers 25. Costs 25 Force.
+JediwindForceProtect_description: |
+    Shields you and resists lightning for a while. Needs Psionic Force Powers 25. Costs 30 Force.
+JediwindForceAbsorb_description: |
+    Absorbs abilities and other Force users' powers for a while, turning powers into Force. Needs Psionic Force Powers 25. Costs 30 Force.
+JediwindForceGrip_description: |
+    Holds the one in front of you; from level II it also chokes. Needs Psionic Force Powers 25. Costs 10 Force and 8 a second.
+JediwindForceLightning_description: |
+    Strikes whoever is in front of you with lightning (everyone from level II). Needs Psionic Force Powers 25. Costs 10 Force and 12 a second.
+JediwindForceDrain_description: |
+    Takes Hit Points from the one in front of you and gives them to you. Needs Psionic Force Powers 25. Costs 5 Force and 5 a second.
+JediwindForceRage_description: |
+    Makes you stronger, faster and surer for a while. Needs Psionic Force Powers 25. Costs 40 Force.
+JediwindKata_description: |
+    The saber style's kata, a long flourish of several cuts. It costs 30 Stamina.
+JediwindHotbar_description: |
+    Uses what the slot holds: a Force power, an ability or an item. With the inventory open, left-click a slot to fill it, right-click to empty it.
+
+experienceEnabled_description: |
+    Kills, quests and skill increases give experience; enough of it readies the next level, taken on the next rest. Off: levels come from skills alone.
+alignmentDescription: "What you do in the galaxy shapes your bond with the Force. Slaying the Sith and answering for your crimes earn Light Side points. Murder, theft and the cruel powers of the Force earn Dark Side points. Your Alignment Rating is your light less your dark: at +75 or more you walk the Light Side, at -75 or less the Dark Side."
+forceTrainingGold: "Credits: {gold}"
+forceTrainingPrice: "{price} credits"
+forceTrainingNoGold: "You do not have enough credits."
+duelMode_mode_description: "RPG Mode: Starwind's systems decide (weapon damage, skills, armor, Stamina, difficulty). Duel Mode: one or two clean hits from a lightsaber kill anyone, you too, as in Jedi Academy's duels, so blocking decides the fight. Everyone with a lit saber drawn is also quick, whatever their stats: they run, jump, dodge and swing fast, and acrobatics cost no Stamina. Your Stamina comes back four times as fast, and so does theirs. Intelligence and Will give you ten times the Force. Abilities, blasters and ordinary weapons work the same in both. The settings below count in Duel Mode only."
+easyAcrobatics_description: "Flips, aerials, cartwheels and rolls do not wait for the Acrobatics skill: jump sideways for a cartwheel or aerial, backwards for a back flip. The moves off walls, the long jump and the quick ways up from a knockdown do not wait for Psionic Force Powers either. Off: they unlock with the skills (Psionic Force Powers 75 for all of them)."

@@ -10,6 +10,7 @@
 #include <components/lua/util.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/misc/strings/lower.hpp>
+#include <components/jediwind/rpg/starwind.hpp>
 #include <components/settings/values.hpp>
 #include <components/version/version.hpp>
 
@@ -88,6 +89,8 @@ namespace MWLua
         // Jediwind: whether new key bindings follow Jedi Academy's defaults ([Jediwind] jedi academy controls).
         api["jediAcademyControls"] = Settings::jediwind().mJediAcademyControls.get();
         api["jediwindHud"] = Settings::jediwind().mJediwindHud.get();
+        // Jediwind: whether the game is the Starwind total conversion.
+        api["jediwindStarwind"] = Jediwind::Rpg::starwindLoaded();
         // Jediwind: whether [Jediwind] ranged weapons as blasters is on (a game whose own ranged weapons are blasters).
         api["jediwindRangedAsBlasters"] = Settings::jediwind().mRangedAsBlasters.get();
         // Jediwind: whether people who carry a bow or crossbow get a blaster in its place ([Jediwind] blasters for archers).

@@ -5,6 +5,7 @@
 --   top left      a compass strip
 --   top right     a frame around the engine's minimap
 --   bottom left   health, magicka, fatigue and Force, and the selected power
+--                 (with Starwind no magicka: there it is the same pool as the Force)
 --   bottom centre level and experience (experience.lua)
 --   bottom right  saber style, weapon and spell
 -- The hotbar with the emblem is hotbar.lua's, at the top centre.
@@ -57,6 +58,12 @@ end
 
 local v2 = util.vector2
 
+-- Starwind's HUD: its own names (l10n/Jediwind/starwind.yaml), which are longer,
+-- and a bar less, so the meters' panel is wider and lower.
+local starwind = core.jediwindStarwind
+local statsSize = starwind and v2(352, 124) or v2(330, 150)
+local statsShift = starwind and 22 or 0 -- how far right the meters stand
+
 ---------------------------------------------------------------------------
 -- Elements: each is created once and rebuilt when what it shows changes.
 
@@ -72,7 +79,7 @@ local mapFrame = element {
 }
 local stats = element {
     type = ui.TYPE.Widget,
-    props = { relativePosition = v2(0, 1), anchor = v2(0, 1), position = v2(12, -12), size = v2(330, 150) },
+    props = { relativePosition = v2(0, 1), anchor = v2(0, 1), position = v2(12, -12), size = statsSize },
 }
 local level = element {
     type = ui.TYPE.Widget,
@@ -153,16 +160,21 @@ end
 local function buildStats(side, values, blink)
     local p = hf.palette(side)
     local content = {}
-    hf.frame(content, v2(0, 0), v2(330, 150), side)
+    local dx, bottom = statsShift, statsSize.y
+    hf.frame(content, v2(0, 0), statsSize, side)
     -- A lamp that blinks while the display is live, and a ruler down the meters' left.
-    content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = blink and p.lamp or p.dim, position = v2(311, 128), size = v2(5, 5) } }
-    content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = p.dim, alpha = 0.8, position = v2(119, 14), size = v2(1, 100) } }
+    content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = blink and p.lamp or p.dim, position = v2(311 + dx, bottom - 22), size = v2(5, 5) } }
+    content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = p.dim, alpha = 0.8, position = v2(119 + dx, 14), size = v2(1, bottom - 50) } }
     local rows = {
         { 'hudHealth', hf.glyph('heal'), hf.health, values.health },
-        { 'hudMagicka', hf.glyph('mindtrick'), hf.magicka, values.magicka },
         { 'hudFatigue', hf.glyph('speed'), hf.fatigue, values.fatigue },
         { 'hudForce', hf.emblem(side), hf.force, values.force },
     }
+    if starwind then
+        rows[2], rows[3] = rows[3], rows[2]
+    else
+        table.insert(rows, 2, { 'hudMagicka', hf.glyph('mindtrick'), hf.magicka, values.magicka })
+    end
     for i, row in ipairs(rows) do
         local y = 14 + (i - 1) * 26
         local current, most = row[4][1], row[4][2]
@@ -170,13 +182,13 @@ local function buildStats(side, values, blink)
         local low = i == 1 and most > 0 and current / most < 0.25
         content[#content + 1] = { type = ui.TYPE.Image, props = { resource = row[2], color = row[3], position = v2(16, y), size = v2(20, 20) } }
         content[#content + 1] = hf.text(l10n(row[1]), { textSize = 14, textColor = (low and blink) and p.alert or p.text, position = v2(42, y + 10), anchor = v2(0, 0.5) })
-        content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = p.dim, position = v2(115, y + 10), size = v2(5, 1) } }
-        hf.meter(content, v2(124, y + 3), v2(118, 14), most > 0 and current / most or 0, row[3])
+        content[#content + 1] = { type = ui.TYPE.Image, props = { resource = hf.white, color = p.dim, position = v2(115 + dx, y + 10), size = v2(5, 1) } }
+        hf.meter(content, v2(124 + dx, y + 3), v2(118, 14), most > 0 and current / most or 0, row[3])
         -- The reading beside the meter, not over it: the segments would cut through the digits.
         content[#content + 1] = hf.text(string.format('%d/%d', math.max(0, math.floor(current)), math.floor(most)), {
             textSize = 12,
             textColor = (low and blink) and p.alert or p.text,
-            position = v2(316, y + 10),
+            position = v2(316 + dx, y + 10),
             anchor = v2(1, 0.5),
         })
     end
@@ -184,7 +196,7 @@ local function buildStats(side, values, blink)
         content[#content + 1] = hf.text(l10n('hudSelectedPower', { power = l10n('power_' .. values.power), level = romanLevel(values.powerLevel) }), {
             textSize = 13,
             textColor = values.powerLevel > 0 and p.accent or p.dim,
-            position = v2(42, 124),
+            position = v2(42, bottom - 26),
         })
     end
     return content

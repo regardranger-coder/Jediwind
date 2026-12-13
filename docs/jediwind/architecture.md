@@ -1184,6 +1184,25 @@ speed, reach, weight and value stay, so whoever carries, sells or seeks one has 
   own sabers are blunt weapons too. Ids are the same under any name, so nothing else depends on this. The Saber tab, the
   Force powers' descriptions and the Force trainer use the names of the game loaded (Will, Constitution, Psionic Force Powers).
 
+## Starwind's interface and its one pool of Force
+
+The Starwind total conversion is told by its masters (`Jediwind::Rpg::isStarwind`: a `StarwindRemastered*.esm` among the
+content files), so it does not matter how the game is started, and Morrowind with Starwind encounters stays Morrowind.
+Scripts see it as `core.jediwindStarwind`.
+
+- **Texts.** The engine puts `starwind` before the player's languages, so a key in `l10n/Jediwind/starwind.yaml` wins over
+  `en.yaml`'s, in the HUD, the windows and the settings alike. A test (`JediwindStarwind.itsTexts...`) fails when a text
+  of `en.yaml` uses a Morrowind name that has no Starwind version. Attribute, skill and effect names in running
+  text come from the game's own records where the text has a place for them.
+- **HUD and character window.** Hit Points, Force and Stamina; no Magicka. The look is the same (`hud.lua`, `StatsWindow`).
+- **One pool.** Starwind's Magicka is called the Force: its abilities, potions and drains use it. The player's
+  Magicka and Jediwind's Force are therefore one pool, whose most is the sum of both (Intelligence, Will, Psionic Force
+  Powers, holocrons, Fortify effects). Magicka stays the stat that is saved and that Morrowind's rules see;
+  `mForceShare` is what the Force adds to its base. `CreatureStats::uniteJediwindForce` makes the two equal again, every
+  frame, around a cast and after a rest, by adding up what was spent from or added to either since the last time.
+  It refills at the Force's rate, with its pause after a power or a cast, and not while Magicka is stunted.
+  Everyone else keeps two pools.
+
 ## Props
 
 Holocrons, crystals and lenses have no mesh files: an item record names a prop,

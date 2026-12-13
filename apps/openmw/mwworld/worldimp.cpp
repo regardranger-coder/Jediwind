@@ -90,6 +90,7 @@
 
 #include "../mwphysics/actor.hpp"
 #include "../mwphysics/collisiontype.hpp"
+#include <components/jediwind/combat/force.hpp>
 #include <components/jediwind/effects/gore.hpp>
 #include <components/jediwind/weapons/gun.hpp>
 #include "../mwphysics/object.hpp"
@@ -2848,6 +2849,11 @@ namespace MWWorld
         {
             const ESM::Spell* spell = mStore.get<ESM::Spell>().find(selectedSpell);
             int spellCost = MWMechanics::calcSpellCost(*spell);
+            // Jediwind: with Starwind the player casts from the same pool as the Force powers.
+            MWMechanics::JediwindCombatState& combat = stats.getJediwindCombat();
+            const bool unitedForce = combat.mForceShare > 0.f;
+            if (unitedForce)
+                stats.uniteJediwindForce();
 
             // Check mana
             bool godmode = (isPlayer && mGodMode);
@@ -2871,6 +2877,13 @@ namespace MWWorld
                 // Reduce mana
                 magicka.setCurrent(magicka.getCurrent() - spellCost);
                 stats.setMagicka(magicka);
+                if (unitedForce)
+                {
+                    stats.uniteJediwindForce();
+                    if (spellCost > 0)
+                        combat.mForceRegenDelay
+                            = std::max(combat.mForceRegenDelay, Jediwind::Combat::sForceRegenDelay);
+                }
 
                 // Reduce fatigue (note that in the vanilla game, both GMSTs are 0, and there's no fatigue loss)
                 static const float fFatigueSpellBase

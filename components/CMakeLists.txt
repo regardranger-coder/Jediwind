@@ -158,7 +158,7 @@ add_component_dir (jediwind/weapons
     )
 
 add_component_dir (jediwind/rpg
-    chargen
+    chargen starwind
     )
 
 add_component_dir (jediwind/props

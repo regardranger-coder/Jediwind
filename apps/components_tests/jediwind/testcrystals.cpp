@@ -306,8 +306,11 @@ namespace
         EXPECT_EQ(eval<std::string>("c.partText(c.lenses.shoto)"), "Damage -20%, Speed +25%, Reach -30%, Sanctuary 10");
         EXPECT_EQ(eval<std::string>("c.partText(c.crystals.blue)"), "Fortify Attack 10, Fortify Endurance 10");
         // By the names of the game loaded (Starwind's Endurance is Constitution).
-        EXPECT_EQ(eval<std::string>("c.partText(c.crystals.blue, function(s) return s == 'Endurance' and 'Constitution' or s end)"),
+        EXPECT_EQ(eval<std::string>("c.partText(c.crystals.blue, function(s) return s == 'Endurance' and 'Constitution' or nil end)"),
             "Fortify Attack 10, Fortify Constitution 10");
+        EXPECT_EQ(eval<std::string>("c.effectText(c.crystals.white.effects, function(s) return s == 'ResistMagicka' and "
+                                    "'Resist Force Power' or nil end)"),
+            "Fortify Willpower 10, Fortify Personality 10, Resist Force Power 15");
         EXPECT_EQ(eval<std::string>("c.colourName('clear')"), "Unattuned");
     }
 }

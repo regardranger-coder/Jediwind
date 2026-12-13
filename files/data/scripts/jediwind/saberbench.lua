@@ -126,10 +126,17 @@ local function wielder()
     return who
 end
 
---- What the game loaded calls an attribute or skill.
+--- What the game loaded calls an attribute, skill or effect of a crystal or lens; nil if it has no name for it.
 local function statName(name)
+    if name == 'FortifyFatigue' then
+        -- Starwind renames Fatigue but leaves this effect's name.
+        local format = core.getGMST('sEffectFortifyFatigue')
+        return format and (format:gsub('Fatigue', core.getGMST('sFatigue') or 'Fatigue'))
+    elseif name == 'ResistMagicka' then
+        return core.getGMST('sEffectResistMagicka')
+    end
     local record = core.stats.Attribute.records[name] or core.stats.Skill.records[name]
-    return record and record.name or name
+    return record and record.name
 end
 
 local function partLine(description, part)
