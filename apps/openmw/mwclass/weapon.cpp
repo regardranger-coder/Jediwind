@@ -5,6 +5,7 @@
 
 #include <components/esm3/loadnpc.hpp>
 #include <components/esm3/loadweap.hpp>
+#include <components/jediwind/saber/saberloader.hpp>
 #include <components/misc/constants.hpp>
 #include <components/settings/values.hpp>
 
@@ -123,6 +124,10 @@ namespace MWClass
     const ESM::RefId& Weapon::getUpSoundId(const MWWorld::ConstPtr& ptr) const
     {
         const MWWorld::LiveCellRef<ESM::Weapon>* ref = ptr.get<ESM::Weapon>();
+        // Jediwind: a lightsaber is a hilt, not steel: handled as any small thing is.
+        static const ESM::RefId soundSaber = ESM::RefId::stringRefId("Item Misc Up");
+        if (Jediwind::Saber::isSaberModel(ref->mBase->mModel))
+            return soundSaber;
         int type = ref->mBase->mData.mType;
         return MWMechanics::getWeaponType(type)->mSoundIdUp;
     }
@@ -130,6 +135,9 @@ namespace MWClass
     const ESM::RefId& Weapon::getDownSoundId(const MWWorld::ConstPtr& ptr) const
     {
         const MWWorld::LiveCellRef<ESM::Weapon>* ref = ptr.get<ESM::Weapon>();
+        static const ESM::RefId soundSaber = ESM::RefId::stringRefId("Item Misc Down");
+        if (Jediwind::Saber::isSaberModel(ref->mBase->mModel))
+            return soundSaber;
         int type = ref->mBase->mData.mType;
         return MWMechanics::getWeaponType(type)->mSoundIdDown;
     }

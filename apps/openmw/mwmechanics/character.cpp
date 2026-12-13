@@ -1374,6 +1374,12 @@ namespace MWMechanics
         const bool isWerewolf = cls.isNpc() && cls.getNpcStats(mPtr).isWerewolf();
 
         const ESM::RefId* downSoundId = nullptr;
+        // Jediwind: a lightsaber is heard igniting and going out (MWRender::JediwindSaber), not as a blade
+        // in a scabbard.
+        const auto isJediwindSaber = [](const MWWorld::Ptr& item) {
+            return !item.isEmpty() && item.getType() == ESM::Weapon::sRecordId
+                && Jediwind::Saber::isSaberModel(item.get<ESM::Weapon>()->mBase->mModel);
+        };
         bool weaponChanged = false;
         bool ammunition = true;
         float weapSpeed = 1.f;
@@ -1388,11 +1394,12 @@ namespace MWMechanics
             if (weapon != inv.end())
             {
                 newWeapon = *weapon;
-                if (isRealWeapon(mWeaponType))
+                if (isRealWeapon(mWeaponType) && !isJediwindSaber(newWeapon))
                     downSoundId = &newWeapon.getClass().getDownSoundId(newWeapon);
             }
             // weapon->HtH switch: weapon is empty already, so we need to take sound from previous weapon
-            else if (!mWeapon.isEmpty() && weaptype == ESM::Weapon::HandToHand && mWeaponType != ESM::Weapon::Spell)
+            else if (!mWeapon.isEmpty() && weaptype == ESM::Weapon::HandToHand && mWeaponType != ESM::Weapon::Spell
+                && !isJediwindSaber(mWeapon))
                 downSoundId = &mWeapon.getClass().getDownSoundId(mWeapon);
 
             if (mWeapon != newWeapon)
@@ -1571,7 +1578,8 @@ namespace MWMechanics
                                 mAnimation->showWeapons(true);
                             }
 
-                            if (!mWeapon.isEmpty() && mWeaponType != ESM::Weapon::HandToHand && isRealWeapon(weaptype))
+                            if (!mWeapon.isEmpty() && mWeaponType != ESM::Weapon::HandToHand && isRealWeapon(weaptype)
+                                && !isJediwindSaber(mWeapon))
                             {
                                 const ESM::RefId& upSoundId = mWeapon.getClass().getUpSoundId(mWeapon);
                                 if (!upSoundId.empty())
