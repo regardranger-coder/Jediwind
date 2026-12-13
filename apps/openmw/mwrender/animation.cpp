@@ -1774,12 +1774,25 @@ namespace MWRender
             return false;
         if (!mJediwindDriver->play(sequence, speed, loop, hold, blendSeconds, settle))
             return false;
+        // Only saber swings and what lies between them ask for it, after starting their sequence.
+        mJediwindSwingMotion = false;
+        mJediwindDriver->clearSwingMotion();
         mJediwindDriver->setUpperBodyOnly(mJediwindUpperBodyOnly);
         mJediwindSequence = sequence;
         mJediwindHold = hold;
         mJediwindSpeed = speed;
         mJediwindLoop = loop;
         return true;
+    }
+
+    void Animation::setJediwindSwingMotion(
+        const ::Jediwind::Combat::SwingVariation& variation, const ::Jediwind::Combat::BladeWeight& weight)
+    {
+        mJediwindSwingMotion = true;
+        mJediwindSwingVariation = variation;
+        mJediwindBladeWeight = weight;
+        if (mJediwindDriver && mJediwindDriverRoot.get() == mObjectRoot.get())
+            mJediwindDriver->setSwingMotion(variation, weight);
     }
 
     void Animation::stopJediAcademy()
@@ -1950,7 +1963,10 @@ namespace MWRender
             const std::string sequence = mJediwindSequence;
             const std::string movement = mJediwindMovement;
             const bool finished = mJediwindDriver->isSequenceFinished();
+            const bool swingMotion = mJediwindSwingMotion;
             const bool resumed = !sequence.empty() && playJediAcademy(sequence, mJediwindSpeed, mJediwindLoop, mJediwindHold);
+            if (resumed && swingMotion)
+                setJediwindSwingMotion(mJediwindSwingVariation, mJediwindBladeWeight);
             if (resumed && finished)
             {
                 mJediwindDriver->setProgress(1.f);

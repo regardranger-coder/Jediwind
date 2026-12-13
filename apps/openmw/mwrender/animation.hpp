@@ -11,6 +11,7 @@
 #include "../mwworld/ptr.hpp"
 
 #include <components/jediwind/combat/bladeclash.hpp>
+#include <components/jediwind/combat/swingmotion.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/sceneutil/animblendrules.hpp>
@@ -304,6 +305,9 @@ namespace MWRender
         std::unique_ptr<JediwindReference> mJediwindReference;
         bool mJediwindReferenceTried = false;
         bool mJediwindUpperBodyOnly = false;
+        bool mJediwindSwingMotion = false;
+        Jediwind::Combat::SwingVariation mJediwindSwingVariation;
+        Jediwind::Combat::BladeWeight mJediwindBladeWeight;
         std::string mJediwindMovement;
         float mJediwindMovementSpeed = 1.f;
         bool mJediwindMovementLoop = true;
@@ -513,6 +517,11 @@ namespace MWRender
         /// `blendSeconds` (0: the usual time) and `settle`: how it blends in from the pose on screen.
         bool playJediAcademy(std::string_view sequence, float speed = 1.f, bool loop = false, bool hold = false,
             float blendSeconds = 0.f, bool settle = false);
+        /// Jediwind: procedural swing motion for the sequence playJediAcademy just started
+        /// (Jediwind::Retarget::SceneDriver::setSwingMotion): this swing's variation and the
+        /// blade's weight. The next playJediAcademy clears it. Third person only.
+        void setJediwindSwingMotion(
+            const Jediwind::Combat::SwingVariation& variation, const Jediwind::Combat::BladeWeight& weight);
         /// Saber locks: turns the weapon in the hand to point its blade at `point` (world), by
         /// at most `maxAngle` radians, until cleared.
         void setJediwindBladeTarget(const osg::Vec3f& point, float maxAngle);

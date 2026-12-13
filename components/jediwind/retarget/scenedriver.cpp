@@ -161,6 +161,103 @@ namespace Jediwind::Retarget
             mHeadBone = *head;
         else if (const auto neck = target.find("Bip01 Neck"))
             mHeadBone = *neck;
+
+        // Procedural swing motion works on the source pose: the arms (with the sabers)
+        // turn about the upper chest, the chest about the lower spine.
+        {
+            const Skeleton& source = mLibrary->mSource;
+            const auto chestPivot = source.find("lower_lumbar");
+            const auto chest = source.find("upper_lumbar");
+            const auto armPivot = source.find("thoracic");
+            const auto rightArm = source.find("rclavical");
+            const auto leftArm = source.find("lclavical");
+            if (chestPivot && chest && armPivot && rightArm && leftArm)
+            {
+                mSourceChestPivot = *chestPivot;
+                mSourceArmPivot = *armPivot;
+                mSourceArms.assign(source.mNames.size(), 0);
+                mSourceChest.assign(source.mNames.size(), 0);
+                for (int b : source.topologicalOrder())
+                {
+                    const int parent = source.mParents[b];
+                    mSourceArms[b] = b == *rightArm || b == *leftArm || b == mSourceSaberBone
+                        || b == mSourceOffhandBone || (parent >= 0 && mSourceArms[parent]);
+                    mSourceChest[b] = b == *chest || mSourceArms[b] || (parent >= 0 && mSourceChest[parent]);
+                }
+            }
+        }
+    }
+
+    void SceneDriver::setSwingMotion(const Combat::SwingVariation& variation, const Combat::BladeWeight& weight)
+    {
+        mVariationTarget = variation;
+        mBladeWeight = weight;
+        mMotionOn = mSourceArmPivot >= 0 && !(variation.isNone() && weight.isNone());
+        if (!mMotionOn)
+            mVariationTarget = {};
+    }
+
+    void SceneDriver::clearSwingMotion()
+    {
+        mMotionOn = false;
+        mVariationTarget = {};
+    }
+
+    void SceneDriver::applySwingMotion()
+    {
+        const float seconds = std::exchange(mMotionStep, 0.f);
+        std::vector<Matrix3x4>& model = mSampler.mModel;
+        const auto turnAbout = [&](const std::vector<char>& bones, const osg::Quat& turn, const osg::Vec3f& pivot) {
+            const Matrix3x4 about = Matrix3x4::fromRotationTranslation(turn, pivot - turn * pivot);
+            for (std::size_t b = 0; b < model.size() && b < bones.size(); ++b)
+                if (bones[b])
+                    model[b] = about * model[b];
+        };
+        // Jedi Academy's model space: +X to the side, -Y ahead, +Z up.
+        const osg::Vec3f side(1, 0, 0), ahead(0, -1, 0), up(0, 0, 1);
+        const Combat::SwingVariation& v = mVariation;
+        if (v.mLean != 0.f || v.mTwist != 0.f)
+            turnAbout(mSourceChest, osg::Quat(v.mLean, side) * osg::Quat(v.mTwist, up),
+                model[mSourceChestPivot].translation());
+        if (v.mTilt != 0.f || v.mYaw != 0.f || v.mPitch != 0.f)
+            turnAbout(mSourceArms, osg::Quat(v.mTilt, ahead) * osg::Quat(v.mPitch, side) * osg::Quat(v.mYaw, up),
+                model[mSourceArmPivot].translation());
+
+        mBladeLag = osg::Quat();
+        if (mSourceSaberBone < 0 || mBladeWeight.isNone() || mMotionAmount <= 0.f)
+        {
+            mBladeInertia.reset();
+            return;
+        }
+        // The blade's weight sits some way along it, seen from the chest: both where the
+        // hand is and how the wrist holds the blade count. The simulated blade lives in
+        // the world, so the fighter turning drags it as a swing does.
+        const osg::Vec3f pivot = model[mSourceArmPivot].translation();
+        const Matrix3x4& saber = model[mSourceSaberBone];
+        const osg::Vec3f target = saber.transformPoint(osg::Vec3f(0, 0, sBladeReach)) - pivot;
+        const osg::Vec3f world = osg::Matrixd::transform3x3(osg::Vec3d(mRetargeter->toTargetDirection(target)), mWorld);
+        const osg::Quat lag = mBladeInertia.update(world, seconds, mBladeWeight);
+        double angle = 0;
+        osg::Vec3d axis;
+        lag.getRotate(angle, axis);
+        if (angle > osg::PI)
+            angle -= 2 * osg::PI;
+        angle *= easeFade(mMotionAmount);
+        if (std::abs(angle) < 1e-5)
+            return;
+        // The world's rotation undone (its transpose; a uniform scale drops out with the length).
+        osg::Vec3f sourceAxis = mRetargeter->toSourceDirection(osg::Vec3f(osg::Matrixd::transform3x3(mWorld, axis)));
+        if (!(sourceAxis.normalize() > 0.f))
+            return;
+        mBladeLag = osg::Quat(angle, sourceAxis);
+        turnAbout(mSourceArms, mBladeLag, pivot);
+        if (mBladeWeight.mWristShare > 0.f)
+        {
+            Matrix3x4& blade = model[mSourceSaberBone];
+            const osg::Quat wrist(angle * mBladeWeight.mWristShare, sourceAxis);
+            const osg::Vec3f hand = blade.translation();
+            blade = Matrix3x4::fromRotationTranslation(wrist, hand - wrist * hand) * blade;
+        }
     }
 
     void SceneDriver::setFirstPerson(bool firstPerson, const osg::Vec3f& armOffset, float handElevation)
@@ -297,6 +394,8 @@ namespace Jediwind::Retarget
             mCrossOffhandAim = mOffhandAimWritten ? mLastOffhandAim : osg::Quat();
             mCrossFade = 0.f;
         }
+        // The new sequence blends in by itself: the weighted blade does not chase the jump.
+        mBladeInertia.rebase();
         auto copy = std::make_unique<Ghoul2::AnimationSequence>(*found);
         if (loop && copy->mLoopFrame < 0)
             copy->mLoopFrame = 0;
@@ -446,6 +545,24 @@ namespace Jediwind::Retarget
         mStep += seconds;
         if (mRagdollOn)
             mRagdollSeconds += seconds;
+        if (mMotionOn || mMotionAmount > 0.f || !mVariation.isNone())
+        {
+            mMotionStep += seconds;
+            const float fade = seconds / sMotionFadeSeconds;
+            mMotionAmount = mMotionOn && !mBladeWeight.isNone() ? std::min(1.f, mMotionAmount + fade)
+                                                                : std::max(0.f, mMotionAmount - fade);
+            const float follow = 1.f - std::exp(-seconds / sVariationEaseSeconds);
+            const auto ease = [&](float& value, float to) {
+                value += (to - value) * follow;
+                if (std::abs(to - value) < 1e-4f)
+                    value = to;
+            };
+            ease(mVariation.mTilt, mVariationTarget.mTilt);
+            ease(mVariation.mYaw, mVariationTarget.mYaw);
+            ease(mVariation.mPitch, mVariationTarget.mPitch);
+            ease(mVariation.mLean, mVariationTarget.mLean);
+            ease(mVariation.mTwist, mVariationTarget.mTwist);
+        }
         {
             const float step = mFadeSeconds > 0.f ? seconds / mFadeSeconds : 1.f;
             if (mBaseSequence)
@@ -549,6 +666,14 @@ namespace Jediwind::Retarget
         if (main)
         {
             source = mSampler.sample(*mLibrary->mGla, mPlayer.current());
+            if (!mFirstPerson && !mRagdollOn && mSourceArmPivot >= 0
+                && (mMotionOn || mMotionAmount > 0.f || !mVariation.isNone()))
+                applySwingMotion();
+            else
+            {
+                mBladeInertia.reset();
+                mBladeLag = osg::Quat();
+            }
             // Both layers express hip travel relative to rest. Remove the
             // covered part of the base displacement before adding the action.
             const int root = mRetargeter->getTranslationRoot();
@@ -666,7 +791,7 @@ namespace Jediwind::Retarget
     void SceneDriver::operator()(osg::Node* node, osg::NodeVisitor* nv)
     {
         traverse(node, nv); // native keyframe/rotate controllers first
-        if (mGroundProbe)
+        if (mGroundProbe || mMotionOn || mMotionAmount > 0.f)
             mWorld = osg::computeLocalToWorld(nv->getNodePath());
         applyToScene();
         turnWeaponToTarget(); // the hands are where they will be drawn now

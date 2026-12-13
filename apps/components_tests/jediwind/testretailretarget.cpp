@@ -700,6 +700,142 @@ namespace
         EXPECT_TRUE(aim->getMatrix().isIdentity());
     }
 
+    // Procedural swing motion: a variation bends the swing a little, the weighted blade lags
+    // and settles, and neither touches the legs or a swing that asks for nothing.
+    TEST_F(JediwindRetailRetarget, sceneDriverBendsSwingsProcedurally)
+    {
+        const Skeleton target = loadNifSkeleton("meshes/base_anim.nif");
+        auto library = std::make_shared<AnimationLibrary>();
+        library->mGla = sGla;
+        library->mConfig = std::make_shared<const Ghoul2::AnimationConfig>(*sConfig);
+        library->mSource = skeletonFromGla(*sGla);
+        const auto retargeter = std::make_shared<const Retargeter>(loadProfile("humanoid"), library->mSource, target);
+        const auto weaponBone = target.find(sTargetWeaponBone);
+        const auto calf = target.find("Bip01 L Calf");
+        const auto pelvis = target.find("Bip01 Pelvis");
+        const auto hand = target.find("Bip01 R Hand");
+        ASSERT_TRUE(weaponBone && calf && pelvis && hand);
+        const std::string swing = "BOTH_A3__L__R"; // the strong style's left to right slash
+        ASSERT_NE(sConfig->find(swing), nullptr);
+
+        struct Run
+        {
+            std::vector<osg::Vec3f> mBlade; ///< the weapon's axis in model space, per frame
+            std::vector<float> mLag; ///< the weighted blade's offset, radians, per frame
+            osg::Matrix mCalf, mPelvis; ///< at the middle of the swing
+            osg::Vec3f mHand; ///< model space, at the middle
+            float mRestLag = 0.f; ///< a second after the swing ended
+        };
+        const auto run = [&](const Combat::SwingVariation* variation, const Combat::BladeWeight* weight) {
+            osg::ref_ptr<osg::Group> root = new osg::Group;
+            std::vector<osg::ref_ptr<osg::MatrixTransform>> nodes;
+            for (std::size_t b = 0; b < target.mNames.size(); ++b)
+            {
+                osg::ref_ptr<osg::MatrixTransform> node = new osg::MatrixTransform(target.mBindLocal[b].toOsg());
+                node->setName(target.mNames[b]);
+                const int parent = target.mParents[b];
+                (parent < 0 ? root.get() : static_cast<osg::Group*>(nodes[parent].get()))->addChild(node);
+                nodes.push_back(node);
+            }
+            osg::ref_ptr<osg::MatrixTransform> aim = new osg::MatrixTransform;
+            aim->setName(std::string(sWeaponAimNodeName));
+            nodes[*weaponBone]->addChild(aim);
+            osg::ref_ptr<SceneDriver> driver = new SceneDriver(library, retargeter, findSceneBones(target, *root));
+
+            Run result;
+            // From the stance, as in a fight; the blade is at rest when the swing starts.
+            EXPECT_TRUE(driver->play("BOTH_SABERSLOW_STANCE", 1.f, true));
+            if (variation != nullptr || weight != nullptr)
+                driver->setSwingMotion(Combat::SwingVariation{}, weight ? *weight : Combat::BladeWeight{});
+            for (int i = 0; i < 60; ++i)
+            {
+                driver->advance(1.f / 60.f);
+                driver->applyToScene();
+            }
+            EXPECT_TRUE(driver->play(swing, 1.f, false, true));
+            if (variation != nullptr || weight != nullptr)
+                driver->setSwingMotion(variation ? *variation : Combat::SwingVariation{},
+                    weight ? *weight : Combat::BladeWeight{});
+            const int frames = static_cast<int>(std::ceil(driver->sequenceDuration(swing) * 60.f));
+            for (int i = 0; i < frames + 60; ++i)
+            {
+                driver->advance(1.f / 60.f);
+                driver->applyToScene();
+                if (i >= frames)
+                    continue;
+                const osg::Matrix toRoot = osg::computeLocalToWorld(aim->getParentalNodePaths(root.get())[0]);
+                osg::Vec3f axis = osg::Matrix::transform3x3(osg::Vec3f(0, 1, 0), toRoot);
+                axis.normalize();
+                result.mBlade.push_back(axis);
+                double angle = 0;
+                osg::Vec3d lagAxis;
+                driver->getBladeLag().getRotate(angle, lagAxis);
+                result.mLag.push_back(static_cast<float>(std::abs(angle > osg::PI ? angle - 2 * osg::PI : angle)));
+                if (i == frames / 2)
+                {
+                    result.mCalf = nodes[*calf]->getMatrix();
+                    result.mPelvis = nodes[*pelvis]->getMatrix();
+                    result.mHand
+                        = osg::computeLocalToWorld(nodes[*hand]->getParentalNodePaths(root.get())[0]).getTrans();
+                }
+            }
+            double angle = 0;
+            osg::Vec3d lagAxis;
+            driver->getBladeLag().getRotate(angle, lagAxis);
+            result.mRestLag = static_cast<float>(std::abs(angle > osg::PI ? angle - 2 * osg::PI : angle));
+            return result;
+        };
+        const auto mostApart = [](const Run& a, const Run& b) {
+            double most = 0;
+            for (std::size_t i = 0; i < a.mBlade.size() && i < b.mBlade.size(); ++i)
+                most = std::max(most, angleDegrees(a.mBlade[i], b.mBlade[i]));
+            return most;
+        };
+
+        const Run plain = run(nullptr, nullptr);
+        ASSERT_GT(plain.mBlade.size(), 6u);
+
+        // Asking for nothing changes nothing.
+        const Combat::SwingVariation noVariation;
+        const Combat::BladeWeight noWeight;
+        // (Equal directions measure up to 0.035 degrees apart in single precision.)
+        EXPECT_LT(mostApart(plain, run(&noVariation, &noWeight)), 0.05);
+
+        // A variation: the blade's path differs by some degrees, never wildly, and two
+        // different rolls give two different swings. The legs are as they were.
+        const std::array<float, 6> high{ 1.f, 0.9f, 0.2f, 0.8f, 0.1f, 0.5f };
+        const std::array<float, 6> low{ 0.f, 0.2f, 0.9f, 0.1f, 0.8f, 0.5f };
+        const Combat::SwingVariation one = Combat::rollSwingVariation(Combat::SaberStyle::Strong, high, 1.f, 1.f);
+        const Combat::SwingVariation other = Combat::rollSwingVariation(Combat::SaberStyle::Strong, low, 1.f, 1.f);
+        const Run varied = run(&one, nullptr);
+        const Run variedOther = run(&other, nullptr);
+        EXPECT_GT(mostApart(plain, varied), 4.0);
+        EXPECT_LT(mostApart(plain, varied), 30.0);
+        EXPECT_GT(mostApart(varied, variedOther), 6.0);
+        EXPECT_GT((varied.mHand - plain.mHand).length(), 1.f) << "the hand goes with the blade";
+        for (int i = 0; i < 16; ++i)
+        {
+            EXPECT_NEAR(varied.mCalf.ptr()[i], plain.mCalf.ptr()[i], 1e-5);
+            EXPECT_NEAR(varied.mPelvis.ptr()[i], plain.mPelvis.ptr()[i], 1e-5);
+        }
+
+        // A blade with weight: it strays from the authored path during the swing, never past
+        // its most (the wrist's share on top), and has settled a second after the end.
+        const Combat::BladeWeight weight = Combat::bladeWeight(Combat::SaberStyle::Strong, 1.f, 1.f);
+        const Run weighted = run(nullptr, &weight);
+        const float mostLag = *std::max_element(weighted.mLag.begin(), weighted.mLag.end());
+        EXPECT_GT(mostLag, 3.f * osg::PIf / 180.f);
+        EXPECT_LE(mostLag, weight.mMaxAngle);
+        EXPECT_GT(mostApart(plain, weighted), 3.0);
+        EXPECT_LT(mostApart(plain, weighted), osg::RadiansToDegrees(weight.mMaxAngle * (1.f + weight.mWristShare)) + 1.0);
+        EXPECT_LT(weighted.mRestLag, 0.005f);
+        for (int i = 0; i < 16; ++i)
+            EXPECT_NEAR(weighted.mCalf.ptr()[i], plain.mCalf.ptr()[i], 1e-5);
+        std::cout << "swing motion on " << swing << ": variation up to " << mostApart(plain, varied)
+                  << " degrees, weight up to " << mostApart(plain, weighted) << " degrees (lag "
+                  << osg::RadiansToDegrees(mostLag) << ")\n";
+    }
+
     TEST(JediwindWeaponAim, turnsWeaponAxisOntoBladeInBoneFrame)
     {
         // Weapon bone turned 90 degrees about Z: its local +Y is model -X.

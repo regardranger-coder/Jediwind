@@ -6,6 +6,7 @@
 #include "ragdoll.hpp"
 #include "retargeter.hpp"
 
+#include <components/jediwind/combat/swingmotion.hpp>
 #include <components/jediwind/ghoul2/animationconfig.hpp>
 #include <components/jediwind/ghoul2/glafile.hpp>
 #include <components/jediwind/ghoul2/playback.hpp>
@@ -267,6 +268,22 @@ namespace Jediwind::Retarget
         /// The weapon's aim the pose gives on its own, before any turn toward a target.
         const osg::Quat& getNaturalAim() const { return mNaturalAim; }
 
+        /// Procedural swing motion (combat/swingmotion.hpp), third person only: until
+        /// cleared, the sequence play() started is bent before it is retargeted. The
+        /// variation turns the arms with the blade about the chest and leans and twists
+        /// the chest; it eases in and out, so the pose never jumps. The weight makes the
+        /// blade follow its authored path on a spring: both arms turn about the chest as
+        /// one, so a two-handed grip holds, and the wrist gives a little more to the
+        /// blade alone. The legs are not touched. Nothing happens in first person or
+        /// once the body falls by itself.
+        void setSwingMotion(const Combat::SwingVariation& variation, const Combat::BladeWeight& weight);
+        void clearSwingMotion();
+        bool hasSwingMotion() const { return mMotionOn; }
+        /// How far the weighted blade is from its authored place now (source model space).
+        const osg::Quat& getBladeLag() const { return mBladeLag; }
+        /// The variation as far as it has eased in.
+        const Combat::SwingVariation& getSwingVariation() const { return mVariation; }
+
         /// Writes the current retargeted pose into the scene nodes. Called by
         /// the update callback after the native controllers; public for tests.
         void applyToScene();
@@ -412,6 +429,25 @@ namespace Jediwind::Retarget
         std::span<const Matrix3x4> applyBase();
         void resetWeaponAim();
         osg::MatrixTransform* findWeaponAim();
+
+        // Procedural swing motion (setSwingMotion).
+        static constexpr float sVariationEaseSeconds = 0.05f; ///< a variation's time constant
+        static constexpr float sMotionFadeSeconds = 0.15f; ///< the blade's weight comes and goes
+        static constexpr float sBladeReach = 24.f; ///< along the blade, where its weight is felt (source units)
+        bool mMotionOn = false;
+        Combat::SwingVariation mVariationTarget;
+        Combat::SwingVariation mVariation;
+        Combat::BladeWeight mBladeWeight;
+        Combat::BladeInertia mBladeInertia;
+        float mMotionAmount = 0.f; ///< how far the blade's weight is in, 0..1
+        float mMotionStep = 0.f; ///< seconds advanced since the motion was last applied
+        osg::Quat mBladeLag;
+        std::vector<char> mSourceArms; ///< source bones: the clavicles and below, and the sabers
+        std::vector<char> mSourceChest; ///< source bones: the upper spine and all it carries
+        int mSourceArmPivot = -1; ///< the arms turn about this source bone
+        int mSourceChestPivot = -1; ///< the chest about this one
+        /// Bends the sampled source pose (mSampler.mModel) in place.
+        void applySwingMotion();
     };
 }
 

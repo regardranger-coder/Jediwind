@@ -136,6 +136,8 @@ namespace Jediwind::Retarget
         const Skeleton& getTarget() const { return mTarget; }
         /// A source (model-space) direction in target model coordinates.
         osg::Vec3f toTargetDirection(const osg::Vec3f& sourceDirection) const;
+        /// And back: a target model direction in source (model-space) coordinates.
+        osg::Vec3f toSourceDirection(const osg::Vec3f& targetDirection) const;
         /// Source model space to target model space for drawing the source
         /// itself beside the target (a reference model): the floor of the
         /// source animations onto the target's origin, the axis change, and the

@@ -122,8 +122,10 @@ namespace Jediwind::Combat
     inline constexpr float sGuardBlend = 0.18f;
     inline constexpr float sGuardTime = 0.45f; ///< from the parry to the way back
     inline constexpr float sGuardReturnBlend = 0.28f;
-    /// The pause between two attacks of the player, in which a parry can be seen (Jediwind design).
-    inline constexpr float sPlayerAttackPause = 0.22f;
+    /// The pause between two attacks of the player (Jediwind design; 0.22 s until 2026-12-12).
+    inline constexpr float sPlayerAttackPause = 0.1f;
+    /// The player's pause after a parry, in which the guard can be seen before the next attack.
+    inline constexpr float sPlayerGuardPause = 0.22f;
 
     /// The player's pause between attacks. An attack pressed during it is not lost: it comes when
     /// the pause is over, even if the button has been let go by then.

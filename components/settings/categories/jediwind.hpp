@@ -54,6 +54,10 @@ namespace Settings
         /// Attack held with a movement key held: swings flow on, one into the next.
         /// Off, each swing of a held attack needs a new direction.
         SettingValue<bool> mHeldAttackFlows{ mIndex, "Jediwind", "held attack flows" };
+        /// Procedural swing motion in third person (components/jediwind/combat/swingmotion.hpp):
+        /// how much each saber swing differs from its sequence, and how heavy the blade is. 0: off.
+        SettingValue<float> mSwingVariation{ mIndex, "Jediwind", "swing variation", makeClampSanitizerFloat(0.f, 2.f) };
+        SettingValue<float> mBladeWeight{ mIndex, "Jediwind", "blade weight", makeClampSanitizerFloat(0.f, 2.f) };
         /// Brightness and size of the flare where two sabers meet (0: none).
         SettingValue<float> mClashFlareStrength{ mIndex, "Jediwind", "clash flare strength",
             makeClampSanitizerFloat(0.f, 2.f) };

@@ -3546,7 +3546,18 @@ namespace MWMechanics
         return true;
     }
 
-    void CharacterController::playJediwindStep(const Jediwind::Combat::ChainStep& step)
+    bool CharacterController::jediwindSwingMotionApplies() const
+    {
+        return !(mPtr == getPlayer() && MWBase::Environment::get().getWorld()->isFirstPerson());
+    }
+
+    float CharacterController::jediwindFatigueLeft() const
+    {
+        const DynamicStat<float>& fatigue = mPtr.getClass().getCreatureStats(mPtr).getFatigue();
+        return fatigue.getModified() > 0.f ? std::clamp(fatigue.getCurrent() / fatigue.getModified(), 0.f, 1.f) : 0.f;
+    }
+
+    void CharacterController::playJediwindStep(const Jediwind::Combat::ChainStep& step, bool swing)
     {
         if (step.mSequence.empty())
             return; // keep holding the current pose
@@ -3558,6 +3569,10 @@ namespace MWMechanics
         float speed = step.mLoop ? 1.f : getJediwindSwingSpeed();
         if (step.mMaxTime > 0.f)
             speed *= std::max(1.f, mAnimation->getJediAcademyDuration(step.mSequence) / step.mMaxTime);
+        const bool motion = mJediwindChain && mJediwindChain->getStyle() != Jediwind::Combat::SaberStyle::None
+            && jediwindSwingMotionApplies();
+        if (swing && motion)
+            speed *= mJediwindSwingVariation.mSpeed;
         if (mJediwindChain && mJediwindChain->getStyle() != Jediwind::Combat::SaberStyle::None)
             mAnimation->setJediwindStance(Jediwind::Combat::stanceSequence(mJediwindChain->getStyle()));
         mAnimation->setJediwindStaffGrip(
@@ -3572,6 +3587,17 @@ namespace MWMechanics
             return;
         }
         mJediwindSequence = step.mSequence;
+        if (motion)
+        {
+            // The swing's variation from its lead-in to its end (a bounce included: the blade
+            // springs back to where this swing began); the blade's weight in everything.
+            using Jediwind::Combat::SaberChain;
+            const SaberChain::Phase phase = mJediwindChain->getPhase();
+            const bool varied = phase == SaberChain::Phase::WindingUp || phase == SaberChain::Phase::Attacking;
+            mAnimation->setJediwindSwingMotion(varied ? mJediwindSwingVariation : Jediwind::Combat::SwingVariation{},
+                Jediwind::Combat::bladeWeight(
+                    mJediwindChain->getStyle(), Settings::jediwind().mBladeWeight, jediwindFatigueLeft()));
+        }
     }
 
     std::optional<Jediwind::Combat::BladeSegment> CharacterController::getJediwindBlade() const
@@ -6582,6 +6608,25 @@ namespace MWMechanics
             input.x() = static_cast<float>(Misc::Rng::rollDice(3, prng) - 1);
             input.y() = static_cast<float>(Misc::Rng::rollDice(3, prng) - 1);
         }
+        // No two swings quite alike: what this one does differently (third person).
+        mJediwindSwingVariation = {};
+        if (jediwindSwingMotionApplies() && Settings::jediwind().mSwingVariation > 0.f)
+        {
+            // JEDIWIND_SWING_ROLL (0..1) replaces every roll for testing: 0.5 is no variation.
+            const char* fixed = std::getenv("JEDIWIND_SWING_ROLL");
+            auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+            std::array<float, 6> rolls;
+            for (float& roll : rolls)
+                roll = fixed != nullptr ? static_cast<float>(std::atof(fixed)) : Misc::Rng::rollProbability(prng);
+            mJediwindSwingVariation = rollSwingVariation(
+                mJediwindChain->getStyle(), rolls, Settings::jediwind().mSwingVariation, jediwindFatigueLeft());
+            const SwingVariation& v = mJediwindSwingVariation;
+            Log(Debug::Verbose) << "Jediwind: " << mPtr.getCellRef().getRefId().toDebugString()
+                                << " swing variation: tilt " << osg::RadiansToDegrees(v.mTilt) << " yaw "
+                                << osg::RadiansToDegrees(v.mYaw) << " pitch " << osg::RadiansToDegrees(v.mPitch)
+                                << " lean " << osg::RadiansToDegrees(v.mLean) << " twist "
+                                << osg::RadiansToDegrees(v.mTwist) << " degrees, speed " << v.mSpeed;
+        }
         const SwingKind kind = swingKindFromAttackType(mAttackType);
         const unsigned index = mJediwindSlashCount++;
         if (!mJediwindLastSwing || mJediwindSinceRelease >= sGuardMemory)
@@ -6875,7 +6920,7 @@ namespace MWMechanics
                 mJediwindParryTime = 0.f;
                 if (isPlayer)
                 {
-                    mJediwindAttackPause.start();
+                    mJediwindAttackPause.start(false, sPlayerGuardPause);
                     mJediwindEndNativeAttack = true; // of a swing already done
                     mJediwindWindUpSeen = false;
                     mJediwindLeadIn = true;
@@ -6950,7 +6995,7 @@ namespace MWMechanics
                 break;
             case UpperBodyState::AttackWindUp:
                 mJediwindSwingStarted = false;
-                if (isPlayer && phase == SaberChain::Phase::Parrying && mJediwindParryTime < sPlayerAttackPause)
+                if (isPlayer && phase == SaberChain::Phase::Parrying && mJediwindParryTime < sPlayerGuardPause)
                 {
                     mJediwindLeadIn = true; // the guard is seen first
                     mJediwindWindUpSeen = false;
@@ -6992,7 +7037,7 @@ namespace MWMechanics
                         // Released without a wind-up we saw: pick the swing now.
                         windUpNextJediwindSwing();
                     }
-                    playJediwindStep(chain.release());
+                    playJediwindStep(chain.release(), true);
                     ++mJediwindSwingCount;
                     mJediwindSwingDirection = jediwindDirectionCode(mJediwindMoveInput);
                     // The defender reads this opening against the last one (Jediwind::Combat::guardRead).

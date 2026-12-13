@@ -484,6 +484,11 @@ namespace Jediwind::Retarget
         return transformVector(mBasis, sourceDirection);
     }
 
+    osg::Vec3f Retargeter::toSourceDirection(const osg::Vec3f& targetDirection) const
+    {
+        return transformVector(mBasisInverse, targetDirection);
+    }
+
     Matrix3x4 Retargeter::sourceToTargetPlacement() const
     {
         Matrix3x4 placement = mBasis;

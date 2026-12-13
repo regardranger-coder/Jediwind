@@ -329,8 +329,10 @@ namespace
         EXPECT_FLOAT_EQ(chain.ready().mBlend, sGuardReturnBlend);
         EXPECT_FLOAT_EQ(chain.ready().mBlend, 0.f); // only on the way back from a guard
         // It is seen whole before the blade comes down or the next attack starts.
-        EXPECT_LT(sGuardBlend, sPlayerAttackPause);
-        EXPECT_LT(sPlayerAttackPause, sGuardTime);
+        EXPECT_LT(sGuardBlend, sPlayerGuardPause);
+        EXPECT_LT(sPlayerGuardPause, sGuardTime);
+        // Between plain attacks the pause is shorter.
+        EXPECT_LT(sPlayerAttackPause, sPlayerGuardPause);
     }
 
     TEST(JediwindSaberChain, aWindUpGivesWayToTheGuardWhenAsked)

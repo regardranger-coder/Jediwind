@@ -15,6 +15,7 @@
 #include <components/jediwind/combat/saberchain.hpp>
 #include <components/jediwind/combat/skills.hpp>
 #include <components/jediwind/combat/specialmove.hpp>
+#include <components/jediwind/combat/swingmotion.hpp>
 
 #include "../mwworld/ptr.hpp"
 
@@ -263,7 +264,14 @@ namespace MWMechanics
         bool jediwindBladeHitsApply() const;
         std::string mJediwindSequence; ///< sequence this controller asked for ("" = none)
         std::optional<Jediwind::Combat::SaberChain> mJediwindChain; ///< combo state for the current style
-        void playJediwindStep(const Jediwind::Combat::ChainStep& step);
+        /// `swing`: the step is the swing itself, which plays at its variation's speed.
+        void playJediwindStep(const Jediwind::Combat::ChainStep& step, bool swing = false);
+        /// What the swing wound up now does differently from its sequence (third person;
+        /// Jediwind::Combat::rollSwingVariation), from its lead-in to its end.
+        Jediwind::Combat::SwingVariation mJediwindSwingVariation;
+        /// This fighter's saber motion is bent procedurally: not the player's in first person.
+        bool jediwindSwingMotionApplies() const;
+        float jediwindFatigueLeft() const; ///< 0..1
         bool mJediwindUnsupported{ false }; ///< actor has no retargetable skeleton
         bool mJediwindSwingStarted{ false }; ///< the current attack's swing has been released
         unsigned mJediwindSlashCount{ 0 };
