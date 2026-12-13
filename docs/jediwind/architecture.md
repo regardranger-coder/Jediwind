@@ -787,6 +787,9 @@ the world runs at 5% while the player moves and strikes as ever, then picks up s
   (`slideDirection`: downhill, or the way the blade went on a level cut) for 0.75 to 1.1 world seconds, so a little
   while time is held and the rest as it resumes, and then they fall. What is left of the body hardly falls meanwhile
   (`mBalanceHold`).
+- **A cut-off saber hand** hides the weapon on the body (its copy goes with the hand) while that blade still goes out, in
+  world time. `JediwindSaber::getLitBlades` leaves out a blade under a hidden node, or it would draw a motion trail with
+  no blade to it, for as long as time is held.
 - **Smoke waits** (`GoreSystem::setHeld`): no gore smokes, sizzles or spits embers until time picks up; then all of it
   starts at once.
 - **Lua.** `types.Actor.startJediwindTrueBalance(self, duration, worldSpeed)`, `getJediwindTrueBalance()`;

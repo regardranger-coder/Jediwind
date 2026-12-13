@@ -255,6 +255,10 @@ namespace MWRender
             const osg::NodePathList paths = reach->getParentalNodePaths();
             if (paths.empty())
                 continue;
+            // A hilt hidden because its hand was cut off takes its blade along, though that still has to go out.
+            if (std::any_of(paths[0].begin(), paths[0].end(),
+                    [](const osg::Node* node) { return node->getNodeMask() == 0; }))
+                continue;
             const osg::Matrix world = osg::computeLocalToWorld(paths[0]);
             result.push_back({ osg::Vec3f(0, 0, 0) * world, osg::Vec3f(0, 0, mBladeLengths[i]) * world,
                 mBladeColors[i] });
