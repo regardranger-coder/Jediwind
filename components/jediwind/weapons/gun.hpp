@@ -108,6 +108,9 @@ namespace Jediwind::Weapons
         float mRoll = 0.f;
     };
     GunHold gunHold(Gun gun);
+
+    /// The same for a gun that looks like a game mesh (Saber::GunMeshHold), whose file has the hand at its origin.
+    GunHold gunMeshHold(GunGrip grip);
     std::optional<Gun> gunFromName(std::string_view name);
 
     /// A bolt's colour.

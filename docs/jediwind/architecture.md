@@ -846,7 +846,7 @@ With `[Jediwind] ranged weapons as blasters = true` (off by default: Morrowind's
 - **Model.** A gun's world model is turned so the line it is longest along (`blasterBarrelLine`, for the models that lie askew in their files) is the barrel; its texture coordinates are used as stored (`buildRigidGlm(..., flipV = false)`; the saber hilts are flipped); the muzzle node sits beside the body and is marked dynamic, because the scene optimiser drops an empty node below the body's transform and shots then left the hand.
 - **Not in first person.** The player in first person keeps Morrowind's (or a mod's) first-person animation, so sights and first-person mods are left alone.
 
-**Starwind - FPS Overhaul** fires and reloads by itself for the player and for NPCs. In the local Starwind profile (not part of Jediwind) a small player script calls the two functions when that mod's fire and reload animations start and stop, and moves its ammo bar above Jediwind's status panel.
+**Starwind - FPS Overhaul** fires and reloads by itself for the player and for NPCs. A small player script can call the two functions when that mod's fire and reload animations start and stop. Jediwind fires Starwind's blasters itself without that mod (see *Jedi Academy's guns and shooting*).
 
 ## True Balance
 
@@ -1285,6 +1285,16 @@ in view), `ProjectileManager` (the bolt in flight), `scripts/jediwind/gun.lua` (
   first-person model, barrel count, the time between shots for both triggers, muzzle effects and the sound
   of taking it up (`Weapons::installedGun`). The file holds no speeds, damage or spread: those are
   written in `gun.cpp` from how the guns behave in play (speeds are Jedi Academy's units times 2.15).
+- **Starwind's blasters** keep their own meshes, icons, names and records, and fire as these guns. A model path
+  `meshes/jediwind/blasters/<gun>.<hold>/<mesh>.jwblaster` is the game mesh `<mesh>.nif` that fires as `<gun>`
+  (`saber/blastermodel.hpp`; `.view` after the hold for first person). `gunMeshFrame` turns the mesh into a
+  gun's axes: the hold (`crossbow`, `bow`, `flipped`) says roughly how it lies in its file, and the barrel is
+  levelled along the direction most of its long edges share, as Starwind's rifles point 15 to 30 degrees down.
+  `gunforge.lua` (LOAD) gives the records these paths by the list in `starwindguns.lua`, which covers Starwind,
+  Starwind Enhanced and Guns and Gear. Pistols become crossbows to Morrowind and pistol cells bolts, so any
+  cell fits any gun; `gun.lua` loads Starwind's cells too, never grenades or fuel. Repeaters and flechette guns
+  do less with each bolt (`M.damage`). Grenade launchers, the flying droids' guns and test weapons stay as they
+  are. With Starwind - FPS Overhaul loaded nothing is changed: that mod fires the guns itself.
 - **The trigger** (`Weapons::Trigger`, player only). A drawn gun fires in the frame attack is pressed and
   again every fire time while it is held. The block key (mouse 5 or Y unless rebound) is the second
   trigger: the gun's other way of firing. Modes that charge (Bryar and DL-44 second trigger, bowcaster,

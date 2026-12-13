@@ -5,6 +5,7 @@
 //   gla  <vfs path>              skeleton, decode statistics, rigid-segment check
 //   (gla|cfg|nif|glm|handaxes|blade|pose|ls|dump)  <vfs path> [substring]  animation.cfg sequences
 //   nif  <vfs path>              Morrowind NIF node hierarchy with bind transforms
+//   nifmesh <vfs path>           Morrowind NIF triangles in the model's space, one a line, after each shape's name
 //   glm  <vfs path>              Ghoul2 mesh: surfaces, LOD0 geometry statistics, tags
 //   handaxes <glm> [tag]         which hand-tag axis is the saber blade (default *r_hand)
 //   blade <glm> <substring>      hand, blade tip and blade direction through matching sequences
@@ -244,7 +245,32 @@ namespace
                     printNifNode(child.getPtr(), world, depth + 1);
     }
 
-    int inspectNif(const VFS::Manager& vfs, const std::string& path)
+    void printNifTriangles(const Nif::NiAVObject* node, const osg::Matrixf& parentWorld)
+    {
+        const osg::Matrixf world = node->mTransform.toMatrix() * parentWorld;
+        if (node->isHidden())
+            return;
+        std::cout << "node " << node->mName << ' ' << world.getTrans().x() << ' ' << world.getTrans().y() << ' '
+                  << world.getTrans().z() << "\n";
+        if (const auto* shape = dynamic_cast<const Nif::NiGeometry*>(node); shape && !shape->mData.empty())
+            if (const auto* data = dynamic_cast<const Nif::NiTriShapeData*>(shape->mData.getPtr()))
+                for (std::size_t i = 0; i + 2 < data->mTriangles.size(); i += 3)
+                {
+                    std::cout << "t";
+                    for (std::size_t k = 0; k < 3; ++k)
+                    {
+                        const osg::Vec3f v = data->mVertices.at(data->mTriangles[i + k]) * world;
+                        std::cout << ' ' << v.x() << ' ' << v.y() << ' ' << v.z();
+                    }
+                    std::cout << "\n";
+                }
+        if (const auto* group = dynamic_cast<const Nif::NiNode*>(node))
+            for (const auto& child : group->mChildren)
+                if (!child.empty())
+                    printNifTriangles(child.getPtr(), world);
+    }
+
+    int inspectNif(const VFS::Manager& vfs, const std::string& path, bool triangles = false)
     {
         Nif::NIFFile file{ VFS::Path::Normalized(path) };
         Nif::Reader reader(file, nullptr);
@@ -252,7 +278,12 @@ namespace
         const Nif::FileView view(file);
         for (std::size_t i = 0; i < view.numRoots(); ++i)
             if (const auto* root = dynamic_cast<const Nif::NiAVObject*>(view.getRoot(i)))
-                printNifNode(root, osg::Matrixf(), 0);
+            {
+                if (triangles)
+                    printNifTriangles(root, osg::Matrixf());
+                else
+                    printNifNode(root, osg::Matrixf(), 0);
+            }
         return 0;
     }
 }
@@ -524,7 +555,7 @@ int main(int argc, char** argv)
     if (i + 1 >= args.size())
     {
         std::cerr << "usage: jediwind-inspect [--data DIR]... [--bsa FILE]... [--jedi-academy DIR] "
-                     "(gla|cfg|nif|glm|handaxes|blade|pose|track|ls|dump) VFS_PATH [FILTER|OFFSET [COUNT]]\n";
+                     "(gla|cfg|nif|nifmesh|glm|handaxes|blade|pose|track|ls|dump) VFS_PATH [FILTER|OFFSET [COUNT]]\n";
         return 2;
     }
 
@@ -552,6 +583,8 @@ int main(int argc, char** argv)
             return inspectCfg(vfs, path, filter);
         if (command == "nif")
             return inspectNif(vfs, path);
+        if (command == "nifmesh")
+            return inspectNif(vfs, path, true);
         if (command == "glm")
             return inspectGlm(vfs, path);
         if (command == "blade")

@@ -725,4 +725,9 @@ namespace Jediwind::Weapons
         }
         return {};
     }
+
+    GunHold gunMeshHold(GunGrip)
+    {
+        return {};
+    }
 }

@@ -756,6 +756,7 @@ namespace MWRender
     {
         mJediwindGunGrip = false;
         mJediwindHeldGun.reset();
+        mJediwindHeldMesh = false;
         // Rigid weapons only: a skinned part hangs under the object root and is
         // posed by the skeleton, so a transform above it would have no effect.
         if (weapon->getNumParents() != 1 || weapon->getParent(0) == mObjectRoot.get())
@@ -772,7 +773,20 @@ namespace MWRender
         aim->setDataVariance(osg::Object::DYNAMIC);
         weapon->getParent(0)->replaceChild(weapon, aim);
         aim->addChild(grip);
-        grip->addChild(weapon);
+        // A gun that looks like a game mesh is first turned into a gun's own axes.
+        SceneUtil::FindByNameVisitor findFrame(Jediwind::Saber::sGunFrameNodeName);
+        if (gun)
+            weapon->accept(findFrame);
+        if (const auto* frame = dynamic_cast<osg::MatrixTransform*>(findFrame.mFoundNode))
+        {
+            osg::ref_ptr<osg::MatrixTransform> turn = new osg::MatrixTransform(frame->getMatrix());
+            turn->setName("Jediwind Gun Turn");
+            turn->addChild(weapon);
+            grip->addChild(turn);
+            mJediwindHeldMesh = true;
+        }
+        else
+            grip->addChild(weapon);
         mJediwindGrip = grip;
         mJediwindGripOffset = Jediwind::Combat::centerGripOffset(bounds.getBoundingBox());
         mJediwindGripBlend = 0.f;
@@ -817,7 +831,9 @@ namespace MWRender
             // stands its top along the line of the grip.
             Jediwind::Weapons::GunHold hold;
             if (mJediwindHeldGun)
-                hold = Jediwind::Weapons::gunHold(*mJediwindHeldGun);
+                hold = mJediwindHeldMesh
+                    ? Jediwind::Weapons::gunMeshHold(Jediwind::Weapons::gunSpec(*mJediwindHeldGun).mGrip)
+                    : Jediwind::Weapons::gunHold(*mJediwindHeldGun);
             if (const char* debug = std::getenv("JEDIWIND_DEBUG_GUNHOLD"))
                 std::sscanf(debug, "%f %f %f %f %f %f", &hold.mOffset.x(), &hold.mOffset.y(), &hold.mOffset.z(),
                     &hold.mYaw, &hold.mPitch, &hold.mRoll);
@@ -940,41 +956,40 @@ namespace MWRender
                 mJediwindViewWeapon->getParent(0)->removeChild(mJediwindViewWeapon);
             mJediwindViewWeapon = nullptr;
         }
-        mJediwindViewGun.reset();
+        mJediwindViewModel.clear();
         mJediwindViewRaise = 0.f;
     }
 
     void NpcAnimation::updateJediwindViewWeapon(float duration)
     {
-        std::optional<Jediwind::Weapons::Gun> gun;
+        std::string viewModel; // empty: no gun in hand
         if (mViewMode == VM_FirstPerson && mShowWeapons && mObjectRoot && mPtr.getClass().hasInventoryStore(mPtr))
         {
             const MWWorld::InventoryStore& inv = mPtr.getClass().getInventoryStore(mPtr);
             const MWWorld::ConstContainerStoreIterator weapon = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
             if (weapon != inv.end() && weapon->getType() == ESM::Weapon::sRecordId)
-                gun = Jediwind::Saber::blasterGun(weapon->get<ESM::Weapon>()->mBase->mModel);
+                viewModel = Jediwind::Saber::blasterViewModelPath(weapon->get<ESM::Weapon>()->mBase->mModel);
         }
-        if (!gun)
+        if (viewModel.empty())
         {
             if (mJediwindViewWeapon || !mJediwindHiddenArms.empty())
                 removeJediwindViewWeapon();
             return;
         }
         const JediwindViewSettings& settings = jediwindViewSettings();
-        if (gun != mJediwindViewGun || !mJediwindViewWeapon)
+        if (viewModel != mJediwindViewModel || !mJediwindViewWeapon)
         {
             removeJediwindViewWeapon();
             osg::ref_ptr<osg::Node> model;
             try
             {
-                model = mResourceSystem->getSceneManager()->getInstance(
-                    VFS::Path::Normalized(Jediwind::Saber::blasterViewModelPath(*gun)));
+                model = mResourceSystem->getSceneManager()->getInstance(VFS::Path::Normalized(viewModel));
             }
             catch (const std::exception& e)
             {
                 Log(Debug::Warning) << "Jediwind: no first-person model for the gun in hand: " << e.what();
             }
-            mJediwindViewGun = gun;
+            mJediwindViewModel = viewModel;
             if (!model)
                 return; // Morrowind's arms and the gun's outside model, as before
             mJediwindViewWeapon = new osg::Group;

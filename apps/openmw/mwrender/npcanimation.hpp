@@ -96,12 +96,13 @@ namespace MWRender
         bool mJediwindGunGrip = false; ///< the held weapon is one of Jediwind's blasters (its own hold)
         void wrapJediwindGrip(osg::ref_ptr<osg::Node>& weapon, std::optional<Jediwind::Weapons::Gun> gun);
         std::optional<Jediwind::Weapons::Gun> mJediwindHeldGun; ///< which gun, for its hold (Weapons::gunHold)
+        bool mJediwindHeldMesh = false; ///< it looks like a game mesh, made for the hand at its origin (Saber::GunMeshHold)
         // Jediwind: a gun in first person is drawn as Jedi Academy draws it: its own
         // first-person model (meshes/jediwind/blasters/<gun>.view.jwblaster) fixed to the eye,
         // lower right, with no arms. Morrowind's first-person arms and their crossbow animation
         // are then not drawn (they still animate, so the camera keeps its place).
         osg::ref_ptr<osg::Group> mJediwindViewWeapon; ///< under mObjectRoot; its cull callback places it at the eye
-        std::optional<Jediwind::Weapons::Gun> mJediwindViewGun;
+        std::string mJediwindViewModel; ///< what it shows: a model path, also when that could not be loaded
         std::vector<osg::observer_ptr<osg::Node>> mJediwindHiddenArms;
         float mJediwindViewRaise = 0.f; ///< 0 below the view .. 1 up
         float mJediwindViewBob = 0.f; ///< seconds spent moving

@@ -23,6 +23,8 @@ local ui = require('openmw.ui')
 local util = require('openmw.util')
 local I = require('openmw.interfaces')
 
+local starwindCells = require('scripts.jediwind.starwindguns').cells
+
 local Actor = types.Actor
 local Weapon = types.Weapon
 local v2 = util.vector2
@@ -59,11 +61,12 @@ local function altHeld()
     return ok and held or false
 end
 
--- The power cells in the pack: bolts whose model is Jediwind's own.
+-- The power cells in the pack: bolts whose model is Jediwind's own, or Starwind's cells.
 local function findCells()
     for _, item in ipairs(Actor.inventory(self):getAll(Weapon)) do
         local record = Weapon.record(item)
-        if record.type == Weapon.TYPE.Bolt and record.model:lower():sub(-7) == '.jwprop' and item.count > 0 then
+        if record.type == Weapon.TYPE.Bolt and item.count > 0
+                and (record.model:lower():sub(-7) == '.jwprop' or starwindCells[item.recordId:lower()]) then
             return item
         end
     end

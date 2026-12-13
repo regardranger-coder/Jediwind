@@ -827,7 +827,12 @@ namespace Resource
                 });
         // Jediwind integration: blasters come from the user's Jedi Academy install, their bolts are made in code.
         else if (ext == Jediwind::Saber::sBlasterModelExtension)
-            return Jediwind::Saber::loadBlasterModel(normalizedFilename.value(), *vfs, *imageManager);
+            return Jediwind::Saber::loadBlasterModel(normalizedFilename.value(), *vfs, *imageManager,
+                [&](std::string_view mesh) -> osg::ref_ptr<osg::Node> {
+                    // A gun that looks like another game file's (Starwind's blasters), apart from the cache too.
+                    return NifOsg::Loader::load(
+                        *nifFileManager->get(VFS::Path::Normalized(mesh)), imageManager, materialMgr);
+                });
         // Jediwind integration: holocrons, saber crystals and lenses are made in code.
         else if (ext == Jediwind::Props::sPropModelExtension)
             return Jediwind::Props::loadPropModel(normalizedFilename.value());

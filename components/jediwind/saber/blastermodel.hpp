@@ -8,6 +8,7 @@
 #include <osg/Vec4f>
 #include <osg/ref_ptr>
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -41,6 +42,15 @@ namespace Jediwind::Saber
     /// "rrggbb" (red when none is given), its length and width in hundredths
     /// of a blaster bolt's. The ammunition as an item is a prop
     /// (components/jediwind/props/propmodel.hpp, kind "cell").
+    ///
+    /// A gun may also look like another game file's (a Starwind blaster), and fire as one of these:
+    ///
+    ///     meshes/jediwind/blasters/<gun>.<hold>/<mesh>.jwblaster
+    ///     meshes/jediwind/blasters/<gun>.<hold>.view/<mesh>.jwblaster
+    ///
+    /// is the mesh `meshes/<mesh>.nif`, made to be held as <hold> says (GunMeshHold): "crossbow",
+    /// "bow" or "flipped". It lies in the world as its file has it; in a hand and in first person
+    /// it is turned by `gunMeshFrame`.
     inline constexpr std::string_view sBlasterModelExtension = "jwblaster";
 
     /// The node at a gun's muzzle (Jedi Academy's *flash tag), where its bolts start.
@@ -55,6 +65,14 @@ namespace Jediwind::Saber
         Bolt,
     };
 
+    /// How a mesh made for Morrowind lies in its file, the hand at the origin.
+    enum class GunMeshHold
+    {
+        Crossbow, ///< barrel near +Y, top -X: on the weapon bone, as a crossbow
+        Bow, ///< barrel near +X, top +Y: on the left hand's bone, as a bow
+        Flipped, ///< barrel near +Y, top -Z
+    };
+
     struct BlasterModelName
     {
         BlasterModelKind mKind = BlasterModelKind::Pistol;
@@ -63,6 +81,8 @@ namespace Jediwind::Saber
         std::string mColor; ///< a bolt's, lower case; empty: red
         float mLength = 1.f; ///< a bolt's, in a blaster bolt's
         float mWidth = 1.f;
+        std::string mMesh; ///< the mesh it looks like ("meshes/....nif"); empty: the gun's own
+        GunMeshHold mHold = GunMeshHold::Crossbow; ///< of that mesh
     };
 
     std::optional<BlasterModelKind> blasterModelKindFromName(std::string_view name);
@@ -90,6 +110,21 @@ namespace Jediwind::Saber
     /// The model path (with "meshes/") of a gun as seen in first person.
     std::string blasterViewModelPath(Weapons::Gun gun);
 
+    /// The model path (with "meshes/") of the gun a weapon record's model names, as seen in first
+    /// person; empty if it names none.
+    std::string blasterViewModelPath(std::string_view model);
+
+    /// The node whose matrix turns a gun with a mesh of another game file's into a gun's own axes
+    /// (barrel +X, top +Z, the hand at the origin). Absent from Jedi Academy's guns, which are in them.
+    inline constexpr std::string_view sGunFrameNodeName = "Jediwind Gun Frame";
+
+    /// That turn for a mesh: `triangles` are its corners, three to a triangle. The hold gives it roughly;
+    /// the barrel is then laid level along the direction most of the mesh's long edges share.
+    osg::Matrixf gunMeshFrame(const std::vector<osg::Vec3f>& triangles, GunMeshHold hold);
+
+    /// The muzzle of such a mesh in a gun's own axes: the middle of its foremost end.
+    osg::Vec3f gunMeshMuzzle(const std::vector<osg::Vec3f>& triangles, const osg::Matrixf& frame);
+
     /// Jedi Academy engine paths of a gun's model as held, the first that exists is used.
     std::vector<std::string_view> blasterGunSources(Weapons::Gun gun);
     std::vector<std::string_view> blasterGunSources(BlasterModelKind kind);
@@ -115,8 +150,10 @@ namespace Jediwind::Saber
 
     /// The model named by a blaster model path; throws std::runtime_error if it
     /// is not one, or if the user's Jedi Academy install has no such gun.
-    osg::ref_ptr<osg::Node> loadBlasterModel(
-        std::string_view normalizedPath, const VFS::Manager& vfs, Resource::ImageManager& imageManager);
+    /// `loadMesh` loads a game mesh, for the guns that look like one; what it returns is changed.
+    osg::ref_ptr<osg::Node> loadBlasterModel(std::string_view normalizedPath, const VFS::Manager& vfs,
+        Resource::ImageManager& imageManager,
+        const std::function<osg::ref_ptr<osg::Node>(std::string_view mesh)>& loadMesh);
 }
 
 #endif

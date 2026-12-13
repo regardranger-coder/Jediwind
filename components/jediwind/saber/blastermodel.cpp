@@ -17,6 +17,7 @@
 #include <osg/Geometry>
 #include <osg/MatrixTransform>
 #include <osg/NodeVisitor>
+#include <osg/TriangleFunctor>
 #include <osg/io_utils>
 #include <osg/Texture2D>
 
@@ -35,6 +36,11 @@ namespace Jediwind::Saber
         constexpr std::string_view sModelDirectory = "meshes/jediwind/blasters/";
         constexpr std::string_view sBoltName = "bolt";
         constexpr std::string_view sViewPart = "view";
+        constexpr std::array<std::pair<std::string_view, GunMeshHold>, 3> sHolds{ {
+            { "crossbow", GunMeshHold::Crossbow },
+            { "bow", GunMeshHold::Bow },
+            { "flipped", GunMeshHold::Flipped },
+        } };
 
         /// A bolt's length and thickness against a saber blade's, Jedi Academy units.
         constexpr float sBoltLength = 26.f;
@@ -90,10 +96,35 @@ namespace Jediwind::Saber
             return std::nullopt;
         std::string_view name = normalizedPath.substr(sModelDirectory.size());
         const std::string suffix = "." + std::string(sBlasterModelExtension);
-        if (!Misc::StringUtils::ciEndsWith(name, suffix) || name.find('/') != std::string_view::npos)
+        if (!Misc::StringUtils::ciEndsWith(name, suffix))
             return std::nullopt;
         name.remove_suffix(suffix.size());
         BlasterModelName result;
+        if (const std::size_t slash = name.find('/'); slash != std::string_view::npos)
+        {
+            // <gun>.<hold>[.view]/<mesh>
+            const std::string_view mesh = name.substr(slash + 1);
+            std::string_view head = name.substr(0, slash);
+            const std::string view = "." + std::string(sViewPart);
+            if (Misc::StringUtils::ciEndsWith(head, view))
+            {
+                result.mView = true;
+                head.remove_suffix(view.size());
+            }
+            const std::size_t point = head.find('.');
+            if (mesh.empty() || point == std::string_view::npos)
+                return std::nullopt;
+            const std::string_view holdName = head.substr(point + 1);
+            const auto hold = std::find_if(sHolds.begin(), sHolds.end(),
+                [&](const auto& entry) { return Misc::StringUtils::ciEqual(entry.first, holdName); });
+            result.mGun = Weapons::gunFromName(head.substr(0, point));
+            if (hold == sHolds.end() || !result.mGun)
+                return std::nullopt;
+            result.mHold = hold->second;
+            result.mKind = kindOf(*result.mGun);
+            result.mMesh = "meshes/" + std::string(mesh) + ".nif";
+            return result;
+        }
         const std::size_t dot = name.find('.');
         const std::string_view first = name.substr(0, dot);
         std::string_view part;
@@ -219,6 +250,161 @@ namespace Jediwind::Saber
         return path;
     }
 
+    std::string blasterViewModelPath(std::string_view model)
+    {
+        const std::optional<BlasterModelName> name = parseRecordModel(model);
+        if (!name || !name->mGun || name->mView)
+            return {};
+        if (name->mMesh.empty())
+            return blasterViewModelPath(*name->mGun);
+        const auto hold = std::find_if(
+            sHolds.begin(), sHolds.end(), [&](const auto& entry) { return entry.second == name->mHold; });
+        std::string path(sModelDirectory);
+        path += Weapons::gunSpec(*name->mGun).mName;
+        path += '.';
+        path += hold->first;
+        path += '.';
+        path += sViewPart;
+        path += std::string_view(name->mMesh).substr(6, name->mMesh.size() - 6 - 4); // "/<mesh>"
+        path += '.';
+        path += sBlasterModelExtension;
+        return path;
+    }
+
+    namespace
+    {
+        /// The angle (radians, from +X toward `up`) that most of the long edges lying in the plane of
+        /// `along` and `up` share, between `least` and `most` degrees; 0 if there are none.
+        float sharedEdgeAngle(const std::vector<osg::Vec3f>& triangles, int along, int up, float least, float most)
+        {
+            constexpr int perDegree = 2;
+            const int side = 3 - along - up;
+            std::vector<double> votes(static_cast<std::size_t>((most - least) * perDegree) + 1, 0.0);
+            for (std::size_t t = 0; t + 2 < triangles.size(); t += 3)
+                for (std::size_t k = 0; k < 3; ++k)
+                {
+                    osg::Vec3f edge = triangles[t + (k + 1) % 3] - triangles[t + k];
+                    if (edge[along] < 0.f)
+                        edge = -edge;
+                    const float length = std::hypot(edge[along], edge[up]);
+                    if (length < 1.f || std::abs(edge[side]) > length * 0.3f)
+                        continue;
+                    const float angle = osg::RadiansToDegrees(std::atan2(edge[up], edge[along]));
+                    const int bin = static_cast<int>(std::lround((angle - least) * perDegree));
+                    if (bin >= 0 && bin < static_cast<int>(votes.size()))
+                        votes[static_cast<std::size_t>(bin)] += static_cast<double>(length) * length;
+                }
+            double best = 0.0;
+            float found = 0.f;
+            const auto at = [&](int bin) {
+                return bin < 0 || bin >= static_cast<int>(votes.size()) ? 0.0 : votes[static_cast<std::size_t>(bin)];
+            };
+            for (int bin = 0; bin < static_cast<int>(votes.size()); ++bin)
+            {
+                const double score = at(bin) + 0.7 * (at(bin - 1) + at(bin + 1)) + 0.3 * (at(bin - 2) + at(bin + 2));
+                if (score > best)
+                {
+                    best = score;
+                    found = least + static_cast<float>(bin) / perDegree;
+                }
+            }
+            return osg::DegreesToRadians(found);
+        }
+
+        std::vector<osg::Vec3f> turned(const std::vector<osg::Vec3f>& points, const osg::Matrixf& matrix)
+        {
+            std::vector<osg::Vec3f> result;
+            result.reserve(points.size());
+            for (const osg::Vec3f& point : points)
+                result.push_back(point * matrix);
+            return result;
+        }
+
+        struct CollectCorners
+        {
+            std::vector<osg::Vec3f>* mCorners = nullptr;
+            osg::Matrixf mMatrix;
+            void operator()(const osg::Vec3& a, const osg::Vec3& b, const osg::Vec3& c, bool = false)
+            {
+                for (const osg::Vec3& corner : { a, b, c })
+                    mCorners->push_back(osg::Vec3f(corner) * mMatrix);
+            }
+        };
+
+        /// A game mesh's triangles in its own space; its arrow's place is renamed, so that no
+        /// cell is stuck on the barrel as a bolt on a crossbow.
+        struct ReadGunMesh : osg::NodeVisitor
+        {
+            ReadGunMesh()
+                : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN)
+            {
+            }
+            void apply(osg::Node& node) override
+            {
+                if (Misc::StringUtils::ciEqual(node.getName(), "ArrowBone"))
+                    node.setName("Jediwind No Arrow");
+                traverse(node);
+            }
+            void apply(osg::Drawable& drawable) override
+            {
+                if (drawable.asGeometry() == nullptr)
+                    return;
+                osg::TriangleFunctor<CollectCorners> functor;
+                functor.mCorners = &mCorners;
+                functor.mMatrix = osg::Matrixf(osg::computeLocalToWorld(getNodePath()));
+                drawable.accept(functor);
+            }
+            std::vector<osg::Vec3f> mCorners;
+        };
+
+        osg::ref_ptr<osg::MatrixTransform> markerNode(std::string_view name, const osg::Matrixf& matrix)
+        {
+            // Marked as changing: an empty node is dropped otherwise when the model is tidied for use.
+            osg::ref_ptr<osg::MatrixTransform> node = new osg::MatrixTransform(matrix);
+            node->setName(std::string(name));
+            node->setDataVariance(osg::Object::DYNAMIC);
+            return node;
+        }
+    }
+
+    osg::Matrixf gunMeshFrame(const std::vector<osg::Vec3f>& triangles, GunMeshHold hold)
+    {
+        // Rows: where the mesh's own X, Y and Z go.
+        osg::Matrixf frame;
+        switch (hold)
+        {
+            case GunMeshHold::Crossbow:
+                frame = osg::Matrixf(0, 0, -1, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1);
+                break;
+            case GunMeshHold::Bow:
+                frame = osg::Matrixf(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
+                break;
+            case GunMeshHold::Flipped:
+                frame = osg::Matrixf(0, 1, 0, 0, 1, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1);
+                break;
+        }
+        // Starwind's rifles point 15 to 30 degrees down in their files, to suit Morrowind's crossbow pose.
+        const float pitch = sharedEdgeAngle(turned(triangles, frame), 0, 2, -40.f, 20.f);
+        frame = frame * osg::Matrixf::rotate(pitch, osg::Vec3f(0, 1, 0));
+        const float yaw = sharedEdgeAngle(turned(triangles, frame), 0, 1, -10.f, 10.f);
+        return frame * osg::Matrixf::rotate(-yaw, osg::Vec3f(0, 0, 1));
+    }
+
+    osg::Vec3f gunMeshMuzzle(const std::vector<osg::Vec3f>& triangles, const osg::Matrixf& frame)
+    {
+        const std::vector<osg::Vec3f> points = turned(triangles, frame);
+        if (points.empty())
+            return osg::Vec3f();
+        float front = points.front().x();
+        for (const osg::Vec3f& point : points)
+            front = std::max(front, point.x());
+        osg::BoundingBox end;
+        for (const osg::Vec3f& point : points)
+            if (point.x() > front - 1.f)
+                end.expandBy(point);
+        return osg::Vec3f(front, end.center().y(), end.center().z());
+    }
+
     std::vector<std::string_view> blasterGunSources(Weapons::Gun gun)
     {
         // The Bryar pistol is not in every install's first archive: Jedi Academy's own pistol then.
@@ -328,8 +514,9 @@ namespace Jediwind::Saber
         return root;
     }
 
-    osg::ref_ptr<osg::Node> loadBlasterModel(
-        std::string_view normalizedPath, const VFS::Manager& vfs, Resource::ImageManager& imageManager)
+    osg::ref_ptr<osg::Node> loadBlasterModel(std::string_view normalizedPath, const VFS::Manager& vfs,
+        Resource::ImageManager& imageManager,
+        const std::function<osg::ref_ptr<osg::Node>(std::string_view mesh)>& loadMesh)
     {
         const std::optional<BlasterModelName> name = parseBlasterModelPath(normalizedPath);
         if (!name)
@@ -345,6 +532,33 @@ namespace Jediwind::Saber
         }
         const Weapons::Gun gun = name->mGun.value();
         const Weapons::GunSpec& spec = Weapons::gunSpec(gun);
+        if (!name->mMesh.empty())
+        {
+            const osg::ref_ptr<osg::Node> mesh = loadMesh(name->mMesh);
+            if (!mesh)
+                throw std::runtime_error("no mesh " + name->mMesh);
+            ReadGunMesh read;
+            mesh->accept(read);
+            const osg::Matrixf frame = gunMeshFrame(read.mCorners, name->mHold);
+            const osg::Vec3f muzzle = gunMeshMuzzle(read.mCorners, frame);
+            Log(Debug::Verbose) << "Jediwind: gun " << name->mMesh << " fires as " << spec.mName << ", barrel along "
+                                << osg::Matrixf::transform3x3(osg::Vec3f(1, 0, 0), osg::Matrixf::inverse(frame))
+                                << " of its file, muzzle " << muzzle;
+            if (name->mView)
+            {
+                osg::ref_ptr<osg::MatrixTransform> held = new osg::MatrixTransform(frame
+                    * osg::Matrixf::scale(osg::Vec3f(1, 1, 1) / sJediAcademyToMorrowind)
+                    * osg::Matrixf::translate(Weapons::gunMeshViewPlace(spec.mGrip)));
+                held->setName("Jediwind View Hand");
+                held->addChild(mesh);
+                group->addChild(held);
+                return group;
+            }
+            group->addChild(mesh);
+            group->addChild(markerNode(sMuzzleNodeName, osg::Matrixf::translate(muzzle * osg::Matrixf::inverse(frame))));
+            group->addChild(markerNode(sGunFrameNodeName, frame));
+            return group;
+        }
         if (name->mView)
         {
             group->addChild(Weapons::loadViewWeapon(gun, vfs, imageManager));

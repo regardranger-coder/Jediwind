@@ -45,6 +45,12 @@ namespace Jediwind::Weapons
     /// Academy units ahead of, to the left of and above the eye.
     inline const osg::Vec3f sDefaultViewPlace(12.f, -5.f, -9.f);
 
+    /// The same for a gun that looks like a game mesh (Saber::GunMeshHold), its hand there.
+    inline osg::Vec3f gunMeshViewPlace(GunGrip grip)
+    {
+        return grip == GunGrip::Pistol ? osg::Vec3f(14.f, -5.f, -7.f) : osg::Vec3f(12.f, -5.f, -7.f);
+    }
+
     /// A gun as it is seen in first person, in Jedi Academy's view space: the
     /// eye at the origin, looking along +X, with +Y to the left and +Z up, in
     /// Jedi Academy units. The gun with its barrels, placed by its "_hand"
