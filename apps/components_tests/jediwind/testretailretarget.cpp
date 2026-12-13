@@ -726,7 +726,8 @@ namespace
             osg::Vec3f mHand; ///< model space, at the middle
             float mRestLag = 0.f; ///< a second after the swing ended
         };
-        const auto run = [&](const Combat::SwingVariation* variation, const Combat::BladeWeight* weight) {
+        const auto run = [&](const Combat::SwingVariation* variation, const Combat::BladeWeight* weight,
+                             const osg::Vec3f& knock = osg::Vec3f()) {
             osg::ref_ptr<osg::Group> root = new osg::Group;
             std::vector<osg::ref_ptr<osg::MatrixTransform>> nodes;
             for (std::size_t b = 0; b < target.mNames.size(); ++b)
@@ -759,6 +760,8 @@ namespace
             const int frames = static_cast<int>(std::ceil(driver->sequenceDuration(swing) * 60.f));
             for (int i = 0; i < frames + 60; ++i)
             {
+                if (i == frames / 3)
+                    driver->strikeBlade(knock, Combat::recoilSpring(Combat::SaberStyle::Strong));
                 driver->advance(1.f / 60.f);
                 driver->applyToScene();
                 if (i >= frames)
@@ -831,6 +834,20 @@ namespace
         EXPECT_LT(weighted.mRestLag, 0.005f);
         for (int i = 0; i < 16; ++i)
             EXPECT_NEAR(weighted.mCalf.ptr()[i], plain.mCalf.ptr()[i], 1e-5);
+        // A knock in mid-swing: nothing before it, then the blade turns the way it was knocked.
+        const osg::Vec3f spin(0, 0, 8.f);
+        const Run knocked = run(nullptr, nullptr, spin);
+        const std::size_t at = knocked.mBlade.size() / 3;
+        for (std::size_t i = 0; i < at; ++i)
+            EXPECT_LT(angleDegrees(knocked.mBlade[i], plain.mBlade[i]), 0.05);
+        EXPECT_GT(mostApart(plain, knocked), 5.0);
+        EXPECT_LT(mostApart(plain, knocked), 35.0);
+        const std::size_t soon = std::min(at + 3, knocked.mBlade.size() - 1);
+        EXPECT_GT((plain.mBlade[soon] ^ knocked.mBlade[soon]) * spin, 0.f);
+        for (int i = 0; i < 16; ++i)
+            EXPECT_NEAR(knocked.mCalf.ptr()[i], plain.mCalf.ptr()[i], 1e-5);
+        std::cout << "a knock of 8 radians a second turns the blade up to " << mostApart(plain, knocked)
+                  << " degrees\n";
         std::cout << "swing motion on " << swing << ": variation up to " << mostApart(plain, varied)
                   << " degrees, weight up to " << mostApart(plain, weighted) << " degrees (lag "
                   << osg::RadiansToDegrees(mostLag) << ")\n";

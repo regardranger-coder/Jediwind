@@ -61,8 +61,10 @@ namespace MWMechanics
     std::optional<JediwindBlow> jediwindTakeLastBlow(const MWWorld::Ptr& victim);
 
     /// A swinging blade cuts into a loose body it passes through, at most once every moment.
+    /// `cut` is set to the part of the body it went into.
     bool jediwindCutBody(const MWWorld::Ptr& attacker, const MWWorld::Ptr& body,
-        const Jediwind::Combat::BladeSegment& previous, const Jediwind::Combat::BladeSegment& current, float duration);
+        const Jediwind::Combat::BladeSegment& previous, const Jediwind::Combat::BladeSegment& current, float duration,
+        Jediwind::Combat::BodyCapsule* cut = nullptr);
 }
 
 #endif

@@ -207,7 +207,8 @@ namespace MWMechanics
     }
 
     bool jediwindCutBody(const MWWorld::Ptr& attacker, const MWWorld::Ptr& body,
-        const Jediwind::Combat::BladeSegment& previous, const Jediwind::Combat::BladeSegment& current, float duration)
+        const Jediwind::Combat::BladeSegment& previous, const Jediwind::Combat::BladeSegment& current, float duration,
+        Jediwind::Combat::BodyCapsule* cut)
     {
         JediwindCombatState& combat = body.getClass().getCreatureStats(body).getJediwindCombat();
         const double now = simulationTime();
@@ -225,6 +226,8 @@ namespace MWMechanics
             if (!contact)
                 continue;
             combat.mNextBodyCut = now + sCutInterval;
+            if (cut != nullptr)
+                *cut = limb;
             jediwindStrikeBody(body, *contact, jediwindBladeBlow(previous, current, *contact, duration));
             jediwindBodyCut(attacker, body, *contact, (points[a] + points[b]) * 0.5f);
             // And comes apart where the swing goes clean through it.

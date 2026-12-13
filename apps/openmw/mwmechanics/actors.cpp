@@ -1605,6 +1605,41 @@ namespace MWMechanics
         }
     }
 
+    namespace
+    {
+        /// What a blade that landed at `contact`, moving at `speed`, does to both fighters' blades.
+        void knockJediwindHit(CharacterController& attacker, const MWWorld::Ptr& attackerPtr,
+            const Jediwind::Combat::BladeSegment& blade, CharacterController& victim,
+            const Jediwind::Combat::BodyCapsule& body, const osg::Vec3f& contact, const osg::Vec3f& speed)
+        {
+            using namespace Jediwind::Combat;
+            const int impact = attackerPtr.getClass().getCreatureStats(attackerPtr).getJediwindCombat().mBladeImpact;
+            if (impact < 0)
+                return;
+            const osg::Vec3f still;
+            const float mass = attacker.getJediwindBladeMass();
+            switch (static_cast<JediwindBladeImpact>(impact))
+            {
+                case JediwindBladeImpact::Parried:
+                {
+                    // The guard comes up into the blade's way, braced: it gives, the swing is thrown back.
+                    const ContactKnock knock = contactKnock(
+                        speed, mass, still, victim.getJediwindBladeMass() * sGuardBrace, speed, sBladeRestitution);
+                    attacker.jediwindKnockBlade(contact, knock.mFirst, "a guard");
+                    victim.jediwindKnockBlade(contact, knock.mSecond, "a parried swing");
+                    break;
+                }
+                case JediwindBladeImpact::Blocked:
+                    attacker.jediwindKnockBlade(contact,
+                        contactKnock(speed, mass, still, 0.f, speed, sShieldRestitution).mFirst, "a shield");
+                    break;
+                case JediwindBladeImpact::Cut:
+                    attacker.jediwindEnterFlesh(body, blade, contact, speed);
+                    break;
+            }
+        }
+    }
+
     void Actors::updateJediwindClashes(float duration)
     {
         // Runs after every character controller has posed its actor this
@@ -1617,7 +1652,14 @@ namespace MWMechanics
                 continue;
             if (const MWRender::Animation* animation
                 = MWBase::Environment::get().getWorld()->getAnimation(actor.getPtr()))
-                mJediwindSaberContact.update(actor.getPtr(), animation->getJediwindLitBlades(), duration);
+            {
+                const std::optional<JediwindSaberContact::WallKnock> wall
+                    = mJediwindSaberContact.update(actor.getPtr(), animation->getJediwindLitBlades(), duration);
+                // Only a swing: a blade at rest in a wall or the ground stays as posed.
+                CharacterController& controller = actor.getCharacterController();
+                if (wall && controller.isJediwindSwinging())
+                    controller.jediwindKnockBlade(wall->mWhere, wall->mKnock, "a wall");
+            }
         }
         mJediwindSaberContact.endFrame();
         // Diagnostics: JEDIWIND_DEBUG_CUTS=<seconds> cuts everyone but the player that often, harmlessly.
@@ -1721,6 +1763,15 @@ namespace MWMechanics
                 const bool locked = tryStartJediwindLock(a.mPtr, *a.mController, b.mPtr, *b.mController);
                 if (!locked)
                 {
+                    // They throw each other apart by how fast and how heavy they met.
+                    using namespace Jediwind::Combat;
+                    const osg::Vec3f aSpeed = bladePointVelocity(a.mPrevious, a.mCurrent, *contact, duration);
+                    const osg::Vec3f bSpeed = bladePointVelocity(b.mPrevious, b.mCurrent, *contact, duration);
+                    const ContactKnock knock = contactKnock(aSpeed, a.mController->getJediwindBladeMass(), bSpeed,
+                        b.mController->getJediwindBladeMass(),
+                        crossedBladesNormal(a.mCurrent, b.mCurrent, aSpeed - bSpeed), sBladeRestitution);
+                    a.mController->jediwindKnockBlade(*contact, knock.mFirst, "a blade");
+                    b.mController->jediwindKnockBlade(*contact, knock.mSecond, "a blade");
                     if (aSwinging)
                         a.mController->jediwindClash();
                     if (bSwinging)
@@ -1742,6 +1793,20 @@ namespace MWMechanics
         // they are fighting, so a crowded duel does not start new fights.
         MWBase::World* world = MWBase::Environment::get().getWorld();
         const MWWorld::Ptr player = getPlayer();
+        // A swing held back by a body it cut into goes free once its blades are out again.
+        for (std::size_t i = 0; i < blades.size(); ++i)
+        {
+            CharacterController* const controller = blades[i].mController;
+            const bool second = i > 0 && blades[i - 1].mController == controller; // dual wielding: both at once
+            if (second || !controller->getJediwindFlesh())
+                continue;
+            const bool inside = std::any_of(blades.begin(), blades.end(), [&](const Blade& blade) {
+                return blade.mController == controller
+                    && Jediwind::Combat::sweptBodyContact(
+                        blade.mPrevious, blade.mCurrent, *controller->getJediwindFlesh(), samples);
+            });
+            controller->updateJediwindFlesh(inside, duration);
+        }
         for (Blade& blade : blades)
         {
             // A special move's blade can strike several actors (a kata the same one repeatedly).
@@ -1757,9 +1822,17 @@ namespace MWMechanics
                 if (victim.getClass().getCreatureStats(victim).isDead())
                 {
                     // It goes through the dead, and shoves them about.
-                    if (jediwindCutBody(blade.mPtr, victim, blade.mPrevious, blade.mCurrent, duration))
+                    Jediwind::Combat::BodyCapsule limb;
+                    if (jediwindCutBody(blade.mPtr, victim, blade.mPrevious, blade.mCurrent, duration, &limb))
+                    {
+                        const osg::Vec3f middle = (limb.mBottom + limb.mTop) * 0.5f;
+                        if (!special)
+                            blade.mController->jediwindEnterFlesh(limb, blade.mCurrent, middle,
+                                Jediwind::Combat::bladePointVelocity(
+                                    blade.mPrevious, blade.mCurrent, middle, duration));
                         Log(Debug::Verbose) << "Jediwind: blade of " << blade.mPtr.getCellRef().getRefId().toDebugString()
                                             << " cuts the body of " << victim.getCellRef().getRefId().toDebugString();
+                    }
                     continue;
                 }
                 if (blade.mPtr != player && !attackerAi.isInCombat(victim))
@@ -1799,7 +1872,10 @@ namespace MWMechanics
                 Log(Debug::Verbose) << "Jediwind: blade of " << blade.mPtr.getCellRef().getRefId().toDebugString()
                                     << " hits " << victim.getCellRef().getRefId().toDebugString() << " at "
                                     << contact->x() << " " << contact->y() << " " << contact->z();
-                blade.mController->jediwindBladeHit(victim, *contact);
+                if (blade.mController->jediwindBladeHit(victim, *contact))
+                    knockJediwindHit(*blade.mController, blade.mPtr, blade.mCurrent, actor.getCharacterController(),
+                        body, *contact,
+                        Jediwind::Combat::bladePointVelocity(blade.mPrevious, blade.mCurrent, *contact, duration));
                 break;
             }
         }

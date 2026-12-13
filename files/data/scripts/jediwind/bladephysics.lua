@@ -24,6 +24,7 @@ local sGroup = 'SettingsJediwindBladePhysics'
 local options = {
     { key = 'swingVariation', setting = 'swing variation', default = 1, min = 0, max = 2 },
     { key = 'bladeWeight', setting = 'blade weight', default = 1, min = 0, max = 2 },
+    { key = 'bladeContact', setting = 'blade contact', default = 1, min = 0, max = 2 },
 }
 
 local settings = {}

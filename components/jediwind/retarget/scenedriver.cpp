@@ -223,6 +223,15 @@ namespace Jediwind::Retarget
             turnAbout(mSourceArms, osg::Quat(v.mTilt, ahead) * osg::Quat(v.mPitch, side) * osg::Quat(v.mYaw, up),
                 model[mSourceArmPivot].translation());
 
+        applyBladeWeight(seconds);
+        // What the blade ran into, on top: the weight's target stays the authored blade.
+        if (mBladeRecoil.isActive())
+            turnArms(mBladeRecoil.getTurn(), 1.f, sRecoilWristShare);
+    }
+
+    void SceneDriver::applyBladeWeight(float seconds)
+    {
+        const std::vector<Matrix3x4>& model = mSampler.mModel;
         mBladeLag = osg::Quat();
         if (mSourceSaberBone < 0 || mBladeWeight.isNone() || mMotionAmount <= 0.f)
         {
@@ -237,27 +246,44 @@ namespace Jediwind::Retarget
         const osg::Vec3f target = saber.transformPoint(osg::Vec3f(0, 0, sBladeReach)) - pivot;
         const osg::Vec3f world = osg::Matrixd::transform3x3(osg::Vec3d(mRetargeter->toTargetDirection(target)), mWorld);
         const osg::Quat lag = mBladeInertia.update(world, seconds, mBladeWeight);
+        mBladeLag = turnArms(lag, easeFade(mMotionAmount), mBladeWeight.mWristShare);
+    }
+
+    void SceneDriver::strikeBlade(const osg::Vec3f& spin, const Combat::RecoilSpring& spring)
+    {
+        if (!mFirstPerson && !mRagdollOn && mSourceArmPivot >= 0)
+            mBladeRecoil.strike(spin, spring);
+    }
+
+    osg::Quat SceneDriver::turnArms(const osg::Quat& turn, float amount, float wristShare)
+    {
+        std::vector<Matrix3x4>& model = mSampler.mModel;
         double angle = 0;
         osg::Vec3d axis;
-        lag.getRotate(angle, axis);
+        turn.getRotate(angle, axis);
         if (angle > osg::PI)
             angle -= 2 * osg::PI;
-        angle *= easeFade(mMotionAmount);
+        angle *= amount;
         if (std::abs(angle) < 1e-5)
-            return;
+            return osg::Quat();
         // The world's rotation undone (its transpose; a uniform scale drops out with the length).
         osg::Vec3f sourceAxis = mRetargeter->toSourceDirection(osg::Vec3f(osg::Matrixd::transform3x3(mWorld, axis)));
         if (!(sourceAxis.normalize() > 0.f))
-            return;
-        mBladeLag = osg::Quat(angle, sourceAxis);
-        turnAbout(mSourceArms, mBladeLag, pivot);
-        if (mBladeWeight.mWristShare > 0.f)
+            return osg::Quat();
+        const osg::Quat arms(angle, sourceAxis);
+        const osg::Vec3f pivot = model[mSourceArmPivot].translation();
+        const Matrix3x4 about = Matrix3x4::fromRotationTranslation(arms, pivot - arms * pivot);
+        for (std::size_t b = 0; b < model.size() && b < mSourceArms.size(); ++b)
+            if (mSourceArms[b])
+                model[b] = about * model[b];
+        if (wristShare > 0.f && mSourceSaberBone >= 0)
         {
             Matrix3x4& blade = model[mSourceSaberBone];
-            const osg::Quat wrist(angle * mBladeWeight.mWristShare, sourceAxis);
+            const osg::Quat wrist(angle * wristShare, sourceAxis);
             const osg::Vec3f hand = blade.translation();
             blade = Matrix3x4::fromRotationTranslation(wrist, hand - wrist * hand) * blade;
         }
+        return arms;
     }
 
     void SceneDriver::setFirstPerson(bool firstPerson, const osg::Vec3f& armOffset, float handElevation)
@@ -394,6 +420,7 @@ namespace Jediwind::Retarget
             mCrossOffhandAim = mOffhandAimWritten ? mLastOffhandAim : osg::Quat();
             mCrossFade = 0.f;
         }
+        mSwingRate = mSwingRateTarget = 1.f;
         // The new sequence blends in by itself: the weighted blade does not chase the jump.
         mBladeInertia.rebase();
         auto copy = std::make_unique<Ghoul2::AnimationSequence>(*found);
@@ -545,6 +572,9 @@ namespace Jediwind::Retarget
         mStep += seconds;
         if (mRagdollOn)
             mRagdollSeconds += seconds;
+        if (mFirstPerson || mRagdollOn)
+            mBladeRecoil.reset();
+        mBladeRecoil.update(seconds);
         if (mMotionOn || mMotionAmount > 0.f || !mVariation.isNone())
         {
             mMotionStep += seconds;
@@ -593,7 +623,10 @@ namespace Jediwind::Retarget
         }
         if (!mSequence)
             return;
-        mPlayer.advance(seconds);
+        mSwingRate += (mSwingRateTarget - mSwingRate) * (1.f - std::exp(-seconds / sSwingRateEaseSeconds));
+        if (std::abs(mSwingRateTarget - mSwingRate) < 0.001f)
+            mSwingRate = mSwingRateTarget;
+        mPlayer.advance(seconds * mSwingRate);
         if (mCrossFade < 1.f)
             mCrossFade = mCrossSeconds > 0.f ? std::min(1.f, mCrossFade + seconds / mCrossSeconds) : 1.f;
         // A one-shot sequence that reached its end fades back to native,
@@ -667,7 +700,7 @@ namespace Jediwind::Retarget
         {
             source = mSampler.sample(*mLibrary->mGla, mPlayer.current());
             if (!mFirstPerson && !mRagdollOn && mSourceArmPivot >= 0
-                && (mMotionOn || mMotionAmount > 0.f || !mVariation.isNone()))
+                && (mMotionOn || mMotionAmount > 0.f || !mVariation.isNone() || mBladeRecoil.isActive()))
                 applySwingMotion();
             else
             {

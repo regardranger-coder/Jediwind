@@ -41,7 +41,9 @@ and hold Block yourself: mouse button 5 or Y, changed under "Block key" there.
 
 BLADE PHYSICS: Options > Scripts > Jediwind, "Blade Physics", while playing. In
 third person no two swings look quite alike (swing variation) and the blade lags
-and runs on a little (blade weight). 0 is off, 1 normal, 2 the most.
+and runs on a little (blade weight). Blades, guards, shields and walls knock it
+aside, and a swing slows as it cuts through a body, so no two cuts are the same
+(blade contact). 0 is off, 1 normal, 2 the most.
 
 FULL DARK SIDE BY HAND. Open the console (~), and type:
     player->setmysticism 100

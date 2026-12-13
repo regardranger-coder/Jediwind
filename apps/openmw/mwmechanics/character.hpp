@@ -309,6 +309,8 @@ namespace MWMechanics
         /// The released swing lands by blade contact (MWMechanics::Actors), not
         /// at Morrowind's hit key; cleared when it hits, clashes or ends.
         bool mJediwindBladeSwing{ false };
+        std::optional<Jediwind::Combat::BodyCapsule> mJediwindFlesh; ///< the body its blade is going through
+        float mJediwindFleshTime = 0.f; ///< for how long
         std::string mJediwindBreakSequence; ///< the stagger or lock break that mJediwindBreaking waits for
         float mJediwindBreakTime{ 0.f }; ///< seconds it has been playing
         std::string mJediwindLockSequence; ///< the pose of the saber lock this actor is in
@@ -646,6 +648,19 @@ namespace MWMechanics
         bool isJediwindSwinging() const;
         /// Our swing met another blade: bounce, and the swing's hit is cancelled.
         void jediwindClash();
+        /// Something the blade met at `contact` (world) changes its speed there by `knock` (units per
+        /// second): the arm gives and springs back ("blade contact" setting; third person only).
+        void jediwindKnockBlade(const osg::Vec3f& contact, const osg::Vec3f& knock, const char* what);
+        /// The blade, moving at `speed` at `contact`, goes into `body`: it bites and turns a little
+        /// (Jediwind::Combat::fleshKnock), and the swing is slower until it is out again.
+        void jediwindEnterFlesh(const Jediwind::Combat::BodyCapsule& body,
+            const Jediwind::Combat::BladeSegment& blade, const osg::Vec3f& contact, const osg::Vec3f& speed);
+        /// The body its blade is going through, if any.
+        const std::optional<Jediwind::Combat::BodyCapsule>& getJediwindFlesh() const { return mJediwindFlesh; }
+        /// Every frame while there is one: lets the swing go once no blade is `inside` it.
+        void updateJediwindFlesh(bool inside, float duration);
+        /// What the blade weighs against another (Jediwind::Combat::bladeMass).
+        float getJediwindBladeMass() const;
         /// Our swing's blade entered `victim`'s body at `contact`: the hit lands
         /// there (no hit-chance roll; the victim's block and parry still apply).
         /// False if this swing cannot hit (none pending, already hit or clashed).

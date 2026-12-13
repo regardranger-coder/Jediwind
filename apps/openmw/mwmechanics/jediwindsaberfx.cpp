@@ -9,6 +9,7 @@
 #include <components/jediwind/effects/effectloader.hpp>
 #include <components/esm3/loadweap.hpp>
 #include <components/jediwind/combat/saberstyle.hpp>
+#include <components/jediwind/combat/swingmotion.hpp>
 #include <components/jediwind/effects/gore.hpp>
 #include <components/jediwind/saber/saberloader.hpp>
 #include <components/misc/rng.hpp>
@@ -34,6 +35,7 @@
 #include "creaturestats.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 
@@ -828,12 +830,14 @@ namespace MWMechanics
         }
     }
 
-    void JediwindSaberContact::update(
+    std::optional<JediwindSaberContact::WallKnock> JediwindSaberContact::update(
         const MWWorld::Ptr& actor, const std::vector<Jediwind::Saber::LitBlade>& blades, float duration)
     {
         MWBase::World* world = MWBase::Environment::get().getWorld();
         const bool trails = Settings::jediwind().mSaberTrails;
         const bool marks = Settings::jediwind().mSaberWallMarks;
+        const bool knocks = Settings::jediwind().mBladeContact > 0.f;
+        std::optional<WallKnock> hardest;
         for (std::size_t i = 0; i < blades.size(); ++i)
         {
             const Jediwind::Saber::LitBlade& lit = blades[i];
@@ -850,7 +854,9 @@ namespace MWMechanics
                 blade.mPath.pop_front();
             blade.mSparkWait = std::max(0.f, blade.mSparkWait - duration);
             blade.mSoundWait = std::max(0.f, blade.mSoundWait - duration);
-            if (!marks)
+            const Jediwind::Combat::BladeSegment current{ lit.mBase, lit.mTip };
+            const Jediwind::Combat::BladeSegment previous = std::exchange(blade.mPrevious, current).value_or(current);
+            if (!marks && !knocks)
                 continue;
 
             constexpr int mask = MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap
@@ -860,9 +866,33 @@ namespace MWMechanics
             if (!hit.mHit)
             {
                 blade.mTouching = false;
+                blade.mInWall = false;
                 blade.mLastMark.reset();
                 continue;
             }
+
+            if (knocks && duration > 0.f)
+            {
+                using namespace Jediwind::Combat;
+                const osg::Vec3f speed = bladePointVelocity(previous, current, hit.mHitPos, duration);
+                // Only a blade going in: one on its way out is let go.
+                const float into = -(speed * hit.mHitNormal);
+                constexpr float slowest = 60.f;
+                if (into > slowest)
+                {
+                    osg::Vec3f knock
+                        = contactKnock(speed, 1.f, osg::Vec3f(), 0.f, hit.mHitNormal, sWallRestitution).mFirst;
+                    // It burns its way on: after the first touch the wall only drags on it.
+                    constexpr float dragSeconds = 0.12f;
+                    if (blade.mInWall)
+                        knock *= 1.f - std::exp(-duration / dragSeconds);
+                    blade.mInWall = true;
+                    if (!hardest || knock.length2() > hardest->mKnock.length2())
+                        hardest = WallKnock{ hit.mHitPos, knock };
+                }
+            }
+            if (!marks)
+                continue;
 
             // Burn marks along the path the blade has burned since the last
             // one, each streak along that path so they join into a line. The
@@ -913,6 +943,7 @@ namespace MWMechanics
                                     << " at " << hit.mHitPos.x() << " " << hit.mHitPos.y() << " " << hit.mHitPos.z();
             blade.mTouching = true;
         }
+        return hardest;
     }
 
     void JediwindSaberContact::endFrame()

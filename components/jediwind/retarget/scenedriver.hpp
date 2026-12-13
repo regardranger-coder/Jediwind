@@ -281,6 +281,16 @@ namespace Jediwind::Retarget
         bool hasSwingMotion() const { return mMotionOn; }
         /// How far the weighted blade is from its authored place now (source model space).
         const osg::Quat& getBladeLag() const { return mBladeLag; }
+        /// A contact knocks the blade, and the arms with it, about the chest: `spin` in radians
+        /// per second about the world's axes (Combat::knockSpin). It springs back by itself, over
+        /// whatever plays meanwhile. Not in first person, nor once the body falls by itself.
+        void strikeBlade(const osg::Vec3f& spin, const Combat::RecoilSpring& spring);
+        /// The sequence play() started goes on at `rate` of its speed (a blade held back by what
+        /// it cuts through), easing over; the next play() is back at full speed.
+        void setSwingRate(float rate) { mSwingRateTarget = rate; }
+        float getSwingRate() const { return mSwingRate; }
+        /// How far contacts have the blade knocked aside now (in the world).
+        osg::Quat getBladeRecoil() const { return mBladeRecoil.getTurn(); }
         /// The variation as far as it has eased in.
         const Combat::SwingVariation& getSwingVariation() const { return mVariation; }
 
@@ -434,6 +444,7 @@ namespace Jediwind::Retarget
         static constexpr float sVariationEaseSeconds = 0.05f; ///< a variation's time constant
         static constexpr float sMotionFadeSeconds = 0.15f; ///< the blade's weight comes and goes
         static constexpr float sBladeReach = 24.f; ///< along the blade, where its weight is felt (source units)
+        static constexpr float sRecoilWristShare = 0.35f; ///< a knock turns the blade in the hand, too
         bool mMotionOn = false;
         Combat::SwingVariation mVariationTarget;
         Combat::SwingVariation mVariation;
@@ -442,12 +453,20 @@ namespace Jediwind::Retarget
         float mMotionAmount = 0.f; ///< how far the blade's weight is in, 0..1
         float mMotionStep = 0.f; ///< seconds advanced since the motion was last applied
         osg::Quat mBladeLag;
+        Combat::BladeRecoil mBladeRecoil;
+        static constexpr float sSwingRateEaseSeconds = 0.015f; ///< a swing rate's time constant
+        float mSwingRate = 1.f;
+        float mSwingRateTarget = 1.f;
         std::vector<char> mSourceArms; ///< source bones: the clavicles and below, and the sabers
         std::vector<char> mSourceChest; ///< source bones: the upper spine and all it carries
         int mSourceArmPivot = -1; ///< the arms turn about this source bone
         int mSourceChestPivot = -1; ///< the chest about this one
         /// Bends the sampled source pose (mSampler.mModel) in place.
         void applySwingMotion();
+        void applyBladeWeight(float seconds);
+        /// Turns the arms with the blade about the chest by `turn` (in the world) times `amount`,
+        /// and the blade alone by `wristShare` of that again. Returns the arms' turn, source space.
+        osg::Quat turnArms(const osg::Quat& turn, float amount, float wristShare);
     };
 }
 

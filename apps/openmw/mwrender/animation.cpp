@@ -1795,6 +1795,18 @@ namespace MWRender
             mJediwindDriver->setSwingMotion(variation, weight);
     }
 
+    void Animation::strikeJediwindBlade(const osg::Vec3f& spin, const ::Jediwind::Combat::RecoilSpring& spring)
+    {
+        if (mJediwindDriver && mJediwindDriverRoot.get() == mObjectRoot.get())
+            mJediwindDriver->strikeBlade(spin, spring);
+    }
+
+    void Animation::setJediwindSwingRate(float rate)
+    {
+        if (mJediwindDriver && mJediwindDriverRoot.get() == mObjectRoot.get())
+            mJediwindDriver->setSwingRate(rate);
+    }
+
     void Animation::stopJediAcademy()
     {
         mJediwindSequence.clear();

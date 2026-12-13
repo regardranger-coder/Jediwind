@@ -1,6 +1,7 @@
 #ifndef GAME_MWMECHANICS_JEDIWINDSABERFX_H
 #define GAME_MWMECHANICS_JEDIWINDSABERFX_H
 
+#include <components/jediwind/combat/bladeclash.hpp>
 #include <components/jediwind/effects/slice.hpp>
 #include <components/jediwind/saber/sabermodel.hpp>
 
@@ -110,8 +111,16 @@ namespace MWMechanics
     class JediwindSaberContact
     {
     public:
-        /// `blades` are `actor`'s lit blades this frame.
-        void update(const MWWorld::Ptr& actor, const std::vector<Jediwind::Saber::LitBlade>& blades, float duration);
+        /// What a wall (or the ground) does to a blade going into it.
+        struct WallKnock
+        {
+            osg::Vec3f mWhere;
+            osg::Vec3f mKnock; ///< change of the blade's velocity there, units per second
+        };
+        /// `blades` are `actor`'s lit blades this frame. Returns the knock of the one that went
+        /// hardest into something, if any did: all of it at the first touch, then a steady drag.
+        std::optional<WallKnock> update(
+            const MWWorld::Ptr& actor, const std::vector<Jediwind::Saber::LitBlade>& blades, float duration);
         /// Forgets the blades not updated since the last call, and cuts the
         /// bodies whose swing is through.
         void endFrame();
@@ -126,6 +135,8 @@ namespace MWMechanics
             std::deque<Jediwind::Effects::BladeSample> mPath;
             std::optional<osg::Vec3f> mLastMark;
             osg::Vec3f mLastNormal;
+            std::optional<Jediwind::Combat::BladeSegment> mPrevious; ///< where it was last frame
+            bool mInWall = false; ///< it has had its first knock from the wall it is in
             float mSparkWait = 0.f;
             float mSoundWait = 0.f;
             bool mTouching = false;

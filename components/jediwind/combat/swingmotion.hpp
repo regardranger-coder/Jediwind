@@ -1,6 +1,7 @@
 #ifndef OPENMW_COMPONENTS_JEDIWIND_COMBAT_SWINGMOTION_H
 #define OPENMW_COMPONENTS_JEDIWIND_COMBAT_SWINGMOTION_H
 
+#include "bladeclash.hpp"
 #include "saberstyle.hpp"
 
 #include <osg/Quat>
@@ -17,7 +18,10 @@ namespace Jediwind::Combat
     //    chest, the torso leans and twists, the swing plays a little faster or slower;
     //  - a blade with weight: the authored blade is a target that a simulated one follows on
     //    a spring, lagging when the swing speeds up and running on when it stops.
-    // Retarget::SceneDriver applies both to the Jedi Academy pose before it is retargeted.
+    // A third comes from outside the swing: what the blade runs into (a blade, a shield, a
+    // body, a wall) gives it a real impulse, worked out from how fast the two met, and the
+    // arm gives way on a spring of its own (BladeRecoil).
+    // Retarget::SceneDriver applies all three to the Jedi Academy pose before it is retargeted.
 
     /// What one swing does differently from its sequence. Angles in radians, about the
     /// actor's own axes; all zero and speed 1 is the sequence as authored.
@@ -103,6 +107,88 @@ namespace Jediwind::Combat
         osg::Vec3f mDirection; ///< unit
         osg::Vec3f mVelocity; ///< of mDirection, per second (tangent)
         osg::Vec3f mTargetVelocity; ///< of mTarget last frame
+    };
+
+    // ---- Contacts. All in the world: positions in game units, speeds per second. ----
+
+    /// What a blade and the arm behind it weigh against another (medium is 1).
+    float bladeMass(SaberStyle style);
+
+    /// How fast the point of a blade nearest `at` moved over the last `seconds`.
+    osg::Vec3f bladePointVelocity(
+        const BladeSegment& previous, const BladeSegment& current, const osg::Vec3f& at, float seconds);
+
+    /// The changes of velocity two things in contact give each other.
+    struct ContactKnock
+    {
+        osg::Vec3f mFirst;
+        osg::Vec3f mSecond;
+        float mClosing = 0.f; ///< how fast they met along the normal
+    };
+    /// An impulse along `normal` (either way round; need not be unit) that stops two things
+    /// closing in on each other and throws them apart at `restitution` of the speed they met
+    /// at, shared out by their masses. A mass of 0 cannot be moved (a wall).
+    ContactKnock contactKnock(const osg::Vec3f& firstVelocity, float firstMass, const osg::Vec3f& secondVelocity,
+        float secondMass, const osg::Vec3f& normal, float restitution);
+
+    /// The direction two crossed blades push each other in: square to both. Blades that lie
+    /// along each other push straight against the speed `relative` they met at.
+    osg::Vec3f crossedBladesNormal(const BladeSegment& a, const BladeSegment& b, const osg::Vec3f& relative);
+
+    /// A contact never spins a blade faster than this (radians per second).
+    inline constexpr float sMostKnockSpin = 14.f;
+    /// The spin about `pivot` (the chest; radians per second) that gives a blade the change of
+    /// velocity `knock` at `contact`, easing into sMostKnockSpin.
+    osg::Vec3f knockSpin(const osg::Vec3f& contact, const osg::Vec3f& pivot, const osg::Vec3f& knock);
+
+    /// How springy each contact is.
+    inline constexpr float sBladeRestitution = 0.35f;
+    inline constexpr float sShieldRestitution = 0.2f;
+    inline constexpr float sWallRestitution = 0.15f;
+    /// A guard is braced: it counts for this much more than a blade in mid-swing.
+    inline constexpr float sGuardBrace = 1.6f;
+
+    /// A blade going into flesh, at `speed` and lying along `along`: it bites, losing some of its
+    /// speed, and what it meets inside turns it a little out of its plane, one way or the other by
+    /// `roll` (-1 to 1), so no two cuts run the same. A heavy blade is bothered less.
+    osg::Vec3f fleshKnock(const osg::Vec3f& speed, const osg::Vec3f& along, float mass, float roll);
+    inline constexpr float sFleshDrag = 0.2f; ///< share of the speed lost as it bites
+    inline constexpr float sFleshTurn = 0.22f; ///< most sideways speed, as a share of the blade's
+
+    /// How fast a swing goes on while its blade is inside a body (1: as fast as ever). `scale` is
+    /// the "blade contact" setting. Medium 0.7, strong 0.8, fast 0.6.
+    float fleshRate(float mass, float scale);
+    /// The longest a body holds a swing back, seconds.
+    inline constexpr float sLongestFleshDrag = 0.3f;
+
+    /// The arm's spring after a knock: how firmly it takes the blade back, and how far it gives.
+    struct RecoilSpring
+    {
+        float mFrequency = 5.5f; ///< Hz
+        float mDamping = 0.6f; ///< ratio
+        float mMaxAngle = 0.38f; ///< radians
+    };
+    RecoilSpring recoilSpring(SaberStyle style);
+
+    /// How far contacts have knocked a blade (with the arms) off where the pose has it: a turn
+    /// about the chest, in the world, that springs back to nothing by itself.
+    class BladeRecoil
+    {
+    public:
+        void reset();
+        /// A knock: `spin` (radians per second, about the world's axes) on top of what is left
+        /// of earlier ones, together never faster than sMostKnockSpin.
+        void strike(const osg::Vec3f& spin, const RecoilSpring& spring);
+        void update(float seconds);
+        bool isActive() const { return mActive; }
+        /// Never further than the spring's most.
+        osg::Quat getTurn() const;
+
+    private:
+        bool mActive = false;
+        RecoilSpring mSpring;
+        osg::Vec3f mTurn; ///< axis times angle
+        osg::Vec3f mSpin; ///< its speed
     };
 
     /// The rotation `turn` scaled so that its angle eases into `limit` (radians): small

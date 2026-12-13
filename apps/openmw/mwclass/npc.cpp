@@ -719,11 +719,14 @@ namespace MWClass
         else if (duel)
             damage = MWMechanics::jediwindDuelDamage(
                 ptr, victim, unaware || jediwind.mUnblockable || otherstats.getKnockedDown());
-        if (getCreatureStats(ptr).getJediwindCombat().mBladeHit)
-            MWMechanics::jediwindBladeImpact(ptr, victim, hitPosition,
-                parried       ? MWMechanics::JediwindBladeImpact::Parried
-                    : blocked ? MWMechanics::JediwindBladeImpact::Blocked
-                              : MWMechanics::JediwindBladeImpact::Cut);
+        if (jediwind.mBladeHit)
+        {
+            const MWMechanics::JediwindBladeImpact impact = parried ? MWMechanics::JediwindBladeImpact::Parried
+                : blocked                                           ? MWMechanics::JediwindBladeImpact::Blocked
+                                                                    : MWMechanics::JediwindBladeImpact::Cut;
+            jediwind.mBladeImpact = static_cast<int>(impact);
+            MWMechanics::jediwindBladeImpact(ptr, victim, hitPosition, impact);
+        }
 
         if (victim == MWMechanics::getPlayer() && MWBase::Environment::get().getWorld()->getGodModeState())
             damage = 0;

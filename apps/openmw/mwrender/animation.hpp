@@ -522,6 +522,10 @@ namespace MWRender
         /// blade's weight. The next playJediAcademy clears it. Third person only.
         void setJediwindSwingMotion(
             const Jediwind::Combat::SwingVariation& variation, const Jediwind::Combat::BladeWeight& weight);
+        /// Jediwind: something the blade met knocks it aside (SceneDriver::strikeBlade).
+        void strikeJediwindBlade(const osg::Vec3f& spin, const Jediwind::Combat::RecoilSpring& spring);
+        /// Jediwind: what the blade cuts through holds the swing back (SceneDriver::setSwingRate).
+        void setJediwindSwingRate(float rate);
         /// Saber locks: turns the weapon in the hand to point its blade at `point` (world), by
         /// at most `maxAngle` radians, until cleared.
         void setJediwindBladeTarget(const osg::Vec3f& point, float maxAngle);

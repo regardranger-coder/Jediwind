@@ -166,4 +166,167 @@ namespace Jediwind::Combat
         turn.makeRotate(target, mDirection);
         return softLimit(turn, weight.mMaxAngle);
     }
+    float bladeMass(SaberStyle style)
+    {
+        switch (style)
+        {
+            case SaberStyle::Fast:
+                return 0.75f;
+            case SaberStyle::Medium:
+                return 1.f;
+            case SaberStyle::Strong:
+                return 1.5f;
+            case SaberStyle::Staff:
+                return 1.1f;
+            case SaberStyle::Dual:
+                return 0.8f;
+            case SaberStyle::None:
+                break;
+        }
+        return 1.f;
+    }
+
+    osg::Vec3f bladePointVelocity(
+        const BladeSegment& previous, const BladeSegment& current, const osg::Vec3f& at, float seconds)
+    {
+        if (!(seconds > 0.f))
+            return osg::Vec3f();
+        const osg::Vec3f along = current.mTip - current.mBase;
+        const float length2 = along.length2();
+        const float t = length2 > 0.f ? std::clamp(((at - current.mBase) * along) / length2, 0.f, 1.f) : 0.f;
+        const osg::Vec3f now = current.mBase + along * t;
+        const osg::Vec3f before = previous.mBase + (previous.mTip - previous.mBase) * t;
+        return (now - before) / seconds;
+    }
+
+    ContactKnock contactKnock(const osg::Vec3f& firstVelocity, float firstMass, const osg::Vec3f& secondVelocity,
+        float secondMass, const osg::Vec3f& normal, float restitution)
+    {
+        ContactKnock result;
+        osg::Vec3f n = normal;
+        if (!(n.normalize() > 0.f))
+            return result;
+        const float firstShare = firstMass > 0.f ? 1.f / firstMass : 0.f;
+        const float secondShare = secondMass > 0.f ? 1.f / secondMass : 0.f;
+        if (!(firstShare + secondShare > 0.f))
+            return result;
+        // The normal that pushes the first one back is the one they close in along.
+        float closing = (secondVelocity - firstVelocity) * n;
+        if (closing < 0.f)
+        {
+            n = -n;
+            closing = -closing;
+        }
+        const float impulse = (1.f + restitution) * closing / (firstShare + secondShare);
+        result.mFirst = n * (impulse * firstShare);
+        result.mSecond = n * (-impulse * secondShare);
+        result.mClosing = closing;
+        return result;
+    }
+
+    osg::Vec3f crossedBladesNormal(const BladeSegment& a, const BladeSegment& b, const osg::Vec3f& relative)
+    {
+        osg::Vec3f alongA = a.mTip - a.mBase;
+        osg::Vec3f alongB = b.mTip - b.mBase;
+        alongA.normalize();
+        alongB.normalize();
+        osg::Vec3f normal = alongA ^ alongB;
+        constexpr float parallel = 0.15f; // about 9 degrees
+        if (normal.normalize() > parallel)
+            return normal;
+        normal = -relative;
+        normal.normalize();
+        return normal;
+    }
+
+    osg::Vec3f knockSpin(const osg::Vec3f& contact, const osg::Vec3f& pivot, const osg::Vec3f& knock)
+    {
+        // A contact right at the chest has no arm to speak of.
+        constexpr float shortest = 20.f;
+        const osg::Vec3f arm = contact - pivot;
+        const osg::Vec3f spin = (arm ^ knock) / std::max(arm.length2(), shortest * shortest);
+        const float speed = spin.length();
+        return speed > 0.f ? spin * (sMostKnockSpin * std::tanh(speed / sMostKnockSpin) / speed) : spin;
+    }
+
+    osg::Vec3f fleshKnock(const osg::Vec3f& speed, const osg::Vec3f& along, float mass, float roll)
+    {
+        const float heavy = std::max(mass, 0.1f);
+        osg::Vec3f aside = along ^ speed;
+        aside.normalize();
+        return (speed * -sFleshDrag + aside * (speed.length() * sFleshTurn * std::clamp(roll, -1.f, 1.f))) / heavy;
+    }
+
+    float fleshRate(float mass, float scale)
+    {
+        return 1.f - std::clamp(0.3f * std::max(scale, 0.f) / std::max(mass, 0.1f), 0.f, 0.6f);
+    }
+
+    RecoilSpring recoilSpring(SaberStyle style)
+    {
+        const float degrees = osg::PIf / 180.f;
+        switch (style)
+        {
+            case SaberStyle::Fast:
+                return { 6.5f, 0.65f, 18.f * degrees };
+            case SaberStyle::Strong:
+                return { 4.5f, 0.6f, 24.f * degrees };
+            case SaberStyle::Staff:
+            case SaberStyle::Dual:
+                return { 6.f, 0.65f, 20.f * degrees };
+            case SaberStyle::Medium:
+            case SaberStyle::None:
+                break;
+        }
+        return { 5.5f, 0.6f, 22.f * degrees };
+    }
+
+    void BladeRecoil::reset()
+    {
+        mActive = false;
+        mTurn = mSpin = osg::Vec3f();
+    }
+
+    void BladeRecoil::strike(const osg::Vec3f& spin, const RecoilSpring& spring)
+    {
+        if (!(spin.length2() > 0.f) || !(spring.mFrequency > 0.f))
+            return;
+        mSpring = spring;
+        mSpin += spin;
+        if (const float speed = mSpin.length(); speed > sMostKnockSpin)
+            mSpin *= sMostKnockSpin / speed;
+        mActive = true;
+    }
+
+    void BladeRecoil::update(float seconds)
+    {
+        if (!mActive || !(seconds > 0.f))
+            return;
+        constexpr float longestGap = 1.f; // a loading screen: long since settled
+        if (seconds > longestGap)
+        {
+            reset();
+            return;
+        }
+        constexpr float longestStep = 1.f / 240.f;
+        const float omega = 2.f * osg::PIf * mSpring.mFrequency;
+        const int steps = std::max(1, static_cast<int>(std::ceil(seconds / longestStep)));
+        const float step = seconds / steps;
+        for (int i = 0; i < steps; ++i)
+        {
+            mSpin -= (mTurn * (omega * omega) + mSpin * (2.f * mSpring.mDamping * omega)) * step;
+            mTurn += mSpin * step;
+        }
+        if (mTurn.length() < 0.0005f && mSpin.length() < 0.01f)
+            reset();
+    }
+
+    osg::Quat BladeRecoil::getTurn() const
+    {
+        osg::Vec3f axis = mTurn;
+        const float angle = axis.normalize();
+        if (!mActive || !(angle > 0.f) || !(mSpring.mMaxAngle > 0.f))
+            return osg::Quat();
+        return osg::Quat(mSpring.mMaxAngle * std::tanh(angle / mSpring.mMaxAngle), axis);
+    }
 }

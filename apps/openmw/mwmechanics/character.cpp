@@ -3645,6 +3645,59 @@ namespace MWMechanics
         playJediwindStep(mJediwindChain->bounce());
     }
 
+    float CharacterController::getJediwindBladeMass() const
+    {
+        return Jediwind::Combat::bladeMass(
+            mJediwindChain ? mJediwindChain->getStyle() : Jediwind::Combat::SaberStyle::None);
+    }
+
+    void CharacterController::jediwindKnockBlade(
+        const osg::Vec3f& contact, const osg::Vec3f& knock, const char* what)
+    {
+        using namespace Jediwind::Combat;
+        const float scale = Settings::jediwind().mBladeContact;
+        // A lock holds the blades itself.
+        if (!(scale > 0.f) || !mJediwindChain || mJediwindLocked || isDead() || !jediwindSwingMotionApplies())
+            return;
+        osg::Vec3f chest = mPtr.getRefData().getPosition().asVec3();
+        chest.z() += MWBase::Environment::get().getWorld()->getHalfExtents(mPtr).z() * 1.4f;
+        const osg::Vec3f spin = knockSpin(contact, chest, knock * scale);
+        if (!(spin.length() > 0.2f))
+            return;
+        mAnimation->strikeJediwindBlade(spin, recoilSpring(mJediwindChain->getStyle()));
+        Log(Debug::Verbose) << "Jediwind: blade of " << mPtr.getCellRef().getRefId().toDebugString() << " is knocked by "
+                            << what << ": " << knock.length() << " units/s, spin " << spin.length();
+    }
+
+    void CharacterController::jediwindEnterFlesh(const Jediwind::Combat::BodyCapsule& body,
+        const Jediwind::Combat::BladeSegment& blade, const osg::Vec3f& contact, const osg::Vec3f& speed)
+    {
+        using namespace Jediwind::Combat;
+        const float scale = Settings::jediwind().mBladeContact;
+        if (!(scale > 0.f) || !mJediwindChain || mJediwindLocked || !jediwindSwingMotionApplies())
+            return;
+        auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+        const float roll = 2.f * Misc::Rng::rollClosedProbability(prng) - 1.f;
+        const float mass = getJediwindBladeMass();
+        jediwindKnockBlade(contact, fleshKnock(speed, blade.mTip - blade.mBase, mass, roll), "a body");
+        mJediwindFlesh = body;
+        mJediwindFleshTime = 0.f;
+        mAnimation->setJediwindSwingRate(fleshRate(mass, scale));
+    }
+
+    void CharacterController::updateJediwindFlesh(bool inside, float duration)
+    {
+        if (!mJediwindFlesh)
+            return;
+        mJediwindFleshTime += duration;
+        if (inside && mJediwindFleshTime < Jediwind::Combat::sLongestFleshDrag)
+            return;
+        mJediwindFlesh.reset();
+        mAnimation->setJediwindSwingRate(1.f);
+        Log(Debug::Verbose) << "Jediwind: blade of " << mPtr.getCellRef().getRefId().toDebugString()
+                            << " is through, " << mJediwindFleshTime << " s in the body";
+    }
+
     void CharacterController::updateJediwindMovement(float speed, float duration)
     {
         using namespace Jediwind::Combat;
@@ -3861,6 +3914,7 @@ namespace MWMechanics
         mReadyToHit = false;
         MWMechanics::JediwindCombatState& combat = mPtr.getClass().getCreatureStats(mPtr).getJediwindCombat();
         combat.mBladeHit = true;
+        combat.mBladeImpact = -1;
         mPtr.getClass().hit(mPtr, mAttackStrength, jediwindAttackType(mAttackType), victim, contact, true);
         combat.mBladeHit = false;
         return true;

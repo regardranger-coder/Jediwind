@@ -76,6 +76,8 @@ namespace MWLua
                 return Settings::jediwind().mSwingVariation;
             if (name == "blade weight")
                 return Settings::jediwind().mBladeWeight;
+            if (name == "blade contact")
+                return Settings::jediwind().mBladeContact;
             throw std::runtime_error("Not a Jediwind blade physics setting: " + std::string(name));
         }
     }

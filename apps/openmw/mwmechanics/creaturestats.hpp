@@ -61,6 +61,7 @@ namespace MWMechanics
         bool mKnockAway = false; ///< with mParriedFrom: the parry is a knock-away (the attacker repeated its opening)
         bool mKnockedAway = false; ///< with mBounced: the parry knocked the blade away: this actor staggers
         bool mBladeHit = false; ///< this actor's hit being applied came from blade contact (skips the reach check)
+        int mBladeImpact = -1; ///< what that blade met (MWMechanics::JediwindBladeImpact), -1 nothing yet
         bool mUnblockable = false; ///< this actor's hit being applied cannot be blocked or parried (lock break)
         bool mDuelHit = false; ///< this actor's hit being applied follows Duel Mode: no armour, no difficulty
         bool mHoldsBlock = false; ///< the player holds the block key (Duel Mode)
